@@ -105,4 +105,17 @@ def transfersUnsupported (g : CanonGlobal) : List String :=
 #guard donations.tax { kind := .gift, value := 100000, relation := .child } == 0
 #guard donations.tax { kind := .gift, value := 100000, relation := .unrelated } == 35000
 
+-- O3C literal pins: begin
+-- provenance: statute (CDET successions/donations: nieces/nephews 25 %, unrelated 35 %, siblings 5 %: 25 % × 123456 = 30864; 35 % → 43209,6 → 43209; 5 % → 6172,8 → 6172)
+#guard successions.tax { kind := .inheritance, value := 123456, relation := .nieceNephew } == 30864
+#guard successions.tax { kind := .inheritance, value := 123456, relation := .unrelated } == 43209
+#guard donations.tax { kind := .gift, value := 123456, relation := .sibling } == 6172
+#guard donations.tax { kind := .gift, value := 123456, relation := .nieceNephew } == 30864
+#guard donations.tax { kind := .gift, value := 123456, relation := .unrelated } == 43209
+-- provenance: statute (Loi 80-88 art. 26: 1 % of the registered right: 1 % × 123457 = 1234,57 → 1234)
+#guard inscriptionFonciere.amount { kind := .home, price := 123457 } == 1234
+-- provenance: statute (CDET art. 22 minimum TND 40: sibling gift 5 % × 100 = 5 < 40 → 40)
+#guard (principalCharges donations [{ kind := .gift, value := 100, relation := .sibling }] "s").map (fun c => (c.gross, c.due)) == [(40, 40)]
+-- O3C literal pins: end
+
 end TnGlobal

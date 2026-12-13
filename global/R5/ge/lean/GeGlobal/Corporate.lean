@@ -188,4 +188,17 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard geBankWht.amount { kind := .royalty, amount := 100000 } == 5000
 #guard geBankWht.amount { kind := .services, amount := 100000 } == 10000
 
+/-! O2B probe pins (Tax Code arts. 97-98; law/matsne_1043717_en_art97-98.txt). -/
+private def o2bT (s : String) : CanonGlobal := match Lean.Json.parse s with | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+-- provenance: statute (art. 97(10), 98(1): 15 % of distributed profit / 0.85; floor(12345700/85)=145243, floor(145243*1500/10000)=21786)
+#guard profitTax 123457 == 21786
+#guard (corporate.run [] { id := "t", year := 2026, entity := .company, household := { id := "t", year := 2026 }, company := { dividendsPaid := 123457 } } []).map (·.due) == [21786]
+-- provenance: statute (art. 98(4): 20 % on taxable profit of a financial institution; floor(123457*2000/10000)=24691)
+#guard bankProfitTax { profit := 123457 } == 24691
+#guard (corporate.run [] { id := "t", year := 2026, entity := .company, household := { id := "t", year := 2026 }, company := { profit := 123457, flags := ["bank"] } } []).map (·.due) == [24691]
+-- provenance: statute (art. 98(6): slot-machine operator GGR 20 %; ggr 223457-100000=123457, floor(24691.4)=24691)
+#guard (gamblingCitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{},\"gambling\":[{\"role\":\"operator\",\"kind\":\"gamingMachine\",\"stakes\":223457,\"winnings\":100000}]}")).map (·.due) == [24691]
+-- provenance: statute (art. 98(5): online operator GGR from foreign-citizen players 5 %; floor(6172.85)=6172)
+#guard (gamblingCitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{},\"gambling\":[{\"role\":\"operator\",\"kind\":\"online\",\"foreign\":true,\"stakes\":223457,\"winnings\":100000}]}")).map (·.due) == [6172]
+
 end GeGlobal

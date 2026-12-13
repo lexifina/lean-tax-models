@@ -58,15 +58,15 @@ def evaluate (year : Int) (adult : Json) : Result :=
   let car := adult.getObjValD TaxKernel.K.«companyCar».name
   if car == .null then { state := .absent } else
   let v := SharedFacts.validateRecord shape car year "adult.companyCar"
-  if v.issues.any (·.kind == "invalid") then { state := .invalid, issues := v.issues }
+  if v.issues.any (·.kind == .invalid) then { state := .invalid, issues := v.issues }
   else if !v.issues.isEmpty then { state := .unknown, issues := v.issues }
   else if ((TaxKernel.K.«privateUseMonths».arr car).toList.any (fun period =>
       !TaxKernel.K.«wholeMonth».bool period && TaxKernel.K.«days».int period ==
         SharedFacts.daysInMonth year (TaxKernel.K.«month».int period))) then
     { state := .invalid, issues := SharedFacts.issue "adult.companyCar.privateUseMonths"
-        "all calendar days require wholeMonth=true" "invalid" }
+        "all calendar days require wholeMonth=true" .invalid }
   else if year != 2025 && year != 2026 then
-    { state := .unknown, issues := SharedFacts.issue "year" "dated statutory scope is 2025 and 2026" "unknown" }
+    { state := .unknown, issues := SharedFacts.issue "year" "dated statutory scope is 2025 and 2026" .unknown }
   else
     { state := .valued,
       numerator := ((TaxKernel.K.«privateUseMonths».arr car).toList.map
@@ -83,7 +83,7 @@ def Result.json (r : Result) : Json :=
     ("benefitDenominator", if r.state == .valued then toJson (30 : Int) else .null),
     ("unit", toJson "PLN"),
     ("issues", toJson (r.issues.map fun i => Json.mkObj
-      [("path", toJson i.path), ("kind", toJson i.kind), ("message", toJson i.message)])),
+      [("path", toJson i.path), ("kind", toJson i.kind.name), ("message", toJson i.message)])),
     ("statute", toJson statute)]
 
 /-- Health Act art. 83 ust. 1, 2b: month-specific cap facts are complete when

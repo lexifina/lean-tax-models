@@ -94,3 +94,16 @@ def tobaccoAlcohol : Family :=
 #guard (tobaccoAlcohol.run [] { id := "g", household := { id := "g" }, consumption := [{ good := .cigarettes, amount := 400, quantity := 1000000 }, { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 }] } []).map (·.due) == [202, 521]
 
 end DeGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (cigarettes 2026, wrong-number detection)
+/- B9: TabStG § 2 (1) Nr. 1 lit. e (law/tabstg_2.txt: "e) für den Zeitraum vom 1. Januar 2026 bis zum 14. Februar 2027
+12,28 Cent je Stück und 19,84 Prozent des Kleinverkaufspreises, mindestens jedoch 25,106 Cent je Stück abzüglich der
+Umsatzsteuer des Kleinverkaufspreises"), UStG § 12 (1) 19 %, on 1 000 000 cigarettes so that every digit of each rate
+counts (the existing 1 000-stick guards round the last digits away; whole euros, rounded down as the interface reports):
+price 400 000 EUR: 1 000 000 x 0,1228 = 122 800 + 19,84 % x 400 000 = 79 360 -> 202 160 (minimum 251 060 - 400 000 x 19 / 119
+= 187 194,45 is lower); price 300 000 EUR: 122 800 + 59 520 = 182 320 < minimum 251 060 - 300 000 x 19 / 119 = 203 160,84
+-> 203 160. -/
+-- provenance: statute (TabStG § 2 (1) Nr. 1 lit. e, UStG § 12 (1), law/tabstg_2.txt, via anchor anchor_DeGlobal_Y2026_Consumption_cigarettes26)
+#guard DeGlobal.Y2026.Consumption.cigaretteDuty26 { good := .cigarettes, amount := 400000, quantity := 1000000000 } == 202160
+#guard DeGlobal.Y2026.Consumption.cigaretteDuty26 { good := .cigarettes, amount := 300000, quantity := 1000000000 } == 203160
+-- B9 statute tests: end

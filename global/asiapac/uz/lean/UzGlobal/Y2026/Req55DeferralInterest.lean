@@ -322,3 +322,11 @@ private def testCo : CanonGlobal :=
 #guard interestDue testCo (Lean.Json.mkObj [("amount", Lean.toJson (1000000000 : Int)), ("ground", Lean.toJson "3_1"), ("paidTaxesLast3Years", Lean.toJson (800000000 : Int))]) == 56000000
 
 end UzGlobal.Y2026.Req55DeferralInterest
+
+-- B6 statute tests: begin (sum; expected values from the anchored cap (UzGlobal/Anchors.lean) and the quoted Tax Code article; not the model's output)
+/- Tax Code art. 100 (2) (3³): the 0 % deferral is open to a taxpayer whose prior-year aggregate income does not exceed
+   10 000 000 000 sum: 10 000 000 000 eligible, 10 000 000 001 disqualified. -/
+-- provenance: statute (Tax Code art. 100 (2) (3³), via anchor anchor_UzGlobal_Y2026_Req55DeferralInterest_ground33IncomeCap)
+#guard (UzGlobal.Y2026.Req55DeferralInterest.disqualifier { id := "u", year := 2026, household := default } (Lean.Json.mkObj [("priorYearIncome", 10000000000)]) .g3_3).isNone
+#guard (UzGlobal.Y2026.Req55DeferralInterest.disqualifier { id := "u", year := 2026, household := default } (Lean.Json.mkObj [("priorYearIncome", 10000000001)]) .g3_3).isSome
+-- B6 statute tests: end

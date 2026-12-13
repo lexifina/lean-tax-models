@@ -52,7 +52,7 @@ def dvF (rules : List VehicleTax) : Family :=
 def dvNotes (noVeh : List String) (g : CanonGlobal) : List String :=
   if g.vehicles.isEmpty then noVeh else
   vehicleTaxUnknown dvNm dv25 g
-  ++ (if g.vehicles.any (fun v => v.kind != "car" && v.kind != "motorcycle") then ["5200 letna dajatev: vehicles other than M1 and motorcycles (N1, buses, lorries, trailers; Euro adjustments of 3.-4. člen) not computed (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind != .car && v.kind != .motorcycle) then ["5200 letna dajatev: vehicles other than M1 and motorcycles (N1, buses, lorries, trailers; Euro adjustments of 3.-4. člen) not computed (grade C)"] else [])
   ++ ["5200 letna dajatev: ZDajMV 9. člen exemptions and the 5 EUR minimum for a short holding not applied; electric amounts to the euro (B)"]
 /-- guards: the sum over the rules that compute vehicle `v` in year `y` -/
 def dvSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=

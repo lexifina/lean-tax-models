@@ -128,14 +128,22 @@ Keep dailyBase for the existing medical assessment; that separate base is outsid
 def dailyInsuranceBase (p : Person) : Int :=
   if p.yel then pos (p.dailyWages.getD p.wages) + pos (p.yelWorkIncome.getD p.selfEmp) else dailyBase p
 
+/-- YEL proprietor's additional daily-allowance share, 2025, in basis points of
+confirmed work income: 0,20 % (Vero social-insurance table, column 2025). -/
+def yelSupplementRate2025 : Int := 20
+
+/-- VNA 1026/2025: "Yrittäjältä vuonna 2026 perittävä yrittäjän lisärahoitusosuus on
+0,23 prosenttia" (in force 1.1.2026), in basis points. -/
+def yelSupplementRate2026 : Int := 23
+
 /-- SVL 18:13: "Yrittäjän lisärahoitusosuutta peritään päivärahamaksun lisäksi
 vakuutetulta, jolla on voimassa ... vakuutus." No ordinary daily-allowance floor.
 Official Vero social-insurance table (updated 8.12.2025), source hash
 8bcd6f407e8e9bfd; full URL, hash and conditions in ownfi/X114_conditions.md. -/
 def yelDailySupplement (p : Person) : Int :=
   if !p.yel || p.age < 18 || p.age ≥ 68 then 0 else
-  let rate := if p.yelYear = 2025 then 20 -- "YEL-yrittäjän päivärahamaksun korotus": 0,20 % (2025).
-    else if p.yelYear = 2026 then 23 -- Same official table: 0,23 % (2026).
+  let rate := if p.yelYear = 2025 then yelSupplementRate2025 -- "YEL-yrittäjän päivärahamaksun korotus": 0,20 % (2025).
+    else if p.yelYear = 2026 then yelSupplementRate2026 -- VNA 1026/2025: 0,23 % (2026).
     else 0
   pctOf rate (pos (p.yelWorkIncome.getD 0))
 

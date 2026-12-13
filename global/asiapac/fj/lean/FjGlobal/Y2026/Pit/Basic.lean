@@ -113,7 +113,7 @@ def person (resident : Bool) (a : Adult) (interest gains rent : Int) : Person :=
   { chargeable := ci, tax := t, interestTax := it, interestExempt := exempt,
     cgt := divR .down (cgtRate * pos gains) BP, fnpf := fnpfYear a.wages }
 
-def personsRaw (c : Canon) : List Person :=
+def personsRaw (c : HouseholdLine) : List Person :=
   let resident := (c.bool? "resident").getD true
   match c.adults with
   | [a] => [person resident a c.interest c.capitalGains c.rentalIncome]
@@ -127,9 +127,11 @@ def personsRaw (c : Canon) : List Person :=
 $30,000»; s 67 (3): for a jointly owned asset only where «the total capital gain made by all owners ... does not
 exceed $30,000». A gain above the limit is taxed in full (s 65; 10 %). The household's `capitalGains` is the total
 gain; a non-resident Fijian citizen is not told apart. -/
-def persons (c : Canon) : List Person :=
+def cgtExemptLimit : Int := 30000
+
+def persons (c : HouseholdLine) : List Person :=
   let ps := personsRaw c
-  if (c.bool? "resident").getD true && c.capitalGains ≤ 30000 then ps.map (fun p => { p with cgt := 0 }) else ps
+  if (c.bool? "resident").getD true && c.capitalGains ≤ cgtExemptLimit then ps.map (fun p => { p with cgt := 0 }) else ps
 
 -- Y2026
 /-- Ministry of Finance & Ministry of Education (Fiji), 2025-2026 National Budget Supplement (para 1.21) and
@@ -158,20 +160,20 @@ def btsaMinAge : Nat := 5
 -- Y2026
 def btsaMaxAge : Nat := 18
 -- Y2026
-def btsaHouseholdGross (c : Canon) : Int :=
+def btsaHouseholdGross (c : HouseholdLine) : Int :=
   sumInts (c.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension)
     + pos c.interest + pos c.dividends + pos c.capitalGains + pos c.rentalIncome
 -- Y2026
-def btsaEligibleChildren (c : Canon) : Nat :=
+def btsaEligibleChildren (c : HouseholdLine) : Nat :=
   (c.children.filter fun ch => decide (btsaMinAge ≤ ch.age) && decide (ch.age ≤ btsaMaxAge)).length
 -- Y2026
-def btsa (c : Canon) : Int :=
+def btsa (c : HouseholdLine) : Int :=
   let resident := (c.bool? "resident").getD true
   if resident && decide (btsaHouseholdGross c ≤ btsaIncomeLimit) then
     btsaPerChild * Int.ofNat (btsaEligibleChildren c)
   else 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := persons c
   let resident := (c.bool? "resident").getD true
   let btsaAmount := btsa c
@@ -237,5 +239,19 @@ theorem schedNonRes_progressive : schedNonRes.progressive = true := by decide
 #guard btsa { id := "b3", year := 2026, adults := [{ wages := 50001 }], children := [{ age := 6 }, { age := 10 }] } = 0
 #guard btsa { id := "b4", year := 2026, adults := [{ wages := 25000 }], children := [{ age := 4 }, { age := 19 }] } = 0
 #guard btsa { id := "b5", year := 2026, adults := [{ wages := 25000 }], children := [] } = 0
+
+/- Pins (O4B, 13 Dec 2026), law/rates_schedule_20261126.txt (sha256 d36a011fa6b68928), 2026.
+   Para (1) resident top band: 318,500 on the first 1,000,000, then 39 % of the excess: 1,234,567 -> 318,500 +
+   0.39 x 234,567 = 318,500 + 91,481.13 = 409,981 (down). Non-resident: 6,400 more on the first 1,000,000
+   (324,900) -> 416,381. Para (5A)(a) "in respect of an interest 10%": 10 % x 12,345 = 1,234.5 -> 1,234 (down).
+   Para (7) "The rate of Capital Gains Tax is ... 10%": 10 % x 123,457 = 12,345.7 -> 12,345 (down). -/
+-- provenance: statute (Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule para (1), resident, 2026)
+#guard sched.tax Rule.unitDown 1234567 = 409981
+-- provenance: statute (Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule para (1), non-resident, 2026)
+#guard schedNonRes.tax Rule.unitDown 1234567 = 416381
+-- provenance: statute (Rates Regulations 2016 Schedule para (5A)(a) 10 %, 2026)
+#guard (person true { age := 40, wages := 123457, selfEmployment := 0, pension := 0 } 12345 0 0).interestTax = 1234
+-- provenance: statute (Rates Regulations 2016 Schedule para (7) 10 %, 2026)
+#guard (person true { age := 40, wages := 123457, selfEmployment := 0, pension := 0 } 0 123457 0).cgt = 12345
 
 end FjTax26

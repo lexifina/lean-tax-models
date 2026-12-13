@@ -49,7 +49,7 @@ def p10nlYear (f : Int → Int) : QtyTable :=
   { bands := (List.range 120).map fun (i : Nat) => let j : Int := i; (if i == 0 then (0 : Int) else 451 + 100 * j, 4 * f (500 + 100 * j)) }
 def p10nlCar (fs : List VehicleFuel) (ps : List (VehicleAttr × QtyTable)) (bp : Int) (st : String) (f t : Nat := 0)
     (w : List (VehicleAttr × Int × Int) := []) : VehicleTax :=
-  { name := "Motorrijtuigenbelasting (hoofdsom)", kinds := ["car"], fuels := fs, regFrom := f, regTo := t, when := w,   parts := ps, multiplierBp := bp, statute := st }
+  { name := "Motorrijtuigenbelasting (hoofdsom)", kinds := [.car], fuels := fs, regFrom := f, regTo := t, when := w,   parts := ps, multiplierBp := bp, statute := st }
 /-- multiplierBp: cents to euros (100), × 1/4 (25) or 3/4 (75) by art. 23b, × 1,19 (119) by art. 23 lid 4 -/
 def p10nlVeh : List VehicleTax :=
   [p10nlCar [.electric, .hydrogen] [(.massKg, p10nlYear p10nlBase)] 25 "Wet MRB 1994 art. 23b lid 1 a: CO2 0 g/km, a quarter of the art. 23 tax",  p10nlCar [.pluginHybrid] [(.massKg, p10nlYear p10nlBase)] 75 "Wet MRB 1994 art. 23b lid 1 b: CO2 above 0 up to 50 g/km, three quarters of the art. 23 tax" (w := [(.co2GKm, 0, 50)]),  p10nlCar [.petrol, .hybrid, .pluginHybrid] [(.massKg, p10nlYear p10nlBase)] 100 "Wet MRB 1994 art. 22 lid 1 b, art. 23 lid 1 (benzine: no brandstoftoeslag, lid 2)",  p10nlCar [.diesel] [(.massKg, p10nlYear p10nlBase), (.massKg, p10nlYear p10nlDiesel)] 119 "Wet MRB 1994 art. 23 lid 1, 2 a, 4, 5: brandstoftoeslag diesel and fijnstoftoeslag 19 % (presumed for a first admission before 1 September 2009)" (t := 2008),  p10nlCar [.diesel] [(.massKg, p10nlYear p10nlBase), (.massKg, p10nlYear p10nlDiesel)] 100 "Wet MRB 1994 art. 23 lid 1, 2 a: brandstoftoeslag diesel" (f := 2009),  p10nlCar [.cng] [(.massKg, p10nlYear p10nlBase), (.massKg, p10nlYear p10nlGas)] 100 "Wet MRB 1994 art. 23 lid 1, 3: CNG/LNG",  p10nlCar [.other] [(.massKg, p10nlYear p10nlBase), (.massKg, p10nlYear p10nlOther)] 100 "Wet MRB 1994 art. 23 lid 1, 2 b: other fuels"]
@@ -65,10 +65,10 @@ def bpmName : String := "Belasting van personenauto's en motorrijwielen (BPM)"
 def bpm25 : QtyTable := { steps := [(0, 200), (79, 7900), (101, 17300), (141, 28400), (157, 56800)], den := 100 }
 def bpmDiesel25 : QtyTable := { steps := [(70, 10987)], den := 100 }
 def bpmVeh25 : List VehicleTax :=
-  [{ name := bpmName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],
+  [{ name := bpmName, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .electric, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],
      fixed := 667, parts := [(.co2GKm, bpm25)],
      statute := "Wet BPM 1992 art. 9 lid 1 (versie 2025-01-01): € 667 / 825 / 2 563 / 9 483 / 14 027 + € 2 / 79 / 173 / 284 / 568 per g/km CO2 above 0 / 79 / 101 / 141 / 157 g/km" },
-   { name := bpmName, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.diesel],
+   { name := bpmName, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.diesel],
      fixed := 667, parts := [(.co2GKm, bpm25), (.co2GKm, bpmDiesel25)],
      statute := "Wet BPM 1992 art. 9 lid 1 (versie 2025-01-01): the personenauto table + € 109,87 per g/km CO2 above 70 g/km (diesel)" }]
 
@@ -80,7 +80,7 @@ def bpmF : Family :=
 def bpmNotes (vs : List VehicleTax) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown bpmName vs g).isEmpty then ["5200 BPM: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg && !(vs.any (·.selects g.year v))) then ["5200 BPM: a vehicle registered in the year no rule reaches: used imports (afschrijving, Wet BPM art. 10), bestelauto (art. 9 lid 3 c), motorrijwiel (lid 3 b), other kinds (grade C)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.kind == "car" && v.fuel == .unknown) then ["5200 BPM: a car without its fuel is taken as not diesel (no dieseltoeslag) (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.kind == .car && v.fuel == .unknown) then ["5200 BPM: a car without its fuel is taken as not diesel (no dieseltoeslag) (grade C)"] else [])
 
 set_option linter.unusedVariables false in
 def families : List Family :=

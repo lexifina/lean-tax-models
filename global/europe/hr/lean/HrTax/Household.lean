@@ -42,7 +42,7 @@ structure Opts where
   childShare1 : Option Int := none
   dzd : Bool := true
 
-def Canon.opts (c : Canon) (y : YP := ypFor c.year) : Opts :=
+def HouseholdLine.opts (c : HouseholdLine) (y : YP := ypFor c.year) : Opts :=
   { rates := ⟨(c.int? "lowerRate").getD y.rates.lower, (c.int? "higherRate").getD y.rates.higher⟩,
     pillar2 := (c.bool? "pillar2").getD true,
     pillar2Set := (c.bool? "pillar2").isSome,
@@ -165,8 +165,8 @@ structure HhResult where
 
 def shareOptions : List Int := [10000, 7500, 5000, 2500, 0]
 
-def computeCentsY (y : YP) (c : Canon) : HhResult :=
-  let o := Canon.opts c y
+def computeCentsY (y : YP) (c : HouseholdLine) : HhResult :=
+  let o := HouseholdLine.opts c y
   let a1 := c.adult1
   let two := c.isCouple
   let inv (x : Int) (first : Bool) : Int := if two then (if first then half1 x else half2 x) else x
@@ -214,7 +214,7 @@ def computeCentsY (y : YP) (c : Canon) : HhResult :=
       base1 := r1.person.baseY y, base2 := r2.person.baseY y, pausal := x1.pausal || x2.pausal }
 
 /-- The household for its tax year (2023, 2024; 2025 for any other year). -/
-def computeCents (c : Canon) : HhResult := computeCentsY (ypFor c.year) c
+def computeCents (c : HouseholdLine) : HhResult := computeCentsY (ypFor c.year) c
 
 /-- Cents to whole euros, half up. -/
 def eur (x : Int) : Int := divR .halfUp x C
@@ -254,7 +254,7 @@ def ypEuromod (y : Nat) : YP :=
   else if y = 2024 then { ypFor y with rates := ⟨2280, 3420⟩, dzdOldMonths := 0, dzdIncomeFactorBp := 8710 }
   else { ypFor y with rates := ⟨2240, 3240⟩, dzdIncomeFactorBp := 9170 }
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let est := args.contains "--eurostat"
   let y := if args.contains "--euromod" then ypEuromod c.year else if est then ypEurostat c.year else ypFor c.year
   let h := computeCentsY y c
@@ -270,11 +270,11 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "annualTax2" (eur h.annual2), Out.d "finalTaxes" (eur h.final), Out.d "youngRelief" (eur h.young),
       Out.d "employerHealth" (eur h.employerHealth), Out.d "childShare1Bp" h.share1,
       Out.dBool "dependantPartner" (h.dep1 || h.dep2), Out.dBool "pausal" h.pausal,
-      Out.d "lowerRateBp" (Canon.opts c y).rates.lower, Out.d "higherRateBp" (Canon.opts c y).rates.higher,
+      Out.d "lowerRateBp" (HouseholdLine.opts c y).rates.lower, Out.d "higherRateBp" (HouseholdLine.opts c y).rates.higher,
       Out.dStr "note" ("Zagreb " ++ toString (ypFor c.year).year ++ "; amounts computed in cents")])
     (unsupported := unsup)
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "HR", name := "Croatia (Zagreb)", currency := "EUR", year := "2025", compute := out, computeWith := outWith }

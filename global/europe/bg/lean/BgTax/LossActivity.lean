@@ -28,7 +28,7 @@ def minimum (year : Nat) (adult : Json) (income wages : Int) (june january : Boo
     let period := if june then 5 else if january then 0 else month
     total + min (BgTax26.minSelfInsuredY year period) (max 0 (BgTax26.maxInsurableY year period - wage))) 0
 
-def notes (household : Canon) : List String := Id.run do
+def notes (household : HouseholdLine) : List String := Id.run do
   if !(household.year == 2025 || household.year == 2026) then return []
   let inputs := (TaxKernel.K.«adults».arr household.raw).toList
   let people := (household.adults.zip inputs).take 2

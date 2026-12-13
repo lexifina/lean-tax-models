@@ -6,6 +6,15 @@ import TaxKernel.KeyRead
 namespace NaGlobal.CompensationAssessment
 open Lean TaxKernel TaxKernel.Global
 
+/-- L057 (reviewer D5 2026-12-12): the employer's stated legal class (`vetEmployer.legalClass`) as far as the s. 70 test
+reads it; was a String compared with "namibianPublicServiceOfficeMinistryAgency". Any other stated class is `other`
+(it does not confirm State public-service employment, as before). -/
+inductive NaEmployerClass where
+  | unstated | publicServiceOfficeMinistryAgency | other (text : String)
+  deriving Repr, BEq, Inhabited
+def NaEmployerClass.ofString : String → NaEmployerClass
+  | "" => .unstated | "namibianPublicServiceOfficeMinistryAgency" => .publicServiceOfficeMinistryAgency | s => .other s
+
 structure Employer where
   label : String
   facts : Json
@@ -13,7 +22,7 @@ structure Employer where
   wages : Int
   councilEmployer : Bool := false
   stateEmployment : Bool := false
-  statedEmployerClass : String := ""
+  statedEmployerClass : NaEmployerClass := .unstated
 
 def namesCouncil (identity : Json) : Bool :=
   ["namibianStatutoryLocalAuthority", "namibianStatutoryRegionalCouncil"].contains (TaxKernel.K.«legalClass».str identity) ||
@@ -28,7 +37,7 @@ def employers (input : CanonGlobal) : List Employer :=
     let record := adultJson input index
     let identity := record.getObjValD TaxKernel.K.«vetEmployer».name
     { label := s!"adult {index + 1}", facts := record.getObjValD TaxKernel.K.«ecfAssessment».name, company := false, wages := adult.wages,
-      councilEmployer := namesCouncil identity, statedEmployerClass := TaxKernel.K.«legalClass».str identity,
+      councilEmployer := namesCouncil identity, statedEmployerClass := NaEmployerClass.ofString (TaxKernel.K.«legalClass».str identity),
       stateEmployment := TaxKernel.K.«activityKind».str record == "namibianStatePublicServiceEmploymentOnly" } -- Employees' Compensation Act s. 70
 
 def noticeMinimum (record : Json) : Except String (Option JsonNumber) := do
@@ -113,7 +122,7 @@ def assessment (year : Nat) (employer : Employer) : Except String Charge := do
   if form == "statePublicService" then
     if employer.councilEmployer then throw "the named council is a separate employer; the State public-service capacity under s. 70 is not established"
     if employer.stateEmployment then
-      if employer.statedEmployerClass != "" && employer.statedEmployerClass != "namibianPublicServiceOfficeMinistryAgency" then
+      if employer.statedEmployerClass != NaEmployerClass.unstated && employer.statedEmployerClass != NaEmployerClass.publicServiceOfficeMinistryAgency then
         throw "the stated employer class does not confirm employment exclusively in the State public service"
       if data != Json.null && !data.getObj?.isOk then throw "invalid assessment record accompanying the State public-service employment"
       if let .ok stated := data.getObjVal? TaxKernel.K.«method».name then
@@ -162,6 +171,6 @@ def model (original : GlobalModel) : GlobalModel :=
   { original with families := original.families ++ [family], unsupported := fun args input => notes input (original.unsupported args input) }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base, years := models.years.map fun entry => if entry.year == "2026" then model entry else entry }
+  { base := model models.base, years := models.years.map fun entry => if (toString entry.year) == "2026" then model entry else entry }
 
 end NaGlobal.CompensationAssessment

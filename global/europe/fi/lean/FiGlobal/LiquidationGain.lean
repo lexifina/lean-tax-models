@@ -1,6 +1,7 @@
 import FiGlobal.ShareLoss
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FiGlobal.ChargeIds
 
 /-!
 Finland, national corporate tax. EVL 51 d §(2), read with 6 §(1)(1), 6 b §(1)-(3):
@@ -53,7 +54,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if exemption g > 0 && c.oecd == .cit && c.tax == "Yhteisön tulovero" then
+        if exemption g > 0 && c.oecd == .cit && c.isId FiGlobal.ChargeIds.YhteisonTulovero then
           { c with statute := c.statute ++
             "; EVL51d(2),6(1)(1),6b(1)-(3): qualified ordinary fiscal liquidation gain excluded; seller, full share entitlement, absence of recapture and accounting inclusion explicitly supplied" }
         else c }

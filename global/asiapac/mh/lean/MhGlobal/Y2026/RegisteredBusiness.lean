@@ -4,6 +4,7 @@ import MhGlobal.Y2026.Corporate
 import MhGlobal.G2Company5
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MhGlobal.ChargeIds
 
 namespace MhGlobal.Y2026.RegisteredBusiness
 open Lean TaxKernel TaxKernel.Global
@@ -29,7 +30,7 @@ def registeredPeriods : DatedVat :=
 
 def allocatedSupplies (company : Company) (entries : List Charge) : List Charge := Id.run do
   let vat := G2Vat2.vat26_1
-  let supplies := fun (entry : Charge) => entry.tax == vat.name && entry.event == "supplies"
+  let supplies := fun (entry : Charge) => entry.tax == vat.name && entry.isEvent .supplies
   if company.inputs.isEmpty || !entries.any supplies ||
       (company.sales ++ company.inputs).any (fun item => item.net < 0) then return entries
   let total := isum (company.sales.map (·.net))
@@ -52,7 +53,7 @@ def vatRun (args : List String) (g : CanonGlobal) (prior : List Charge) : List C
   return allocatedSupplies view.company entries
 
 def excessNotice (g : CanonGlobal) (entry : Charge) : Option String := do
-  if entry.tax != G2Vat2.vat26_1.name || entry.event != "supplies" || entry.due ≥ 0 then none else
+  if entry.tax != G2Vat2.vat26_1.name || !entry.isEvent .supplies || entry.due ≥ 0 then none else
     if (g.company.sales ++ g.company.inputs).any (fun line => line.net < 0) then
       some "Consumption tax (§§934–938): signed supply amounts do not establish a credit note, period of adjustment or refund. No negative tax payment computed."
     else
@@ -85,7 +86,7 @@ def grossFamilies := Corporate.families.map fun family =>
   { family with run := fun args g prior =>
       if incomeActive g then Corporate.wht26.charges g.company
       else if unresolvedGrossBand g then
-        (family.run args g prior).filter (·.tax != "Gross revenue tax (Net Profit Tax Act 2025 § 6)")
+        (family.run args g prior).filter ((!·.isId MhGlobal.ChargeIds.GrossRevenueTaxNetProfitTaxAct20256))
       else family.run args g prior }
 
 def residentLevies := G2Company5.levies26_1.map fun levy =>

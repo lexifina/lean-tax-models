@@ -118,7 +118,7 @@ def datedFinalWhtFamily (kind : IncomeKind) (name : String) (ps : List DatedRate
       if g.entity == .company then [] else
       (g.incomes.zipIdx.filter (fun (x, _) => x.kind == kind && !x.foreign)).filterMap fun (x, i) =>
         (datedRateOf ps g i).map fun p =>
-          charge .pit name x.amount id (fun y => divR .down (p.rateBp * pos y) BP) (event := s!"income {i + 1} ({kind.name})")
+          charge .pit name x.amount id (fun y => divR .down (p.rateBp * pos y) BP) (event := s!"income {i + 1} ({kind.name})") (record := some i)
             (statute := p.statute) }
 
 def datedFinalWhtNotes (kind : IncomeKind) (name : String) (ps : List DatedRate) (why : String) (g : CanonGlobal) : List String :=
@@ -132,7 +132,7 @@ def datedFinalWhtNotes (kind : IncomeKind) (name : String) (ps : List DatedRate)
 def vatKnownLines (knownTo : String) (g : CanonGlobal) : List Spend :=
   let n := daysInYear g.year
   let k := startDay g.year knownTo
-  (consumptionX g).filterMap fun (s, x) => match dayOfYear? g.year x.date with
+  (consumptionX g).filterMap fun (s, x) => match x.date.dayOfYear? g.year with
     | some d => if d < k then some s else none
     | none => some { s with amount := scaleDays s.amount k n }
 
@@ -141,7 +141,7 @@ def vatKnownToFamily (v : Vat) (statute knownTo : String) : Family :=
     run := fun _ g _ =>
       let n := daysInYear g.year
       let k := startDay g.year knownTo
-      let undated := (consumptionX g).any fun (_, x) => (dayOfYear? g.year x.date).isNone
+      let undated := (consumptionX g).any fun (_, x) => (x.date.dayOfYear? g.year).isNone
       (if g.consumption.isEmpty then [] else
         [v.basketCharge (vatKnownLines knownTo g) (statute ++ (if undated then s!"; {k}/{n} of the undated basket" else ""))])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
@@ -152,10 +152,10 @@ def vatKnownToFamily (v : Vat) (statute knownTo : String) : Family :=
 
 def vatKnownToNotes (name knownTo why : String) (g : CanonGlobal) : List String :=
   let k := startDay g.year knownTo
-  let lines := (consumptionX g).zipIdx.filterMap fun ((s, x), i) => match dayOfYear? g.year x.date with
-    | some d => if k ≤ d then some s!"5111 {name}: basket line {i + 1} ({s.good.name}) dated {x.date}: {why} (grade C)" else none
+  let lines := (consumptionX g).zipIdx.filterMap fun ((s, x), i) => match x.date.dayOfYear? g.year with
+    | some d => if k ≤ d then some s!"5111 {name}: basket line {i + 1} ({s.good.name}) dated {x.date.text}: {why} (grade C)" else none
     | none => none
-  let undated := if (consumptionX g).any (fun (_, x) => (dayOfYear? g.year x.date).isNone) && k < daysInYear g.year
+  let undated := if (consumptionX g).any (fun (_, x) => (x.date.dayOfYear? g.year).isNone) && k < daysInYear g.year
     then [s!"5111 {name}: undated basket lines are charged for {k}/{daysInYear g.year} of the year; the rest of the year: {why} (grade C)"] else []
   let sup := if g.entity == .company && !g.company.sales.isEmpty &&
       (match (g.str? "date").bind (dayOfYear? g.year) with | some d => k ≤ d | none => true)
@@ -164,15 +164,17 @@ def vatKnownToNotes (name knownTo why : String) (g : CanonGlobal) : List String 
 
 /-! ## Excise lines whose rate is not known in a window -/
 
-def winText (validFrom validTo : String) : String :=
-  if validFrom == "" then s!"before {validTo}" else if validTo == "" then s!"from {validFrom}" else s!"from {validFrom} to before {validTo}"
+/-- L057 D5: the window's typed bounds (were ISO text), printed as before. -/
+def winText (validFrom validTo : Option CalDay) : String :=
+  let t (x : Option CalDay) : String := (x.map CalDay.iso).getD ""
+  if validFrom.isNone then s!"before {t validTo}" else if validTo.isNone then s!"from {t validFrom}" else s!"from {t validFrom} to before {t validTo}"
 
-def exciseGapNotes (name : String) (goods : List Good) (validFrom validTo why : String) (g : CanonGlobal) : List String :=
+def exciseGapNotes (name : String) (goods : List Good) (validFrom validTo : Option CalDay) (why : String) (g : CanonGlobal) : List String :=
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     if !goods.contains s.good then none else
     if !(({ good := s.good, validFrom := validFrom, validTo := validTo } : ExciseRule).inWindow g.year x) then none else
-    some (if (dayOfYear? g.year x.date).isSome
-      then s!"5121 {name}: basket line {i + 1} ({s.good.name}) dated {x.date}: {why} (grade C)"
+    some (if (x.date.dayOfYear? g.year).isSome
+      then s!"5121 {name}: basket line {i + 1} ({s.good.name}) dated {x.date.text}: {why} (grade C)"
       else s!"5121 {name}: basket line {i + 1} ({s.good.name}) has no date: the part of the year {winText validFrom validTo}: {why} (grade C)")
 
 /-! ## Checks -/

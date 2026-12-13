@@ -27,7 +27,7 @@ open TaxKernel Lean
 /-- Split `x` by a share for adult 1 in basis points; adult 1 gets the odd unit at 5000 (= `half1`/`half2`). -/
 def shareSplit (x bp : Int) : Int × Int := (x - x * (BP - bp) / BP, x * (BP - bp) / BP)
 
-def shareOf (c : Canon) (k : String) : Int := (c.int? k).getD 5000
+def shareOf (c : HouseholdLine) (k : String) : Int := (c.int? k).getD 5000
 
 /-- Foreldrefradrag cap for `n` children under 12 (SV 2025 § 6-2). -/
 def foreldreCap (n : Nat) : Int := if n = 0 then 0 else foreldreFirst + foreldreNext * ((n : Int) - 1)
@@ -182,7 +182,67 @@ private def fishingBusinessDuesDeduction (year : Nat) (businessIncome : Int) (ra
   if 0 < fixedCap && active && proof && soleClaim && 0 <= priorPayroll &&
       0 < allowed && allowed <= businessIncome then allowed else 0
 
-def persons (c : Canon) : List PersonIn :=
+-- provenance: statute (expected values = numbers printed in the in-force text: skatteloven §§ 6-60, 6-61 (law/sktl_6-61_20261211.txt), §§ 6-19 (2), 6-20 (3) (law/sktl_6-19_20261211.txt), lovdata.no as amended by lov 22. des 2025 nr. 119 from inntektsåret 2026)
+/-- skatteloven § 6-61 (1)-(2) (2026): "Sjøfolk gis fradrag med inntil 30 prosent av inntekten om bord, begrenset til 86 300
+kroner"; work on board "til sammen minst 130 dager i samme inntektsår". Private definitions: anchored here, not in Anchors.lean. -/
+theorem anchor_NOTax26_seafarerDeduction :
+    seafarerDeduction 2026 1000000 (Json.mkObj [("noQualifyingSeafarerDays", toJson (130 : Nat)), ("noQualifyingSeafarerWages", toJson (1000000 : Int))]) = 86300 ∧
+    seafarerDeduction 2026 200000 (Json.mkObj [("noQualifyingSeafarerDays", toJson (200 : Nat)), ("noQualifyingSeafarerWages", toJson (200000 : Int))]) = 200000 * 30 / 100 ∧
+    seafarerDeduction 2026 1000000 (Json.mkObj [("noQualifyingSeafarerDays", toJson (129 : Nat)), ("noQualifyingSeafarerWages", toJson (1000000 : Int))]) = 0 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-61 (2): the 130 days of a year next to the boundary year of a collective agreement (minst 130 dager). -/
+theorem anchor_NOTax26_qualifyingSeafarerBoundary :
+    qualifyingSeafarerBoundary 2026 (Json.mkObj [(TaxKernel.K.«noSeafarerCollectiveBoundary».name, Json.mkObj [("event", toJson "start"), ("adjacentYear", toJson (2027 : Nat)), ("qualifyingDays", toJson (130 : Nat))])]) = true ∧
+    qualifyingSeafarerBoundary 2026 (Json.mkObj [(TaxKernel.K.«noSeafarerCollectiveBoundary».name, Json.mkObj [("event", toJson "start"), ("adjacentYear", toJson (2027 : Nat)), ("qualifyingDays", toJson (129 : Nat))])]) = false := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-60 (1) (2026): fishers "i minst 130 dager" get "fradrag med inntil 30 prosent av netto arbeidsinntekt av
+fisket eller fangsten, begrenset til 160 000 kroner". -/
+theorem anchor_NOTax26_fishingAllowance :
+    fishingAllowance 2026 1000000 = 160000 ∧ fishingAllowance 2026 100000 = 100000 * 30 / 100 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-60 (1): employed fishers, 30 % capped at 160 000 kroner, at least 130 days. -/
+theorem anchor_NOTax26_standaloneFishingDeduction :
+    standaloneFishingDeduction 2026 1000000 false (Json.mkObj [(TaxKernel.K.«noStandaloneFishing».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (130 : Nat)), ("netQualifyingWages", toJson (1000000 : Int))])]) = 160000 ∧
+    standaloneFishingDeduction 2026 1000000 false (Json.mkObj [(TaxKernel.K.«noStandaloneFishing».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (129 : Nat)), ("netQualifyingWages", toJson (1000000 : Int))])]) = 0 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-60 (1): self-employed fishers, 30 % capped at 160 000 kroner, at least 130 days. -/
+theorem anchor_NOTax26_standaloneFishingBusinessDeduction :
+    standaloneFishingBusinessDeduction 2026 1000000 false (Json.mkObj [(TaxKernel.K.«noStandaloneFishingBusiness».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (130 : Nat)), ("netQualifyingBusinessIncome", toJson (1000000 : Int))])]) = 160000 ∧
+    standaloneFishingBusinessDeduction 2026 1000000 false (Json.mkObj [(TaxKernel.K.«noStandaloneFishingBusiness».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (129 : Nat)), ("netQualifyingBusinessIncome", toJson (1000000 : Int))])]) = 0 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-60 (1): wages and business income from fishing together, one cap of 160 000 kroner, at least 130 days. -/
+theorem anchor_NOTax26_combinedFishingDeduction :
+    combinedFishingDeduction 2026 400000 400000 (Json.mkObj [(TaxKernel.K.«noCombinedFishingIncome».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (130 : Nat)), ("netQualifyingWages", toJson (400000 : Int)), ("netQualifyingBusinessIncome", toJson (400000 : Int))])]) = 160000 ∧
+    combinedFishingDeduction 2026 200000 200000 (Json.mkObj [(TaxKernel.K.«noCombinedFishingIncome».name, Json.mkObj [("principalOccupation", toJson true), ("actualQualifyingDays", toJson (129 : Nat)), ("netQualifyingWages", toJson (200000 : Int)), ("netQualifyingBusinessIncome", toJson (200000 : Int))])]) = 0 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-20 (3) (2026): "Fradrag kan samlet gis med inntil 8 700 kroner eller med en forholdsmessig del av dette
+beløpet når fradragsberettiget kontingent er betalt bare for en del av året". -/
+theorem anchor_NOTax26_householdUnionDuesDeduction :
+    householdUnionDuesDeduction 2026 500000 0 (Json.mkObj [(TaxKernel.K.«noTradeUnionDues».name, Json.mkObj [("paidForFullYear", toJson true), ("documentedEligibleDuesPaid", toJson (10000 : Int))])]) = 8700 ∧
+    householdUnionDuesDeduction 2026 500000 0 (Json.mkObj [(TaxKernel.K.«noTradeUnionDues».name, Json.mkObj [("paidForFullYear", toJson false), ("documentedEligibleDuesPaid", toJson (10000 : Int)), (TaxKernel.K.«verifiedEligiblePaidYearFraction».name, Json.mkObj [("numerator", toJson (1 : Int)), ("denominator", toJson (2 : Int))])])]) = 8700 / 2 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- skatteloven § 6-19 (2) (2026), dues to a fishers' trade organisation: "Fradrag kan enten gis med inntil 8 700 kroner eller
+med inntil to promille av samlet utbetalt lønn". -/
+theorem anchor_NOTax26_fishingBusinessDuesDeduction :
+    fishingBusinessDuesDeduction 2026 100000 (Json.mkObj [(TaxKernel.K.«noFishingBusinessDues».name, Json.mkObj [("verifiedActiveStandaloneBusinessFisher", toJson true), ("proofSubmittedByFilingDeadline", toJson true), ("verifiedSoleAssociationDuesClaim", toJson true), ("eligibleUnbookedVesselAndTariffDues", toJson (30000 : Int)), ("priorYearQualifyingPayroll", toJson (0 : Int))])]) = 8700 ∧
+    fishingBusinessDuesDeduction 2026 100000 (Json.mkObj [(TaxKernel.K.«noFishingBusinessDues».name, Json.mkObj [("verifiedActiveStandaloneBusinessFisher", toJson true), ("proofSubmittedByFilingDeadline", toJson true), ("verifiedSoleAssociationDuesClaim", toJson true), ("eligibleUnbookedVesselAndTariffDues", toJson (30000 : Int)), ("priorYearQualifyingPayroll", toJson (10000000 : Int))])]) = 10000000 * 2 / 1000 := by
+  decide
+
+def persons (c : HouseholdLine) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
   let (i1, i2) := sp c.interest "capitalShare1"
@@ -238,8 +298,8 @@ def persons (c : Canon) : List PersonIn :=
   | some a => [a1, mk a 1 i2 d2 b2 g2 r2 di2 p2 gf2 f2 "bsu2" "netWealth2" "alderspensjon2"]
   | none => [a1]
 
-def barnetrygd (c : Canon) : Int := barnetrygdYear * (c.childrenUnder 18 : Int)
-def utvidet (c : Canon) : Int := if c.adults.length = 1 && c.childrenUnder 18 > 0 then utvidetYear else 0
+def barnetrygd (c : HouseholdLine) : Int := barnetrygdYear * (c.childrenUnder 18 : Int)
+def utvidet (c : HouseholdLine) : Int := if c.adults.length = 1 && c.childrenUnder 18 > 0 then utvidetYear else 0
 
 /-- Barnetrygd by year (Stortingets vedtak "Satser for barnetrygd" under barnetrygdloven § 10, in Innst. 14 S, round 5):
 * 2022 (Innst. 14 S (2021–2022) III): "barn i alderen 0 år til og med måneden før fylte 6 år med 20 112 kroner per
@@ -258,9 +318,9 @@ def btChildY (y : Nat) (age : Nat) : Int :=
   else if y = 2023 then (if age < 6 then 2 * 1676 + 4 * 1723 + 6 * 1766 else 2 * 1054 + 4 * 1083 + 6 * 1310)
   else if y = 2024 then (if age < 6 then 21192 else 18120)
   else 0
-def barnetrygdY (c : Canon) : Int :=
+def barnetrygdY (c : HouseholdLine) : Int :=
   (c.children.filter (·.age < 18)).foldl (fun a k => a + btChildY c.year k.age) 0
-def utvidetY (c : Canon) : Int :=
+def utvidetY (c : HouseholdLine) : Int :=
   if c.adults.length = 1 && c.childrenUnder 18 > 0 then
     (if c.year = 2022 then 12648 else if c.year = 2023 then 2 * 1054 + 4 * 2489 + 6 * 2516
      else if c.year = 2024 then 30192 else 0)
@@ -305,7 +365,7 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
    Out.d (k ++ "skattebegrensning") limit,
    Out.d (k ++ "bsuCredit") bsu, Out.d (k ++ "totalTax") total]
 
-def out (oecd : Bool) (c : Canon) : Out :=
+def out (oecd : Bool) (c : HouseholdLine) : Out :=
   let ps := persons c
   let hasPartYearDues := ((TaxKernel.K.«adults».arr c.raw).toList.zip ps).any fun (raw, person) =>
     let dues := (raw.getObjVal? TaxKernel.K.«noTradeUnionDues».name).toOption.getD Json.null

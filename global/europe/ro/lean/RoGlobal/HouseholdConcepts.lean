@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -467,19 +472,19 @@ private def mixedVehicleExempt (adult : Json) : Bool :=
     (facts.getObjValAs? Bool "fullDeductionException").toOption == some false
 
 def rules25 : List Rule := [
-  { key := "companyCarListPrice", who := .adult, name := "Avantaj din folosirea în scop personal a vehiculului pus la dispoziție de angajator",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Avantaj din folosirea în scop personal a vehiculului pus la dispoziție de angajator",
     statute := "Codul fiscal art. 76 alin. (3) lit. a); HG nr. 1/2016 Normele metodologice Titlul IV pct. 12 alin. (5) lit. a) (1,7 % din valoarea de intrare a vehiculului pentru fiecare lună = 20,4 % anual); Codul fiscal art. 139 alin. (1), art. 157 alin. (1), art. 220^4 alin. (1)",
     taxable := fun adult _ => if mixedVehicleExempt adult then 0 else bp (TaxKernel.K.«companyCarListPrice».int adult) 2040,
-    acts := [.add "wages" .income] },
-  { key := "childInvestmentIncome", who := .child, name := "Impozitul copilului pe dobânzi",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Impozitul copilului pe dobânzi",
     statute := "Codul fiscal art. 59 alin. (1) lit. a) (contribuabili), art. 91 lit. b), art. 97 alin. (1) (impozit final de 10 % prin reținere la sursă pe veniturile din dobânzi)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Impozitul și contribuțiile copilului pe salariu",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impozitul și contribuțiile copilului pe salariu",
     statute := "Codul fiscal art. 59 alin. (1) lit. a), art. 76, art. 78, art. 139, art. 157",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25 ++ [
-  { key := "pensionContributions", who := .household, name := "Deducerea contribuțiilor la fonduri de pensii facultative",
+  { key := TaxKernel.K.«pensionContributions», who := .household, name := "Deducerea contribuțiilor la fonduri de pensii facultative",
     statute := "Codul fiscal art. 78 alin. (2) lit. a) (iii) (ANAF consolidated text, received 28 November 2026): contribuțiile la fondurile de pensii facultative potrivit Legii nr. 204/2006, suportate de angajați, «care la nivelul anului să nu se depășească echivalentul în lei al sumei de 400 euro», are deducted from the wage tax base; the euro is taken at 4.9741 lei (the rate already used in this model), household key roEurLeiX10000 to state another",
     taxable := fun h _ => if ((TaxKernel.K.«adults».arr h).toList).any (fun a => TaxKernel.K.«wages».int a > 0) then
         0 - min (pos (TaxKernel.K.«pensionContributions».int h)) (400 * (if TaxKernel.K.«roEurLeiX10000».int h > 0 then TaxKernel.K.«roEurLeiX10000».int h else 49741) / 10000) else 0,

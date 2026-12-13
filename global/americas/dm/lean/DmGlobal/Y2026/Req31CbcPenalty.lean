@@ -284,3 +284,12 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard totalDue { breach := true, daysAfterNoticeDue := 30, breachRemedied := false, initialPenaltyPaid := true, dailyTrigger := .s17_3d } == 10000
 
 end DmGlobal.Y2026.Req31CbcPenalty
+
+-- B6 statute tests: begin (US dollars; expected values from the anchored threshold (DmGlobal/Anchors.lean); not the model's output)
+/- Income Tax (Country-by-Country Reporting) Act 4 of 2025 s. 2 (1): an MNE group with consolidated group revenue below USD 850 000 000 in the preceding year is an excluded
+   group: 849 999 999 excluded; 850 000 000 not excluded; not given: not excluded. -/
+-- provenance: statute (Income Tax (Country-by-Country Reporting) Act 4 of 2025 s. 2 (1) "Excluded MNE Group": revenue "of less than eight hundred and fifty million United States dollars", via anchor anchor_DmGlobal_Y2026_Req31CbcPenalty_mneThresholdUsd)
+#guard DmGlobal.Y2026.Req31CbcPenalty.isExcludedGroup { consolidatedGroupRevenueUsd := 849999999 } == true
+#guard DmGlobal.Y2026.Req31CbcPenalty.isExcludedGroup { consolidatedGroupRevenueUsd := 850000000 } == false
+#guard DmGlobal.Y2026.Req31CbcPenalty.isExcludedGroup {} == false
+-- B6 statute tests: end

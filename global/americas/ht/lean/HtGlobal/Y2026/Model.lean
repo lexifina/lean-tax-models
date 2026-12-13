@@ -85,8 +85,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -169,8 +169,8 @@ def model27 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -178,11 +178,19 @@ def model27 : GlobalModel :=
       | some (own, buy) => m.unsupported args ((buy.orElse fun _ => own).getD g) }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model27.year == "2027"
+#guard model27.year == 2027
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (HtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+/- Pins of the décret 1979 art. 2 bands (as amended 2015): whole valeur locative at the band rate, rounded down.
+50,000 x 6 % = 3,000; 50,001 x 7 % = 3,500.07 -> 3,500; 100,000 x 7 % = 7,000; 100,001 x 8 % = 8,000.08 -> 8,000;
+150,000 x 8 % = 12,000; 150,001 x 9 % = 13,500.09 -> 13,500; 200,000 x 9 % = 18,000; 200,001 x 10 % = 20,000.1 -> 20,000. -/
+-- provenance: statute (DGI page «Contribution Foncière des Propriétés Bâties», décret du 5 avril 1979 art. 2 as amended by the décret du 28 septembre 2015: «Jusqu'à 50,000.00 gdes 6%; ... Plus de 200,000.00 gdes 10%»)
+#guard ((cfpb26.run [] { id := "h", household := { id := "h" }, assets :=
+    [50000, 50001, 100000, 100001, 150000, 150001, 200000, 200001].map (fun v => { kind := .realEstate, value := 3000000, annualValue := v }) } []).map (·.due))
+  == [3000, 3500, 7000, 8000, 12000, 13500, 18000, 20000]
 
 end HtGlobal.Y2026
 

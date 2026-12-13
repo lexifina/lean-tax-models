@@ -48,7 +48,7 @@ def vatF : Family := vatFamily "General Consumption Tax" vat vatStatute .vat .ce
 /-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
-  { name := "import duty and environmental levy", country := "JM", vatOf := some vat,
+  { name := "import duty and environmental levy", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.JM), vatOf := some vat,
     lines := [{ hs := "1006.30", adValoremBp := 2550, statute := "1006.30 (all national lines) ID 25 %; environmental levy 0.5 %" },
       { hs := "2202.10", adValoremBp := 2050, statute := "2202.10.10/.90 ID 20 %; environmental levy 0.5 %" },
       { hs := "2402.20", adValoremBp := 4050, statute := "2402.20.00 ID 40 % (the special consumption tax per stick is an excise, P1); environmental levy 0.5 %" },
@@ -59,7 +59,7 @@ def tariff : TariffRule :=
       { hs := "8517.13", adValoremBp := 2050, statute := "8517.13.00 ID 20 %; environmental levy 0.5 %" },
       { hs := "8528.72", adValoremBp := 2050, statute := "8528.72.00.10/.20 ID 20 %; environmental levy 0.5 %" }],
     otherBp := -1,
-    preferences := [{ name := "CARICOM (Revised Treaty of Chaguaramas, Chapter Five: no import duty on goods of Community origin; the environmental levy still applies)", partners := ["AG", "BS", "BB", "BZ", "DM", "GD", "GY", "HT", "KN", "LC", "MS", "SR", "TT", "VC"], rateBp := 50, statute := "Revised Treaty of Chaguaramas Chapter Five; JCA tariff ENVL column" }],
+    preferences := [{ name := "CARICOM (Revised Treaty of Chaguaramas, Chapter Five: no import duty on goods of Community origin; the environmental levy still applies)", partners := [TaxKernel.Global.Iso3166.AG, TaxKernel.Global.Iso3166.BS, TaxKernel.Global.Iso3166.BB, TaxKernel.Global.Iso3166.BZ, TaxKernel.Global.Iso3166.DM, TaxKernel.Global.Iso3166.GD, TaxKernel.Global.Iso3166.GY, TaxKernel.Global.Iso3166.HT, TaxKernel.Global.Iso3166.KN, TaxKernel.Global.Iso3166.LC, TaxKernel.Global.Iso3166.MS, TaxKernel.Global.Iso3166.SR, TaxKernel.Global.Iso3166.TT, TaxKernel.Global.Iso3166.VC], rateBp := 50, statute := "Revised Treaty of Chaguaramas Chapter Five; JCA tariff ENVL column" }],
     mfnIfOriginUnknown := true,
     statute := "Customs Act and the Customs Tariff (CARICOM CET with Jamaica's national lines) as published by the Jamaica Customs Agency, integrated tariff based on HS 2022 effective 25 Sep 2024 (in force on 1 Jan 2025) and 6 Oct 2025 (the same rates on every line used): columns ID (import duty) and ENVL (environmental levy 0.5 %)" }
 
@@ -68,11 +68,11 @@ def customsF : Family := customsFamily [tariff] "5123 customs import duties (JCA
 /-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
-    let hs := (hsNormalize c.hsRaw).getD ""
-    if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
-    let o := if c.origin == "" then "not given" else c.origin
+    let hs := (c.hsRaw.code?).getD ""
+    if !(x.imported || c.origin != TaxKernel.Global.OriginIn.absent) || tariff.isDomestic c || !tariff.takesGood s.good then [] else
+    let o := if c.origin == TaxKernel.Global.OriginIn.absent then "not given" else c.origin.text
     let pre := s!"5120 import duty and environmental levy: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
-    (if ["DO", "CR", "CU", "CO", "VE"].contains c.origin then [pre ++ "a CARICOM bilateral agreement with this origin may give a lower rate; not modelled, MFN booked (grade C)"] else [])
+    (if (c.origin.isOneOf [TaxKernel.Global.Iso3166.DO, TaxKernel.Global.Iso3166.CR, TaxKernel.Global.Iso3166.CU, TaxKernel.Global.Iso3166.CO, TaxKernel.Global.Iso3166.VE]) then [pre ++ "a CARICOM bilateral agreement with this origin may give a lower rate; not modelled, MFN booked (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g
 

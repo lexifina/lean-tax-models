@@ -33,13 +33,13 @@ def ontStatute26 : String :=
 
 def ontario26 (co : Company) : Charge :=
   { charge .cit "Ontario corporate income tax" ((ontario co).beforeLosses co) (fun _ => (ontario co).taxableProfit co)
-      (fun _ => ontTax26 co) (statute := ontStatute26) with level := .state }
+      (fun _ => ontTax26 co) (statute := ontStatute26) (chargeId := some CaGlobal.ChargeIds.OntarioCorporateIncomeTax) with level := .state }
 
 /-- the 2025 family: the Ontario charge at the 2026 rules, the others citing the 2026 evidence -/
 def citF26 : Family :=
   { citF with
     run := fun a g p => (citF.run a g p).map fun ch =>
-      if ch.tax.startsWith "Ontario" then ontario26 g.company else { ch with statute := ch.statute ++ fedEv } }
+      if ch.isId CaGlobal.ChargeIds.OntarioCorporateIncomeTax then ontario26 g.company else { ch with statute := ch.statute ++ fedEv } }
 
 def families : List Family := [citF26]
 

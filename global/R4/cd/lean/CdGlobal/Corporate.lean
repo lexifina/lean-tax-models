@@ -2,6 +2,7 @@ import R4Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import CdGlobal.FamilyIds
 
 /-!
 # DR Congo 2025: corporate income tax (1200) and withholding (generated from `R4/specs/cd.json`)
@@ -15,6 +16,10 @@ art. 83 al. 2 (see the CIT entry): 14 % on payments for services of any kind sup
 
 namespace CdGlobal
 open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D9): the royalty withholding (Code des impôts art. 13 8°), which the 2026 model drops (Loi 23/053); typed, never printed (`Charge.toJson_withIdOpt`). -/
+def royaltyWhtId : ChargeId := ⟨"cd.wht.royalty.art13-8"⟩
+
 
 def citR : CorpRegime :=
   { name := "Impôt professionnel sur les bénéfices", sched := Schedule.flat 3000, lossFull := -1, lossExcessBp := 10000 }
@@ -48,7 +53,7 @@ def whtR : Wht :=
     rules := [{ kind := .services, rateBp := 1400, statute := "art. 83 al. 2 (14 %)" },
               { kind := .dividend, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 1°, art. 26 (impôt mobilier 20 %)" },
               { kind := .interest, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 3°, art. 26 (impôt mobilier 20 % on interest on capital borrowed by DRC companies)" },
-              { kind := .royalty, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 8°, art. 26 (20 % of the net royalty; charges fixed at 30 % of the gross absent evidence: 14 % of the gross)" }] }
+              { kind := .royalty, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 8°, art. 26 (20 % of the net royalty; charges fixed at 30 % of the gross absent evidence: 14 % of the gross)", chargeId := some royaltyWhtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
@@ -76,11 +81,11 @@ def corporateWhtCharges (g : CanonGlobal) : List Charge :=
     | some taxable =>
       let st := match whtR.ruleFor p with | some r => r.statute | none => noWhtRule
       let netPayment := { p with amount := taxable }
-      [charge (if p.toCompany then .cit else .pit)
+      [(charge (if p.toCompany then .cit else .pit)
         "Impôt mobilier sur les redevances" p.amount (fun _ => taxable)
         (fun _ => whtR.amount netPayment)
         (event := s!"payment {i + 1} ({p.kind.name})")
-        (bearer := .withheld) (statute := st)]
+        (bearer := .withheld) (statute := st)).withIdOpt (match whtR.ruleFor p with | some r => r.chargeId | none => some noWhtRuleId)]
 
 def documentedRoyaltyNotes (g : CanonGlobal) : List String :=
   g.company.paymentsAbroad.zipIdx.filterMap fun (p, i) =>
@@ -102,8 +107,10 @@ def royaltyT : CanonGlobal :=
 #guard ((corporateWhtCharges royaltyT).map (·.base)) == [1000000]
 #guard ((corporateWhtCharges royaltyT).map (·.relieved)) == [700000]
 #guard ((corporateWhtCharges royaltyT).map (·.due)) == [140000]
+-- L057 (reviewer D9): the royalty charge carries the rule's typed id (the 2026 model drops it by this id)
+#guard ((corporateWhtCharges royaltyT).map (·.isId royaltyWhtId)) == [true]
 def corporate : Family :=
-  { name := "1200 Impôt professionnel sur les bénéfices", covers := [.cit],
+  { name := "1200 Impôt professionnel sur les bénéfices", id := some CdGlobal.FamilyIds.fam1200ImpotProfessionnelSurLesBenefices, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Code des impôts 2023, Ordonnance-loi 69/009 art. 83 (30 %, as amended to LF 18/025)" (step := 1)] ++ corporateWhtCharges g }
 
 def corporateNotes (g : CanonGlobal) : List String :=

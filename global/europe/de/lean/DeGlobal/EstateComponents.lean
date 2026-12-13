@@ -29,12 +29,15 @@ def replaceField (j : Json) (key : String) (v : Json) : Json :=
 def estateCosts (raw : Json) : Int :=
   if TaxKernel.K.«deEstateLawYear».int raw 2025 == 2020 then 10300 else 15000
 
+/-- ErbStG § 13d (1): "mit 90 Prozent ihres Werts anzusetzen" (percent). -/
+def wohnAnsatzPct13d : Int := 90
+
 def propertyNet (r : Json) : Option Int :=
   if !TaxKernel.K.«qualifiedResidentialProperty».bool r false then none else
     let value := pos (TaxKernel.K.«propertyValue».int r)
     let usufruct := if TaxKernel.K.«usufructIncludedInValue».bool r false then 0
                     else pos (TaxKernel.K.«usufructCapital».int r)
-    some (divR .down (pos (value - pos (TaxKernel.K.«specificDebt».int r) - usufruct) * 90) 100)
+    some (divR .down (pos (value - pos (TaxKernel.K.«specificDebt».int r) - usufruct) * wohnAnsatzPct13d) 100)
 
 def businessAsset (a : Json) : Json :=
   if !TaxKernel.K.«eligibleBusiness».bool a false then a else
@@ -81,6 +84,16 @@ def distributionComponent (raw r : Json) : Option Int :=
       (pos (property + pos (TaxKernel.K.«cash».int r) - pos (TaxKernel.K.«specificDebt».int r) - costs) * num) den
     some (pos (netShare - exemption + nonDeductibleDebt))
 
+/-- ErbStG § 13c (1) S. 1: the limit "von 26 Millionen Euro". -/
+def grenze13c : Int := 26000000
+/-- ErbStG § 13c (1) S. 1: "um jeweils einen Prozentpunkt für jede vollen 750 000 Euro". -/
+def schritt13c : Int := 750000
+/-- ErbStG § 13c (1) S. 2: "ab einem Erwerb ... in Höhe von 90 Millionen Euro ein Verschonungsabschlag nicht mehr gewährt". -/
+def optionEnde13c : Int := 90000000
+/-- ErbStG § 13a (1) S. 1: "zu 85 Prozent steuerfrei (Verschonungsabschlag)"; § 13a (10) Nr. 1: "100 Prozent" (percent). -/
+def regelPct13a : Int := 85
+def optionPct13a : Int := 100
+
 /-- ErbStG §13c(1),(2): conditional initial relief on stated eligible
 business valuations; aggregate includes the earlier gifts at their earlier
 values. Each full 750,000 EUR above 26 million reduces relief by one percentage
@@ -92,13 +105,13 @@ def largeBusinessComponent (r : Json) : Option Int :=
   let aggregate := TaxKernel.K.«aggregateEligibleValue».int r 0
   let option := TaxKernel.K.«optionRelief».bool r false
   if v < 0 || aggregate < v || !TaxKernel.K.«eligibleReliefAssessment».bool r false then none else
-    if aggregate <= 26000000 then
+    if aggregate <= grenze13c then
       if option then some 0 else
-        if v < 3000000 then none else some (v - divR .down (v * 85) 100)
+        if v < 3000000 then none else some (v - divR .down (v * regelPct13a) 100)
     else
-      let reduction := divR .down (aggregate - 26000000) 750000
-      let rate := if option && aggregate >= 90000000 then 0
-                  else pos ((if option then 100 else 85) - reduction)
+      let reduction := divR .down (aggregate - grenze13c) schritt13c
+      let rate := if option && aggregate >= optionEnde13c then 0
+                  else pos ((if option then optionPct13a else regelPct13a) - reduction)
       some (v - divR .down (v * rate) 100)
 
 def amount (raw r : Json) : Option Int :=
@@ -151,7 +164,7 @@ def amount2026 (r : Json) : Option Int :=
       TaxKernel.K.«propertyCountry».str r != "DE" ||
       (r.getObjValAs? Int "specificDebt").toOption != some 0 ||
       (r.getObjValAs? Int "usufructCapital").toOption != some 0 then none
-    else some (v * 9 / 10)
+    else some (v * wohnAnsatzPct13d / 100)
   | _ => none
 
 def componentJson2026 (raw r : Json) : Json :=
@@ -166,7 +179,7 @@ def componentJson2026 (raw r : Json) : Json :=
         "ErbStG §§13a(1),(3)-(10),13b(2),13c(1),(2),37; 2026 conditional initial component on certified eligible values, same-transferor history and irrevocable application; earlier-acquisition reassessment, later compliance and final tax separate"
       else "ErbStG §13d(1)-(3),§37(12),(21); 2026 certified German residential rental property value, no debt, usufruct or transfer/partition adjustment; initial value component, not final tax"))])
 
-def attach (c : Canon) (out : Json) : Json :=
+def attach (c : HouseholdLine) (out : Json) : Json :=
   let requests := TaxKernel.K.«deEstateComponentRequests».arr c.raw
   if c.year == 2026 && !requests.isEmpty then
     replaceField out "deEstateComponents" (Json.arr (requests.map (componentJson2026 c.raw)))
@@ -195,8 +208,17 @@ def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem attach_empty (c : Canon) (out : Json)
+theorem attach_empty (c : HouseholdLine) (out : Json)
     (h : (TaxKernel.K.«deEstateComponentRequests».arr c.raw).isEmpty = true) : attach c out = out := by
   simp [attach, h]
 
 end DeGlobal.EstateComponents
+
+-- B6 statute tests: begin (euros; expected values by arithmetic from the anchored lump sum (DeGlobal/Anchors.lean) and the quoted ErbStG provisions; not the model's output)
+/- ErbStG § 10 (5) Nr. 3 S. 2: estate costs 15 000 euros without proof (deaths from 2023); § 13d: 10 % of let
+   residential property exempt. Heir of one half: property 1 000 000 (half received: 500 000), cash 100 000, no debt:
+   with the lump sum (1 100 000 - 15 000) / 2 = 542 500 less 50 000 = 492 500; without it 550 000 - 50 000 = 500 000. -/
+-- provenance: statute (ErbStG § 10 (5) Nr. 3, via anchor anchor_DeGlobal_EstateComponents_estateCosts; § 13d (1))
+#guard DeGlobal.EstateComponents.distributionComponent (Lean.Json.mkObj []) (Lean.Json.mkObj [("qualifiedResidentialProperty", true), ("shareNum", 1), ("shareDen", 2), ("propertyValue", 1000000), ("propertyReceivedValue", 500000), ("cash", 100000), ("includeEstateCostAllowance", true)]) == some 492500
+#guard DeGlobal.EstateComponents.distributionComponent (Lean.Json.mkObj []) (Lean.Json.mkObj [("qualifiedResidentialProperty", true), ("shareNum", 1), ("shareDen", 2), ("propertyValue", 1000000), ("propertyReceivedValue", 500000), ("cash", 100000)]) == some 500000
+-- B6 statute tests: end

@@ -37,13 +37,13 @@ def builtWithoutValue (g : CanonGlobal) : Bool :=
   g.assets.any fun a => (a.kind == .home || a.kind == .realEstate) && decide (a.annualValue < 0)
 
 /-- A final flat withholding on the household's extra domestic income items of one kind (1100). -/
-def finalWhtFamily (kind : IncomeKind) (name : String) (rateBp : Int) (statute : String) : Family :=
+def finalWhtFamily (kind : IncomeKind) (name : String) (rateBp : Int) (statute : String) (chargeId : Option ChargeId := none) : Family :=
   { name := s!"1100 {name}", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
       (g.incomes.zipIdx.filter (fun (x, _) => x.kind == kind && !x.foreign)).map fun (x, i) =>
-        charge .pit name x.amount id (fun y => divR .down (rateBp * pos y) BP) (event := s!"income {i + 1} ({kind.name})")
-          (statute := statute) }
+        charge .pit name x.amount id (fun y => divR .down (rateBp * pos y) BP) (event := s!"income {i + 1} ({kind.name})") (record := some i)
+          (statute := statute) (chargeId := chargeId) }
 
 def testAssets : List Asset := [{ kind := .home, value := 1000000, annualValue := 60000 }, { kind := .land, value := 200000 }]
 

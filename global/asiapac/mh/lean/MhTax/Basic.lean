@@ -79,7 +79,7 @@ def person (reading : String) (usc cap : Bool) (a : Adult) : Person :=
   let w := pos a.wages
   { wages := w, tax := if usc then divR .down (usContractorRate * w) BP else wageTax reading w, ss := ssEmployee cap w }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let reading := (c.str? "mhReading").getD "certification"
   let usc := (c.bool? "mhUSContractor").getD false
   let cap := (c.str? "mhSSCap").getD "quarter" != "none"

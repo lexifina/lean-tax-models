@@ -40,6 +40,10 @@ def wht : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
+/-- ITA 2007 s DI 5(1) (inserted with effect 22 May 2025, amended 30 March 2026): deduction "0.2 × (expenditure −
+contribution)" = 20 %. -/
+def investmentBoostPct : Int := 20
+
 /-- Investment Boost (Income Tax Act 2007 subpart DI, in force 22 May 2025), as set out by Inland Revenue, "New assets -
 Investment Boost" (ird.govt.nz, pages last updated 8 December 2025 and 31 March 2026): "From 22 May 2025, businesses can
 claim 20% of the cost of new assets as an expense, then claim depreciation as usual on the remaining 80%"; "There is no
@@ -50,7 +54,7 @@ before the deduction. Income on a later change of use is not modelled. -/
 def investmentBoost (g : CanonGlobal) : Int :=
   if g.entity != .company || g.year < 2026 then 0 else
   let c := TaxKernel.K.«nzInvestmentBoostCost».int (g.raw.getObjValD TaxKernel.K.«company».name) 0
-  if c > 0 then c * 20 / 100 else 0
+  if c > 0 then c * investmentBoostPct / 100 else 0
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -73,5 +77,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000 } == 300
 #guard wht.amount { kind := .interest, amount := 1000 } == 150
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
+
+/- O6C probe pins. Investment Boost: 0.2 x 1,234,567 = 246,913.4 -> 246913 (rounded down). NRWT: 0.3 x 7,654,321 =
+2,296,296.3 -> 2296296; 0.15 x 7,654,321 = 1,148,148.15 -> 1148148. -/
+-- provenance: statute (law/ita2007_di05_mirror.md, ITA 2007 s DI 5(1) in force 2026: "0.2 × (expenditure − contribution)")
+def o6cIb : CanonGlobal :=
+  { id := "h", household := default, entity := .company, year := 2026,
+    raw := Lean.Json.mkObj [(TaxKernel.K.«company».name, Lean.Json.mkObj [(TaxKernel.K.«nzInvestmentBoostCost».name, (1234567 : Int))])] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard investmentBoost o6cIb == 246913
+-- provenance: statute (law/nz_ita2007_RF7-RF9_v20260101.txt sha256 e02b75e3da71f3bc...: s RF 7(2) "0.15", s RF 8(2) "0.3"; version 1 January 2026)
+#guard (wht.amount { kind := .dividend, amount := 7654321 }, wht.amount { kind := .interest, amount := 7654321 }, wht.amount { kind := .royalty, amount := 7654321 }) == (2296296, 1148148, 1148148)
 
 end NzGlobal.Corporate

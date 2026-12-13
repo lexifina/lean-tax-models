@@ -63,4 +63,11 @@ def avdNotes26 (g : CanonGlobal) : List String :=
 #guard avdOn26 .realEstate (some 20260226) 50000000 == some 2125000
 #guard avdOn26 .home none 200000000 == none
 
+-- O3C literal pins: begin
+-- provenance: statute (IRD AVD FAQ fetched 13.12.2026, law/hk_ird_avd_faq_20261213.htm, from 26.2.2026: "$100,000,001 to $109,574,470 | $4,250,000+30% of the excess over $100,000,000", above 6.5 %; expected values by hand)
+-- 100,000,001 -> 4,250,000 + up(0.3) = 4,250,001; 109,574,471 -> up(6.5 % = 7,122,340.6) = 7,122,341
+#guard avd26 100000001 == 4250001
+#guard avd26 109574471 == 7122341
+-- O3C literal pins: end
+
 end CnhkGlobal.Y2026

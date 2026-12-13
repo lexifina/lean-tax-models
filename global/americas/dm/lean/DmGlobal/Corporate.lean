@@ -52,12 +52,12 @@ def chContinuedEffect : String :=
 def treatyWht : StateWht :=
   { name := wht.name, round := wht.round,
     rules := ((wht.rules.filter (fun r => r.kind == .dividend)).map fun r =>
-                ({ rule := r, tests := [.inStates ["LC"], .treaty false], ifUnknown := .general } : StateRule))
+                ({ rule := r, tests := [.inStates [TaxKernel.Global.Iso3166.LC], .treaty false], ifUnknown := .general } : StateRule))
              ++ [{ rule := { kind := .dividend, rateBp := 0,
                              statute := "S.R.O. 6/2008, Schedule CARICOM Agreement Article 11(1)-(5): ordinary dividends to a resident of another Member State; The rate of tax on the gross dividends shall be zero per cent.; CARICOM depositary ratification register: Dominica June 19, 1996; Saint Lucia May 22, 1995; applies in 2025/2026 (Articles 1, 27-28)" },
-                   tests := [.inStates ["LC"]], ifUnknown := .general }]
+                   tests := [.inStates [TaxKernel.Global.Iso3166.LC]], ifUnknown := .general }]
              ++ ((wht.rules.filter (fun r => r.kind == .royalty || r.kind == .services)).map fun r =>
-                   ({ rule := r, tests := [.inStates ["CH"], .treaty false], ifUnknown := .general } : StateRule))
+                   ({ rule := r, tests := [.inStates [TaxKernel.Global.Iso3166.CH], .treaty false], ifUnknown := .general } : StateRule))
              -- 2025/2026, SR 0.672.936.711, Art. VII(1): "Les droits de licence ...
              -- sont exonérés de l'impôt dans l'autre territoire"; 0 bp, subject to (2),(4),(6).
              -- Art. III(2): "Les bénéfices industriels ou commerciaux d'une entreprise suisse
@@ -69,13 +69,13 @@ def treatyWht : StateWht :=
              -- HTML SHA-256: 97e2cb5b3cfbe23f9ad88b99ef5eca1654e345cedaaf17636cc79edb379da409
              ++ [{ rule := { kind := .royalty, rateBp := 0,
                              statute := chContinuedEffect ++ "; " ++ "SR 0.672.936.711 Art. VII(1),(2),(4),(6), notes 20/26 August 1963 Annex II(1), III(c): Les droits de licence ... sont exonérés de l'impôt dans l'autre territoire; ordinary licensed rights, beneficial owner, excluding natural-resource payments, excess consideration and income attributable to a payer-state permanent establishment; 2025/2026" },
-                   tests := [.inStates ["CH"]], ifUnknown := .general },
+                   tests := [.inStates [TaxKernel.Global.Iso3166.CH]], ifUnknown := .general },
                  { rule := { kind := .services, rateBp := 0,
                              statute := chContinuedEffect ++ "; " ++ "SR 0.672.936.711 Art. III(2), II(1)(l), notes 20/26 August 1963 Annex II(1): Les bénéfices industriels ou commerciaux d'une entreprise suisse ne sont pas soumis à l'impôt ... à moins ... un établissement stable; ordinary enterprise services, excluding income attributable to a payer-state permanent establishment; 2025/2026" },
-                   tests := [.inStates ["CH"]], ifUnknown := .general }]
+                   tests := [.inStates [TaxKernel.Global.Iso3166.CH]], ifUnknown := .general }]
              ++ ((wht.rules.filter (fun r => r.kind == .dividend || r.kind == .interest)).map fun r =>
                    ({ rule := { r with statute := chContinuedEffect ++ "; " ++ r.statute ++ "; SR 0.672.936.711 notes 20/26 August 1963 Annex III(b): aux territoires autres que les Barbados, l'art. VI est supprime; III(c): la mention des interets dans l'art. VII ... est supprimee; ordinary Dominica withholding remains, 2025/2026" },
-                      tests := [.inStates ["CH"]], ifUnknown := .general } : StateRule))
+                      tests := [.inStates [TaxKernel.Global.Iso3166.CH]], ifUnknown := .general } : StateRule))
              ++ wht.rules.map StateRule.plain }
 
 -- S.R.O. 6/2008 Article 11(5): "The rate of tax on gross dividends from
@@ -119,7 +119,7 @@ def treatyCharges (g : CanonGlobal) : List Charge :=
     let zeroRate := match (whtPick p x treatyWht.rules).1 with
       | .rule r _ => r.rateBp == 0
       | _ => false
-    if x.recipientState == "CH" && zeroRate then
+    if x.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CH) && zeroRate then
       let taxable := chTaxablePayment g i p
       if taxable > 0 then
         let general := wht.chargeOf { p with amount := taxable } i

@@ -149,4 +149,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard absent.length == 0
 
+/- 237 m2: bands 90*300 + 110*400 + 37*600 = 93 200 bp-m2; x 78 TJS x coef 10/10 / 100 000 = 726.96 -> 726 (down);
+Khujand coef 0.8: 93 200 x 78 x 8 / 100 000 = 581.56 -> 581. -/
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): art. 348(1)1) "то 90 метри мураббаъ - 3 фоиз; аз 90 то 200 - 4 фоиз; зиёда аз 200 - 6 фоиз"; art. 348(2) coefficients Dushanbe 1, Khujand 0.8; indicator 78 (Budget Law 2026 art. 24(1))
+#guard realTaxAt 78 "dushanbe" 237 == 726
+#guard realTaxAt 78 "khujand" 237 == 581
+
 end TjGlobal.Property

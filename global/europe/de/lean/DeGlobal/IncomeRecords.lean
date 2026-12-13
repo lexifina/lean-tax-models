@@ -52,14 +52,14 @@ def baselineEntity (g : CanonGlobal) : CanonGlobal :=
     (((TaxKernel.K.«incomes».arr g.raw).toList.filter (fun j => !included (parseIncome j).kind)).toArray))
   { g with incomes := g.incomes.filter (fun i => !included i.kind), raw := raw }
 
-def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def routed (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let full := m.route g
   let raw := eraseKey full.raw privateKey
   if !active g then { full with raw := raw } else
     let base := m.route (baselineEntity g)
     { full with raw := raw.setObjVal! privateKey (eraseKey base.raw privateKey) }
 
-def pit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+def pit (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   let full := m.pit args c
   match c.raw.getObjVal? privateKey with
   | .ok raw =>
@@ -106,7 +106,7 @@ def recordDue (m : GlobalModel) (full base : Json) : Int :=
     let residual := previous - amount
     match (m.pitCharges base).filter (fun c => c.oecd == .pit) with
     | c :: _ =>
-      if c.tax == "incomeTax" && c.level == .central && c.bearer == .entity && c.due > 0 &&
+      if c.isId legacyIncomeTaxId && c.level == .central && c.bearer == .entity && c.due > 0 &&
         c.credit == 0 && c.base == c.due && c.relieved == c.due &&
         c.gross == c.due && c.due + residual >= 0 &&
         pitTotal m full == jsonIncomeTax full && pitTotal m base == jsonIncomeTax base then amount else previous

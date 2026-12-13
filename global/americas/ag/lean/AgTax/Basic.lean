@@ -56,7 +56,7 @@ def mb (a : Adult) : Int :=
   if a.age < 16 then 0 else if a.age < 60 then mbUnder60.amount a.wages
   else if a.age < 70 then mb60to70.amount a.wages else 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let isPublic := c.str? "agSector" = some "public"
   let s := sumInts (c.adults.map (ss isPublic))
   let m := sumInts (c.adults.map mb)

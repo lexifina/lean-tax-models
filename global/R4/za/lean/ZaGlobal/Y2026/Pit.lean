@@ -124,7 +124,7 @@ def csgStatusOk (j : Lean.Json) : Bool :=
 def csgJsonResidentOk (j : Lean.Json) : Bool :=
   TaxKernel.K.«resident».bool j true && TaxKernel.K.«taxResident».bool j true && !TaxKernel.K.«nonResident».bool j false && csgStatusOk j
 
-def csgAmount26 (c : Canon) (js : Array Lean.Json) (taxes : List Int) (it ss : Int) : Int :=
+def csgAmount26 (c : HouseholdLine) (js : Array Lean.Json) (taxes : List Int) (it ss : Int) : Int :=
   let qualChildren : Nat := (c.children.filter fun ch => ch.age < 18).length
   if qualChildren == 0 || !csgJsonResidentOk c.raw then 0
   else
@@ -155,7 +155,7 @@ def csgAmount26 (c : Canon) (js : Array Lean.Json) (taxes : List Int) (it ss : I
               decide (2 * ownNet + sharedNet < 2 * csgThreshold26)
     if eligible then (qualChildren : Int) * csgAnnual26 else 0
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let js := TaxKernel.K.«adults».arr c.raw
@@ -190,7 +190,7 @@ def k26 : Country :=
 def evidence : String :=
   "2027 year of assessment (1.3.2026-28.2.2027): SARS Rates of Tax for Individuals, 2027 tax year (page of 28.10.2026; Budget 2026, Rates Bill B34-2026, Income Tax Act s. 5 (2)): 18 % through R245 100; 45 % over R1 878 600; rebates R17 820 / R9 765 / R3 249 (s. 6 (2)). Child Support Grant (2026/27): Social Assistance Act 13 of 2004 ss. 1, 4(a), 5(1), 6; Social Assistance Regulations, 2022 (GN R.2119) regs. 7, 20–22, Annexure B; GN R.7287 (GG 54397, 23 March 2026): R580/month (R6,960/year) per child under 18 from 1 April 2026, means-test threshold A = B × 10 = R69,600 single / R139,200 married combined."
 
-def h1 : Canon := { id := "h", adults := [{ age := 40, wages := 500000, selfEmployment := 0, pension := 0 }] }
+def h1 : HouseholdLine := { id := "h", adults := [{ age := 40, wages := 500000, selfEmployment := 0, pension := 0 }] }
 -- CALC-ZA-1: 2027 table: 79 998 + 31 % x (500 000 - 383 100) - 17 820 = 98 417 (the 2026-year table gives 100 272)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 98417
@@ -202,8 +202,8 @@ def rawNR (days : Option Int) : Lean.Json :=
     | some d => [("days", Lean.Json.mkObj [("ZA", Lean.Json.num (Lean.JsonNumber.fromInt d))])]
     | none => []
   Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj ([("resident", Lean.Json.bool false)] ++ dayF)])]
-def hRes : Canon := { id := "h", adults := h1.adults, interest := 100000 }
-def hNR (days : Option Int) : Canon := { id := "h", adults := h1.adults, interest := 100000, raw := rawNR days }
+def hRes : HouseholdLine := { id := "h", adults := h1.adults, interest := 100000 }
+def hNR (days : Option Int) : HouseholdLine := { id := "h", adults := h1.adults, interest := 100000, raw := rawNR days }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] (hNR none)).incomeTax = 98417
 #guard (k26.computeWith [] (hNR (some 200))).incomeTax = (k26.computeWith [] hRes).incomeTax
@@ -211,9 +211,9 @@ def hNR (days : Option Int) : Canon := { id := "h", adults := h1.adults, interes
 
 -- Child Support Grant (2026/27) guards:
 -- Single caregiver, 3 children under 18, low wages (R30,000): 3 × R6,960 = R20,880; 0 children -> R0.
-def hCsgSingle0 : Canon :=
+def hCsgSingle0 : HouseholdLine :=
   { id := "s0", year := 2026, adults := [{ age := 35, wages := 30000 }], married := false, children := [] }
-def hCsgSingle3 : Canon :=
+def hCsgSingle3 : HouseholdLine :=
   { id := "s3", year := 2026, adults := [{ age := 35, wages := 30000 }], married := false,
     children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -226,10 +226,10 @@ def hCsgSingle3 : Canon :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] { hCsgSingle3 with adults := [{ age := 35, wages := 300000 }] }).benefits = 0
 -- Married couple means-test boundary (Reg 21(1) combined / 2 < R69,600 <=> combined < R139,200) and spouse-swap invariance:
-def hCsgMarriedA : Canon :=
+def hCsgMarriedA : HouseholdLine :=
   { id := "mA", year := 2026, adults := [{ age := 35, wages := 60000 }, { age := 35, wages := 40000 }],
     married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
-def hCsgMarriedB : Canon :=
+def hCsgMarriedB : HouseholdLine :=
   { id := "mB", year := 2026, adults := [{ age := 35, wages := 40000 }, { age := 35, wages := 60000 }],
     married := true, children := [{ age := 4 }, { age := 8 }, { age := 12 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

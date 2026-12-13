@@ -1,3 +1,4 @@
+import UsGlobal.UsState
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -31,7 +32,8 @@ namespace UsGlobal.PropertyEngine26
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 
 structure PropertyParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
   /-- assessment ratio, basis points of market value (10000 = 100 %) -/
   ratioRes : Int := 10000
@@ -88,7 +90,7 @@ def lookup (table : List (String × PropertyParams)) (st : String) : Option Prop
   (table.find? (fun e => e.1 == st)).map (·.2)
 
 def deferred (p : PropertyParams) (h j : Json) : Bool :=
-  let pre := "us" ++ (p.state.take 1).toString ++ ((p.state.drop 1).toString.toLower)
+  let pre := "us" ++ (p.state.code.take 1).toString ++ ((p.state.code.drop 1).toString.toLower)
   TaxKernel.K.«propertyState».has j || (keysOf j).any (fun k => k.startsWith pre)
     || p.deferKeys.any (fun k => hasKey j k || hasKey h k)
 

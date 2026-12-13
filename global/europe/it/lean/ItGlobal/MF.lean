@@ -23,13 +23,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -38,7 +38,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -73,8 +73,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 def traderAssessment (year : String) (income : Int) : Int × Int :=
   if income ≤ 0 then (0, 0) else
@@ -100,18 +100,18 @@ def compulsorySaving (scale : Int → Int) (taxable netTax paid : Int) : Int :=
 #guard compulsorySaving (ITTax.lorda · 2025) 1554800 250000 454900 == 104627
 #guard compulsorySaving (ITTax26.lorda · 2026) 1710300 250000 454900 == 104627
 
-def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) (active : Bool) : List Charge :=
+def contributionDeductions (model : GlobalModel) (args : List String) (household : HouseholdLine) (active : Bool) : List Charge :=
   let rawAdults := (TaxKernel.K.«adults».arr household.raw).toList
   let payments := household.adults.zipIdx.filterMap fun (adult, index) =>
     let raw := rawAdults.getD index Json.null
     let professional := ItGlobal.HouseholdConcepts.recognizedProfessional active raw adult.selfEmployment
-    let trader := (traderAssessment model.year (adult.selfEmployment - professional)).2
-    let assessed := trader + (if professional > 0 then ItGlobal.HouseholdConcepts.professionalDue model.year raw (100 * professional) else 0)
+    let trader := (traderAssessment (toString model.year) (adult.selfEmployment - professional)).2
+    let assessed := trader + (if professional > 0 then ItGlobal.HouseholdConcepts.professionalDue (toString model.year) raw (100 * professional) else 0)
     let paid := compulsoryPaid raw assessed
     if paid > 0 then some (index, paid) else none
   if payments.isEmpty then [] else
   let assessment : (Int → Int) × List (Int × Int) :=
-    if model.year == "2026" then
+    if model.year == 2026 then
       (fun base => ITTax26.lorda base 2026, (ITTax26.computeBest args household).people.map fun person =>
         (person.2.1.imponibile, person.2.1.netta))
     else
@@ -132,11 +132,11 @@ def charges (model : GlobalModel) (args : List String) (entity : CanonGlobal) : 
     let person := rawAdults.getD index Json.null
     let direct := ItGlobal.HouseholdConcepts.directProfessionalNet active person adult.selfEmployment
     let professional := ItGlobal.HouseholdConcepts.recognizedProfessional active person adult.selfEmployment
-    let (base, due) := traderAssessment model.year (adult.selfEmployment - professional) -- L. 335/1995 art. 2(26),(29): separate from L. 233/1990 trading income.
+    let (base, due) := traderAssessment (toString model.year) (adult.selfEmployment - professional) -- L. 335/1995 art. 2(26),(29): separate from L. 233/1990 trading income.
     let trade := if due == 0 then [] else
       [flatCharge .sscSelf "Contributi IVS Gestione commercianti" due (event := s!"adult {index + 1}")
         (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := base)]
-    trade ++ (if direct > 0 then ItGlobal.HouseholdConcepts.professionalCharges model.year person (index + 1) direct (100 * direct) else [])
+    trade ++ (if direct > 0 then ItGlobal.HouseholdConcepts.professionalCharges (toString model.year) person (index + 1) direct (100 * direct) else [])
   social ++ contributionDeductions model args (model.route entity) active
 
 set_option linter.unusedVariables false in
@@ -151,7 +151,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend, interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend

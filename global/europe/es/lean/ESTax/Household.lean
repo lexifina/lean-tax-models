@@ -20,7 +20,7 @@ Mapping (`cmp/shared/CONTRACT.md`; choices stated here and in FINDINGS "model no
 * married → the couple may file jointly (art. 82 1.ª); one adult with minor children, not married → joint
   monoparental (art. 82 2.ª, art. 84.2 4.º). The model computes every allowed option and keeps the cheapest (as the
   AEAT's Renta Web shows both); `--separate` / `--joint` or `"filing": "separate"|"joint"` force one.
-* Amounts in the input may have cents (read from the raw JSON); the kernel's `Canon` keeps whole euros.
+* Amounts in the input may have cents (read from the raw JSON); the kernel's `HouseholdLine` keeps whole euros.
 -/
 
 namespace ESTax
@@ -100,12 +100,12 @@ def workerFamilyContributions (adult : Json) : Option Int := do
 def familyContributionsNote : String :=
   "Art. 81 bis.2: the estimated payroll contributions limit this family credit. For an ordinary salaried claimant entitled only through work, adults[].esArt81bisAccruedContributions is the claimant's full annual Social Security and mutual-fund contributions accrued before rebates, including the employer share. It does not establish entitlement or transfer another claimant's contributions."
 
-def rawAdults (c : Canon) : List Json :=
+def rawAdults (c : HouseholdLine) : List Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
 
-def largeFamilyParts (c : Canon) : Option (Int × Int) := do
+def largeFamilyParts (c : HouseholdLine) : Option (Int × Int) := do
   let [adult] := rawAdults c | none
   let children := (c.children.filter (·.age < 25)).length
   guard (children ≥ 3 && ordinaryPlanTaxpayer adult && centsField adult "wages" > 0 &&
@@ -122,12 +122,12 @@ def largeFamilyParts (c : Canon) : Option (Int × Int) := do
 def largeFamilyMonthsNote : String :=
   "Art. 81 bis.1(c), .2: child count alone estimates a full year in one category. A sole ordinary salaried claimant with at least three listed dependants may supply esArt81bisLargeFamily: soleClaimantNoAdvance=true confirms the sole entitlement, no transfer and no advance; generalMonths and specialMonths count distinct months with title and qualifying registered work simultaneously; excessChildMonths sums the documented children above the title's applicable minimum in those months. Only the ordinary portion is contribution-limited."
 
-def familyMemberFiledIndividually (c : Canon) : Bool :=
+def familyMemberFiledIndividually (c : HouseholdLine) : Bool :=
   let filed := fun (person : Json) => person.getObjValD TaxKernel.K.«esFamilyUnitMemberFilesIndividually».name == Json.bool true
   (rawAdults c).any filed || (TaxKernel.K.«children».arr c.raw).toList.any (fun child =>
     filed child && ((child.getObjValAs? Nat "age").toOption.any (· < 18))) -- LIRPF arts. 82.1/.3, 83.2: «Si uno de ellos presenta declaración individual, los restantes deberán utilizar el mismo régimen».
 
-def cohabitingJointParents (c : Canon) : List Nat :=
+def cohabitingJointParents (c : HouseholdLine) : List Nat :=
   let parents := rawAdults c
   let children := (TaxKernel.K.«children».arr c.raw).toList
   let optionalBool := fun (person : Json) (key : String) (fallback : Bool) =>
@@ -148,7 +148,7 @@ def cohabitingJointParents (c : Canon) : List Nat :=
 def individualFilingNote : String :=
   "Art. 83.2: a member of this family unit filed an individual return for the tax year, so a joint return is unavailable. esFamilyUnitMemberFilesIndividually confirms an actual filing by a listed adult or by a minor belonging to the unit at 31 December. It does not supply the child's taxable income or establish entitlement to a descendant minimum."
 
-def maternityCalendar (c : Canon) (claimant : Json) : List (Nat × Nat) :=
+def maternityCalendar (c : HouseholdLine) (claimant : Json) : List (Nat × Nat) :=
   if c.year < 2023 || c.year > 2026 || !ordinaryPlanTaxpayer claimant then [] else
   (TaxKernel.K.«children».arr c.raw).toList.filterMap fun child => do
     let age ← (child.getObjValAs? Nat "age").toOption
@@ -164,7 +164,7 @@ def modernMaternity (underThree : Nat) (working : Bool) (calendar : List (Nat ×
 def maternityCalendarNote : String :=
   "Art. 81.1/.3 (2023–2026): for a birth child, esArt81OrdinaryQualifyingMonths on the child declares the designated claimant's eligible months (0–12; at most 11 when turning three). Count only months meeting the registration or unemployment, descendant-minimum and child-benefit conditions. Without a valid calendar the estimate uses twelve months per child under three for a worker and zero otherwise. The late-registration supplement, childcare increment and advance payments are not included in this calendar."
 
-def maternityClaims2022 (c : Canon) (claimant : Json) : List (Nat × Option Nat × Option Int) :=
+def maternityClaims2022 (c : HouseholdLine) (claimant : Json) : List (Nat × Option Nat × Option Int) :=
   if c.year != 2022 || !ordinaryPlanTaxpayer claimant then [] else
   (TaxKernel.K.«children».arr c.raw).toList.filterMap fun child => do
     let age ← (child.getObjValAs? Nat "age").toOption
@@ -218,7 +218,7 @@ def insertDesc (x : Nat) : List Nat → List Nat
 
 def sortDesc (l : List Nat) : List Nat := l.foldl (fun acc x => insertDesc x acc) []
 
-def toHH (c : Canon) : HH :=
+def toHH (c : HouseholdLine) : HH :=
   let ra := rawAdults c
   let n := c.adults.length
   let ages := c.adults.map (·.age)
@@ -457,3 +457,37 @@ def assess (h : HH) (force : Option Filing := none) : Result :=
     else { filing := .separate, liqs := sep, sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
 
 end ESTax
+
+-- B11 2026 figures: begin (RD 126/2026 art. 3.1; RIRPF art. 48 bis; LIRPF arts. 43.1.1.º b), 58.1, 81, 81 bis, 82, 83; texts ../law/boe_smi_2026.html, ../law/rirpf_boe_20261211.txt, ../law/lirpf_boe_20261211.txt)
+namespace ESTax.B11
+open Lean
+private def hh (s : String) : Option TaxKernel.HouseholdLine :=
+  match Json.parse s with
+  | .ok j => (match TaxKernel.parseCanon ((j.getObjVal? "household").toOption.getD Json.null) with | .ok g => some g | .error _ => none)
+  | .error _ => none
+private def adultJ (s : String) : Json := (Json.parse s).toOption.getD Json.null
+-- provenance: statute (RD 126/2026 art. 3.1: «sin que en ningún caso pueda considerarse una cuantía anual inferior a 17 094 euros»). Full-year full-time group 5, 40 h/week, wages 12,345, no agreed pay: shortfall 17,094 - 12,345 = 4,749 EUR = 474,900 cents; at 39 h/week no agreed pay is read (none); 2025 key: 16,576 - 12,345 = 4,231 EUR = 423,100 cents (RD 87/2025 art. 3.1 «16 576 euros»)
+#guard ESTax.cashPayShortfallCents? 2026 (adultJ "{\"wages\":12345,\"hoursPerWeek\":40,\"contributionGroup\":5,\"esFullYearFullTime\":true}") == some 474900
+#guard ESTax.cashPayShortfallCents? 2026 (adultJ "{\"wages\":12345,\"hoursPerWeek\":39,\"contributionGroup\":5,\"esFullYearFullTime\":true}") == none
+#guard ESTax.cashPayShortfallCents? 2025 (adultJ "{\"wages\":12345,\"hoursPerWeek\":40,\"contributionGroup\":5,\"esFullYearFullTime\":true}") == some 423100
+-- provenance: statute (LIRPF art. 43.1.1.º b): «el 20 por ciento anual del coste»; RIRPF art. 48 bis: «La reducción será del 30 por ciento cuando se trate de ... Vehículo eléctrico de batería (BEV)», 20 % x 0.70 = 14 %). List price 34,567: electric 34,567 x 14 % = 4,839.38 EUR = 483,938 cents; other 34,567 x 20 % = 6,913.40 EUR = 691,340 cents
+#guard ESTax.companyCarBenefitCents (adultJ "{\"companyCarListPrice\":34567,\"carFuelType\":\"electric\"}") == 483938
+#guard ESTax.companyCarBenefitCents (adultJ "{\"companyCarListPrice\":34567,\"carFuelType\":\"diesel\"}") == 691340
+-- provenance: statute (LIRPF art. 58.1 «descendientes menores de veinticinco años»; art. 81 bis.1 c) «hasta 1.200 euros anuales», «incrementará en un 100 por ciento», «hasta en 600 euros anuales por cada uno de los hijos ... que exceda», .2 «proporcional al número de meses»). One salaried claimant, children 24, 10, 8; 6 general + 6 special months, 5 excess-child months: (1,200 x 12 / 12, (1,200 x 6 + 600 x 5) / 12) = (1,200, 850) EUR = (120,000, 85,000) cents; a child aged 25 leaves 2 children: none; 7 + 6 = 13 months: none
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":45,\"wages\":30000}],\"children\":[{\"age\":24},{\"age\":10},{\"age\":8}],\"esArt81bisLargeFamily\":{\"soleClaimantNoAdvance\":true,\"generalMonths\":6,\"specialMonths\":6,\"excessChildMonths\":5}}}").bind ESTax.largeFamilyParts == some (120000, 85000)
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":45,\"wages\":30000}],\"children\":[{\"age\":25},{\"age\":10},{\"age\":8}],\"esArt81bisLargeFamily\":{\"soleClaimantNoAdvance\":true,\"generalMonths\":6,\"specialMonths\":6,\"excessChildMonths\":5}}}").bind ESTax.largeFamilyParts == none
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":45,\"wages\":30000}],\"children\":[{\"age\":24},{\"age\":10},{\"age\":8}],\"esArt81bisLargeFamily\":{\"soleClaimantNoAdvance\":true,\"generalMonths\":7,\"specialMonths\":6,\"excessChildMonths\":5}}}").bind ESTax.largeFamilyParts == none
+-- provenance: statute (LIRPF art. 81.1 «hasta en 1.200 euros anuales por cada hijo menor de tres años», .3 «proporcional al número de meses»; RIRPF art. 60 «su situación el último día de cada mes»: a child turning three has at most 11 months). 2026: child aged 3 with 11 months kept, with 12 dropped; child aged 4 dropped; 7 months: 1,200 x 7 / 12 = 700 EUR = 70,000 cents; working, 2 under three, one declared with 5 months: 5 + 12 = 17 months, 1,200 x 17 / 12 = 1,700 EUR = 170,000 cents
+#guard ((hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":35,\"wages\":30000}],\"children\":[{\"age\":3,\"esArt81OrdinaryQualifyingMonths\":11},{\"age\":3,\"esArt81OrdinaryQualifyingMonths\":12},{\"age\":2,\"esArt81OrdinaryQualifyingMonths\":12},{\"age\":4,\"esArt81OrdinaryQualifyingMonths\":5}]}}").map fun c => ESTax.maternityCalendar c (adultJ "{\"age\":35}")) == some [(3, 11), (2, 12)]
+-- provenance: statute (LIRPF art. 81.3 «proporcional al número de meses»: at most 12 months a year). Child aged 2 declared with 13 months is dropped; with 12 kept: [(2, 12)]
+#guard ((hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":35,\"wages\":30000}],\"children\":[{\"age\":2,\"esArt81OrdinaryQualifyingMonths\":13},{\"age\":1,\"esArt81OrdinaryQualifyingMonths\":12}]}}").map fun c => ESTax.maternityCalendar c (adultJ "{\"age\":35}")) == some [(1, 12)]
+#guard ESTax.modernMaternity 0 false [(2, 7)] == 70000
+#guard ESTax.modernMaternity 2 true [(1, 5)] == 170000
+-- provenance: statute (LIRPF art. 82.1.2.ª «los hijos menores»; 83.2 «Si uno de ellos presenta declaración individual, los restantes deberán utilizar el mismo régimen»). A filed member aged 17 counts, aged 18 does not; unmarried parents aged 18 with a child aged 17: both may file with the child ([1, 2]); a parent aged 17 or a child aged 18: none
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":17,\"esFamilyUnitMemberFilesIndividually\":true}]}}").map ESTax.familyMemberFiledIndividually == some true
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":18,\"esFamilyUnitMemberFilesIndividually\":true}]}}").map ESTax.familyMemberFiledIndividually == some false
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"married\":false,\"adults\":[{\"age\":18,\"wages\":20000},{\"age\":18,\"wages\":10000}],\"children\":[{\"age\":17}]}}").map ESTax.cohabitingJointParents == some [1, 2]
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"married\":false,\"adults\":[{\"age\":17,\"wages\":20000},{\"age\":18,\"wages\":10000}],\"children\":[{\"age\":16}]}}").map ESTax.cohabitingJointParents == some []
+#guard (hh "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"married\":false,\"adults\":[{\"age\":18,\"wages\":20000},{\"age\":18,\"wages\":10000}],\"children\":[{\"age\":18}]}}").map ESTax.cohabitingJointParents == some []
+end ESTax.B11
+-- B11 2026 figures: end

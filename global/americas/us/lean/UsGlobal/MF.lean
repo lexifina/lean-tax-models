@@ -6,6 +6,7 @@ import UsGlobal.CxeConcepts
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.FamilyIds
 
 /-!
 # US: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
@@ -73,8 +74,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -118,7 +119,7 @@ gains on its disposals added. -/
 def wrapCit (m : GlobalModel) (f : Family) : Family :=
   if f.covers.any (· == .cit) then
     { f with run := fun a g p =>
-        let isCa := f.name == "1200 California corporation franchise tax"
+        let isCa := f.id == some UsGlobal.FamilyIds.caFranchise
         if g.entity == .company && ((!isCa && 0 < exemptDivs m g) || coGains m g != 0) then f.run a (adjust m g isCa) p else f.run a g p }
   else f
 

@@ -89,3 +89,29 @@ def m (cc : Int) (reg : Nat) : Vehicle := { kind := "motorcycle", value := 10000
 #guard ipvaF26.name == ipvaF.name
 
 end BrGlobal.Y2026.Transfers
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Lei SP 13.296/2008 (ALESP compiled text, law/alesp_lei13296_2008.txt) art. 9 I 1,5 %
+trucks, II 2 % motorcycles, III 4 % other vehicles, and art. 3 II / art. 11 (a vehicle first acquired during the year
+pays 1/12 for each month left, counting the month of acquisition) in 2026: value 120.000, first acquired (registered
+this year) in July 2026 ->
+6/12: truck 900, motorcycle (250 cc) 1.200, car 2.400; first acquired in 2025 -> the whole year: truck 1.800, car 4.800;
+first registered in 2005 -> over 20 years from manufacture, exempt (art. 13 VIII). -/
+-- provenance: statute (Lei SP 13.296/2008 arts. 3 II, 9 I-III, 11, 13 VIII, law/alesp_lei13296_2008.txt)
+#guard ([({ kind := "truck", value := 120000, firstRegYear := 2026, firstRegMonth := 7, newReg := true }, 900),
+  ({ kind := "motorcycle", value := 120000, engineCcm := 250, firstRegYear := 2026, firstRegMonth := 7, newReg := true }, 1200),
+  ({ kind := "car", value := 120000, firstRegYear := 2026, firstRegMonth := 7, newReg := true }, 2400),
+  ({ kind := "truck", value := 120000, firstRegYear := 2025 }, 1800),
+  ({ kind := "car", value := 120000, firstRegYear := 2025 }, 4800),
+  ({ kind := "car", value := 120000, firstRegYear := 2005 }, 0)] : List (TaxKernel.Global.Vehicle × Int)).all fun (v, due) =>
+    (((BrGlobal.Y2026.Transfers.ipvaTs26 true).find? (·.selects 2026 v)).map (·.amount 2026 v)) == some due
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection): Lei SP 13.296/2008 art. 13 VIII ("veículo com mais de 20 (vinte) anos de fabricação",
+law/alesp_lei13296_2008.txt): in 2026 a car first registered in 2006 is not yet over 20 years old and pays art. 9 III
+4 % (120.000 -> 4.800); one first registered in 2005 is exempt. -/
+-- provenance: statute (Lei SP 13.296/2008 arts. 9 III, 13 VIII, law/alesp_lei13296_2008.txt)
+#guard ([({ kind := "car", value := 120000, firstRegYear := 2006 }, 4800), ({ kind := "car", value := 120000, firstRegYear := 2005 }, 0)] : List (TaxKernel.Global.Vehicle × Int)).all fun (v, due) =>
+  (((BrGlobal.Y2026.Transfers.ipvaTs26 true).find? (·.selects 2026 v)).map (·.amount 2026 v)) == some due
+-- B8 statute tests (2): end

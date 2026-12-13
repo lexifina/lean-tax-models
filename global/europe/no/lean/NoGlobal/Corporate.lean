@@ -120,7 +120,7 @@ private def documentedEeaDividend (g : CanonGlobal) (payment : Payment) (index :
   let evidence := raw.getObjValD TaxKernel.K.«noEeaDividendAtSource».name
   (g.year == 2025 || g.year == 2026) && payment.kind == .dividend && 0 < payment.amount &&
     TaxKernel.K.«toCompany».optBool raw == some true && recipient.euEea == some true &&
-    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    recipient.recipientState != TaxKernel.Global.CountryIn.absent && recipient.recipientState != (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) &&
     (["directVpsRegistration", "qualifyingCorporateDividend", "establishmentAndEvidenceConfirmed",
       "priorRefundOrApproval", "currentResidenceAndUnchangedFacts", "finalRecipientConfirmed"].all
       fun field => optBoolField evidence field == some true)
@@ -146,7 +146,7 @@ private def documentedEeaInterestOrRoyalty (g : CanonGlobal) (payment : Payment)
   (g.year == 2025 || g.year == 2026) && (payment.kind == .interest || payment.kind == .royalty) &&
     0 < payment.amount && TaxKernel.K.«toCompany».optBool raw == some true &&
     recipient.lowTax == some true && minStake <= payment.stakeBp &&
-    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    recipient.recipientState != TaxKernel.Global.CountryIn.absent && recipient.recipientState != (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) &&
     documentedEeaSubstance recipient evidence
 
 private def eeaInterestRoyaltyWht (kind : IncomeKind) (minStake : Int) : StateWht :=
@@ -160,7 +160,7 @@ private def shippingFinanceLeaseInterest (g : CanonGlobal) (payment : Payment) (
   let facts := raw.getObjValD TaxKernel.K.«noShippingFinanceLeaseInterest».name
   (g.year == 2025 || g.year == 2026) && payment.kind == .interest && 0 < payment.amount &&
     TaxKernel.K.«toCompany».optBool raw == some true && recipient.lowTax == some true && minStake <= payment.stakeBp &&
-    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    recipient.recipientState != TaxKernel.Global.CountryIn.absent && recipient.recipientState != (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) &&
     (["physicalAssetFinanceLeaseInterest", "payerTaxedUnderShippingRegime", "assetWithinShippingRegime"].all
       fun field => optBoolField facts field == some true)
 
@@ -200,7 +200,7 @@ private def verifiedRecipientWht (g : CanonGlobal) (payment : Payment) (index : 
   let recipient := PaymentX.ofJson raw
   if !(g.year == 2025 || g.year == 2026) || (payment.kind != .interest && payment.kind != .royalty) ||
       payment.amount <= 0 || TaxKernel.K.«toCompany».optBool raw != some true || recipient.lowTax != some true ||
-      payment.stakeBp < minStake || recipient.recipientState == "" || recipient.recipientState == "NO" then none else
+      payment.stakeBp < minStake || recipient.recipientState == TaxKernel.Global.CountryIn.absent || recipient.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) then none else
   let statute ← recipientWithholdingExemption raw payment.kind
   pure { p10noSw with rules := [StateRule.plain
     { kind := payment.kind, toCompany := some true, minStakeBp := minStake, rateBp := 0,
@@ -232,8 +232,8 @@ private def reviewedInterestRoyaltyWht (g : CanonGlobal) (payment : Payment) (in
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
   let review := raw.getObjValD TaxKernel.K.«noInterestRoyaltyRelatedPeriod».name
-  if TaxKernel.K.«toCompany».optBool raw != some true || recipient.recipientState == "" ||
-      recipient.recipientState == "NO" || TaxKernel.K.«recipientAttributionConfirmed».optBool review != some true then none else
+  if TaxKernel.K.«toCompany».optBool raw != some true || recipient.recipientState == TaxKernel.Global.CountryIn.absent ||
+      recipient.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) || TaxKernel.K.«recipientAttributionConfirmed».optBool review != some true then none else
   let related ← reviewedRelatedness review
   let ordinaryConfirmed := TaxKernel.K.«ordinaryLiabilityConditionsConfirmed».optBool review == some true
   let provision := if payment.kind == .interest then "10-80" else "10-81"
@@ -262,7 +262,7 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
   let companyRecipient := TaxKernel.K.«toCompany».optBool raw
   let attributed := TaxKernel.K.«recipientAttributionConfirmed».optBool facts == some true
   if !(g.year == 2025 || g.year == 2026) || payment.kind != .rent || payment.amount <= 0 ||
-      recipient.recipientState == "" || recipient.recipientState == "NO" ||
+      recipient.recipientState == TaxKernel.Global.CountryIn.absent || recipient.recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NO) ||
       !(["shipOrVessel", "rig", "aircraft"].contains asset) then none else
   if companyRecipient == some false && attributed &&
       TaxKernel.K.«recipientNaturalPersonConfirmed».optBool facts == some true then

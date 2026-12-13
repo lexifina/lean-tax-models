@@ -74,7 +74,7 @@ def healthEligibleAdult (j : Json) : Bool :=
   FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
   FiTax.centsField j "fiEmployeeHealthInsuranceAssessmentBase" 0 <= 0
 
-def markCanon (c : Canon) : Canon :=
+def markCanon (c : HouseholdLine) : HouseholdLine :=
   if c.year != 2025 && c.year != 2026 then c else
   let js := (TaxKernel.K.«adults».arr c.raw).toList
   if !js.any (fun j => eligibleAdult j || unemploymentEligibleAdult j || healthEligibleAdult j) then c else

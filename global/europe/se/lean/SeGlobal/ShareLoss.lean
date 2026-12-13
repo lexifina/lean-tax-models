@@ -1,6 +1,7 @@
 import SeGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SeGlobal.ChargeIds
 
 /-!
 Sweden, ordinary losses on unlisted shares, tax years 2025 and 2026.
@@ -42,7 +43,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if addBack g > 0 && c.tax == "Statlig inkomstskatt för juridiska personer" then
+        if addBack g > 0 && c.isId SeGlobal.ChargeIds.StatligInkomstskattForJuridiskaPersoner then
           { c with statute := c.statute ++
             "; IL 24 kap.32-33 §§,25 a kap.3,5 §§: declared ordinary unlisted Swedish AB capital-share loss included in supplied profit is nondeductible; shell-company taxation is disregarded for loss qualification" }
         else c }

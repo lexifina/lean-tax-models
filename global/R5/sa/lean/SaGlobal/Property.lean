@@ -69,4 +69,7 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
 #guard !whiteLandNew "2025-08-21" && whiteLandNew "2025-08-22" && !whiteLandNew "2025-07-01" && !whiteLandNew "garbage" && !whiteLandNew "2025-13-40"
 #guard whiteLandTierBp 1 == some 1000 && whiteLandTierBp 4 == some 250 && whiteLandTierBp 5 == some 0 && whiteLandTierBp 6 == none
 
+-- provenance: regression (White Land Regulations art. 6(2) tiers 7.5 % / 5 %: text not held; whiteland_2025.txt:108 has only "(2.5%)")
+#guard whiteLandTierBp 2 == some 750 && whiteLandTierBp 3 == some 500
+
 end SaGlobal

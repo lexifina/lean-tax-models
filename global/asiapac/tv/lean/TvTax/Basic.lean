@@ -55,13 +55,13 @@ def person (slab approved : Bool) (a : Adult) (rent : Int) : Person :=
   let ti := pos (w + a.selfEmployment + rent - (if approved then pf else 0))
   { taxable := ti, tax := if slab then slabTax ti else sched.tax Rule.unitDown ti, pf := pf }
 
-def persons (slab approved : Bool) (c : Canon) : List Person :=
+def persons (slab approved : Bool) (c : HouseholdLine) : List Person :=
   match c.adults with
   | [a] => [person slab approved a c.rentalIncome]
   | a :: b :: _ => [person slab approved a (half1 c.rentalIncome), person slab approved b (half2 c.rentalIncome)]
   | [] => []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let slab := (c.str? "tvReading").getD "graduated" == "slab"
   let approved := (c.bool? "tvPFApproved").getD true
   let ps := persons slab approved c
@@ -90,5 +90,12 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- PF 13 % deducted: a wage of 20,000 leaves taxable income 17,400 and tax 600 + 30 % of 3,400 = 1,620. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person false true { age := 30, wages := 20000, selfEmployment := 0, pension := 0 } 0).tax = 1620
+
+/- Statute check, Schedule 6 para 1(a)-(c) graduated: "not exceeding ten thousand dollars" 0 %; "exceeding ten thousand
+dollars but not exceeding fourteen thousand dollars" 15 %; "exceeding fourteen thousand dollars" 30 %; whole dollars down.
+10007: 7 x 15 % = 1.05 -> 1. 17333: 4000 x 15 % = 600, + 3333 x 30 % = 999.9, total 1599.9 -> 1599.
+17330: 600 + 3330 x 30 % = 999 -> 1599. Each band edge and rate moves one of these by at least 1. -/
+-- provenance: statute (Income Tax Act Cap. 26.16, 2022 Revised Edition, Schedule 6 para 1(a)-(c), as quoted in this file's header and owners/TV/RESIDENT_INTEREST.md; tuvalu-legislation.tv returned HTTP 502 on 13 Dec 2026, not re-read)
+#guard sched.tax Rule.unitDown 10007 = 1 ∧ sched.tax Rule.unitDown 17333 = 1599 ∧ sched.tax Rule.unitDown 17330 = 1599
 
 end TvTax

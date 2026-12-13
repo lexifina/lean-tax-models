@@ -1,8 +1,10 @@
+import BrGlobal.Place
 import BrGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import BrGlobal.FamilyIds
 
 /-!
 # Brazil 2025 (São Paulo): IPTU (4100) and ITBI (4400)
@@ -159,7 +161,7 @@ the named municipality prevents treating a State code as São Paulo city. -/
 def iptuLandFacts (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
   let j := assetJson g i
   (g.year == 2025 || g.year == 2026) && a.kind == .land &&
-    (a.region == "São Paulo" || a.region == "Sao Paulo") && a.assessed > 0 &&
+    (BrGlobal.BrPlace.ofText a.region == BrGlobal.BrPlace.saoPaulo || BrGlobal.BrPlace.ofText a.region == BrGlobal.BrPlace.saoPaulo) && a.assessed > 0 &&
     TaxKernel.K.«iptuUnbuiltLand».bool j && !TaxKernel.K.«iptuBuiltProperty».bool j &&
     TaxKernel.K.«iptuUrbanZoneConfirmed».bool j && TaxKernel.K.«iptuCadastralValueConfirmed».bool j &&
     TaxKernel.K.«iptuTaxpayerPropertyInterestConfirmed».bool j
@@ -203,7 +205,7 @@ def itbi : TransferDuty := { name := "ITBI (São Paulo)", sched := Schedule.flat
 theorem itbi_valid : TaxKernel.Global.TransferDuty.wf itbi = true := by decide
 /-- Lei municipal 11.154/1991 art. 1º parágrafo único: “imóveis situados no território deste Município”. -/
 def itbiF : Family :=
-  { name := "4400 ITBI São Paulo", covers := [.transactions],
+  { name := "4400 ITBI São Paulo", id := some BrGlobal.FamilyIds.fam4400ItbiSaoPaulo, covers := [.transactions],
     run := fun _ g _ =>
       (g.purchases.zipIdx.filter fun (p, _) => itbi.kinds.contains p.kind && spPlace p.region).map fun (p, i) =>
         charge .transactions itbi.name p.price (fun _ => itbi.base p) (fun _ => itbi.amount p)
@@ -240,18 +242,18 @@ def ipvaAgriRailExempt : VehicleTax :=
 
 def ipvaAgriRailExemptEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   vehicleFlag g k "ipvaArt13ExemptionRecognized" &&
-    ((v.kind == "machinery" && vehicleFlag g k "ipvaEssentialAgriculturalUse") ||
-      (["rail", "railVehicle", "locomotive", "machinery"].contains v.kind &&
+    ((v.kind == .machinery && vehicleFlag g k "ipvaEssentialAgriculturalUse") ||
+      (([.rail, .railVehicle, .locomotive, .machinery] : List TaxKernel.Global.VehicleKind).contains v.kind &&
         vehicleFlag g k "ipvaRailVehicle"))
 
 /-- Lei SP 13.296/2008 transitional art. 4 (Lei 18.065/2024): buses and trucks exclusively
 powered by hydrogen or natural gas (including biomethane) are exempt in 2025–2029. -/
 def ipvaAltFuel : VehicleTax :=
-  { name := "IPVA (SP): exclusive hydrogen or natural-gas bus/truck, exempt", kinds := ["bus", "truck"],
+  { name := "IPVA (SP): exclusive hydrogen or natural-gas bus/truck, exempt", kinds := [.bus, .truck],
     level := .state, statute := "Lei SP 13.296/2008 transitional art. 4 (Lei 18.065/2024): 2025–2029 buses or trucks exclusively powered by hydrogen or natural gas, including biomethane" }
 
 def ipvaAltFuelEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
-  2025 <= g.year && g.year <= 2029 && ["bus", "truck"].contains v.kind &&
+  2025 <= g.year && g.year <= 2029 && ([.bus, .truck] : List TaxKernel.Global.VehicleKind).contains v.kind &&
     (v.fuel == .hydrogen || v.fuel == .cng) && vehicleFlag g k "ipvaExclusiveFuel"
 /-- State of São Paulo, 2025 and 2026. Held official ALESP Lei 13.296/2008 art. 9 § 3º,
 2021 wording effective 1 January 2022 (br/law/alesp_lei13296_2008.html,
@@ -275,12 +277,12 @@ def ipvaGasConversionEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :
     v.fuel == .cng && vehicleFlag g k "ipvaOriginalGasolineOnlyEngine" &&
     vehicleFlag g k "ipvaCombinedNaturalGasAdaptation"
 
-def ipvaTruck : VehicleTax := { regTo := 2024, name := "IPVA (SP) 1.5 %", kinds := ["truck"], parts := [(.value, QtyTable.perUnit 150 10000)], level := .state, statute := "Lei SP 13.296/2008 art. 9 I (Lei 17.473/2021): 1.5 % trucks" }
+def ipvaTruck : VehicleTax := { regTo := 2024, name := "IPVA (SP) 1.5 %", kinds := [.truck], parts := [(.value, QtyTable.perUnit 150 10000)], level := .state, statute := "Lei SP 13.296/2008 art. 9 I (Lei 17.473/2021): 1.5 % trucks" }
 /-- Lei SP 13.296/2008 art. 9 II(c): “motocicletas, ciclomotores,
 motonetas, triciclos e quadriciclos” at 2 % in 2025 and 2026. -/
-def smallMotoKinds : List String := ["motorcycle", "motocicleta", "moped", "ciclomotor", "scooter", "motoneta"]
-def ipvaTwoPercentKinds : List String :=
-  smallMotoKinds ++ ["tricycle", "triciclo", "quadricycle", "quadriciclo", "bus", "minibus", "pickupSingleCab"]
+def smallMotoKinds : List TaxKernel.Global.VehicleKind := [.motorcycle, .motocicleta, .moped, .ciclomotor, .scooter, .motoneta]
+def ipvaTwoPercentKinds : List TaxKernel.Global.VehicleKind :=
+  smallMotoKinds ++ [.tricycle, .triciclo, .quadricycle, .quadriciclo, .bus, .minibus, .pickupSingleCab]
 def ipva2 : VehicleTax := { regTo := 2024, name := "IPVA (SP) 2 %", kinds := ipvaTwoPercentKinds, parts := [(.value, QtyTable.perUnit 200 10000)], level := .state, statute := "Lei SP 13.296/2008 art. 9 II a-d (Lei 17.473/2021): 2 %, including motocicletas, ciclomotores, motonetas, triciclos e quadriciclos" }
 /-- Lei SP 13.296/2008 art. 9 II(d): "máquinas de terraplenagem, empilhadeiras,
 guindastes, locomotivas, tratores e similares" take 2 %; art. 9 III leaves other
@@ -290,12 +292,12 @@ def ipvaMachineClass (g : CanonGlobal) (k : Nat) : String :=
 
 def ipvaMachineryRateEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   let c := ipvaMachineClass g k
-  v.kind == "machinery" &&
+  v.kind == .machinery &&
     (["earthmoving", "forklift", "crane", "locomotive", "tractor"].contains c ||
       (c == "similar" && vehicleFlag g k "ipvaMachinerySimilarConfirmed"))
 
 def ipvaMachinery2 : VehicleTax :=
-  { regTo := 2024, name := "IPVA (SP) 2 %: classified machinery", kinds := ["machinery"],
+  { regTo := 2024, name := "IPVA (SP) 2 %: classified machinery", kinds := [.machinery],
     parts := [(.value, QtyTable.perUnit 200 10000)], level := .state,
     statute := "Lei SP 13.296/2008 art. 9 II(d): 2 % for earthmoving machines, forklifts, cranes, locomotives, tractors and confirmed similar machines" }
 
@@ -305,12 +307,12 @@ industriais ou comerciais, para monte e desmonte de cargas". For another machine
 the use assertion covers the exact statutory use; the recognition assertion covers
 the administrative step of art. 13 § 1º when it applies. -/
 def ipvaMachineryExempt : VehicleTax :=
-  { name := "IPVA (SP): qualified machinery exempt", kinds := ["machinery"], level := .state,
+  { name := "IPVA (SP): qualified machinery exempt", kinds := [.machinery], level := .state,
     statute := "Lei SP 13.296/2008 art. 13 VII and § 1º: named machinery or another machine in the stated construction/industrial/commercial load-handling use, with exemption recognition asserted" }
 
 def ipvaMachineryExemptEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   let c := ipvaMachineClass g k
-  v.kind == "machinery" && vehicleFlag g k "ipvaMachineryExemptionRecognized" &&
+  v.kind == .machinery && vehicleFlag g k "ipvaMachineryExemptionRecognized" &&
     (["earthmoving", "forklift", "crane"].contains c ||
       (c != "" && vehicleFlag g k "ipvaQualifyingMachineryUse"))
 
@@ -335,13 +337,13 @@ def ipvaTaxiExemptEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
       w.person == v.person && vehicleFlag g j "ipvaTaxiProfessionalUseQualified").length == 1
 
 def ipvaBusExemptEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
-  ["bus", "minibus"].contains v.kind &&
+  ([.bus, .minibus] : List TaxKernel.Global.VehicleKind).contains v.kind &&
     vehicleFlag g k "ipvaExclusiveAuthorizedUrbanService" &&
     ipvaArt13RegularAndRecognized g k &&
     (g.entity == .company ||
       (vehicleFlag g k "ipvaAutonomousDriverQualified" &&
         (g.vehicles.zipIdx.filter fun (w, j) =>
-          w.person == v.person && ["bus", "minibus"].contains w.kind &&
+          w.person == v.person && ([.bus, .minibus] : List TaxKernel.Global.VehicleKind).contains w.kind &&
             vehicleFlag g j "ipvaAutonomousDriverQualified").length == 1))
 
 def ipvaArt13PublicEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
@@ -373,7 +375,7 @@ def ipvaRental : VehicleTax :=
     level := .state, statute := "Lei SP 13.296/2008 art. 9 § 1 (1 % on class-III rental vehicles registered in SP) and § 2 (at least 50 % rental revenue and executive recognition); qualified facts stated" }
 
 def ipvaRentalEligible (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
-  g.entity == .company && v.kind != "machinery" && !ipvaTruck.kinds.contains v.kind && !ipva2.kinds.contains v.kind &&
+  g.entity == .company && v.kind != .machinery && !ipvaTruck.kinds.contains v.kind && !ipva2.kinds.contains v.kind &&
     vehicleFlag g k "ipvaRentalFleetQualified"
 /-- art. 3 II-X, 7 II, 11: a vehicle first acquired in month k + 1 of 2025 pays `rateBp` x value x (12 - k) / 12. -/
 def ipvaNew (t : VehicleTax) (rateBp : Int) : List VehicleTax := (List.range 12).map fun (k : Nat) =>
@@ -435,10 +437,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := when ((g.as
     "IPTU (São Paulo): the small-credit remission on multiple properties of one owner needs the assessment grouping"
   ++ when (g.purchases.any fun p => spPlace p.region && p.firstHome) "ITBI: the SFH/PAR/HIS rate (0,5 % on the financed part up to R$ 100.000, art. 10 I) needs the financed value: 3 % charged"
   ++ when (g.vehicles.any fun v => spPlace v.region) "IPVA (SP): a blank vehicle region uses the São Paulo convention; an explicitly stated other place receives no São Paulo charge. Value taken as the valor venal of art. 7; transitional art. 4 applied only for stated exclusive hydrogen/natural-gas buses or trucks; the indexed-value hybrid exemption of transitional art. 5 is not applied; art. 9 § 1 rental 1 % applies only when per-vehicle qualified fleet facts are stated; a vehicle first acquired in 2025 pays by the month of first registration (art. 3 II, 11), the 1 January rules read firstRegYear (up to 2024): no year, or a 2025 vehicle without a month, is grade C; a used vehicle brought from another State in 2025 (art. 3 IX, also proportional) is taken as a 1 January vehicle"
-  ++ when ((g.vehicles.zipIdx).any fun (v, k) => spPlace v.region && ["bus", "truck"].contains v.kind &&
+  ++ when ((g.vehicles.zipIdx).any fun (v, k) => spPlace v.region && ([.bus, .truck] : List TaxKernel.Global.VehicleKind).contains v.kind &&
       (v.fuel == .hydrogen || v.fuel == .cng) && !vehicleFlag g k "ipvaExclusiveFuel")
     "IPVA (SP): transitional art. 4 (2025–2029) exemption requires exclusively hydrogen or natural-gas power; exclusivity not stated, ordinary rate charged"
-  ++ when ((g.vehicles.zipIdx).any fun (v, k) => spPlace v.region && v.kind == "machinery" &&
+  ++ when ((g.vehicles.zipIdx).any fun (v, k) => spPlace v.region && v.kind == .machinery &&
       !ipvaMachineryRateEligible g v k && !ipvaMachineryExemptEligible g v k)
     "IPVA (SP): generic machinery defaults to art. 9 III ordinary 4 % when no other exemption applies; art. 9 II(d) 2 % requires a named or confirmed similar class, and art. 13 VII relief requires exact type/use and recognition facts"
   ++ spVehicleUnknown ipvaTs g

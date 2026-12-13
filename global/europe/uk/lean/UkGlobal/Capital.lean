@@ -1,4 +1,6 @@
+import UkGlobal.ChargeIds
 import UkGlobal.Pit
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2025: capital gains tax on the entity's disposals (1100), stacked on the 1.x model
@@ -23,12 +25,12 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
   let x := gains g.disposals
   [charge .pit "Capital gains tax (disposals, stacked on the 1.x model)" (isum (g.disposals.map (·.gain))) (fun _ => x)
-     (fun _ => stackedTax (pitOf args) g.household { capitalGains := x }) (event := "disposals")
+     (fun _ => stackedTax (pitOf args) g.household { capitalGains := x }) (event := "disposals") (onDisposal := true) (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)
      (statute := "TCGA 1992 ss. 1H, 222-223; rates, bands and annual exempt amount as in the 1.x model")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 CGT on disposals", covers := [],
+  [{ name := "1100 CGT on disposals", id := some UkGlobal.FamilyIds.fam1100CgtOnDisposals, covers := [],
      run := fun args g prev =>
        charges args g }]
 

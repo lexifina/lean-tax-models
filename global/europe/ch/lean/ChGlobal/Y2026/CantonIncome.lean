@@ -422,3 +422,28 @@ private def fM : Facts := { married := true, earned := [107500, 0], pillar := tr
 #guard compute zug fM == { rein := 91875, taxable := 18200, ticks := 3470000, tax := 451 }
 
 end ChGlobal.Y2026.CantonIncome
+
+-- B6 statute tests: begin (CHF, tax year 2026; expected values by arithmetic from the anchored provisions (ChGlobal/Anchors.lean) and the saved cantonal texts; not the model's output)
+/- StG AG § 42 Abs. 1bis: on the net income after the Abs. 1 social deductions, extra 12 000 to 14 999, 7 500 from 15 000,
+   3 000 from 20 000, 2 000 from 25 000, 1 000 from 30 000, none from 35 000. No children: 14 999 -> 12 000; 15 000 -> 7 500;
+   34 999 -> 1 000; 35 000 -> 0. -/
+-- provenance: statute (StG AG § 42 Abs. 1bis (from 1.1.2025), via anchor anchor_ChGlobal_Y2026_CantonIncome_agLow)
+#guard ChGlobal.Y2026.CantonIncome.agSocial {} 14999 == 12000
+#guard ChGlobal.Y2026.CantonIncome.agSocial {} 15000 == 7500
+#guard ChGlobal.Y2026.CantonIncome.agSocial {} 34999 == 1000
+#guard ChGlobal.Y2026.CantonIncome.agSocial {} 35000 == 0
+/- StG BE Art. 40 (law/ch_be_stg661-11_art040_belaw): Abs. 1 5 300 a person (each spouse), Abs. 2 2 400 more for a person
+   living alone, Abs. 3 a / c 8 300 and 1 300 a child (single parent); Abs. 6-7: 1 100 (single, income to 16 700) / 2 200
+   (married, to 22 300), + 600 a child, less 150 / 300 per 2 000 more.
+   single: net 24 400 (16 700 after 7 700): 8 800; 26 400 (18 700): 7 700 + 950 = 8 650; 38 400 (30 700): 7 700 + 50 = 7 750;
+   40 400 (32 700): 7 700; married: 32 900 (22 300 after 10 600): 12 800; 34 900: 10 600 + 1 900 = 12 500;
+   single parent with one child: 34 000 (16 700 after 17 300): 17 300 + 1 700 = 19 000. -/
+-- provenance: statute (StG BE Art. 40 Abs. 1-3, 6-7 (from 1.1.2026), via anchor anchor_ChGlobal_Y2026_CantonIncome_beLow)
+#guard ChGlobal.Y2026.CantonIncome.beSocial {} 24400 == 8800
+#guard ChGlobal.Y2026.CantonIncome.beSocial {} 26400 == 8650
+#guard ChGlobal.Y2026.CantonIncome.beSocial {} 38400 == 7750
+#guard ChGlobal.Y2026.CantonIncome.beSocial {} 40400 == 7700
+#guard ChGlobal.Y2026.CantonIncome.beSocial { married := true } 32900 == 12800
+#guard ChGlobal.Y2026.CantonIncome.beSocial { married := true } 34900 == 12500
+#guard ChGlobal.Y2026.CantonIncome.beSocial { kids := 1 } 34000 == 19000
+-- B6 statute tests: end

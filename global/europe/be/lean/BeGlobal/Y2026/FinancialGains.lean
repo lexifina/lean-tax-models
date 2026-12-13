@@ -1,6 +1,7 @@
 import BeGlobal.Y2026.Pit.Basic
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BeGlobal.FamilyIds
 
 /-! Belgium, income2026: ordinary financial gains under CIR92 art90(9)(c).
 Official originals, dates, hashes and every condition: owners/BE/FINANCIAL_GAIN_SOURCES.json.
@@ -10,7 +11,7 @@ the module does not derive those facts from an undifferentiated capitalGains amo
 namespace BeGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
 
-def ordinaryFinancialGainReady (c : Canon) : Bool :=
+def ordinaryFinancialGainReady (c : HouseholdLine) : Bool :=
   c.year == 2026 && c.adults.length == 1 && c.children.isEmpty &&
     !(c.bool? "nonResident").getD false &&
     (c.bool? "beOrdinaryFinancialSecuritiesGainConfirmed").getD false &&
@@ -24,7 +25,7 @@ descendants, ascendants et collatéraux jusqu'au deuxième degré inclusivement 
 cessionnaire un contrôle direct ou indirect»; art. 171, 1°, a): «au taux de 33 %». The exempt first tranche of
 art. 96/2, al. 1er, 2° is for the gains of 9°, c) only, so none is deducted. The household states the fact with
 `beGainSaleToControlledCompany` (beside the three confirmations of the net gain). -/
-def internalGain26 (c : Canon) : Bool := (c.bool? "beGainSaleToControlledCompany").getD false
+def internalGain26 (c : HouseholdLine) : Bool := (c.bool? "beGainSaleToControlledCompany").getD false
 
 /-- CIR1712(e), effective1January2026: «2° au taux de 10 %»;
 «les plus-values visées à l'article 90, alinéa 1er, 9°, c)».
@@ -33,14 +34,14 @@ SPF AI2027 publication3August2026: «Première tranche exonérée de plus-values
 sur actifs financiers visées à l’article90,alinéa1er,9°,c)»: indexed«10.000».
 The net input is annual whole EUR before that EUR10000 allowance, for one taxpayer.
 No earlier-year allowance carry exists in the first year of this new exemption. -/
-def ordinaryFinancialGainTaxCents (c : Canon) : Int :=
+def ordinaryFinancialGainTaxCents (c : HouseholdLine) : Int :=
   if ordinaryFinancialGainReady c then
     if internalGain26 c then 33 * max 0 c.capitalGains else
     let base := max 0 (100 * c.capitalGains - 1000000)
     base / 10
   else 0
 
-def fixOrdinaryFinancialGain26 (c : Canon) (o : Out) : Out :=
+def fixOrdinaryFinancialGain26 (c : HouseholdLine) (o : Out) : Out :=
   if c.year != 2026 || c.capitalGains == 0 then o else
   let notes := o.unsupported.filter (fun s => !s.startsWith "capitalGains:")
   if !ordinaryFinancialGainReady c then
@@ -111,7 +112,7 @@ def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
     | _ => false
 
 def ordinaryListedGainFamily : Family :=
-  { name := "1100 2026 ordinary listed-share financial gain",
+  { name := "1100 2026 ordinary listed-share financial gain", id := some BeGlobal.FamilyIds.fam11002026OrdinaryListedShareFinancialG,
     covers := [.pit],
     run := fun _ g _ =>
       if !ordinaryListedGainReady g then [] else
@@ -120,7 +121,7 @@ def ordinaryListedGainFamily : Family :=
           let taxable := max 0 (d.gain - 10000)
           [charge .pit "Impôt fédéral sur plus-value d'actions cotées"
             taxable id (fun b => (b + 5) / 10)
-            (event := "disposal 1")
+            (event := "disposal 1") (onDisposal := true)
             (statute := "CIR92arts90al1(9c),92§1a,96/2al1(2),102§1,171(2e),466;income2026;listed shares acquired and sold in2026;indexedAI2027allowanceEUR10000;separate10percent;nootherincome;Fisconet/AI2027 official sources owners/BE/FINANCIAL_GAIN_SOURCES.json")]
         | _ => [] }
 

@@ -78,12 +78,17 @@ def cbhiMonth (m : Int) : Int := divR .down (50 * pos (m - payeMonth m - pension
 def rentalDue (baseTwice : Nat) : Nat :=
   ((min baseTwice 2000000 - 360000) * 20 + (baseTwice - 2000000) * 30) / 200
 
+-- provenance: statute (Law n° 048/2023 arts 42-43: gross 3,456,789 -> taxable 50 % = 1,728,394.5; 20 % x (1,000,000 - 180,000) = 164,000; 30 % x 728,394.5 = 218,518.35; total 382,518.35 -> 382,518)
+#guard rentalDue 3456789 = 382518
+-- provenance: statute (Law n° 048/2023 arts 42-43: gross 1,234,567 -> taxable 617,283.5; 20 % x 437,283.5 = 87,456.7 -> 87,456; gross 359,999 -> taxable 179,999.5 <= 180,000 -> 0)
+#guard rentalDue 1234567 = 87456 ∧ rentalDue 359999 = 0
+
 def rentalScope : String :=
   "RW scalar rentalIncome means annual gross Rwanda immovable-property rent attributable to the sole adult, with no additional bank-interest claim. Set rentalIncomeIsGrossRwandaImmovable=false for another scope; use complete global property records for multiple owners or eligible interest."
 
 -- Country input mapping: cmp/shared/CONTRACT.md permits country-specific mappings.
 -- The optional declaration selects the ordinary art. 39 profile; malformed declarations decline it.
-def ordinaryRental (c : Canon) : Bool :=
+def ordinaryRental (c : HouseholdLine) : Bool :=
   let key := "rentalIncomeIsGrossRwandaImmovable"
   let declared := (c.bool? key).getD (!(c.raw.getObjVal? key).isOk)
   let noDetails := ["assets", "incomes"].all fun field =>
@@ -95,7 +100,7 @@ def ordinaryRental (c : Canon) : Bool :=
   let noInterest := !(c.raw.getObjVal? interestKey).isOk || c.int? interestKey == some 0
   c.adults.length == 1 && decide (0 ≤ c.rentalIncome) && declared && noDetails && noInterest
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let tax := sumInts (c.adults.map fun a => payeAnnual a.wages)
   -- Law 003/2016 arts. 6-7: « salaire brut », « zéro point trois pour cent (0,3%) »;
@@ -144,3 +149,11 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard 12 * payeMonth 300000 = 648000 ∧ payeMonth 3600000 = 1044000
 
 end RwTax
+
+-- B6 statute tests: begin (francs, 2026; expected values by arithmetic from the anchored rate (RwTax/Anchors.lean) and the quoted provisions; not the model's output)
+/- P.O. 086/01 art. 1: pension contribution 12 % from 1 January 2025, shared equally (Law 05/2015 art. 8): employee 6 %.
+   monthly pay 100 000: 6 000; annual pay 1 200 000: 72 000 (detail pensionEmployee). -/
+-- provenance: statute (P.O. 086/01 art. 1, Law 05/2015 art. 8, via anchor anchor_RwTax_pensionEmployee)
+#guard RwTax.pensionMonth 100000 == 6000
+#guard (RwTax.out { id := "r", year := 2026, adults := [{ wages := 1200000 }] }).detail.lookup "pensionEmployee" == some (Lean.toJson (72000 : Int))
+-- B6 statute tests: end

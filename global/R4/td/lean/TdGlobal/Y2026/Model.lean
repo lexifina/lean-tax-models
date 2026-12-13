@@ -19,6 +19,7 @@ import TdGlobal.MilkDuty
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TdGlobal.FamilyIds
 
 /-! # TD: 2026 year key
 CGI art. 1 V: « 15% au revenu net de chaque catégorie excepté l’IRPP/loyer de 10% » (LF 2026 art. 3).
@@ -111,6 +112,9 @@ private def invoiceGood (year : Nat) (good : Good) (row : Lean.Json) (importDefa
       | .error _ => if good == .restaurants && realByTurnover then some good else none
       | _ => none
 
+-- provenance: statute (LF 2026 art. 30, CGI art. 229 I (ancien and nouveau): réel from 500 millions of FCFA hors TVA)
+def realTurnoverMin : Nat := 500000000
+
 private def invoiceView (year : Nat) (g : CanonGlobal) : CanonGlobal × List String := Id.run do
   let eventYear := ((lineDate? g).bind dateYear?).getD year
   let rawBasket := TaxKernel.K.«consumption».arr g.raw
@@ -121,7 +125,7 @@ private def invoiceView (year : Nat) (g : CanonGlobal) : CanonGlobal × List Str
   let company := (g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD .null
   let rawSales := TaxKernel.K.«sales».arr company
   let sourceYear := TaxKernel.K.«year».nat g.raw (natField ((g.raw.getObjVal? TaxKernel.K.«household».name).toOption.getD .null) "year" g.year)
-  let realByTurnover := sourceYear == 2025 && ((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ 500000000)
+  let realByTurnover := sourceYear == 2025 && ((company.getObjVal? TaxKernel.K.«turnover».name).toOption.bind (·.getNat?.toOption)).any (· ≥ realTurnoverMin)
   let sales := g.company.sales.zipIdx.filterMap fun (sale, index) => do
     if sale.exported && WovenCotton.relevant (rawSales[index]?.getD .null) then
       let _ ← WovenCotton.classify eventYear sale.good (rawSales[index]?.getD .null) false true
@@ -180,9 +184,12 @@ private def invoiceView (year : Nat) (g : CanonGlobal) : CanonGlobal × List Str
     (if missingSale || unknownCredit || uncertainCredit then ["CGI arts. 227/230/238–246: business net VAT not computed; sale classification, input tax or allocation to exempt activity not established."] else [])
   return ({ g with consumption := basket, company := { g.company with inputs, sales := if missingSale || unknownCredit || uncertainCredit then [] else sales } }, pricingNotes)
 
+-- provenance: statute (LF 2026 art. 32, CGI art. 238 (nouveau): 9 % on hotel and restaurant services; art. 73: centimes additionnels 10 % of the principal; 9 × 1,10 = 9,9 % = 990 bp)
+def serviceReducedBp : Int := 9 * 110
+
 private def serviceVat (year : Nat) : Family :=
   let rates : Vat := { TdGlobal.vatX with
-    reduced := 990
+    reduced := serviceReducedBp
     classOf := fun good => if good == .transport then .zero else if exemptInvoice good then .exempt else if isService good || good == .clothing then .reduced else TdGlobal.vatX.classOf good }
   let priced := TdGlobal.invoiceVat rates "CGI arts. 229 I et 238 I, 1°–2° (LF 2026 arts. 30, 32, ancien/nouveau); centimes provinciaux et communaux, LF 2026 art. 73: 9 % et centimes, soit 9,9 %, pour les prestations visées; taux normal facturé 19,25 %."
   { TdGlobal.vat with
@@ -206,7 +213,7 @@ private def withServices (year : Nat) : GlobalModel :=
   let retail : Family := { invoice with run := fun args g previous => invoice.run args (RetailRegime.view year g).1 previous }
   { TdGlobal.model with
     families := TdGlobal.model.families.map fun family =>
-      if family.name == TdGlobal.vat.name then VatSettlement.family retail else family
+      if (family.id == some TdGlobal.FamilyIds.fam5111TaxeSurLaValeurAjouteeCentimesAdd) then VatSettlement.family retail else family
     unsupported := fun args g =>
       let (priced, sellerNotes) := RetailRegime.view year g
       let notes := (TdGlobal.model.unsupported args g).filter (fun note => !(priced.consumption.isEmpty && !sellerNotes.isEmpty && note.startsWith "CGI art. 238: the basket assumes"))
@@ -222,19 +229,42 @@ private def withServices (year : Nat) : GlobalModel :=
           (if carriageLines g then "CGI art. 238: ordinary carrier fares distinguished by route, mode and transaction year; separate public levies and fees are not fares." else if publicationLines g then "CGI arts. 230/238: publication sales are distinguished from advertising; unidentified supplies are not certified exempt." else "CGI art. 238: the basket assumes domestic taxable supplies; hospitality service lines are distinguished. Other product, origin and exemption conditions are not determined.") else note) ++ (invoiceView year g).2 }
 
 def baseline : GlobalModel := MilkDuty.attach (NewEnterprise.attach 2025 (Housing.attach 2025 (OutboundDividend.attach (DrinkDuty.attach (withServices 2025))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2025 |> PrivatePropertySale.attach 2025 |> IndividualRetail.attach 2025 |> PrivateRent.attach 2025
+/-- LAW_FIX (reviewer A25 2026-12-12): Loi n° 008/AN/SENAT/2025 portant loi de finances 2026 (scan, OCR in
+`law/td_lf2026_loi008-an-senat-2025_20261127_ocr_eng.txt`), "Pour compter du 1er janvier 2026": art. 10, CGI art. 82
+(nouveau) "retenue à la source au taux 15%" (ancien 18%); art. 11, CGI art. 84 (nouveau) "prélèvement libératoire de
+15%"; art. 12, CGI art. 90 (nouveau) "retenue à la source au taux de 15%"; art. 14, CGI art. 118 (nouveau) "au taux de
+15%". The 2026 key carried the 2025 rate of 18 % forward for these three families. -/
+def ircm26 : Family :=
+  R4.finalWhtFamily .dividend "Retenue IRCM (revenus distribués)" 1500 "CGI art. 82 (nouveau), LF 2026 art. 10 (15 %)"
+def intWht26 : Family := Family.withFamilyId (
+  R4.finalWhtFamily .interest "Retenue sur revenus des créances" 1500 "CGI arts. 84 et 118 (nouveaux), LF 2026 arts. 11 et 14 (15 %)") ⟨"TdGlobal.intWht"⟩
+def pv26 : Family := Family.withFamilyId (
+  R4.gainsFamily "Retenue sur les plus-values" 1500 [.listedShares, .unlistedShares, .realEstate, .land, .home] "CGI art. 90 (nouveau), LF 2026 art. 12 (15 %)") ⟨"TdGlobal.pv"⟩
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+#guard ((ircm26.run [] TdGlobal.ircmT []).map (·.due)) == [150000]
+#guard ((intWht26.run [] TdGlobal.intWhtT []).map (·.due)) == [150000]
+#guard ((pv26.run [] TdGlobal.pvT []).map (·.due)) == [300000]
+#guard ircm26.name == TdGlobal.ircm.name && intWht26.name == TdGlobal.intWht.name && pv26.name == TdGlobal.pv.name
+
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "CGI art. 1 IV–V (LF 2026 art. 3) : barème annuel du travail sur le revenu net ; CGI arts. 9 II, 47 et 48 I ; revenus mobiliers nets ordinaires 15 % ; CGI art. 45, 1° et 18° (LF 2026 arts. 5, 8) : pensions et salaires des personnes répondant à la définition du handicap exonérés",
     families := fun name => if name == TdGlobal.vat.name then
       .same "LF 2026 arts. 32 et 73 : taux normal de TVA et centimes inchangés"
       else if name == DrinkDuty.family.name then .same "LF 2026 art. 44, applicable au 1er janvier 2026"
+      else if name == TdGlobal.ircm.name then .replace [ircm26]
+      else if name == TdGlobal.intWht.name then .replace [intWht26]
+      else if name == TdGlobal.pv.name then .replace [pv26]
       else .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
     notes := ["TD: ordinary VAT, annual ordinary wage taxation, pension and qualifying disability wage exemptions, and annual ordinary interest/dividend rate verified; other 2026 rules carried forward unverified"],
     keepUnsupported := true }
 def model : GlobalModel := MilkDuty.attach (TrainingCredit.attach (NewEnterprise.attach 2026 (Housing.attach 2026 (OutboundDividend.attach ((DrinkDuty.attach (withServices 2026)).forYear plan))))) |> ExportScope.attach |> AlcoholEntry.attach |> WageItems.attach |> PublicInterest.attach 2026 |> PrivatePropertySale.attach 2026 |> IndividualRetail.attach 2026 |> PrivateRent.attach 2026
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard TdGlobal.model.families.all fun f => (f.name == TdGlobal.vat.name) == (f.id == some TdGlobal.FamilyIds.fam5111TaxeSurLaValeurAjouteeCentimesAdd)
+#guard model.families.all fun f => (f.name == TdGlobal.vat.name) == (f.id == some TdGlobal.FamilyIds.fam5111TaxeSurLaValeurAjouteeCentimesAdd)
 end TdGlobal.Y2026
 
 namespace TdGlobal

@@ -20,3 +20,10 @@ def socialNotes (g : CanonGlobal) : List String :=
     ["3000 contribution de développement social: employer eligibility, base and current-year amount not computed (CGI arts. 237-244)"] else []
 
 end CfGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (US SSA, Social Security Programs Throughout the World (SSPTW), Africa 2019, Central African Republic (an archived copy 2020-08-02, R4/fetch/p14/ssptw_central-african-rep; rate 19 %, ceiling monthly 600 000 a month x 12 = 7,200,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 71999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13679998100]
+#guard ((CfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 72000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13680000000]
+#guard ((CfGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 72000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13680000000]
+-- B2 payroll tests: end

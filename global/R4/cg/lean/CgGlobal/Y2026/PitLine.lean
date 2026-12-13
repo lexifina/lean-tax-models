@@ -44,7 +44,7 @@ def person26 (w pension : Int) : CgTax.Person :=
   let net := pos (w + pos pension - cnss)
   { social := cnss + camu, taxable := pos (net - CgTax.pct CgTax.deduction net) }
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 21
   let ps := c.adults.map fun a => person26 a.wages a.pension
   let p1 := ps.headD { social := 0, taxable := 0 }
@@ -78,17 +78,17 @@ def k26 : Country :=
 
 /- Guards. Single, wages 3 000 000: CNSS 136 500, net 2 863 500, less 20 % = 2 290 800 -> 2 290 000; one part:
    1 200 + 10 % x 885 000 + 15 % x 790 000 = 208 200 (2025: 522 800). -/
-def h3m : Canon := { id := "g", adults := [{ wages := 3000000 }] }
+def h3m : HouseholdLine := { id := "g", adults := [{ wages := 3000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h3m).incomeTax == 208200 ∧ (CgTax.country.computeWith [] h3m).incomeTax == 522800
 #guard (k26.computeWith [] h3m).employeeSocial == (CgTax.country.computeWith [] h3m).employeeSocial
 /- 300 000 single: 2026 net 286 350 less 20 % = 229 080 -> 229 000: 1 200; 2025 below 265 000 of taxable income: 0. -/
-def h300 : Canon := { id := "l", adults := [{ wages := 300000 }] }
+def h300 : HouseholdLine := { id := "l", adults := [{ wages := 300000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h300).incomeTax == 1200 ∧ (CgTax.country.computeWith [] h300).incomeTax == 0
 /- Married, one earner of 6 000 000, two children (3 parts): CNSS 273 000, net 5 727 000, less 20 % -> 4 581 000;
    quotient 1 527 000: 1 200 + 88 500 + 4 050 = 93 750 a part; x 3 = 281 250. -/
-def hFam : Canon := { id := "f", married := true, adults := [{ wages := 6000000 }, { wages := 0 }], children := [{ age := 5 }, { age := 8 }] }
+def hFam : HouseholdLine := { id := "f", married := true, adults := [{ wages := 6000000 }, { wages := 0 }], children := [{ age := 5 }, { age := 8 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hFam).incomeTax == 281250
 #guard perPart26 0 == 0 ∧ perPart26 615000 == 1200 ∧ perPart26 1500000 == 89700 ∧ perPart26 5000001 == 689700

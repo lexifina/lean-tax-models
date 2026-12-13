@@ -10,9 +10,9 @@ private def licenceTaxes : List VehicleTax :=
 private def withLicence (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun current =>
-      if current.name != ZwGlobal.zinara.name then current else
+      if !current.isFamily ZwGlobal.zinara then current else
       { current with run := fun args g prior =>
-        if (fxInput? g "USD").isSome then current.run args g prior else vehicleTaxCharges licenceTaxes g },
+        if (fxInput? g TaxKernel.Global.Iso4217.USD).isSome then current.run args g prior else vehicleTaxCharges licenceTaxes g },
     unsupported := fun args g =>
       let previous := ZwGlobal.otherNotes g
       let current := vehicleTaxUnknown "Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$)" licenceTaxes g

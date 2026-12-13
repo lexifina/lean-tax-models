@@ -15,9 +15,9 @@ open UsGlobal.PayrollEngine26 UsGlobal.PayrollParams26
 
 
 def pUT : PayrollParams :=
-  { state := "UT",
+  { state := .UT,
     stateName := "Utah",
-    contribs := [{ name := "unemployment insurance (employer, 1.1% statutory minimum new-employer rate)", program := "ui", employer := true, oecd := "", rateE8 := 1100000, wageBase := 50700, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "Utah Code §§ 35A-4-208(2), 35A-4-303(4)(b)(iii),(5); US DOL ETA Significant Provisions Jan 2026" }],
+    contribs := [{ name := "unemployment insurance (employer, 1.1% statutory minimum new-employer rate)", program := .ui, employer := true, oecd := none, rateE8 := 1100000, wageBase := 50700, maxCents := 0, minEmployees := 0, rateKey := some TaxKernel.K.«stateUiRatePct», cite := "Utah Code §§ 35A-4-208(2), 35A-4-303(4)(b)(iii),(5); US DOL ETA Significant Provisions Jan 2026" }],
     deferKeys := [],
     cites := "Utah Code §§ 35A-4-208(2) (75% of insured average fiscal year wage, $50,700 for 2026 per US DOL ETA Significant Provisions Jan 2026), 35A-4-303(1)-(5) (experience-rated benefit ratio 0.20%-7.20% per DOL Jan 2026, new-employer industry average rate with 1.1% statutory floor under § 35A-4-303(4)(b)(iii))",
     notModelled := ["experience-rated employer UI benefit ratio (0.20% to 7.20% for 2026, DOL Jan 2026) and industry-specific new-employer NAICS average rate (Utah Code § 35A-4-303(5)): employer's assigned rate is an input via stateUiRatePct; default uses 1.1% statutory minimum new-employer rate under § 35A-4-303(4)(b)(iii)"] }
@@ -25,9 +25,9 @@ def pUT : PayrollParams :=
 
 
 def pWY : PayrollParams :=
-  { state := "WY",
+  { state := .WY,
     stateName := "Wyoming",
-    contribs := [{ name := "unemployment insurance (employer, assigned/industry rate override slot)", program := "ui", employer := true, oecd := "", rateE8 := 0, wageBase := 33800, maxCents := 0, minEmployees := 0, rateKey := "stateUiRatePct", cite := "W.S. 27-3-102(a)(xviii)(A) (taxable wage base 55% of statewide AAW rounded to lowest $100 = $33,800 in 2026); W.S. 27-3-503(a)-(f) (employer UI contributions; 0.10%-8.50% experience benefit ratio; new employer major industrial classification average, min 1.00%); W.S. 27-3-505(a)-(h) (adjustment factors, max 1.50%); US DOL ETA Significant Provisions of State Unemployment Insurance Laws (Jan 2026)" }],
+    contribs := [{ name := "unemployment insurance (employer, assigned/industry rate override slot)", program := .ui, employer := true, oecd := none, rateE8 := 0, wageBase := 33800, maxCents := 0, minEmployees := 0, rateKey := some TaxKernel.K.«stateUiRatePct», cite := "W.S. 27-3-102(a)(xviii)(A) (taxable wage base 55% of statewide AAW rounded to lowest $100 = $33,800 in 2026); W.S. 27-3-503(a)-(f) (employer UI contributions; 0.10%-8.50% experience benefit ratio; new employer major industrial classification average, min 1.00%); W.S. 27-3-505(a)-(h) (adjustment factors, max 1.50%); US DOL ETA Significant Provisions of State Unemployment Insurance Laws (Jan 2026)" }],
     deferKeys := [],
     cites := "W.S. 27-3-102(a)(xviii)(A); W.S. 27-3-503(a)-(f); W.S. 27-3-505(a)-(h); US DOL ETA Significant Provisions of State Unemployment Insurance Laws (Jan 2026)",
     notModelled := ["employer UI experience-rated benefit ratio (0.10% to 8.50% base under W.S. 27-3-503(e), DOL Jan 2026), new-employer major industrial classification average rate (min 1.00% under W.S. 27-3-503(f), IndAvg% in DOL Jan 2026), and annual adjustment factors (noncharged benefits plus fund balance adjustment, max 1.50% under W.S. 27-3-505(a)-(h)): WY has no single flat statewide new-employer rate, so default rateE8 is 0 and the employer's assigned total rate is an input via stateUiRatePct on the $33,800 taxable wage base", "2% delinquency tax rate increase under W.S. 27-3-503(b)", "no employee UI tax (W.S. 27-3-503(a)) and no state PFML/SDI payroll contribution in WY in 2026"] }

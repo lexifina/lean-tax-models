@@ -24,7 +24,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := R4.vatFamily vatX "Value Added Tax Act Cap. 50:03 (Act not read). Rate and exemptions from two professional guides dated 2025 (facts only): PwC Worldwide Tax Summaries, Botswana, Corporate - Other taxes, section 'Value-added tax (VAT)', last reviewed 25 September 2025 (an archived copy 2025-12-16, R4/fetch/swp/pwc_bw_corpother_wb20251216.txt; same 14 % in Individual - Other taxes, capture 2025-11-21); Deloitte International Tax, Botswana Highlights 2025 (updated January 2025), 'Value added tax' (R4/fetch/swp/deloitte_bw_2025.txt)"
+def vat : Family := Family.withFamilyId ( R4.vatFamily vatX "Value Added Tax Act Cap. 50:03 (Act not read). Rate and exemptions from two professional guides dated 2025 (facts only): PwC Worldwide Tax Summaries, Botswana, Corporate - Other taxes, section 'Value-added tax (VAT)', last reviewed 25 September 2025 (an archived copy 2025-12-16, R4/fetch/swp/pwc_bw_corpother_wb20251216.txt; same 14 % in Individual - Other taxes, capture 2025-11-21); Deloitte International Tax, Botswana Highlights 2025 (updated January 2025), 'Value added tax' (R4/fetch/swp/deloitte_bw_2025.txt)") ⟨"BwGlobal.vat"⟩
 
 -- the standard rate as printed: 14 % inside a tax-inclusive 11400
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -38,3 +38,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ["exempt here: education, residential rent, medicines, health, passenger transport, financial services (Deloitte 2025 list); fee-based financial services, over-the-counter medicines and tourist transport are taxable in the guide but cannot be told apart in the input", "zero-rated foodstuffs ('some foodstuffs' in the guide, no list): food is charged at 14 %", "excises not modelled: Botswana's own Schedule No. 1 Part 2A is not held: BURS's archived 'Tariff Volume I July 2025' holds Part 1 (customs) only and the Volume II captures are HTML stubs; no BURS statement that the SACU common rates apply was found"]
 
 end BwGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/bw_vat2026_burs_20261211.txt: "taxable supply that is a zero-rated supply, zero per cent; and (b) any other taxable supply, a taxable import, or a reverse charged supply, a rate of 14 per cent. (3) The amount of VAT payab", quoted): standard rate 14 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 140,000, and a tax-inclusive price of 1,140,000 holds 140,000
+#guard BwGlobal.vatX.outputTax [{ good := .other, net := 1000000 }] == 140000
+#guard BwGlobal.vatX.embedded { good := .other, amount := 1140000 } == 140000
+-- B3 statute tests: end

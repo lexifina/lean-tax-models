@@ -3,6 +3,8 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import NzGlobal.ChargeIds
+import NzGlobal.Sub
 
 /-!
 # New Zealand 2025: goods and services tax (5111); excise duty (5121)
@@ -47,16 +49,16 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 def vatStatute : String := "GST Act 1985 s. 8 (1) (15 %), s. 14 (1) (a), (c), s. 51 (1) (a) ($60,000)"
 
 /-- One alcohol period of the Table (rates in cents/1000 per litre, or per litre of alcohol), `firstOnly` order. -/
-def nzAlcohol (fr to : String) (low ral l69 l914 hi : Int) : List ExciseRule :=
+def nzAlcohol (fr to : Option TaxKernel.Global.CalDay) (low ral l69 l914 hi : Int) : List ExciseRule :=
   let st (it r : String) := s!"Customs and Excise Act 2018 Sch. 3 cl. 1, Excise and Excise-equivalent Duties Table Part A item {it}: {r}"
   let pl (g : Good) (it : String) (lo hi n d : Int) : ExciseRule :=
-    { good := g, name := "Excise duty (alcohol)", perUnitNum := n, perUnitDen := d, minAbvBp := lo, maxAbvBp := hi,
+    { good := g, name := "Excise duty (alcohol)", chargeId := some NzGlobal.ChargeIds.ExciseDutyAlcohol, perUnitNum := n, perUnitDen := d, minAbvBp := lo, maxAbvBp := hi,
       validFrom := fr, validTo := to, statute := st it s!"{n}/{d} dollars per litre" }
   let pa (g : Good) (it : String) (lo hi n : Int) : ExciseRule :=
-    { good := g, name := "Excise duty (alcohol)", perUnitNum := n, perUnitDen := 1000, onPureAlcohol := true,
+    { good := g, name := "Excise duty (alcohol)", chargeId := some NzGlobal.ChargeIds.ExciseDutyAlcohol, perUnitNum := n, perUnitDen := 1000, onPureAlcohol := true,
       minAbvBp := lo, maxAbvBp := hi, validFrom := fr, validTo := to, statute := st it s!"{n}/1000 dollars per litre of alcohol" }
   [pl .beer "99.10.25F" 115 250 low 100000, pa .beer "99.10.50G" 250 100000 ral,
-   { (pl .wine "99.20.20L" (-1) 100000 l914 10000) with sub := "unfortified" },
+   { (pl .wine "99.20.20L" (-1) 100000 l914 10000) with sub := NzGlobal.NzSub.«unfortified».text },
    pa .wine "99.20.11A" 1400 100000 hi, pl .wine "99.20.20L" (-1) 1400 l914 10000,
    pl .spirits "99.45.72F" 115 250 low 100000, pa .spirits "99.45.76J" 250 600 ral,
    pl .spirits "99.45.78E" 600 900 l69 10000, pl .spirits "99.45.80G" 900 1400 l914 10000,
@@ -65,18 +67,18 @@ def nzAlcohol (fr to : String) (low ral l69 l914 hi : Int) : List ExciseRule :=
 def nzOther : List ExciseRule :=
   [{ good := .petrol, name := "Excise duty (motor spirit)", perUnitNum := 70024, perUnitDen := 100000,
      statute := "Customs and Excise Act 2018 Sch. 3 cl. 1, Excise and Excise-equivalent Duties Table Part A item 99.75.23D / 99.75.37D: 70.024 c per litre" },
-   { good := .cigarettes, name := "Excise duty (cigarettes)", perUnitNum := 127201, perUnitDen := 100000,
+   { good := .cigarettes, name := "Excise duty (cigarettes)", chargeId := some NzGlobal.ChargeIds.ExciseDutyCigarettes, perUnitNum := 127201, perUnitDen := 100000,
      statute := "Customs and Excise Act 2018 Sch. 3 cl. 1, Excise and Excise-equivalent Duties Table Part A item 99.60.29F: $1,272.01 per 1,000 cigarettes" },
-   { good := .tobaccoOther, name := "Excise duty (smoking tobacco)", perKgNum := 181261, perKgDen := 100,
+   { good := .tobaccoOther, name := "Excise duty (smoking tobacco)", chargeId := some NzGlobal.ChargeIds.ExciseDutySmokingTobacco, perKgNum := 181261, perKgDen := 100,
      statute := "Customs and Excise Act 2018 Sch. 3 cl. 1, Excise and Excise-equivalent Duties Table Part A item 99.65.21B: $1,812.61 per kg of tobacco content" }]
 
 /-- Alcoholic Beverages Indexation Amendment Order 2026 clauses 2 and 4(1):
 1 July 2026 commencement and five rate substitutions. Official statutory order:
 https://www.customs.govt.nz/media/hghdwtzg/ccs260403-oic-alcoholic-beverage-excise-2026-fa.pdf -/
 def nzPeriods : List (List ExciseRule) :=
-  [nzAlcohol "" "2025-07-01" 55351 36905 29524 36905 67220,
-   nzAlcohol "2025-07-01" "2026-07-01" 56747 37836 30268 37836 68915,
-   nzAlcohol "2026-07-01" "" 58492 38999 31199 38999 71034, nzOther]
+  [nzAlcohol none (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) 55351 36905 29524 36905 67220,
+   nzAlcohol (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) (some (TaxKernel.Global.CalDay.ymd 2026 7 1)) 56747 37836 30268 37836 68915,
+   nzAlcohol (some (TaxKernel.Global.CalDay.ymd 2026 7 1)) none 58492 38999 31199 38999 71034, nzOther]
 
 def nzExciseCharges (g : CanonGlobal) : List Charge :=
   nzPeriods.flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)
@@ -127,7 +129,7 @@ def nzStatusBusiness (g : CanonGlobal) : List Charge :=
   if !nzStatusReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun net => if nzRegime g == "nzUnregistered2025" then 0 else divR .down (net*15) 100)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := "GSTAct1985ss8(1)/51(1)/51B/52;2025residentordinarysupplies/establishedregistration; https://www.legislation.govt.nz/act/public/1985/0141/latest/whole.html ; https://www.business.govt.nz/tax-and-money/guide-to-business-tax/gst")]
 
 /-- GST Act 1985 ss 8(1), 10(2), 14(1)(c)-(cb): ordinary commercial
@@ -205,4 +207,55 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((nzPeriods.getD 1 []).find? (fun e => e.good == .beer && e.onPureAlcohol)).map (fun e => e.dutyOn { good := .beer, amount := 60, quantity := 9000, abvBp := 500 } {}) == some 17
 #guard ((nzPeriods.getD 0 []).find? (fun e => e.good == .wine && e.maxAbvBp == 1400)).map (fun e => e.dutyOn { good := .wine, amount := 20, quantity := 750, abvBp := 1300 } {}) == some 2
 
+/-- O6C probe pins (2025-26 and 2026-27 alcohol periods, other excise). Input: 12,345.678 litres (quantity 12345678
+thousandths), one line. Hand arithmetic, dollars rounded down: 56.747 c x 12,345.678 = 7,005.79 -> 7005; 58.492 c ->
+7,221.21 -> 7221; $37.836 x 12,345.678 x 2.51 % = 11,724.6 -> 11724 ($38.999: 12,084.9 -> 12084); at 6 % 28,026.8 ->
+28026 (28,888.4 -> 28888); $3.0268 x 12,345.678 = 37,367.9 -> 37367 ($3.1199: 38,517.3 -> 38517); $3.7836 -> 46,711.0
+-> 46711 ($3.8999: 48,146.8 -> 48146); $68.915 x 12,345.678 x 14.01 % = 119,197.5 -> 119197 ($71.034: 122,862.6 ->
+122862). Strength bands at 1.15/2.5/6/9/14 % are tested on both sides. Petrol 70.024 c x 98,765.432 l = 69,159.5 ->
+69159; cigarettes $1,272.01 per 1,000 x 7,654.321 thousand = 9,736.3 -> 9736; smoking tobacco $1,812.61 per kg x
+3,456.789 kg = 6,265,810.9 -> 6265810. -/
+private def o6cDuty (p : Nat) (g : Good) (abv : Int) (sub : String := "") : Option Int :=
+  ((nzPeriods.getD p []).find? (fun e => e.selects 2026 { good := g, amount := 1, quantity := 12345678, abvBp := abv } { sub := sub })).map
+    (fun e => e.dutyOn { good := g, amount := 1, quantity := 12345678, abvBp := abv } {})
+-- provenance: statute (law/nz_eedt_jul2025_wb.pdf sha256 975e2b30...: 99.10.25F "56.747¢", 99.10.50G "$37.836", 99.45.78E "$3.0268", 99.45.80G "$3.7836"; in force 1 July 2025 - 30 June 2026)
+#guard [115, 116, 250, 251].map (o6cDuty 1 .beer) == [none, some 7005, some 7005, some 11724]
+#guard [116, 251, 600, 601, 900, 901, 1400, 1401].map (o6cDuty 1 .spirits) == [some 7005, some 11724, some 28026, some 37367, some 37367, some 46711, some 46711, some 119197]
+#guard [1400, 1401].map (o6cDuty 1 .wine) == [some 46711, some 119197]
+#guard o6cDuty 1 .wine 1401 (sub := NzGlobal.NzSub.«unfortified».text) == some 46711
+-- provenance: statute (owners/NZ/sources/customs_alcohol_order_2026.txt sha256 09b1c0420aaa1d6d...: cl. 2 "comes into force on 1 July 2026"; cl. 4(1) "replace “56.747¢” with “58.492¢”, “$3.0268” with “$3.1199”, “$3.7836” with “$3.8999”, “$37.836” with “$38.999” and “$68.915” with “$71.034”")
+#guard [115, 116, 250, 251].map (o6cDuty 2 .beer) == [none, some 7221, some 7221, some 12084]
+#guard [116, 251, 600, 601, 900, 901, 1400, 1401].map (o6cDuty 2 .spirits) == [some 7221, some 12084, some 28888, some 38517, some 38517, some 48146, some 48146, some 122862]
+#guard [1400, 1401].map (o6cDuty 2 .wine) == [some 48146, some 122862]
+#guard o6cDuty 2 .wine 1401 (sub := NzGlobal.NzSub.«unfortified».text) == some 48146
+-- provenance: statute (law/nz_eedt_jul2025_wb.pdf: 99.75.23D "70.024¢" per l; owners/NZ/sources/customs_tobacco_notice_2026.txt sha256 891c136f32d2ad9d...: from 1 January 2026 "$1,272.01 per 1,000 cigarettes", "$1,812.61 per KTC")
+#guard (nzOther.find? (fun e => e.good == .petrol)).map (fun e => e.dutyOn { good := .petrol, amount := 1, quantity := 98765432 } {}) == some 69159
+#guard (nzOther.find? (fun e => e.good == .cigarettes)).map (fun e => e.dutyOn { good := .cigarettes, amount := 1, quantity := 7654321 } {}) == some 9736
+#guard (nzOther.find? (fun e => e.good == .tobaccoOther)).map (fun e => e.dutyOn { good := .tobaccoOther, amount := 1, quantity := 1 } { massG := 3456789 }) == some 6265810
+
+/- O6C probe pins, larger input so that a change of one unit in a rate or denominator moves the result: 123,456.789
+litres (quantity 123456789). Period 1 (1 July 2025 - 30 June 2026): beer 1.16 % 56.747 c x 123,456.789 = 70,058.0 ->
+70058; beer 3 % $37.836 x 123,456.789 x 0.03 = 140,133.3 -> 140133; spirits 7 % $3.0268 x 123,456.789 = 373,679.0 ->
+373679; spirits 10 % $3.7836 -> 467,111.1 -> 467111; spirits 40 % $68.915 x 123,456.789 x 0.40 = 3,403,209.0 -> 3403209;
+wine 15 % $68.915 x 0.15 -> 1,276,203.4 -> 1276203. Period 2 (from 1 July 2026): 58.492 c -> 72,212.3 -> 72212; $38.999 x 0.03
+-> 144,440.6 -> 144440; $3.1199 -> 385,172.8 -> 385172; $3.8999 -> 481,469.1 -> 481469; $71.034 x 0.40 -> 3,507,851.6 ->
+3507851; x 0.15 -> 1,315,444.4 -> 1315444. Cigarettes (quantity in thousandths of a cigarette) $1,272.01 per 1,000 x 98,765.432 = 125,630.6 -> 125630. -/
+private def o6cDutyL (p : Nat) (g : Good) (abv : Int) : Option Int :=
+  ((nzPeriods.getD p []).find? (fun e => e.selects 2026 { good := g, amount := 1, quantity := 123456789, abvBp := abv } {})).map
+    (fun e => e.dutyOn { good := g, amount := 1, quantity := 123456789, abvBp := abv } {})
+-- provenance: statute (law/nz_eedt_jul2025_wb.pdf sha256 975e2b30...: 99.10.25F "56.747¢", 99.10.50G "$37.836", 99.45.78E "$3.0268", 99.45.80G "$3.7836", 99.20.11A "$68.915"; in force 1 July 2025 - 30 June 2026)
+#guard ([116, 300].map (o6cDutyL 1 .beer), [700, 1000, 4000].map (o6cDutyL 1 .spirits), o6cDutyL 1 .wine 1500)
+  == ([some 70058, some 140133], [some 373679, some 467111, some 3403209], some 1276203)
+-- provenance: statute (owners/NZ/sources/customs_alcohol_order_2026.txt sha256 09b1c0420aaa1d6d...: cl. 2 in force 1 July 2026; cl. 4(1) "58.492¢", "$3.1199", "$3.8999", "$38.999", "$71.034")
+#guard ([116, 300].map (o6cDutyL 2 .beer), [700, 1000, 4000].map (o6cDutyL 2 .spirits), o6cDutyL 2 .wine 1500)
+  == ([some 72212, some 144440], [some 385172, some 481469, some 3507851], some 1315444)
+-- provenance: statute (owners/NZ/sources/customs_tobacco_notice_2026.txt sha256 891c136f...: from 1 January 2026 "$1,272.01 per 1,000 cigarettes")
+#guard (nzOther.find? (fun e => e.good == .cigarettes)).map (fun e => e.dutyOn { good := .cigarettes, amount := 1, quantity := 98765432 } {}) == some 125630
+
 end NzGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/wb/gst_whole_wb20250203.txt: "(1) Subject to this Act, a tax, to be known as goods and services tax, shall be charged in accordance with the provisions of this Act at the rate of 15 % on the supply (but not including an", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard NzGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard NzGlobal.Consumption.vat.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

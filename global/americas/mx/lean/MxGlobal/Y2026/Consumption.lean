@@ -38,22 +38,22 @@ def families : List Family :=
 up to 383 940.35: 2 %; 7 678.67 + 5 %; 11 518.25 + 10 % from 460 728.36; 19 197.04 + 15 % from 537 516.65; 42 233.35 +
 17 % from 691 092.35; less 7 % above 1 060 189.93; art. 8 II exempt to 356 934.05, 50 % to 452 116.48. -/
 def isanVeh26 : List VehicleTax :=
-  [{ name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+  [{ name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 356934, 383940)], fixed := 0, parts := [(.listPrice, { steps := [(0, 2)], den := 100 })], multiplierBp := 5000,
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05; 50 % exemption, LFISAN art. 8 II second paragraph" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 383940, 452116)], fixed := 7679, parts := [(.listPrice, { steps := [(383940, 5)], den := 100 })], multiplierBp := 5000,
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05; 50 % exemption, LFISAN art. 8 II second paragraph" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 452116, 460728)], fixed := 7679, parts := [(.listPrice, { steps := [(383940, 5)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 460728, 537516)], fixed := 11518, parts := [(.listPrice, { steps := [(460728, 10)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 537516, 691092)], fixed := 19197, parts := [(.listPrice, { steps := [(537516, 15)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 691092, VehicleTax.noBound)], fixed := 42233, parts := [(.listPrice, { steps := [(691092, 17), (1060189, 10)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2026 Anexo 15 A, DOF 28.12.2025): cuota fija + rate on the excess, less 7 % of the price above 1 060 189.93; art. 8 II exempt to 356 934.05" }]
 
@@ -98,3 +98,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard isanOn isanVeh26 2026 { kind := "car", listPrice := 600000, fuel := .petrol, firstRegYear := 2025, newReg := true } == 0
 
 end MxGlobal.Y2026.Consumption
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): LIEPS 2026 quotas on a million units, so that every digit of each quota counts (the
+existing guards on 20 cigarettes or 100 litres round the last digits away): art. 2o I D) 1 a. petrol 6.7001 + H) 3 0.177591
++ art. 2o-A I 0.591390 = 7.469081 a litre -> 7,469,081; diesel 7.3634 + 0.215491 + 0.490817 = 8.069708 -> 8,069,708;
+art. 2o I G) flavoured drinks with added sugars $3.0818 a litre -> 3,081,800; cigarettes $0.8516 each (transitorio of
+7.11.2025) -> 851,600 (law/lieps-art002_gl_20260101.txt, lieps-art002-a_gl_20260101.txt, lieps-trans20251107_gl_20260101.txt). -/
+-- provenance: statute (LIEPS arts. 2o I C), D), G), H), 2o-A I, III and transitorio (DOF 7.11.2025), in force 1.1.2026, law/lieps-art002_gl_20260101.txt)
+#guard ((MxGlobal.Y2026.Consumption.lines26.find? (·.good == .petrol)).map (·.duty { good := .petrol, amount := 1, quantity := 1000000000 })) == some 7469081
+#guard ((MxGlobal.Y2026.Consumption.lines26.find? (·.good == .diesel)).map (·.duty { good := .diesel, amount := 1, quantity := 1000000000 })) == some 8069708
+#guard ((MxGlobal.Y2026.Consumption.lines26.find? (·.good == .nonAlcoholic)).map (·.duty { good := .nonAlcoholic, amount := 1, quantity := 1000000000 })) == some 3081800
+#guard ((MxGlobal.Y2026.Consumption.lines26.find? (·.good == .cigarettes)).map (·.specific { good := .cigarettes, amount := 1, quantity := 1000000000 })) == some 851600
+-- B8 statute tests: end

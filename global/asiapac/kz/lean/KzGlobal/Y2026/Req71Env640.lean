@@ -474,3 +474,17 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard latePenalty 400000 1650 0 false == 0
 
 end KzGlobal.Y2026.Req71Env640
+
+-- B6 statute tests: begin (tenge, 2026, company lines with an ст. 640 input (envCategory); total of the year's charges; expected values by arithmetic from the anchored coefficients and rates (KzGlobal/Anchors.lean), МРП 4 325; not the model's output)
+/- ст. 640 п. 3 (2026-2027): top-50 life-support utility objects 0,6 (air) / 0,86 (water); other life-support utility
+   objects 0,3 / 0,43; other top-50 objects 2; otherwise 1. ст. 639 п. 2: SOx 20 МРП a tonne; п. 7: copper 26 804 МРП a tonne.
+   SOx 10 t (865 000 at coefficient 1): x 0,6 = 519 000; x 0,3 = 259 500; x 2 = 1 730 000; x 1 = 865 000.
+   copper 1 t (115 927 300 at 1): x 0,86 = 99 697 478; x 0,43 = 49 848 739. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 640 п. 3, via anchor anchor_KzGlobal_Y2026_Req71Env640_envCoefNoKer; ст. 639 п. 2, п. 7, via anchors anchor_KzGlobal_Y2026_Subsoil_airRates / _waterRates)
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envTop50", true), ("envLifeSupport", true), ("envUtility", true), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("pollutant", "SOx"), ("tonnes", 10)]])])] }).map (·.due)).foldl (· + ·) 0 == 519000
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envLifeSupport", true), ("envUtility", true), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("pollutant", "SOx"), ("tonnes", 10)]])])] }).map (·.due)).foldl (· + ·) 0 == 259500
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envTop50", true), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("pollutant", "SOx"), ("tonnes", 10)]])])] }).map (·.due)).foldl (· + ·) 0 == 1730000
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("pollutant", "SOx"), ("tonnes", 10)]])])] }).map (·.due)).foldl (· + ·) 0 == 865000
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envTop50", true), ("envLifeSupport", true), ("envUtility", true), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("medium", "water"), ("pollutant", "copper"), ("tonnes", 1)]])])] }).map (·.due)).foldl (· + ·) 0 == 99697478
+#guard ((KzGlobal.Y2026.Req71Env640.envScheduleCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envCategory", 1), ("envLifeSupport", true), ("envUtility", true), ("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("medium", "water"), ("pollutant", "copper"), ("tonnes", 1)]])])] }).map (·.due)).foldl (· + ·) 0 == 49848739
+-- B6 statute tests: end

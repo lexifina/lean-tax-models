@@ -65,4 +65,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .clothing, amount := 11600 } == 1600
 #guard vat.embedded { good := .rent, amount := 5000 } == 0
 
+-- provenance: statute (law/ps_vat_dl26_2024.txt, DL 26/2024 art. 2(1): "تفرض الضريبة بنسبة (16%) على كافة الصفقات"): VAT inside a gross 143,260 = 123,500 x 1.16 is 143,260 x 16/116 = 19,760
+#guard vat.embedded { good := .clothing, amount := 143260 } == 19760
+
 end PsGlobal

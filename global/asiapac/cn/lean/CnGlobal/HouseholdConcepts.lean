@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -405,7 +410,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -464,7 +469,7 @@ def cnBands : List (Int × Int) :=
   [(0, 300), (36000, 1000), (144000, 2000), (300000, 2500), (420000, 3000), (660000, 3500), (960000, 4500)]
 
 def rules25 : List Rule := [
-  { key := "tuitionPaid", who := .household, name := "教育专项附加扣除",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "教育专项附加扣除",
     statute := "个人所得税专项附加扣除暂行办法 (国发〔2018〕41号) 第五条、第八条; 国发〔2023〕13号 (子女教育每孩每月2 000元已在基准模型扣除; 本人学历继续教育每月400元)",
     taxable := fun h _ =>
       if TaxKernel.K.«tuitionPaid».int h ≤ 0 then 0
@@ -472,22 +477,22 @@ def rules25 : List Rule := [
       else if TaxKernel.K.«cnChildDeduction».has h && !TaxKernel.K.«cnChildDeduction».bool h then 24000 * ((TaxKernel.K.«children».arr h).toList).length
       else 0,
     acts := [.deduct] },
-  { key := "employeeShareBenefit", who := .adult, name := "股权激励所得单独计税",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "股权激励所得单独计税",
     statute := "财政部 税务总局公告2023年第25号 I (符合相关条件的上市公司股权激励), II (年度合并), III (执行至2027年12月31日)",
     -- No25 I: "符合…相关条件的，不并入当年综合所得"; ordinary amounts enter Basic.
     taxable := fun a _ => if CnTax.listedShareIncentiveEligible a then max 0 (TaxKernel.K.«employeeShareBenefit».int a) else 0,
     acts := [.scale "个人所得税 (股权激励)" cnBands 10000] },
-  { key := "homeLoanInterest", who := .household, name := "住房贷款利息专项附加扣除",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "住房贷款利息专项附加扣除",
     statute := "个人所得税法 第六条; 个人所得税专项附加扣除暂行办法 (国发〔2018〕41号) 第十四条 (首套住房贷款利息每年12 000元定额扣除)",
     -- IIT6(1), 国发〔2018〕41号 arts14-15: Basic.homeLoanDeduction handles
     -- this input once as an additional deduction, preserving assessed wages.
     taxable := fun _ _ => 0, acts := [] },
-  { key := "childInvestmentIncome", who := .child, name := "子女投资所得 (本人按20%纳税)",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "子女投资所得 (本人按20%纳税)",
     statute := "个人所得税法 第一条、第二条、第三条(三)、第九条 (利息、股息、红利所得适用20%比例税率，以所得人为纳税人)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "dividends"] },
-  { key := "childEarnings", who := .child, name := "子女工资薪金所得 (本人纳税)",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«dividends»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "子女工资薪金所得 (本人纳税)",
     statute := "个人所得税法 第一条、第二条、第六条、第九条",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

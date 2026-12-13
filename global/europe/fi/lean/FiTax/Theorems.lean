@@ -83,6 +83,7 @@ theorem basic_step {inc : Int} (hs : eur 4115 ≤ inc) (hin : 0 < basicTaper.amo
 /-- The perusvähennys ends at 4 115 + 4 115 / 0,18 = 26 976,11 € of income. -/
 theorem basic_end : basicTaper.amount 2697611 = 1 ∧ basicTaper.amount 2697612 = 0 := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem workTaper_progressive : workCreditTaper.progressive = true := by decide
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem workTaper_mono : Monotone' workCreditTaper.ticks :=

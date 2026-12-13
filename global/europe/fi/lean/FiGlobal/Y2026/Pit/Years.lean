@@ -235,3 +235,37 @@ def stageY (q : YP) (r : Rates) (p : Person) : Stage :=
     capitalTax := capitalTax p, yle := yleY q p }
 
 end FiTax26
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored rate (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (TVL 124 § 4 mom as amended by 1141/2025 (from tax year 2026): "eläketulon lisäveroa 5,85 prosenttia siltä osin kuin eläketulo vähennettynä eläketulovähennyksen määrällä ylittää 60 000 euroa", via anchor anchor_FiTax26_pensionSurtax; TVL 100 §: the state pension deduction is nil at these incomes): pension 60 000 / 100 000 euro, age 70
+#guard FiTax26.pensionSurtax26 { age := 70, pension := 6000000 } == 0
+#guard FiTax26.pensionSurtax26 { age := 70, pension := 10000000 } == 234000
+-- B5 statute tests: end
+-- O3C 2026 contribution tests (cents; expected values by hand from the anchored 2026 rates, anchor_FiTax26_yp2026_contributions_a25, Vero social-insurance contributions 2026)
+-- provenance: statute (Vero 2026 "Työntekijän työeläkevakuutusmaksu 7,30 %", TyEL 395/2006 17-67-vuotiaat): 45 678,91 × 7,30 % = 3 334,560 → 333456; age 16 and 68 → 0; 53-62 also 7,30 % in 2026
+#guard FiTax26.tyelY FiTax26.yp2026 { age := 40, wages := 4567891 } == 333456
+#guard FiTax26.tyelY FiTax26.yp2026 { age := 55, wages := 4567891 } == 333456
+#guard FiTax26.tyelY FiTax26.yp2026 { age := 17, wages := 4567891 } == 333456
+#guard FiTax26.tyelY FiTax26.yp2026 { age := 16, wages := 4567891 } == 0
+#guard FiTax26.tyelY FiTax26.yp2026 { age := 68, wages := 4567891 } == 0
+-- provenance: statute (Vero 2026 "Työntekijän työttömyysvakuutusmaksu 0,89 %", 555/1998 19 § 18-64-vuotiaat): 45 678,91 × 0,89 % = 406,542 → 40654; age 17 and 65 → 0
+#guard FiTax26.unemploymentY FiTax26.yp2026 { age := 40, wages := 4567891 } == 40654
+#guard FiTax26.unemploymentY FiTax26.yp2026 { age := 17, wages := 4567891 } == 0
+#guard FiTax26.unemploymentY FiTax26.yp2026 { age := 65, wages := 4567891 } == 0
+-- provenance: statute (Vero 2026 "Vakuutetun päivärahamaksu 0,88 %", "17 255 euroa tai enemmän"; SVL 18:15): 17 255,00 × 0,88 % = 151,844 → 15184; 17 254,99 → 0; 45 678,91 × 0,88 % = 401,974 → 40197; age 68 → 0
+#guard FiTax26.dailyY FiTax26.yp2026 { age := 40, wages := 1725500 } == 15184
+#guard FiTax26.dailyY FiTax26.yp2026 { age := 40, wages := 1725499 } == 0
+#guard FiTax26.dailyY FiTax26.yp2026 { age := 40, wages := 4567891 } == 40197
+#guard FiTax26.dailyY FiTax26.yp2026 { age := 68, wages := 4567891 } == 0
+-- provenance: statute (VNA 1026/2025 "vuonna 2026 perittävä yrittäjän lisärahoitusosuus on 0,23 prosenttia"; Vero 2025 table 0,20 %; SVL 18:13): 30 000 × 0,23 % = 69,00 → 6900; 2025: 30 000 × 0,20 % = 60,00 → 6000; age 17 and 68 → 0
+#guard FiTax26.yelDailySupplement { yel := true, age := 40, yelWorkIncome := some 3000000, yelYear := 2026 } == 6900
+#guard FiTax26.yelDailySupplement { yel := true, age := 40, yelWorkIncome := some 3000000, yelYear := 2025 } == 6000
+#guard FiTax26.yelDailySupplement { yel := true, age := 17, yelWorkIncome := some 3000000, yelYear := 2026 } == 0
+#guard FiTax26.yelDailySupplement { yel := true, age := 68, yelWorkIncome := some 3000000, yelYear := 2026 } == 0
+-- provenance: statute (TVL 131 § 1 mom 728/2004: "korotettava 400 eurolla, jos ... alaikäinen lapsi, ja 800 eurolla, jos ... kaksi tai useampia"): 0 / 1 / 2 / 3 minors → 0 / 400 / 800 / 800 euro
+#guard FiTax26.deficitChildInc 0 == 0
+#guard FiTax26.deficitChildInc 1 == 40000
+#guard FiTax26.deficitChildInc 2 == 80000
+#guard FiTax26.deficitChildInc 3 == 80000
+-- provenance: statute (TVL 33 a § 1 mom: "Julkisesti noteeratusta yhtiöstä saadusta osingosta 85 prosenttia on pääomatuloa"): 12 345,67 × 85 % = 10 493,8195 → 1049382
+#guard FiTax26.pctOf FiTax26.listedDividendTaxable 1234567 == 1049382

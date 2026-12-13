@@ -1,3 +1,4 @@
+import ZmGlobal.Sub
 import ZmTax.Legacy
 import ZmGlobal.Consumption
 import ZmGlobal.Corporate
@@ -37,7 +38,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (exempt, 0 % PIT; routed to `adult.pension` so statutory exemption note applies).
 * Domestic `.dividend`, `.interest`, `.rent` (`!x.foreign`) remain handled by `divWht` (`Capital.lean`) and `ZmGlobal.MF`;
   foreign `.rent`, `.wages`, `.selfEmployment`, `.services`, `.royalty` are excluded under territorial s. 14 (1) (a). -/
-def addAdultIncome (c : Canon) (person : Nat) (kind : IncomeKind) (amt : Int) : Canon :=
+def addAdultIncome (c : HouseholdLine) (person : Nat) (kind : IncomeKind) (amt : Int) : HouseholdLine :=
   if amt ≤ 0 || c.adults.isEmpty then c else
   let idx := if person < c.adults.length then person else 0
   let updAdult (a : Adult) : Adult :=
@@ -63,7 +64,7 @@ def addAdultIncome (c : Canon) (person : Nat) (kind : IncomeKind) (amt : Int) : 
       else c.raw
     { c with adults := adults', raw := raw' }
 
-def routeIncomes (g : CanonGlobal) : Canon :=
+def routeIncomes (g : CanonGlobal) : HouseholdLine :=
   match g.incomes with
   | [] => g.household
   | xs =>
@@ -92,9 +93,9 @@ def routeIncomes (g : CanonGlobal) : Canon :=
 to progressive PIT (split equally across spouses for a couple), per ITA Cap. 323 s. 14 (1) (b), s. 63 (1) (i) & s. 81 (1).
 Non-resident adults (`taxResident = false`) are excluded under s. 14 (1) (b).
 Called in `ZmGlobal.MF.withMF` (preserving `theorem model_pit` by `rfl` on `ZmGlobal.model`). -/
-def routeForeignAggs (g : CanonGlobal) (c : Canon) : Canon :=
+def routeForeignAggs (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.entity == .company then c else
-  let addAgg (acc : Canon) (k : String) (ik : IncomeKind) (amt : Int) : Canon :=
+  let addAgg (acc : HouseholdLine) (k : String) (ik : IncomeKind) (amt : Int) : HouseholdLine :=
     if amt ≤ 0 || !aggIsForeign g k then acc else
     if 2 ≤ acc.adults.length then
       let a1 := if adultIsResident g 0 then addAdultIncome acc 0 ik (half1 amt) else acc
@@ -165,7 +166,7 @@ def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
         if cr ≤ 0 then (rems, out) else
         let rems' := rems.zipIdx.map fun (r, k) => if k == idx then r - cr else r
         let ch := charge .pit "Foreign tax credit (ITA Cap. 323 ss. 75-76)" (pos x.amount) id (fun _ => 0)
-          (credit := cr) (refundable := true) (event := s!"income {i + 1} ({x.kind.name})")
+          (credit := cr) (refundable := true) (event := s!"income {i + 1} ({x.kind.name})") (record := some i)
           (bearer := .entity)
           (statute := "Income Tax Act Cap. 323 ss. 75 (2) & 76 (1) (held owners/ZM/law/zm_ita_cap323.pdf; unchanged 2025 & 2026): credit for foreign tax paid on foreign-source dividends/interest included under s. 14 (1) (b), capped at foreign income * Zambian tax / (assessable income + s. 63 (1) (i) dividends)")
         (rems', ch :: out)
@@ -179,6 +180,7 @@ def foreignTaxCredit : Family :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry ZmTax.country) with
+    inputNotes := ZmGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside ZmSub, reported
     route := routeIncomes,
     families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, mobileMoneyLevy25, corporate, roadTax, carbon, vehicleExcise, usedVehicleSurtax, exportDuty, mineralRoyalty, psvPresumptive, napsa, sdl, nhima, ptt, pttShares, pttPropTransfer, pttGratuitous, divWht, nonResIncomeWht, foreignTaxCredit, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
     notes := ["Zambia 2025 (R4): ZRA tax information pages (official secondary: live 2026-11-21 and an archived copy 2025-05-16); Income Tax (Amendment) Acts 2023-2025 held"] } : GlobalModel).withCustoms [tariff]
@@ -212,7 +214,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ZmTax.country.computeWith args c).toJson :=
   conservative_pit model ZmTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

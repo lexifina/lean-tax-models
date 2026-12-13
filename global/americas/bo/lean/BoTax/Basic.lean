@@ -107,7 +107,7 @@ def sipAnnual (w : Int) (age : Nat) : Int :=
 #guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 483 ∧ sipMonthly 200000 40 = 20972 + 31138
 #guard sipMonthly 10000 70 = 1100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in

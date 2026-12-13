@@ -136,8 +136,48 @@ end AzGlobal.Y2026.Social
 namespace AzGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global R5Common
 
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (AzGlobal.Y2026.Pit.k26.computeWith args c).toJson
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (AzGlobal.Y2026.Pit.k26.computeWith args c).toJson
 
 def capital26 : Family := stackedCapital pitOf26 "Income tax on capital income and gains (routed)" "Tax Code art.101-102,122-124 as applied by2026 PIT: art.124.1 held official24Aug2026 edition read26Nov, rent10% only declared privateDwelling/natural-person tenant; other or missing facts retain14%, carried forward, 2026 unverified for scope/market valuation and primary commencement instrument"
 
 end AzGlobal.Y2026.Capital
+
+-- O3b literal pins: begin (hand arithmetic from the statute; not model output)
+-- provenance: statute (Tax Code art. 190.3.8, 2025 text gl_vat_excise_2025-07-01.txt sha 9812b7dc: "1000 ədədinə 45,5 manat")
+-- 987654321 * 45.5 / 1000 = 44938.27 -> 44938
+#guard AzGlobal.aksiz.duty { good := .cigarettes, amount := 0, quantity := 987654321 } == 44938
+-- provenance: statute (Tax Code art. 190.3.8 as amended by Law 297-VIIQD: "1000 ədədinə 55,0 manat", from 1.1.2026)
+-- 987654321 * 55.0 / 1000 = 54320.98 -> 54320
+#guard AzGlobal.Y2026.Consumption.aksiz26.duty { good := .cigarettes, amount := 0, quantity := 987654321 } == 54320
+-- provenance: statute (Tax Code art. 190.3.5 "hər litrinə 0,2 manat"; 2025 and 2026 unchanged)
+-- 123.457 l * 0.2 = 24.69 -> 24
+#guard AzGlobal.aksiz.duty { good := .wine, amount := 0, quantity := 123457 } == 24
+#guard AzGlobal.Y2026.Consumption.aksiz26.duty { good := .wine, amount := 0, quantity := 123457 } == 24
+-- provenance: statute (Tax Code art. 190.3.6 0,4 manat per litre; 2025 and 2026 unchanged)
+-- 123.457 l * 0.4 = 49.38 -> 49
+#guard AzGlobal.aksiz.duty { good := .beer, amount := 0, quantity := 123457 } == 49
+#guard AzGlobal.Y2026.Consumption.aksiz26.duty { good := .beer, amount := 0, quantity := 123457 } == 49
+-- O3b literal pins: end
+
+-- O3C literal pins: begin (hand arithmetic from the statute; not model output)
+-- provenance: statute (Law 250-IQ art. 14.4 as restated by Law 297-VIIQD, law/az_gitlaw_250-IQ_m14_20261213.md: "1214 manat + 8000 manatdan çox olan hissənin 11 faizi"; Law 765-VQ art. 9.0.1 "hesablanmış əməyin ödənişi fondunun 0,5 faizi"; Law 725-IQ art. 15-10.1.2-1 "2500 manatadək olan hissəsindən 2 faiz, 2500 manatdan yuxarı olan hissəsindən 0,5 faiz"; 2026)
+-- w = 123397/yr, private non-oil: SSI 14568 + 0.11*27397 = 14568 + 3013.67 -> 17581; unemployment 0.005*123397 = 616.985 -> 616;
+-- medical 0.02*30000 + 0.005*93397 = 600 + 466.985 = 1066.985 -> 1066 (with 30001 as the band: 600.02 + 466.98 = 1067.00 -> 1067)
+#guard (AzGlobal.Y2026.Social.social26.run [] (TaxKernel.Global.CanonGlobal.ofCanon { id := "o3c", year := 2026, adults := [{ wages := 123397 }] }) []).map (·.due) == [17581, 616, 1066]
+#guard AzGlobal.Y2026.Social.medEmployer26 false 123397 == 1066
+-- provenance: statute (Law 250-IQ art. 14.4, 2025 text: "44 manat + 200 manatdan çox olan hissənin 15 faizi"; 765-VQ 9.0.1 0,5 %; 725-IQ 15-10.1.2 "8000 manatadək ... 2 faiz", above 0,5 %; in force 2025, state/oil-gas medical unchanged 2026)
+-- w = 123397: SSI 528 + 0.15*120997 = 528 + 18149.55 -> 18677; unemployment 616; medical 0.02*96000 + 0.005*27397 = 1920 + 136.985 -> 2056
+-- (with 96001 as the band: 1920.02 + 136.98 = 2057.00 -> 2057)
+#guard (AzGlobal.social.run [] (TaxKernel.Global.CanonGlobal.ofCanon { id := "o3c", year := 2025, adults := [{ wages := 123397 }] }) []).map (·.due) == [18677, 616, 2056]
+#guard AzGlobal.medEmployer 123397 == 2056
+-- provenance: statute (Tax Code art. 102.5, law/vm46948_eqanun_20261211.txt: "gündüz təhsil alan 23 yaşınadək şagirdlər və tələbələr", "uşaqların 18 yaşa, tələbələrin və şagirdlərin 23 yaşa çatdığı ilin" end; 2026)
+-- a full-time student aged 23 qualifies, aged 24 does not; a non-student aged 19 does not
+#guard AzGlobal.Y2026.Pit.childQualifies26 { age := 23 } (some (Lean.Json.mkObj [("fullTimeStudent", Lean.Json.bool true)])) == true
+#guard AzGlobal.Y2026.Pit.childQualifies26 { age := 24 } (some (Lean.Json.mkObj [("fullTimeStudent", Lean.Json.bool true)])) == false
+#guard AzGlobal.Y2026.Pit.childQualifies26 { age := 19 } none == false
+-- provenance: statute (Tax Code art. 101.1 "14 faiz" to 2500 manat a month, art. 102.1.6 "illik gəliri 30000 manatadək olduqda, 2400 manat"; 2025 text, public-sector table)
+-- w = 29925: 0.14*(29925-2400) = 0.14*27525 = 3853.5 -> 3854 (half up; with 2401: 3853.36 -> 3853)
+-- w = 30001 (above 30000, no 2400): 0.14*30001 = 4200.14 -> 4200
+#guard AzTax.annualWageTax true AzTax.table2 29925 == 3854
+#guard AzTax.annualWageTax true AzTax.table2 30001 == 4200
+-- O3C literal pins: end

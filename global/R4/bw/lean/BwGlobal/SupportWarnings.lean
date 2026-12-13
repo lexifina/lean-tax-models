@@ -37,6 +37,6 @@ def company26 (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with
     base := interest25 d.base,
-    years := d.years.map (fun m => if m.year == "2026" then company26 m else m) }
+    years := d.years.map (fun m => if (toString m.year) == "2026" then company26 m else m) }
 
 end BwGlobal.SupportWarnings

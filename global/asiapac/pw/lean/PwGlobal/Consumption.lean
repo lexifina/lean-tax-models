@@ -56,7 +56,7 @@ def businessPgst (g : CanonGlobal) : Charge :=
     charge .vat vat.name (isum (company.sales.map (·.net))) id
       (fun _ => if registered then
         vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP
-        else 0) (event := "supplies") (bearer := .consumer)
+        else 0) (eventTag := some .supplies) (bearer := .consumer)
       (statute := "RPPL 11-11 §§ 1211, 1213, 1223 (actual PGST registration)")
 
 def families : List Family :=
@@ -85,5 +85,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- 50 packs of cigarettes: $250
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard excise.duty { good := .cigarettes, amount := 600, quantity := 1000000 } == 250
+
+-- provenance: statute (40 PNC § 1211: «for any other taxable supply, ten percent (10%)»; tax-inclusive 1,234,567 x 10 / 110 = 112,233.36 -> 112,233; § 1221 (b) registration threshold $300,000: turnover 300,001, net sales 300,001 x 10 % = 30,000.1 -> 30,000)
+#guard vat.embedded { good := .clothing, amount := 1234567 } == 112233
+#guard vat.net { turnover := 300001, sales := [{ good := .other, net := 300001 }] } == 30000
 
 end PwGlobal.Consumption

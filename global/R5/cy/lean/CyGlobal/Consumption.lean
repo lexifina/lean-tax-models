@@ -123,3 +123,16 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard efk.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 74
 
 end CyGlobal
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/cy_exc.html.txt: "άφη για γεωργικούς σκοπούς. ΔΕΥΤΕΡΟ ΠΑΡΑΡΤΗΜΑ ΔΕΥΤΕΡΟ ΠΑΡΑΡΤΗΜΑ (Άρθρα 51 και 53) Προϊόντα Συντελεστής Ειδικού Φόρου Κατανάλωσης 1. Αιθυλική αλκοόλη €956,82 τα 100 λίτρα άνυδρης αιθυλικής αλκοόλης", quoted; 956.82 EUR per 100 litres of anhydrous ethyl alcohol): 100,000 l at 40 % vol = 40,000 l of pure alcohol x 9.5682 = 382,728.0000
+#guard (CyGlobal.efk.rates[0]!).specific { good := .spirits, amount := 0, quantity := 100000000, abvBp := 4000 } == 382728
+-- provenance: statute (law/cy_exc.html.txt: "κοόλης 2. Μπύρα (α) €3,00 τα 100 λίτρα ανά βαθμό αλκοόλης τελικού προϊόντος, σε περίπτωση που η μπύρα παράγεται από ανεξάρτητο μικρό ζυθοποιείο, (β) €6,00 τα 100 λίτρα ανά βαθμό αλκοόλης τελικού", quoted; 6.00 EUR per 100 litres per degree of alcohol (= per litre of pure alcohol), beer not from an independent small brewery): 1,000 l at 5 % vol = 50 l of pure alcohol x 6.00 = 300.00
+#guard (CyGlobal.efk.rates[1]!).specific { good := .beer, amount := 0, quantity := 1000000, abvBp := 500 } == 300
+-- provenance: statute (law/cy_exc.html.txt: "φιση του σε Νόμο από τη Βουλή των Αντιπροσώπων. ΤΡΙΤΟ ΠΑΡΑΡΤΗΜΑ ΤΡΙΤΟ ΠΑΡΑΡΤΗΜΑ (Άρθρο 82) Προϊόντα Συντελεστής Ειδικού φόρου Κατανάλωσης 1. Τσιγάρα €1,10 τα 20 τσιγάρα και 34% επί της ανώτερης", quoted; 1.10 EUR per 20 cigarettes (plus 34 % of the retail price)): 1,000 sticks x 0.055 = 55.000
+#guard (CyGlobal.efk.rates[2]!).specific { good := .cigarettes, amount := 0, quantity := 1000000 } == 55
+-- provenance: statute (law/cy_exc.html.txt: "ίτρα: Νοείται έτι έτι έτι έτι έτι περιατέρω ότι, από την 4η Μαρτίου 2024 μέχρι και την 31η Μαρτίου 2024 ισχύει ο συντελεστής €359,00 τα 1 000 λίτρα. €429,00 τα 1000 λίτρα 4) Αμόλυβδη βενζίνη η οπο", quoted; 429.00 EUR per 1,000 litres, unleaded petrol): 1,000 litres x 0.429 = 429.000
+#guard (CyGlobal.efk.rates[3]!).specific { good := .petrol, amount := 0, quantity := 1000000 } == 429
+-- provenance: statute (law/cy_exc.html.txt: "ίτρα: Νοείται έτι έτι έτι έτι έτι περιατέρω ότι, από την 4η Μαρτίου 2024 μέχρι και την 31η Μαρτίου 2024 ισχύει ο συντελεστής €330,00 τα 1 000 λίτρα. €400,00 τα 1000 λίτρα 7) Πετρέλαιο εσωτερικής κ", quoted; 400.00 EUR per 1,000 litres, gas oil): 1,000 litres x 0.40 = 400.00
+#guard (CyGlobal.efk.rates[4]!).specific { good := .diesel, amount := 0, quantity := 1000000 } == 400
+-- B4 excise statute tests: end

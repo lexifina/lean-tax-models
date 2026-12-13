@@ -52,4 +52,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard licenceBp 5000000 == 75
 #guard ((licenceF.run [] { id := "x", household := { id := "x" }, entity := .company, company := { turnover := 10000000, profit := 1000000 } } []).map (·.due)) == [125000]
 
+-- provenance: independent (Business Licence Act, 2023 Second Schedule Part I as summarised by Delaney Partners 2023 and PwC; Act text not held: exempt to $100,000; 0.5 % to $500,000; 0.75 % to $5 million; 1.25 % above)
+#guard licenceBp 100000 == 0 && licenceBp 100001 == 50 && licenceBp 500000 == 50 && licenceBp 500001 == 75
+#guard licenceBp 5000000 == 75 && licenceBp 5000001 == 125
+
 end BsGlobal.Corporate

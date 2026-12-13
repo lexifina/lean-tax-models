@@ -28,12 +28,22 @@ def gl (s : String) : CanonGlobal :=
   | .error _ => default
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
+/-- L057 (reviewer D9 2026-12-12): the IVSS employer risk classes the rules name (Ley del Seguro Social: mínimo / medio /
+máximo), read once from the employer's class (`employerRiskClass` text `minimum` / `medium` / `maximum`, as the rules
+compared it); any other class is none of them: the rate is not computed and the line says so (`unknownNotes`). -/
+inductive VeRisk where
+  | minimum | medium | maximum
+  deriving Repr, DecidableEq, Inhabited, BEq
+
+def VeRisk.ofIn : RiskClassIn → Option VeRisk
+  | .other "minimum" => some .minimum | .other "medium" => some .medium | .other "maximum" => some .maximum | _ => none
+
 structure WRule where
   rateNum : Int
   rateDen : Int
   floor : Int := 0
   cap : Int := -1
-  risk : List String := []
+  risk : List VeRisk := []
   statute : String := ""
 
 inductive WField where
@@ -55,8 +65,8 @@ def WField.of (f : WField) (a : Adult) : Int :=
 /-- The first rule that applies: unconditional, or the adult's employer risk class is one of its classes (an absent class makes a
 conditional rate unknown, never presumed). -/
 def pick (l : WLevy) (g : CanonGlobal) (i : Nat) : Option WRule × Bool :=
-  let risk := (employerOf g i).riskClass
-  match l.rules.find? (fun r => r.risk.isEmpty || r.risk.contains risk) with
+  let risk := VeRisk.ofIn (employerOf g i).riskClass
+  match l.rules.find? (fun r => r.risk.isEmpty || risk.any r.risk.contains) with
   | some r => (some r, false)
   | none => (none, l.rules.any fun r => !r.risk.isEmpty)
 
@@ -65,16 +75,16 @@ def baseOf (r : WRule) (amt : Int) : Int :=
   if 0 ≤ r.cap then min b r.cap else b
 
 def levies25 : List WLevy :=
-  [{ name := "IVSS aporte patronal (por clase de riesgo)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 9, rateDen := 100, cap := 7800, risk := ["minimum"], statute := "Ley del Seguro Social and its Reglamento: employer 9 % for the minimum risk class, wages up to five minimum salaries (VES 650 a month)" },
-     { rateNum := 1, rateDen := 10, cap := 7800, risk := ["medium"], statute := "Ley del Seguro Social and its Reglamento: employer 10 % for the medium risk class, wages up to five minimum salaries (VES 650 a month)" },
-     { rateNum := 11, rateDen := 100, cap := 7800, risk := ["maximum"], statute := "Ley del Seguro Social and its Reglamento: employer 11 % for the maximum risk class, wages up to five minimum salaries (VES 650 a month)" }] },
+  [{ name := "IVSS aporte patronal (por clase de riesgo)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 9, rateDen := 100, cap := 7800, risk := [.minimum], statute := "Ley del Seguro Social and its Reglamento: employer 9 % for the minimum risk class, wages up to five minimum salaries (VES 650 a month)" },
+     { rateNum := 1, rateDen := 10, cap := 7800, risk := [.medium], statute := "Ley del Seguro Social and its Reglamento: employer 10 % for the medium risk class, wages up to five minimum salaries (VES 650 a month)" },
+     { rateNum := 11, rateDen := 100, cap := 7800, risk := [.maximum], statute := "Ley del Seguro Social and its Reglamento: employer 11 % for the maximum risk class, wages up to five minimum salaries (VES 650 a month)" }] },
    { name := "Régimen Prestacional de Empleo aporte patronal (2 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 1, rateDen := 50, cap := 15600, statute := "Ley del Regimen Prestacional de Empleo: employer 2 % of wages up to ten minimum salaries (VES 1 300 a month)" }] },
    { name := "INCES aporte patronal (2 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 1, rateDen := 50, statute := "Ley del INCES (2014): employer 2 % of the total wages and salaries paid" }] }]
 
 def levies26 : List WLevy :=
-  [{ name := "IVSS aporte patronal (por clase de riesgo)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 9, rateDen := 100, cap := 7800, risk := ["minimum"], statute := "Ley del Seguro Social and its Reglamento: employer 9 % for the minimum risk class, wages up to five minimum salaries (VES 650 a month)" },
-     { rateNum := 1, rateDen := 10, cap := 7800, risk := ["medium"], statute := "Ley del Seguro Social and its Reglamento: employer 10 % for the medium risk class, wages up to five minimum salaries (VES 650 a month)" },
-     { rateNum := 11, rateDen := 100, cap := 7800, risk := ["maximum"], statute := "Ley del Seguro Social and its Reglamento: employer 11 % for the maximum risk class, wages up to five minimum salaries (VES 650 a month)" }] },
+  [{ name := "IVSS aporte patronal (por clase de riesgo)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 9, rateDen := 100, cap := 7800, risk := [.minimum], statute := "Ley del Seguro Social and its Reglamento: employer 9 % for the minimum risk class, wages up to five minimum salaries (VES 650 a month)" },
+     { rateNum := 1, rateDen := 10, cap := 7800, risk := [.medium], statute := "Ley del Seguro Social and its Reglamento: employer 10 % for the medium risk class, wages up to five minimum salaries (VES 650 a month)" },
+     { rateNum := 11, rateDen := 100, cap := 7800, risk := [.maximum], statute := "Ley del Seguro Social and its Reglamento: employer 11 % for the maximum risk class, wages up to five minimum salaries (VES 650 a month)" }] },
    { name := "Régimen Prestacional de Empleo aporte patronal (2 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 1, rateDen := 50, cap := 15600, statute := "Ley del Regimen Prestacional de Empleo: employer 2 % of wages up to ten minimum salaries (VES 1 300 a month)" }] },
    { name := "INCES aporte patronal (2 %)", oecd := .sscEmployer, level := .social, bearer := .employer, field := .wages, rules := [{ rateNum := 1, rateDen := 50, statute := "Ley del INCES (2014): employer 2 % of the total wages and salaries paid" }] }]
 
@@ -157,5 +167,19 @@ def notes26 (g : CanonGlobal) : List String := unknownNotes levies26 g
 #guard (notes26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":100000}]}}")).length ≥ 1
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}") == []
 #guard (notes26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}")).length == 0
+
+/- Caps: IVSS five minimum salaries a year = 5 x Bs 130 x 12 = Bs 7 800; Regimen Prestacional de Empleo ten minimum
+   salaries a year = 10 x 130 x 12 = Bs 15 600; INCES uncapped (-1). The +-1 Bs change of a cap is hidden by integer
+   rounding of the dues, so the caps are pinned directly. -/
+-- provenance: statute (Ley del Seguro Social art. 66 / Ley RPE: five and ten minimum salaries; minimum salary Bs 130 a month)
+theorem pin_caps26 : levies26.map (fun l => l.rules.map (·.cap)) = [[5 * 130 * 12, 5 * 130 * 12, 5 * 130 * 12], [10 * 130 * 12], [-1]] := by decide
+-- provenance: statute (same provisions; 2025 key)
+theorem pin_caps25 : levies25.map (fun l => l.rules.map (·.cap)) = [[5 * 130 * 12, 5 * 130 * 12, 5 * 130 * 12], [10 * 130 * 12], [-1]] := by decide
+/- Hand arithmetic: wages 12 345, minimum class: 9 % x 7 800 = 702; 2 % x 12 345 = 246.9 (RPE below its cap) ; INCES 2 % x 12 345 = 246.9. -/
+-- provenance: statute (hand arithmetic)
+#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":12345,\"employerRiskClass\":\"minimum\"}]}}") == [702, 246, 246]
+/- Hand arithmetic: wages 23 456, maximum class: 11 % x 7 800 = 858; RPE 2 % x 15 600 = 312; INCES 2 % x 23 456 = 469.12, rounded down 469. -/
+-- provenance: statute (hand arithmetic)
+#guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":23456,\"employerRiskClass\":\"maximum\"}]}}") == [858, 312, 469]
 
 end VeGlobal.F3Wages15

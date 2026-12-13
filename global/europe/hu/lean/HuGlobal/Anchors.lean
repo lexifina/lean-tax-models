@@ -1,8 +1,10 @@
 import HuGlobal.Consumption
 import HuGlobal.Corporate
+import HuGlobal.Other
 import HuGlobal.Property
 import HuGlobal.Social
 import HuGlobal.Wealth
+import HuGlobal.Y2026.Other
 import HuGlobal.Y2026.Pit.Params
 
 /-!
@@ -105,3 +107,43 @@ theorem anchor_A11_HuGlobal_Property_p6vagyon : HuGlobal.Property.p6vagyon.sched
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/itv12_gl_20170101.txt (sha256 fc0c43b34442199b, offset 279), in force: Itv. 12. § (2), state in force from 2017-01-01, latest in 2026 (hungary-law@91547fce, NJT https://njt.jog.gov.hu/jogszabaly/1990-93-00-00.154): "(2) A lakástulajdon és a lakástulajdonhoz kapcsolódó vagyoni értékű jog ingyenes szerzése esetén az öröklési és ajándékozási illeték mértéke 9 %.". Reviewed. -/
 theorem anchor_A11_HuGlobal_Wealth_homeAcquisition : HuGlobal.Wealth.homeAcquisition.classes.map (fun c => (c.allowance, c.sched)) = [(0, TaxKernel.Schedule.flat (9 * 100))] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/mw394_njt_20261212.txt (sha256 9f9f0d4b93974b13, offset 2032), in force: 394/2024. (XII. 12.) Korm. rendelet 2. § (1)-(2), in force 2025-01-01 to 2025-12-31 (Nemzeti Jogszabálytár, saved by A17); these HuTax26 definitions are the 2025 fallback values (2026 reads minWageFor / guaranteedMinWageFor 2026 = 322 800 / 373 200, anchored by A11 on 426/2025): minimálbér 290 800 Ft a month: "2. § (1) A teljes munkaidőben foglalkoztatott munkavállaló részére megállapított alapbér kötelező legkisebb összege (minimálbér) a teljes munkaidő teljesítése esetén 2025. január 1-jétől havibér alkalmazása esetén 290 800 forint". Reviewed. -/
+theorem anchor_HuTax26_minWage_a21 : HuTax26.minWage = 290800 ∧ HuTax26.minWageFor 2025 = 290800 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/mw394_njt_20261212.txt (sha256 9f9f0d4b93974b13, offset 2568), in force: 394/2024. (XII. 12.) Korm. rendelet 2. § (1)-(2), in force 2025-01-01 to 2025-12-31 (Nemzeti Jogszabálytár, saved by A17); these HuTax26 definitions are the 2025 fallback values (2026 reads minWageFor / guaranteedMinWageFor 2026 = 322 800 / 373 200, anchored by A11 on 426/2025): garantált bérminimum 348 800 Ft a month: "alapbérként megállapított garantált bérminimum a teljes munkaidő teljesítése esetén 2025. január 1-jétől havibér alkalmazása esetén 348 800 forint". Reviewed. -/
+theorem anchor_HuTax26_guaranteedMinWage_a21 : HuTax26.guaranteedMinWage = 348800 ∧ HuTax26.guaranteedMinWageFor 2025 = 348800 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/szocho8_gl_20190101.md (sha256 d30cdc39afb96e56, offset 978), in force: Szocho tv. 8. § (3), version in force 2019-01-01 to the end of 2025 (Global law hungary-law, saved as szocho8_gl_20190101.md) with 394/2024. Korm. rendelet 2. § (1)-(2); 2025 fallback values (2026: szochoMinMonthlyFor / SkilledFor, anchored by A11): at least 112,5 % of the minimum wage 290 800: "(3) Az egyéni vállalkozót saját maga után havonta terhelő adó alapja legalább a minimálbér 112,5 százaléka.". Reviewed. -/
+theorem anchor_HuTax26_szochoMinMonthly_a21 : HuTax26.szochoMinMonthly = 290800 * 1125 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/szocho8_gl_20190101.md (sha256 d30cdc39afb96e56, offset 978), in force: Szocho tv. 8. § (3), version in force 2019-01-01 to the end of 2025 (Global law hungary-law, saved as szocho8_gl_20190101.md) with 394/2024. Korm. rendelet 2. § (1)-(2); 2025 fallback values (2026: szochoMinMonthlyFor / SkilledFor, anchored by A11): 112,5 % of the guaranteed minimum wage 348 800 for skilled work: "(3) Az egyéni vállalkozót saját maga után havonta terhelő adó alapja legalább a minimálbér 112,5 százaléka.". Reviewed. -/
+theorem anchor_HuTax26_szochoMinMonthlySkilled_a21 : HuTax26.szochoMinMonthlySkilled = 348800 * 1125 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/afa188_gl_20260101.txt (sha256 d44fa83113519294, offset 699), in force: Áfa tv. 188. § (2) in the 2026.I.1 state (Global law hungary-law@47b8f8e1, saved by A11): alanyi adómentesség limit 20 000 000 Ft (the 2025 branch, 18 000 000, is not anchored): "(2) Az alanyi adómentesség választására jogosító felső értékhatár: 20 000 000 forintnak megfelelő pénzösszeg.". Reviewed. -/
+theorem anchor_HuGlobal_Consumption_smallLimit_a21 : HuGlobal.Consumption.smallLimit { id := "", year := 2026, household := default, raw := Lean.Json.null } = 20000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nav_cegautoado_valorizalt_2026.txt (sha256 382422d94cb9b929, offset 101), in force: NAV „Cégautóadó 2026. évre valorizált mértéke“ (Ügyféliránytű 2025.10.27.), Gjt. 17/E. § (2) valorisation of the 1. melléklet, in force for 2026; monthly Ft: "0–50 38 500 Ft 20 000 Ft 17 500 Ft 51–90 51 000 Ft 25 000 Ft 20 000 Ft 91–120 76 000 Ft 51 000 Ft 25 000 Ft 120 felett 101 000 Ft 76 000 Ft 51 000 Ft". Reviewed. -/
+theorem anchor_O2_HuGlobal_Y2026_Other_cegVeh26 : HuGlobal.Y2026.Other.cegVeh26.map (·.fixed) = [12*38500, 12*20000, 12*17500, 12*51000, 12*25000, 12*20000, 12*76000, 12*51000, 12*25000, 12*101000, 12*76000, 12*51000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nav_cegautoado_valorizalt_2026.txt (sha256 382422d94cb9b929, offset 26), in force: NAV „Cégautóadó 2026. évre valorizált mértéke“ (Ügyféliránytű 2025.10.27.), Gjt. 17/E. § (2) valorisation of the 1. melléklet, in force for 2026; monthly Ft: kW bands 0–50, 51–90, 91–120, 120 felett: "Teljesítmény (kW) Környezetvédelmi osztályjelzés". Reviewed. -/
+theorem anchor_O2_HuGlobal_Other_cegKw : HuGlobal.Other.cegKw.map (fun x => (x.1, x.2.1)) = [(-1, 50), (50, 90), (90, 120), (120, TaxKernel.Global.VehicleTax.noBound)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nav_gjt_valorizalt_2026.txt (sha256 e8b7a5daab52a617, offset 144), in force: NAV „Belföldi gépjárműadó 2026. évre valorizált mértéke“ (2025.10.27.), Gjt. 6. § (1), 7/A. §, in force for 2026: 375 / 325 / 250 / 205 / 150 Ft/kW by calendar year after manufacture: "a gyártási évben és az azt követő 3 naptári évben 375 Ft/kW a gyártási évet követő 4–7. naptári évben 325 Ft/kW a gyártási évet követő 8–11. naptári évben 250 Ft/kW a gyártási évet követő 12–15. naptári évben 205 Ft/kW a gyártási évet követő 16. naptári évben és az azt követő naptári években 150 Ft/kW". Reviewed. -/
+theorem anchor_O2_HuGlobal_Y2026_Other_gjtVeh26 : [2026, 2023, 2022, 2019, 2018, 2015, 2014, 2011, 2010, 1995].map (fun y => HuGlobal.Other.amtIn HuGlobal.Y2026.Other.gjtVeh26 2026 { kind := "car", fuel := .petrol, engineKw := 100, firstRegYear := y }) = [100*375, 100*375, 100*325, 100*325, 100*250, 100*250, 100*205, 100*205, 100*150, 100*150] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/htv39_gl_e5012b40.md (sha256 9a1d5b5abbe4b233, offset 1678), in force: Htv. (1990. évi C. tv.) 39. § (4), current text in hungary-law@e5012b40 (in force 2026): bands 500 millió (100 %), to 20 milliárd 85 %, to 80 milliárd 75 %, above 70 %. Expected: 0.5e9; 0.5e9+19.5e9*0.85=17.075e9; +60e9*0.75=62.075e9; +20e9*0.7=76.075e9: "80 milliárd forintot meghaladó összegéből az e sávba jutó nettó árbevétel csökkentő összeg, de legfeljebb az e sávba jutó nettó árbevétel 70%-a". Reviewed. -/
+theorem anchor_O2_HuGlobal_Other_lbtCostCap : HuGlobal.Other.lbtCostCap 500000000 = 500000000 ∧ HuGlobal.Other.lbtCostCap 20000000000 = 17075000000 ∧ HuGlobal.Other.lbtCostCap 80000000000 = 62075000000 ∧ HuGlobal.Other.lbtCostCap 100000000000 = 76075000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/itv19_gl_20230722.txt (sha256 8329c7732f0f26b2, offset 322), in force: Itv. (1990. évi XCIII.) 19. § (1), state from 2023-07-22, latest in 2026 (hungary-law@f0047a28): 4 % to 1 milliárd, 2 % above, at most 200 millió per property. Expected: 7e9 -> 40e6+120e6=160e6; 9e9 -> 40e6+160e6=200e6 (cap); 12 345 678 900 -> cap 200e6: "ingatlanonként 1 milliárd forintig 4%, a forgalmi érték ezt meghaladó része után 2%, de ingatlanonként legfeljebb 200 millió forint.". Reviewed. -/
+theorem anchor_O2_HuGlobal_Property_p6vagyonCap : HuGlobal.Property.p6vagyonCap { kind := .home, price := 7000000000 } = 160000000 ∧ HuGlobal.Property.p6vagyonCap { kind := .home, price := 9000000000 } = 200000000 ∧ HuGlobal.Property.p6vagyonCap { kind := .home, price := 12345678900 } = 200000000 := by decide

@@ -33,6 +33,9 @@ open TaxKernel
 def threshold : Int := 1876614
 def ageRelief : Int := 250040
 def pensionRelief : Int := 250040
+/-- NIS employee contribution ceiling on gross emoluments (TAJ payroll table Dec 2025: "Gross Emoluments not exceeding
+$5,000,000"). -/
+def nisCeiling : Int := 5000000
 
 /-- Statutory income above the threshold at 25 %, above 6,000,000 of statutory income at 30 %. -/
 def taxOf (si : Int) (relief : Int) : Int :=
@@ -55,7 +58,7 @@ scheme", and its Illustrations: "Statutory Income ($480,000 - ($19,200 + $12,500
 Income"). Round D2. The Fourth Schedule's limit on deductible contributions was not read: none applied (flagged). -/
 def person (a : Adult) (penContrib : Int) : Person :=
   let w := pos a.wages
-  let nis := divR .down (300 * min w 5000000) 10000
+  let nis := divR .down (300 * min w nisCeiling) 10000
   let nht := divR .down (200 * w) 10000
   let pen := pos a.pension
   let pc := min (pos penContrib) w
@@ -64,7 +67,7 @@ def person (a : Adult) (penContrib : Int) : Person :=
   let relief := threshold + (if a.age ≥ 65 then ageRelief else 0) + min pen pensionRelief
   { nis := nis, nht := nht, edTax := edTax, si := si, tax := taxOf si relief }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- the household's pension contributions are the first adult's (contract field; one contributor)
   let ps := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => person a (if i = 0 then c.pensionContributions else 0)
   let unsup :=
@@ -109,4 +112,27 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard taxOf 1774554 threshold = 0
 #guard (List.range 3).all (fun i => taxOf (2000000 + i) threshold = sched.tax Rule.unitDown (2000000 + i))
 
+
+/- Income Tax (Amendment) Act 2025 s. 4 (25 % of statutory income above the threshold up to $6,000,000, 30 % above;
+TAJ employer table law/jm_taj_payroll_rates_employer_dec2025.txt: "Threshold up to $6M -25% ... $6M - 30%"), YA 2026
+threshold 1,876,614 (TAJ Table #3). Statutory income 7,345,681:
+  0.25 x (6,000,000 - 1,876,614) = 1,030,846.5; 0.30 x 1,345,681 = 403,704.3; sum 1,434,550.8 -> 1,434,550. -/
+-- provenance: statute (Income Tax (Amendment) Act 2025 s. 4; TAJ Table #3 threshold)
+#guard taxOf 7345681 threshold = 1434550
+/- Statutory income 7,345,685: 0.25 x 4,123,386 = 1,030,846.5; 0.30 x 1,345,685 = 403,705.5; sum 1,434,552 (exact). -/
+-- provenance: statute (Income Tax (Amendment) Act 2025 s. 4; TAJ Table #3 threshold)
+#guard taxOf 7345685 threshold = 1434552
+/- NIS 3 % of gross emoluments not exceeding $5,000,000, NHT 2 % of gross emoluments (TAJ employer table, Dec 2025:
+"exceeding $5,000,000"; TAJ Table #5 "NIS Contribution 3% ... not exceeding $5,000,000", "NHT Contribution 2%").
+Wages 5,234,567: NIS 3% x 5,000,000 = 150,000; NHT 2% x 5,234,567 = 104,691.34 -> 104,691.
+Wages 3,456,789: NIS 3% x 3,456,789 = 103,703.67 -> 103,703. -/
+-- provenance: statute (TAJ payroll table Dec 2025, NIS and NHT employee rows)
+#guard (person { age := 40, wages := 5234567 } 0).nis = 150000 ∧ (person { age := 40, wages := 5234567 } 0).nht = 104691
+#guard (person { age := 40, wages := 3456789 } 0).nis = 103703
+/- Age relief from 65 (Income Tax (Amendment) Act 2025 s. 3(b): "attained the age of sixty-five years"; TAJ table: age
+relief 250,040). Wages 3,000,000: NIS 90,000, statutory income 2,910,000.
+  age 64: 0.25 x (2,910,000 - 1,876,614) = 0.25 x 1,033,386 = 258,346.5 -> 258,346;
+  age 65: 0.25 x (2,910,000 - 1,876,614 - 250,040) = 0.25 x 783,346 = 195,836.5 -> 195,836. -/
+-- provenance: statute (Income Tax (Amendment) Act 2025 s. 3(b); TAJ age relief 250,040)
+#guard (person { age := 64, wages := 3000000 } 0).tax = 258346 ∧ (person { age := 65, wages := 3000000 } 0).tax = 195836
 end JmTax26

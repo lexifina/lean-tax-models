@@ -3,6 +3,7 @@ import NaGlobal.ConsumptionTaxConcepts
 import NaGlobal.SupplyTaxConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.VatRegistration
 open Lean TaxKernel TaxKernel.Global
@@ -46,16 +47,16 @@ def status (input : CanonGlobal) : Status := Id.run do
 def supplierCharge (company : Company) (applies : Bool) (basis : String) : Charge :=
   let vat := NaGlobal.vatX
   let due := if applies then vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP else 0
-  charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => due) (event := "supplies") (bearer := .consumer)
+  charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => due) (eventTag := some .supplies) (bearer := .consumer)
     (statute := "Value-Added Tax Act 10/2000 s. 6(1), " ++ basis ++ "; Act 5/2024 s. 3; GN 281/2024")
 
 def family (original : Family) : Family :=
-  if original.name != NaGlobal.vat.name then original else
+  if (original.id != some NaGlobal.FamilyIds.fam5111ValueAddedTax) then original else
     { original with run := fun args input previous =>
         let charges := original.run args input previous
         if input.entity != .company || input.company.sales.isEmpty then charges else
           charges.filterMap fun item =>
-            if item.oecd != .vat || item.event != "supplies" then some item else
+            if item.oecd != .vat || !item.isEvent .supplies then some item else
               match status input with
               | .applies basis => some (supplierCharge input.company true basis)
               | .notEffective basis => some (supplierCharge input.company false basis)
@@ -70,6 +71,6 @@ def model (original : GlobalModel) : GlobalModel :=
         | _ => previous }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base, years := models.years.map fun entry => if entry.year == "2026" then model entry else entry }
+  { base := model models.base, years := models.years.map fun entry => if (toString entry.year) == "2026" then model entry else entry }
 
 end NaGlobal.VatRegistration

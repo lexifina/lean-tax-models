@@ -1,3 +1,4 @@
+import RuGlobal.Sub
 import TaxKernel.Global2
 
 /-! Federal Russia: explicit product exclusions from reduced consumer VAT.
@@ -11,7 +12,7 @@ open TaxKernel TaxKernel.Global
 def excluded (g : CanonGlobal) (sx : Spend × SpendX) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
   (sx.1.good == .books || sx.1.good == .newspapers) &&
-  (sx.2.sub == "advertising" || sx.2.sub == "erotic")
+  (RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«advertising» || RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«erotic»)
 
 def delta (v : Vat) (g : CanonGlobal) : Int :=
   isum ((consumptionX g).map fun sx =>

@@ -144,14 +144,14 @@ def vat : Family :=
       if !ghBasketReady g || g.consumption.isEmpty then [] else
       [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
         (fun _ => isum ((ghBasketAmounts g).map (·.getD 0)))
-        (event := "basket") (bearer := .consumer) (statute := ghStatute)]
-    else old.filter (fun c => c.event != "supplies")) ++
+        (eventTag := some .basket) (bearer := .consumer) (statute := ghStatute)]
+    else old.filter (fun c => !c.isEvent .supplies)) ++
     (if ghBusinessActive g && g.entity == .company then
       if !ghBusinessReady g || g.company.sales.isEmpty then [] else
       [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
         (fun _ => isum ((ghBusinessAmounts g).map (·.getD 0)))
-        (event := "supplies") (bearer := .consumer) (statute := ghStatute)]
-    else old.filter (fun c => c.event == "supplies")) }
+        (eventTag := some .supplies) (bearer := .consumer) (statute := ghStatute)]
+    else old.filter (fun c => c.isEvent .supplies)) }
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -191,3 +191,9 @@ end GhGlobal
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(GhGlobal.ghDate "2025-13-01") && !(GhGlobal.ghDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/gh_gra_acts_page_2026-11-26.html: "egistration E-Commerce Digital Services Registration for Non-Resident E-Commerce Filing Corporate Income Tax Personal Income Tax VAT – Standard Rate (15%) NHIL/GETFund VAT – Flat Rate (3%) C", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard GhGlobal.vatX.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard GhGlobal.vatX.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

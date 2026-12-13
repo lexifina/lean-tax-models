@@ -1,3 +1,4 @@
+import ScGlobal.Sub
 import R4Common
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -45,8 +46,8 @@ def accises : List R4.Exc :=
 def classifiedDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity <= 0 then none else
   let cents : Int :=
-    if s.good == .beer && x.sub == "scBeerGlassHigh" && s.abvBp > 800 && s.abvBp <= 1600 then 4840
-    else if s.good == .spirits && x.sub == "scWhiskyGlass" && s.abvBp > 0 && s.abvBp < 8000 then 26840
+    if s.good == .beer && ScGlobal.ScSub.ofText x.sub == ScGlobal.ScSub.«scBeerGlassHigh» && s.abvBp > 800 && s.abvBp <= 1600 then 4840
+    else if s.good == .spirits && ScGlobal.ScSub.ofText x.sub == ScGlobal.ScSub.«scWhiskyGlass» && s.abvBp > 0 && s.abvBp < 8000 then 26840
     else 0
   if cents == 0 then none else some (divR .down (s.quantity * cents) 100000)
 
@@ -82,5 +83,36 @@ def excise : Family :=
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["the rate schedule moved from the Fourth to the Third Schedule with S.I. 4 of 2014; no later instrument in the SRC list amends the Third Schedule (S.I. 16 of 2013 is the only illegible one and concerns business tax)", "only life and health insurance premiums are exempt (other insurance is taxable); public utility services (water, electricity) are exempt; zero-rated and exempt imported foods are inside the processed-food basket line (taxed)", "the spirits line is charged at the rum / vodka rate (SCR 158.40/l); whiskies, gin and 'other' spirits pay SCR 268.40/l, grape brandy SCR 224.40/l", "beer above 8 % vol (SCR 48.40/l) and above 16 % (SCR 105.60/l) not separated beyond the strength band of the line; stout SCR 16.67/l", "the non-alcoholic basket line is treated as scheduled sugary drinks above 5 g/100 ml (sugar tax); juices and waters without added sugar are outside it"]
+
+
+-- O8b pins (2026 path): quantity 9,876,543 thousandths of a litre (9,876.543 l), price 5,000,000 SCR tax-inclusive.
+-- provenance: statute (S.I. 110 of 2023 Schedule rates as cited in `accises`; arithmetic by hand, floor: beer 9,876.543 x 23.08 = 227,950.61 -> 227,950; wine x 48.40 = 478,024.68 -> 478,024; rum x 158.40 = 1,564,444.41 -> 1,564,444; cigarettes 9,876.543 x 3.67 = 36,246.91 -> 36,246; sugar drinks (S.I. 55/2023) x 4 = 39,506.17 -> 39,506; petrol and gasoil x 8.5 = 83,950.61 -> 83,950)
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 5000000, quantity := 9876543, abvBp := 500 }]).map (·.due) == [227950]
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 5000000, quantity := 9876543, abvBp := 1200 }]).map (·.due) == [478024]
+#guard (R4.exciseCharges accises [{ good := .spirits, amount := 5000000, quantity := 9876543, abvBp := 4000 }]).map (·.due) == [1564444]
+#guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 5000000, quantity := 9876543 }]).map (·.due) == [36246]
+#guard (R4.exciseCharges accises [{ good := .nonAlcoholic, amount := 5000000, quantity := 9876543 }]).map (·.due) == [39506]
+#guard (R4.exciseCharges accises [{ good := .petrol, amount := 5000000, quantity := 9876543 }]).map (·.due) == [83950]
+#guard (R4.exciseCharges accises [{ good := .diesel, amount := 5000000, quantity := 9876543 }]).map (·.due) == [83950]
+-- provenance: statute (VAT Act 2010 Third Schedule 15 %: price net of VAT 5,000,000 x 10,000 / 11,500 = 4,347,826.09 -> 4,347,826; less beer duty 227,950 = 4,119,876, the value before excise)
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 5000000, quantity := 9876543, abvBp := 500 }]).map (·.relieved) == [4119876]
+-- provenance: statute (VAT Act 2010 Third Schedule 15 % inside a tax-inclusive 9,876,543: 9,876,543 x 1,500 / 11,500 = 1,288,244.74 -> 1,288,244)
+#guard vatX.embedded { good := .other, amount := 9876543 } == 1288244
+-- provenance: statute (S.I. 110 of 2023: beer "not exceeding 8% vol" charged at 8.00 % (800 bp), not at 8.01 %; wine band 8-16 % vol: 8.01 % and 16.00 % charged, 8.00 % and 16.01 % not)
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 5000000, quantity := 9876543, abvBp := 800 }]).length == 1
+#guard (R4.exciseCharges accises [{ good := .beer, amount := 5000000, quantity := 9876543, abvBp := 801 }]).length == 0
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 5000000, quantity := 9876543, abvBp := 1600 }]).length == 1
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 5000000, quantity := 9876543, abvBp := 1601 }]).length == 0
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 5000000, quantity := 9876543, abvBp := 800 }]).length == 0
+#guard (R4.exciseCharges accises [{ good := .wine, amount := 5000000, quantity := 9876543, abvBp := 801 }]).length == 1
+-- provenance: statute (S.I. 110 of 2023 HS 2203.0043 SCR 48.40/l glass beer above 8 through 16 % vol, HS 2208.3020 SCR 268.40/l glass whisky below 80 %, year 2025 imports: 9,876.543 l x 48.40 = 478,024.68 -> 478,024; x 268.40 = 2,650,864.14 -> 2,650,864; band edges 8.00 % and 16.01 % out, 8.01 % and 16.00 % in; whisky 79.99 % in, 80.00 % out)
+#guard classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .beer, amount := 5000000, quantity := 9876543, abvBp := 1200 } { sub := "scBeerGlassHigh", imported := true } == some 478024
+#guard classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .spirits, amount := 5000000, quantity := 9876543, abvBp := 4000 } { sub := "scWhiskyGlass", imported := true } == some 2650864
+#guard classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .beer, amount := 5000000, quantity := 9876543, abvBp := 800 } { sub := "scBeerGlassHigh", imported := true } == none
+#guard (classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .beer, amount := 5000000, quantity := 9876543, abvBp := 801 } { sub := "scBeerGlassHigh", imported := true }).isSome
+#guard (classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .beer, amount := 5000000, quantity := 9876543, abvBp := 1600 } { sub := "scBeerGlassHigh", imported := true }).isSome
+#guard classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .beer, amount := 5000000, quantity := 9876543, abvBp := 1601 } { sub := "scBeerGlassHigh", imported := true } == none
+#guard (classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .spirits, amount := 5000000, quantity := 9876543, abvBp := 7999 } { sub := "scWhiskyGlass", imported := true }).isSome
+#guard classifiedDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .spirits, amount := 5000000, quantity := 9876543, abvBp := 8000 } { sub := "scWhiskyGlass", imported := true } == none
 
 end ScGlobal

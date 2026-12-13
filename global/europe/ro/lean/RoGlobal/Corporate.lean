@@ -188,3 +188,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p10roSw.chargeOf { kind := .services, amount := 100000, toCompany := true, stakeBp := 6000 } { euEea := some true } 0).due == 16000
 
 end RoGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/cf_20261211.txt: "u care se datorează obligația fiscală. + Articolul 17 Cota de impozitare Cota de impozit pe profit care se aplică asupra profitului impozabil este de 16%. + Articolul 18 Regimul special pent", quoted): 16 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 160,000 / 1,600,000
+#guard RoGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 160000
+#guard RoGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 1600000
+-- B3 statute tests: end
+
+-- O3C statute tests: begin
+/- Codul fiscal art. 18^1 alin. (16) (OUG 89/2025 art. I pct. 1; held law/oug89_2025_anaf.txt line 206-207): "Pentru
+   anul fiscal 2026/anul fiscal modificat care începe în anul 2026, cota de impozit din cadrul formulei prevăzute la
+   alin. (3) este 0,5%"; other years alin. (3) 1 %. -/
+-- provenance: statute (Codul fiscal art. 18^1 alin. (3), (16), in force 2026)
+#guard RoGlobal.Corporate.imcaBp { id := "c", year := 2026, household := { id := "c" } } == 50
+#guard RoGlobal.Corporate.imcaBp { id := "c", year := 2025, household := { id := "c" } } == 100
+-- O3C statute tests: end

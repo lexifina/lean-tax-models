@@ -19,7 +19,7 @@ Bhutan Trade Classification and Tariff Schedule 2022 (not read): listed. Repeale
 Bhutan 2025 s. 5 (BtGlobal/Y2026/Consumption.lean). -/
 def exciseRules : List ExciseRule :=
   [{ good := .cigarettes, name := "Excise tax (cigarettes: sales tax 100 %, Tax Act 2022)", adValoremBp := 10000,
-     valueBase := .beforeTax, validTo := "2026-01-01",
+     valueBase := .beforeTax, validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Tax Act of Bhutan 2022 Schedule, 2402.20.00 cigarettes: ST 100 %, GT 0 % (on the price before the tax; the assessable value is not in the input)" }]
 
 def families : List Family :=
@@ -39,8 +39,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def dx (y : Nat) (s : Spend) (x : SpendX) : List Int := (exciseRules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 20 cigarettes at Nu 200: sales tax 100 % of the price before the tax = 100; none from 1.1.2026; beer not computed
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2025-12-31" } == [100]
-#guard dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2026-01-01" } == []
-#guard dx 2025 { good := .beer, amount := 200, quantity := 10000, abvBp := 500 } { date := "2025-09-01" } == []
+#guard dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 12 31)) } == [100]
+#guard dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 1 1)) } == []
+#guard dx 2025 { good := .beer, amount := 200, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } == []
 
 end BtGlobal.Consumption

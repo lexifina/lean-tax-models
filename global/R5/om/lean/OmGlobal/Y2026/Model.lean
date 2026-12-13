@@ -1,6 +1,7 @@
 import OmGlobal.Model
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Global2.Benefits
+import OmGlobal.FamilyIds
 
 /-!
 # Oman: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -148,7 +149,7 @@ Conditions (RD 52/2023 Arts. 37-38):
 3. Child is resident in Oman per Art. 8 (Art. 37(3)): input flag (`resident: false` or `nonResident: true`
    excludes; default resident when unstated, matching existing OM household defaults).
 4. Non-accumulation with Persons with Disabilities Benefit (Art. 38): not modelled (no child disability flag
-   or disability benefit in `Canon`).
+   or disability benefit in `HouseholdLine`).
 5. Company-only entity: excluded (`g.companyOnly` yields `[]` in `withBenefits`). -/
 def childhoodBenefitAnnualPerChild26 : Int := 120
 
@@ -182,19 +183,19 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (OmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-- OM 6: a home bought for OMR 100 000 pays 3 000 registration fee in 2026 as in 2025. -/
 def regCase : CanonGlobal := { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 100000 }] }
 def regDues (m : GlobalModel) : List Int :=
-  ((m.families.filter (·.name == "4400 رسوم تسجيل التصرفات العقارية")).flatMap fun f => f.run [] regCase []).map (·.due)
+  ((m.families.filter ((·.id == some OmGlobal.FamilyIds.fam4400))).flatMap fun f => f.run [] regCase []).map (·.due)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard regDues model == [3000]
 #guard regDues OmGlobal.model == [3000]
 
 -- Childhood Benefit (RD 52/2023 art. 37) checks: 2026 vs 2025, boundaries, nationality, residency, company, spouse swap
 def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) : CanonGlobal :=
-  let h : Canon :=
+  let h : HouseholdLine :=
     { id := "t", year := 2026, adults := [{ age := 35, wages := w }],
       children := ages.map fun a => { age := a }, raw := raw }
   { id := "t", year := 2026, household := h, raw := raw }
@@ -223,14 +224,14 @@ def childCase26 (w : Int) (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj 
 #guard (model.computeGlobal [] { childCase26 0 [4, 8] with entity := .company }).benefits == 0
 -- married couple spouse-swap invariance
 def coupleA26 : CanonGlobal :=
-  let h : Canon :=
+  let h : HouseholdLine :=
     { id := "t", year := 2026, married := true,
       adults := [{ age := 35, wages := 18000 }, { age := 33, wages := 12000 }],
       children := [{ age := 4 }, { age := 8 }, { age := 12 }],
       raw := Lean.Json.mkObj [] }
   { id := "t", year := 2026, household := h, raw := Lean.Json.mkObj [] }
 def coupleB26 : CanonGlobal :=
-  let h : Canon :=
+  let h : HouseholdLine :=
     { id := "t", year := 2026, married := true,
       adults := [{ age := 33, wages := 12000 }, { age := 35, wages := 18000 }],
       children := [{ age := 4 }, { age := 8 }, { age := 12 }],
@@ -241,6 +242,9 @@ def coupleB26 : CanonGlobal :=
 #guard (model.computeGlobal [] coupleB26).benefits == 360
 #guard (let oa := model.computeGlobal [] coupleA26; let ob := model.computeGlobal [] coupleB26; oa.net oa.gross == ob.net ob.gross)
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard OmGlobal.model.families.all fun f => (f.name == "4400 رسوم تسجيل التصرفات العقارية") == (f.id == some OmGlobal.FamilyIds.fam4400)
+#guard model.families.all fun f => (f.name == "4400 رسوم تسجيل التصرفات العقارية") == (f.id == some OmGlobal.FamilyIds.fam4400)
 end OmGlobal.Y2026
 
 namespace OmGlobal
@@ -262,3 +266,12 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 #guard modelledYears dated.forYear == [2025, 2026]
 
 end OmGlobal
+
+-- B6 statute tests: begin (rials, 2026; expected values by arithmetic from the anchored amount (OmGlobal/Anchors.lean) and the quoted provision; not the model's output)
+/- Social Protection Law (RD 52/2023) art. 37: 10 rials a month (120 a year) for each resident Omani child under 18.
+   children 3 and 10: 240; one child of 17 and one of 18: 120; non-resident household: none. -/
+-- provenance: statute (RD 52/2023 art. 37, via anchor anchor_OmGlobal_Y2026_childhoodBenefitAnnualPerChild26)
+#guard OmGlobal.Y2026.childhoodBenefitAmount26 { id := "o", year := 2026, household := { id := "o", children := [{ age := 3 }, { age := 10 }] } } == some 240
+#guard OmGlobal.Y2026.childhoodBenefitAmount26 { id := "o", year := 2026, household := { id := "o", children := [{ age := 17 }, { age := 18 }] } } == some 120
+#guard OmGlobal.Y2026.childhoodBenefitAmount26 { id := "o", year := 2026, household := { id := "o", children := [{ age := 3 }] }, raw := Lean.Json.mkObj [("nonResident", true)] } == none
+-- B6 statute tests: end

@@ -61,7 +61,7 @@ def reliefEducation : Int := 200
 def reliefEducationMax : Nat := 3
 
 /-- Act 896 s. 51 and Fifth Schedule para. 1(a): the claimant must have "a dependant spouse or at least two dependant children". -/
-def familyReliefFor (c : Canon) : Int :=
+def familyReliefFor (c : HouseholdLine) : Int :=
   if (c.bool? "ghFamilyReliefEligible").getD false then reliefFamily else 0
 
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
@@ -88,7 +88,7 @@ def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
 #guard (person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
 #guard (person false { age := 40, wages := 12 * 70000 } 0).ssnit = 40260
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
   -- the family and education reliefs go to the first adult (one relief per child, Fifth Schedule para. 2)

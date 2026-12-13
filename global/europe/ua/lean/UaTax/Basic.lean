@@ -74,7 +74,7 @@ def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) : In
   let b := if w > 0 && claim then min w (psp w kids extended) else 0
   (sched.tax Rule.unitHalfUp (pos (w - b)), b)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let claim := (c.bool? "uaPsp").getD false -- ПКУ 169.2.2: application and documents received.
   let kids := c.childrenUnder 18
   let ws := c.adults.map (fun a => pos a.wages)
@@ -105,7 +105,7 @@ def out (c : Canon) : Out :=
   -- Budget 4059-IX art. 8 / 4695-IX art. 8 supply the year's minimum wage.
   let rawAdults := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let esvBase := sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let ac : Canon := { c with raw := rawAdults.toList.getD i Lean.Json.null }
+    let ac : HouseholdLine := { c with raw := rawAdults.toList.getD i Lean.Json.null }
     -- Law 2464-VI art. 4(6), art. 8(5): under twelve equal months of primary employment,
     -- ordinary wages (and non-fixed wages at least minAnnual) carry employer ESV >= minimum;
     -- non-fixed primary wages below minAnnual carry positive employer ESV below minimum.

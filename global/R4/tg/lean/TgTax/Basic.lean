@@ -140,7 +140,7 @@ def rcmTax (x : Int) : Int := pos x * 13 / 100
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard wageTaxW false 1 6000000 = 183000 ∧ wageTaxW false 0 6000000 = 195000
 
-def nKids (c : Canon) : Int := (c.children.filter (fun k => k.age < 21)).length
+def nKids (c : HouseholdLine) : Int := (c.children.filter (fun k => k.age < 21)).length
 
 def noResource (a : Adult) : Bool := a.wages ≤ 0 && a.selfEmployment ≤ 0 && a.pension ≤ 0
 
@@ -151,7 +151,7 @@ structure Res where
   dependantsA : Int
   dependantsB : Int
 
-def household (c : Canon) : Res :=
+def household (c : HouseholdLine) : Res :=
   let on := (c.bool? "w5Contrib").getD true
   let wageTax := wageTaxW on
   let k := nKids c
@@ -170,7 +170,7 @@ def household (c : Canon) : Res :=
     else ⟨o2, pen, bus, spA, min (spB + k) maxDependants⟩
   | _ => ⟨sumInts (c.adults.map fun a => wageTax 0 a.wages), pen, bus, 0, 0⟩
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let r := household c
   let rcm := rcmTax c.dividends + rcmTax c.interest
   let on := (c.bool? "w5Contrib").getD true

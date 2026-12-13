@@ -66,11 +66,11 @@ def dieselAmounts : QtyTable := QtyTable.ofCeilings [
   ] 0
 
 def rules : List VehicleTax :=
-  [ { name := "Fordonsskatt", kinds := ["car"], fuels := [.petrol, .hybrid, .pluginHybrid, .electric, .lpg, .cng, .hydrogen, .other],
+  [ { name := "Fordonsskatt", kinds := [.car], fuels := [.petrol, .hybrid, .pluginHybrid, .electric, .lpg, .cng, .hydrogen, .other],
       regFrom := 1, regTo := 2005, when := [(.euroClass, -1, 3), (.massKg, 0, 3000)],
       parts := [(.massKg, petrolAmounts)], multiplierBp := 100,
       statute := "Lag (2006:228) 2, 3, 6 §§, annex A.1; SFS 2014:1503" },
-    { name := "Fordonsskatt", kinds := ["car"], fuels := [.diesel],
+    { name := "Fordonsskatt", kinds := [.car], fuels := [.diesel],
       regFrom := 1, regTo := 2005, when := [(.euroClass, -1, 3), (.massKg, 0, 3000)],
       parts := [(.massKg, dieselAmounts)], multiplierBp := 100,
       statute := "Lag (2006:228) 2, 3, 6 §§, annex A.2; SFS 2014:1503" } ]

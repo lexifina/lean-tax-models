@@ -1,6 +1,7 @@
 import BeGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BeGlobal.ChargeIds
 
 /-!
 Belgium, ordinary corporate share losses, calendar income years 2025 and 2026.
@@ -46,7 +47,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if addBack g > 0 && c.oecd == .cit && c.tax == "Impôt des sociétés" then
+        if addBack g > 0 && c.oecd == .cit && c.isId BeGlobal.ChargeIds.ImpotDesSocietes then
           { c with statute := c.statute ++
             "; CIR92 art198§1,7°: declared homogeneous ordinary share loss included in profit and not previously added back is nondeductible; total asset distribution and specified commercial portfolio branches excluded" }
         else c }

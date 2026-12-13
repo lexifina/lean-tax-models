@@ -63,8 +63,8 @@ def wrap (m : GlobalModel) : GlobalModel :=
 
 def dated (d : DatedModel) : DatedModel :=
   { d with
-    base := if (d.base.year.toNat?.getD 2025) ≥ 2024 then wrap d.base else d.base,
-    years := d.years.map fun m => if (m.year.toNat?.getD 2026) ≥ 2024 then wrap m else m }
+    base := if (d.base.year) ≥ 2024 then wrap d.base else d.base,
+    years := d.years.map fun m => if (m.year) ≥ 2024 then wrap m else m }
 
 -- Unit checks: Revenue Code s. 41 para 2 + P.161/2566 (both 2025 and 2026)
 private def testPit (year : Nat) (j : Json) : Int × Int :=

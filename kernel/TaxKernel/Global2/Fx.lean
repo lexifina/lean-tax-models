@@ -2,6 +2,7 @@ import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Basket
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.Global2.Iso4217
 
 /-!
 # TaxKernel.Global2.Fx (2.7.0, 2026-11-21): amounts fixed in a foreign currency, an explicitly declared rate (R4-17-1)
@@ -38,10 +39,20 @@ Theorems: `FxRate.convert_one`, `convert_nonneg`, `convert_mono`, `QtyTable.amou
 namespace TaxKernel.Global
 open Lean TaxKernel
 
+/-- A rate `num / den` as text: `26.75` for 2675/100, else `num/den` (shared by `FxRate` and `LocalRateDecl`). -/
+def rateTextOf (num den : Int) : String :=
+  match ((List.range 13).filter fun k => (10 : Int) ^ k == den).head? with
+  | some 0 => toString num
+  | some k =>
+    let s := toString num.natAbs
+    let s := String.ofList (List.replicate (k + 1 - min (k + 1) s.length) '0') ++ s
+    (if num < 0 then "-" else "") ++ (s.take (s.length - k)).toString ++ "." ++ (s.drop (s.length - k)).toString
+  | none => s!"{num}/{den}"
+
 /-- A declared exchange rate: `num / den` units of the model's currency per unit of `currency`. -/
 structure FxRate where
-  /-- ISO 4217 code of the foreign currency (`"USD"`) -/
-  currency : String
+  /-- ISO 4217 code of the foreign currency (`.USD`; L057 (reviewer D6 2026-12-12): was a String) -/
+  currency : Iso4217
   num : Int
   den : Int := 1
   /-- where the rate comes from (the authority, the publication) -/
@@ -52,8 +63,8 @@ structure FxRate where
 
 namespace FxRate
 
-/-- Positive, for a named currency. -/
-def valid (r : FxRate) : Bool := r.currency != "" && decide (0 < r.num) && decide (0 < r.den)
+/-- Positive (the currency is always a declared ISO 4217 code). -/
+def valid (r : FxRate) : Bool := decide (0 < r.num) && decide (0 < r.den)
 
 /-- An amount in the foreign currency, in the model's currency (rounded down). -/
 def convert (r : FxRate) (x : Int) : Int := divR .down (x * r.num) r.den
@@ -66,19 +77,12 @@ def decimals (den : Int) : Option Nat :=
   ((List.range 13).filter fun k => (10 : Int) ^ k == den).head?
 
 /-- The rate as text: `26.75` for 2675/100, else `num/den`. -/
-def rateText (r : FxRate) : String :=
-  match decimals r.den with
-  | some 0 => toString r.num
-  | some k =>
-    let s := toString r.num.natAbs
-    let s := String.ofList (List.replicate (k + 1 - min (k + 1) s.length) '0') ++ s
-    (if r.num < 0 then "-" else "") ++ (s.take (s.length - k)).toString ++ "." ++ (s.drop (s.length - k)).toString
-  | none => s!"{r.num}/{r.den}"
+def rateText (r : FxRate) : String := rateTextOf r.num r.den
 
 /-- What the charge's statute says about the rate. -/
 def note (r : FxRate) : String :=
   let src := ", ".intercalate ([r.source, r.date].filter (· != ""))
-  s!"{r.currency} amounts at {r.rateText}" ++ (if src.isEmpty then " (source not stated)" else s!" ({src})")
+  s!"{r.currency.code} amounts at {r.rateText}" ++ (if src.isEmpty then " (source not stated)" else s!" ({src})")
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem convert_one (r : FxRate) (h1 : r.num = 1) (h2 : r.den = 1) (x : Int) : r.convert x = x := by
@@ -113,7 +117,7 @@ def fxRatesJson (g : CanonGlobal) : Json :=
     | none => (sub "household").getD Json.null
 
 /-- An entry of `"fxRates"`: a positive number, or `{ "rate": n, "source": s, "date": d }`. -/
-def fxOfJson (cur : String) (j : Json) : Option FxRate :=
+def fxOfJson (cur : Iso4217) (j : Json) : Option FxRate :=
   let mk (n : JsonNumber) (src date : String) : Option FxRate :=
     let r : FxRate := { currency := cur, num := n.mantissa, den := (10 : Int) ^ n.exponent, source := src, date }
     if r.valid then some r else none
@@ -125,14 +129,14 @@ def fxOfJson (cur : String) (j : Json) : Option FxRate :=
   | _ => none
 
 /-- The entity's rate for `cur` (`none`: not given). -/
-def fxInput? (g : CanonGlobal) (cur : String) : Option FxRate :=
-  match (fxRatesJson g).getObjVal? cur with
+def fxInput? (g : CanonGlobal) (cur : Iso4217) : Option FxRate :=
+  match (fxRatesJson g).getObjVal? cur.code with
   | .ok j => fxOfJson cur j
   | .error _ => none
 
 /-- **The rate for amounts in `cur`**: the entity's own (its input), else the rule's declared rate (for `cur`, positive),
 else none (grade C: never a built-in rate). -/
-def fxFor (g : CanonGlobal) (cur : String) (declared : Option FxRate := none) : Option FxRate :=
+def fxFor (g : CanonGlobal) (cur : Iso4217) (declared : Option FxRate := none) : Option FxRate :=
   match fxInput? g cur with
   | some r => some r
   | none => match declared with
@@ -145,20 +149,20 @@ def fxUnknownLine (code name cur : String) (what : String := "") : String :=
     ++ s!"amounts in {cur} and no exchange rate given (fxRates.{cur}) (grade C)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem fxFor_input (g : CanonGlobal) (cur : String) (d : Option FxRate) (r : FxRate) (h : fxInput? g cur = some r) :
+theorem fxFor_input (g : CanonGlobal) (cur : Iso4217) (d : Option FxRate) (r : FxRate) (h : fxInput? g cur = some r) :
     fxFor g cur d = some r := by simp [fxFor, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem fxFor_noInput (g : CanonGlobal) (cur : String) (r : FxRate) (h : fxInput? g cur = none) (hv : r.valid = true)
+theorem fxFor_noInput (g : CanonGlobal) (cur : Iso4217) (r : FxRate) (h : fxInput? g cur = none) (hv : r.valid = true)
     (hc : r.currency = cur) : fxFor g cur (some r) = some r := by simp [fxFor, h, hv, hc]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never a rate of its own**: no input and no declared rate, no rate. -/
-theorem fxFor_none (g : CanonGlobal) (cur : String) (h : fxInput? g cur = none) : fxFor g cur none = none := by
+theorem fxFor_none (g : CanonGlobal) (cur : Iso4217) (h : fxInput? g cur = none) : fxFor g cur none = none := by
   simp [fxFor, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem fxInput?_null (g : CanonGlobal) (cur : String) (h : fxRatesJson g = Json.null) : fxInput? g cur = none := by
+theorem fxInput?_null (g : CanonGlobal) (cur : Iso4217) (h : fxRatesJson g = Json.null) : fxInput? g cur = none := by
   rw [fxInput?, h]; rfl
 
 /-! ## A table in the foreign currency -/

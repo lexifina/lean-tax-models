@@ -46,6 +46,20 @@ def forMonths (l : Loan) (r : Int) : Int := pos (l.principal * r * l.months / 12
 def settledWithin (l : Loan) (n : Int) (wo : Bool := true) : Bool :=
   decide (0 ≤ n) && ((decide (0 ≤ l.repaidIn) && decide (l.repaidIn ≤ n)) || (wo && l.writtenOff))
 
+/-- L057 (reviewer D5 2026-12-12): where an owner amount is booked; was a String path ("dividend", "interest", "wages",
+"pension", "privateCompanyLoan", "adult:<key>"). `label` is the text the booking helper `addInc` writes. -/
+inductive BookAs where
+  | none | wages | pension | selfEmployment | dividend | interest | privateCompanyLoan
+  | adultField (key : TaxKernel.InputKey)
+  deriving Repr
+instance : Inhabited BookAs := ⟨.none⟩
+def BookAs.label : BookAs → String
+  | .none => "" | .wages => "wages" | .pension => "pension" | .selfEmployment => "selfEmployment"
+  | .dividend => "dividend" | .interest => "interest" | .privateCompanyLoan => "privateCompanyLoan"
+  | .adultField k => "adult:" ++ k.name
+def BookAs.isNone : BookAs → Bool
+  | .none => true | _ => false
+
 /-- The statute's rules for one year. Every rule is off by default. -/
 structure P where
   /-- company: a tax on a loan to the owner, as a share (bp) of the principal -/
@@ -68,7 +82,7 @@ structure P where
   coBikContribTax : String := ""
   coBikContribStatute : String := ""
   /-- owner: the principal of a loan to the owner is income of this kind ("dividend", "interest", "wages"; "": none) -/
-  deemedAs : String := ""
+  deemedAs : BookAs := .none
   /-- ... unless repaid within this many months after the year end (-1: no such relief) -/
   deemedReliefMonths : Int := -1
   /-- ... only the part of the loans to the owner (together) above this amount -/
@@ -85,7 +99,7 @@ structure P where
   model then charges it itself) -/
   extraBp : Int := 0
   extraName : String := ""
-  extraSkipFlag : String := ""
+  extraSkipFlag : Option TaxKernel.InputKey := none
   extraStatute : String := ""
   /-- keys set (when absent) on an adult to whom an `adult:<key>` income is added, or on each added `incomes` record -/
   adultSet : List (String × Int) := []
@@ -93,15 +107,15 @@ structure P where
   bikRateBp : Int := -1
   /-- no benefit where the principal (all loans together) is at most this -/
   bikThreshold : Int := 0
-  bikAs : String := "wages"
+  bikAs : BookAs := .wages
   bikStatute : String := ""
   /-- owner: a loan from the owner at less than this rate: the difference is the owner's income (`imputedAs`) -/
   imputedRateBp : Int := -1
-  imputedAs : String := "interest"
+  imputedAs : BookAs := .interest
   imputedThreshold : Int := 0
   imputedStatute : String := ""
   /-- owner: the principal written off is income of this kind ("": none) -/
-  writeOffAs : String := ""
+  writeOffAs : BookAs := .none
   writeOffStatute : String := ""
   /-- owner: the heads the owner's charges move under (empty: all) -/
   ownHeads : List Oecd := []
@@ -193,7 +207,7 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
     if ls.isEmpty then acc else
     let gross := isum ((ls.filter (·.toOwner)).map (·.principal))
     let off := if p.deemedNetFrom then isum ((ls.filter (! ·.toOwner)).map (·.principal)) else 0
-    let dm := if p.deemedAs == "" || (decide (0 ≤ p.deemedFloor) && decide (gross ≤ p.deemedFloor)) then 0 else pos (
+    let dm := if p.deemedAs.isNone || (decide (0 ≤ p.deemedFloor) && decide (gross ≤ p.deemedFloor)) then 0 else pos (
       isum ((ls.filter (fun l => l.toOwner && (p.deemedInclWrittenOff || !l.writtenOff) &&
         !(settledWithin l p.deemedReliefMonths false))).map (·.principal))
       - p.deemedThreshold - off)
@@ -201,8 +215,8 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
     let tot := isum ((ls.filter (! ·.toOwner)).map (·.principal))
     let im := if decide (p.imputedRateBp < 0) || decide (tot ≤ p.imputedThreshold) then 0 else
       isum ((ls.filter (! ·.toOwner)).map (fun l => forMonths l (pos (p.imputedRateBp - l.rateBp))))
-    let wo := if p.writeOffAs == "" then 0 else isum ((ls.filter (fun l => l.toOwner && l.writtenOff)).map (·.principal))
-    let adds := [(i, p.deemedAs, dm), (i, p.bikAs, bk), (i, p.imputedAs, im), (i, p.writeOffAs, wo)].filter (fun (_, k, x) => k != "" && x != 0)
+    let wo := if p.writeOffAs.isNone then 0 else isum ((ls.filter (fun l => l.toOwner && l.writtenOff)).map (·.principal))
+    let adds := [(i, p.deemedAs.label, dm), (i, p.bikAs.label, bk), (i, p.imputedAs.label, im), (i, p.writeOffAs.label, wo)].filter (fun (_, k, x) => k != "" && x != 0)
     let sts := (if dm != 0 then [p.deemedStatute] else []) ++ (if bk != 0 then [p.bikStatute] else []) ++
       (if im != 0 then [p.imputedStatute] else []) ++ (if wo != 0 then [p.writeOffStatute] else [])
     (acc.1 ++ adds, acc.2 ++ sts)) ([], [])
@@ -211,9 +225,9 @@ def ownerCharges (m : GlobalModel) (p : P) (args : List String) (g : CanonGlobal
   let (adds, sts) := ownerAdds p g
   if adds.isEmpty then [] else
   let r := adds.foldl (fun r (i, k, x) => addInc p.adultSet r i k x) g.raw
-  let dmTot := isum ((adds.filter (fun (_, k, _) => k == p.deemedAs)).map (·.2.2))
+  let dmTot := isum ((adds.filter (fun (_, k, _) => k == p.deemedAs.label)).map (·.2.2))
   let ex := if p.extraBp == 0 || dmTot == 0 ||
-      (p.extraSkipFlag != "" && boolField (g.raw.getObjValD TaxKernel.K.«household».name) p.extraSkipFlag) then [] else
+      (match p.extraSkipFlag with | some k => boolField (g.raw.getObjValD TaxKernel.K.«household».name) k.name | none => false) then [] else
     [flatCharge .pit p.extraName (dmTot * p.extraBp / 10000) (statute := p.extraStatute) (base := dmTot)]
   delta m args g (withRaw g r) p.ownHeads "Loans between the owner and the company: owner"
     (String.intercalate "; " sts.eraseDups) (isum (adds.map (·.2.2))) ++ ex
@@ -241,7 +255,7 @@ def wrap (p : P) (m : GlobalModel) : GlobalModel := { m with families := m.famil
 
 def wrapDated (p25 p26 : P) (d : DatedModel) : DatedModel :=
   { base := wrap p25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap p26 m else wrap p25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap p26 m else wrap p25 m) }
 
 
 /-! ## Israel (statutes checked 30 Nov 2026: Income Tax Ordinance [New Version], consolidated text held for the IL
@@ -265,11 +279,11 @@ is not held); s. 3(ט1) added by תשע״ז־8 and amended by תשע״ח־2, in 
   by תקנות מס הכנסה (קביעת שיעור ריבית), התשמ״ה–1985, תקנה 2, for 2025 and 2026, not held as an official text. -/
 
 def params : P :=
-  { deemedAs := "dividend", deemedReliefMonths := 12, deemedFloor := 100000, deemedNetFrom := true,
+  { deemedAs := .dividend, deemedReliefMonths := 12, deemedFloor := 100000, deemedNetFrom := true,
     deemedInclWrittenOff := true,
     deemedStatute := "Income Tax Ordinance s. 3(ט1)(1) (a loan to a substantial shareholder is a withdrawal; none where all withdrawals are at most NIS 100,000), (2)(א) (a dividend at the charge date: the end of the tax year after the year of the loan, unless repaid by then), (6)(א)(1) (less the shareholder's credit balance)",
     extraBp := 500, extraName := "Income tax on dividends of a substantial shareholder: additional five percentage points (loan to the owner)",
-    extraSkipFlag := "substantialShareholder",
+    extraSkipFlag := some TaxKernel.K.«substantialShareholder»,
     extraStatute := "Income Tax Ordinance s. 125ב(2) (30 % rather than 25 % for a substantial shareholder, s. 88), on the dividend of s. 3(ט1)(2)(א)" }
 
 def params26 : P := params

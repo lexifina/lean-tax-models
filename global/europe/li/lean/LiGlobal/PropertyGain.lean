@@ -1,6 +1,7 @@
 import LiGlobal.F2Gains0
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LiGlobal.FamilyIds
 
 namespace LiGlobal.PropertyGain
 open TaxKernel TaxKernel.Global Lean
@@ -62,7 +63,7 @@ private def issues (entity : CanonGlobal) : List String :=
     | .omit reason => some s!"1100 Grundstücksgewinnsteuer: disposal {index + 1}: {reason}"
 
 private def adapt (family : Family) : Family :=
-  if family.name != LiGlobal.F2Gains0.name then family else
+  if (family.id != some LiGlobal.FamilyIds.fam1100GrundstucksgewinnsteuerAgentF2) then family else
     { family with run := fun args entity previous =>
         if entity.entity == .company || !(entity.disposals.any immovable) then family.run args entity previous else Id.run do
           let other := { entity with disposals := entity.disposals.filter fun item => !immovable item }

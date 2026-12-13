@@ -1,3 +1,4 @@
+import DzGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
@@ -72,10 +73,10 @@ def excise2025 (g : CanonGlobal) : List Charge :=
     let rate : Option Int :=
       if s.good == .beer && s.abvBp > 0 && s.abvBp <= 10000 then
         some (if s.abvBp <= 500 then 4368 else 5560)
-      else if s.good == .petrol && (["", "standard", "regular", "unleaded", "premium", "exportFuel"].contains x.sub) then
-        some (if x.sub == "exportFuel" then 0 else if x.sub == "premium" then 1600 else 1700)
-      else if s.good == .diesel && (["", "standard", "exportFuel"].contains x.sub) then
-        some (if x.sub == "exportFuel" then 0 else 900)
+      else if s.good == .petrol && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard», DzGlobal.DzSub.«regular», DzGlobal.DzSub.«unleaded», DzGlobal.DzSub.«premium», DzGlobal.DzSub.«exportFuel»].contains (DzGlobal.DzSub.ofText x.sub)) then
+        some (if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«exportFuel» then 0 else if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«premium» then 1600 else 1700)
+      else if s.good == .diesel && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard», DzGlobal.DzSub.«exportFuel»].contains (DzGlobal.DzSub.ofText x.sub)) then
+        some (if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«exportFuel» then 0 else 900)
       else none
     rate.map fun n =>
       charge .excise (if s.good == .beer then "Taxe interieure de consommation" else "Taxe sur les produits petroliers")
@@ -142,7 +143,7 @@ def dzDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def dzScopedStatute : String := "AlgeriaCTCA2025art9exemptions,21standard19%,23reduced9%qualifiedsupplies;DGIofficial2025pp7-9,13-16images,held22Feb2025; https://www.mfdgi.gov.dz/"
 
 def dzBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "dz"
+  (consumptionX g).any fun (_,x) => DzGlobal.DzScope.ofText x.sub == .scoped
 
 def dzBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -162,7 +163,7 @@ def dzBasket (g : CanonGlobal) : List Charge :=
   else if !dzBasketReady g then [] else
     [charge .vat tva.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((dzBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := dzScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := dzScopedStatute)]
 
 def dzRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def dzBusinessActive (g : CanonGlobal) : Bool := (dzRegime g).startsWith "dz"
@@ -187,7 +188,7 @@ def dzBusiness (g : CanonGlobal) : List Charge :=
   if !dzBusinessReady g then [] else
   [charge .vat tva.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((dzBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := dzScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := dzScopedStatute)]
 
 def consumption : Family :=
   { name := "5111 الرسم على القيمة المضافة", covers := [.vat,.excise],

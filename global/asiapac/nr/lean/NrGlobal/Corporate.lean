@@ -120,3 +120,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard servicesWht.amount { kind := .services, amount := 1000 } == 200
 
 end NrGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/nr_bta2016_serv6.txt: "Category A: Resident company with annual gross revenue $0 - $15,000,000 20% Category B: Resident company with annual gross revenue above $15,000,000 25% Category C: Resident company control", quoted): 25 % of the profit; a company with profit 1,000,000 / 10,000,000 and turnover 15,000,001 (above the small-company limit) and no other item owes 250,000 / 2,500,000
+#guard NrGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 15000001 } == 250000
+#guard NrGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 15000001 } == 2500000
+-- provenance: statute (law/nr_bta2016_serv6.txt: "Category A: Resident company with annual gross revenue $0 - $15,000,000 20% Category B: ... above $15,000,000 25%", quoted): small-company limit 15,000,000: turnover 14,999,999 and 15,000,000 pay 20 %, 15,000,001 pays 25 % (profit 1,000,000)
+#guard NrGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 14999999 } == 200000
+#guard NrGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 15000000 } == 200000
+#guard NrGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 15000001 } == 250000
+-- B3 statute tests: end

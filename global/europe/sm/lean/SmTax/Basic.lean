@@ -44,7 +44,7 @@ def person (wageE pensionE contribE spendE : Int) (credits : Int) : Person :=
   let cr := credits + low
   { empInc := y, taxable, gross, credits := cr, tax := pos (gross - cr) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let as := c.adults
   let n := as.length
   let kids : Int := c.childrenUnder 18

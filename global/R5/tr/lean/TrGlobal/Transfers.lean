@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import R5Common
 import TaxKernel.WellFormed
+import TrGlobal.FamilyIds
 
 /-!
 # Türkiye 2025: tapu harcı (4400) and emlak vergisi on buildings (4100)
@@ -30,11 +31,11 @@ def emlak (g : CanonGlobal) : PropertyTax :=
     multiplierBp := if metropolitan g then 20000 else 10000, kinds := [.home, .realEstate] }
 
 def transfers : Family :=
-  { name := "4400 tapu harcı, 4100 emlak vergisi", covers := [.transactions, .propertyRecurrent],
+  { name := "4400 tapu harcı, 4100 emlak vergisi", id := some TrGlobal.FamilyIds.fam4400TapuHarc4100EmlakVergisi, covers := [.transactions, .propertyRecurrent],
     run := fun _ g _ =>
       tapuHarci.charges g.purchases "Harçlar Kanunu tariff (4) 20 a) (binde 20, buyer)"
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
-          charge .transactions "Tapu harcı (satıcı)" d.proceeds pos (fun x => divR .down (200 * x) BP) (event := s!"disposal {i + 1}")
+          charge .transactions "Tapu harcı (satıcı)" d.proceeds pos (fun x => divR .down (200 * x) BP) (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Harçlar Kanunu tariff (4) 20 a) (binde 20, seller)"))
       ++ (emlak g).charges g.assets "Emlak Vergisi Kanunu art. 8 (binde 1 homes, binde 2 other buildings; × 2 metropolitan)" }
 

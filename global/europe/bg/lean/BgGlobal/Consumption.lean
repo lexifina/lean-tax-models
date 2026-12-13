@@ -84,8 +84,8 @@ through ДВ 54/2025; the ДВ 100/2022 and ДВ 26/2025 texts in its transition
 * from 1.5.2025 (ДВ 26/2025, ал. 1 т. 1 а), т. 2 а), ал. 2 т. 1): 131 BGN per 1 000 + 22 %, at least 210 BGN per 1 000.
 An undated purchase is split by days between the two (kernel ExciseRule windows). -/
 def cig25 : List ExciseRule :=
-  [{ good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 1345, perUnitDen := 10000, adValoremBp := 2050, minNum := 2025, minDen := 10000, validTo := "2025-05-01", statute := "ЗАДС чл. 39 (ДВ 100/2022) ал. 1 т. 1 в), т. 2 в), ал. 2 т. 3: 134,5 BGN per 1 000 + 20,5 % of the retail price, at least 202,5 BGN per 1 000, 1.1-30.4.2025" },
-   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 131, perUnitDen := 1000, adValoremBp := 2200, minNum := 21, minDen := 100, validFrom := "2025-05-01", statute := "ЗАДС чл. 39 (ДВ 26/2025) ал. 1 т. 1 а), т. 2 а), ал. 2 т. 1: 131 BGN per 1 000 + 22 % of the retail price, at least 210 BGN per 1 000, from 1.5.2025" }]
+  [{ good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 1345, perUnitDen := 10000, adValoremBp := 2050, minNum := 2025, minDen := 10000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 1), statute := "ЗАДС чл. 39 (ДВ 100/2022) ал. 1 т. 1 в), т. 2 в), ал. 2 т. 3: 134,5 BGN per 1 000 + 20,5 % of the retail price, at least 202,5 BGN per 1 000, 1.1-30.4.2025" },
+   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 131, perUnitDen := 1000, adValoremBp := 2200, minNum := 21, minDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 1), statute := "ЗАДС чл. 39 (ДВ 26/2025) ал. 1 т. 1 а), т. 2 а), ал. 2 т. 1: 131 BGN per 1 000 + 22 % of the retail price, at least 210 BGN per 1 000, from 1.5.2025" }]
 
 /-- ZADSart39: specificplusproportionalexcise, subjectto minimum.
 Currentandtransitional2025rates read from CustomsconsolidationDV54/2025.

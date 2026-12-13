@@ -82,7 +82,7 @@ def socialInsurance (wages : Int) : Int := perPeriod 12 siMonth (pos wages)
 /-- Law 91/2005 arts. 37, 39, 45–46 (Law 196/2008, promulgating art. 3): Civil Code letting
 «على أساس الأجرة الفعلية، مخصوماً منه ٥٠٪ مقابل جميع التكاليف والمصروفات». A sole resident's
 household rent defaults to private building receipts, with no separate property-tax credit claimed. -/
-def privateRentNet (household : Canon) : Option Int :=
+def privateRentNet (household : HouseholdLine) : Option Int :=
   if household.rentalIncome == 0 then some 0 else
   let owner := (TaxKernel.K.«adults».arr household.raw)[0]?.getD Lean.Json.null
   let resident := (owner.getObjVal? TaxKernel.K.«resident».name >>= Lean.Json.getBool?).toOption
@@ -98,7 +98,7 @@ def privateRentNotes (netRent : Option Int) : List String :=
 
 /- Law 91/2005 art. 12(1): “لا تخضع للضريبة: 1 - المعاشات”.
 +   The pension input is excluded from income tax; the legacy calculation already does this. -/
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let netRent := privateRentNet c
   let rs := c.adults.map fun a =>

@@ -52,7 +52,7 @@ def vatStatute : String := "GST Act (Law 10/2011) s. 15 (b) (6) (tourism 17 % fr
 /-- Kernel 2.1 `DatedVat`: tourism-sector rate 16 % to 30 June 2025, 17 % from 1 July 2025 (s. 15 (b) (5)-(6)). Hand-made
 (tools/p6/mv_gst.py): do not regenerate from bulk_cons_c.json. -/
 def mvVat : DatedVat :=
-  { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := "2025-07-01", vat := vat, statute := vatStatute }] }
+  { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := some (TaxKernel.Global.CalDay.ymd 2025 7 1), vat := vat, statute := vatStatute }] }
 
 private def registeredPeriod (period : VatPeriod) : VatPeriod :=
   { period with
@@ -90,5 +90,15 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .rent, amount := 10800 } == 0
 #guard (mvVat.vatOn 2025 "2025-03-01").map (·.reduced) == some 1600
 #guard (mvVat.vatOn 2025 "2025-09-01").map (·.reduced) == some 1700
+
+-- provenance: statute (GST Act s. 51 registration threshold «1,000,000 (އެއްމިލިއަން) ރުފިޔާއަށްވުރެ އިތުރުވާ»; s. 16 general rate «%8 (އަށެއް އިންސައްތަ)»: turnover 1,000,001, sales 1,234,567 x 8 % = 98,765.36 -> 98,765 (floor); turnover 1,000,000 not above the limit -> 0)
+#guard vat.net { turnover := 1000001, sales := [{ good := .clothing, net := 1234567 }] } == 98765
+#guard vat.net { turnover := 1000000, sales := [{ good := .clothing, net := 1234567 }] } == 0
+-- provenance: statute (GST Act s. 15 tourism rate «%17 (ސަތާރަ އިންސައްތަ)» from 1.7.2025: 1,234,567 x 17 % = 209,876.39 -> 209,876)
+#guard vat.net { turnover := 1000001, sales := [{ good := .hotels, net := 1234567 }] } == 209876
+-- provenance: statute (GST Act s. 16 «%8» and s. 51 «1,000,000» for the version to 30.6.2025: 1,234,567 x 8 % = 98,765.36 -> 98,765; at 1,000,000 -> 0; s. 15 «%16 (ސޯޅަ އިންސައްތަ)» to 30.6.2025: 1,234,567 x 16 % = 197,530.72 -> 197,530)
+#guard vatH1.net { turnover := 1000001, sales := [{ good := .clothing, net := 1234567 }] } == 98765
+#guard vatH1.net { turnover := 1000000, sales := [{ good := .clothing, net := 1234567 }] } == 0
+#guard vatH1.net { turnover := 1000001, sales := [{ good := .hotels, net := 1234567 }] } == 197530
 
 end MvGlobal.Consumption

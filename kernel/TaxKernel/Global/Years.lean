@@ -53,10 +53,15 @@ def Oecd.byEvent : Oecd → Bool
   | .estate | .transactions | .vat | .salesTax | .excise | .goodsOther => true
   | _ => false
 
-/-- A charge taxed by the event date: an event heading, or a disposal (`event` "disposal …"). -/
-def Charge.byEvent (c : Charge) : Bool := c.oecd.byEvent || c.event.startsWith "disposal"
+/-- A charge taxed by the event date: an event heading, or a disposal charge (typed flag `Charge.onDisposal`, L057
+reviewer D20; it was the event text "disposal …"). -/
+def Charge.byEvent (c : Charge) : Bool := c.oecd.byEvent || c.onDisposal
 
-/-- When a line is answered: tax year of the annual taxes, event date of the event taxes, the `--date` given. -/
+/-- When a line is answered: tax year of the annual taxes, event date of the event taxes, the `--date` given.
+L012 (reviewer D4 2026-12-12): the fields are any `Nat` / `String`, but every `LineWhen` the loops build comes from
+`lineWhen` on a guarded line: `date` is then `--date` or the line's `"date"` (both `YYYY-MM-DD`, checked by `LineGuard`,
+a malformed one is answered by an error line), or, with neither, the middle of the tax year (`lineWhen_default`); and a
+`year` no dated model answers computes nothing (every heading `"notModelled"`). -/
 structure LineWhen where
   year : Nat
   date : String
@@ -84,6 +89,13 @@ def lineWhen (lawDate : Option String) (g : CanonGlobal) : LineWhen :=
     match lineDate? g with
     | some d => { year := if hasYear then g.year else (dateYear? d).getD g.year, date := d }
     | none => { year := g.year, date := s!"{g.year}-07-01" }
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L012: with no `--date` and no readable line date, the event date is 1 July of the tax year, so the event year is the
+tax year. -/
+theorem lineWhen_default (g : CanonGlobal) (h : lineDate? g = none) :
+    lineWhen none g = { year := g.year, date := s!"{g.year}-07-01" } := by
+  simp [lineWhen, h]
 
 /-- The entity as answered for `w`: its year (also in the household and its input line, for models that re-read the
 line), and with `--date` the line's `"year"` and `"date"`. Used only off the 2025 path. -/
@@ -136,6 +148,7 @@ def singleYear (m : GlobalModel) : YearModels := fun y => if y == 2025 then some
 
 theorem singleYear_2025 (m : GlobalModel) : singleYear m 2025 = some m := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem singleYear_other (m : GlobalModel) (y : Nat) (h : y ≠ 2025) : singleYear m y = none := by
   simp [singleYear, h]
 
@@ -155,7 +168,8 @@ def datedOut (base : GlobalModel) (ms : YearModels) (args : List String) (g : Ca
   let oa := (ms ya).map (·.computeGlobal args g)
   let none0 : OutGlobal :=
     { id := g.id, country := base.code, currency := base.currency, pit := Json.null, charges := [], benefits := 0,
-      covered := [], absent := [], notes := [], unsupported := [], gross := g.grossResources }
+      covered := [], absent := [], notes := [], unsupported := [], gross := g.grossResources,
+      assumed := base.inputNotes g }
   if ye == ya then
     match oa with
     | some o => o
@@ -168,7 +182,9 @@ def datedOut (base : GlobalModel) (ms : YearModels) (args : List String) (g : Ca
       match o with | some o => o.covered.filter (·.byEvent == ev) | none => []
     let uns (o : Option OutGlobal) : List String := match o with | some o => o.unsupported | none => []
     let nts (o : Option OutGlobal) : List String := match o with | some o => o.notes | none => []
+    let asm (o : Option OutGlobal) : List String := match o with | some o => o.assumed | none => base.inputNotes g
     { none0 with
+      assumed := (asm oa ++ asm oe).eraseDups,
       pit := match oa with | some o => o.pit | none => Json.null,
       charges := part oa false ++ part oe true,
       benefits := match oa with | some o => o.benefits | none => 0,

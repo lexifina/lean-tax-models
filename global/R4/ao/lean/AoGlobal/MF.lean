@@ -21,7 +21,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -60,8 +60,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- Decreto Presidencial n.º 97/22 de 2 de Maio (Diário da República I Série n.º 77, p. 2991; exchange/law/AO), arts.
 8.º, 9.º: « o cálculo do montante das contribuições dos trabalhadores por conta própria tem por base a remuneração

@@ -81,7 +81,7 @@ def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) (sin
   let b := if w > 0 && claim then min w (psp w kids extended singleParent) else 0
   (sched.tax Rule.unitHalfUp (pos (w - b)), b)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let claim := (c.bool? "uaPsp").getD true -- ПКУ 169.2.2: claimed at primary workplace unless uaPsp=false.
   let kids := c.childrenUnder 18
   let singleParent := !c.married && c.adults.length == 1 -- ПКУ 169.1.3(а): unmarried single adult with children under 18.
@@ -113,7 +113,7 @@ def out (c : Canon) : Out :=
   -- Budget 4059-IX art. 8 / 4695-IX art. 8 supply the year's minimum wage.
   let rawAdults := ((c.raw.getObjVal? TaxKernel.K.«adults».name).bind Lean.Json.getArr?).toOption.getD #[]
   let esvBase := sumInts (c.adults.zipIdx.map fun (a, i) =>
-    let ac : Canon := { c with raw := rawAdults.toList.getD i Lean.Json.null }
+    let ac : HouseholdLine := { c with raw := rawAdults.toList.getD i Lean.Json.null }
     -- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): actual minimum payments each month,
     -- including a non-primary employer; II(1), publication VVR 2025 No. 47 art. 200.
     let explicitMinOpt :=
@@ -183,5 +183,28 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 271528 }] }).employeeSocial = 59736
 #guard (out { id := "u", adults := [{ wages := 120000, selfEmployment := 271528 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaNonPrimaryEmployment", Lean.Json.bool true)]])] }).employeeSocial = 0
 #guard (out { id := "u", adults := [{ wages := 27153, selfEmployment := 271528 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uaEmployerPaidMinimum", Lean.Json.bool false)]])] }).employeeSocial = 59736
+
+
+/- O4B pins (13 Dec 2026, UTC): expected values worked by hand from the 2026 text, not from the model. -/
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 167.5.2 dividends 5 %: 123,457 x 5 % = 6,172.85 -> 6,173)
+#guard (out { id := "u", adults := [{ wages := 0 }], dividends := 123457 }).incomeTax = 6173
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 167.1 18 %, 166.3.2 "не перевищує 4 відсотки": cap 4 % x 200,000 = 8,000; 36,000 - 8,000 x 18 % = 36,000 - 1,440 = 34,560)
+#guard (out { id := "u", adults := [{ wages := 200000 }], charitable := 50000, raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool false)] }).incomeTax = 34560
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 166.3.5 cap = 169.4.1 limit per month: 12 x 4,660 = 55,920; 300,000 x 18 % = 54,000; 55,920 x 18 % = 10,065.6 -> 10,066; 54,000 - 10,066 = 43,934)
+#guard (out { id := "u", adults := [{ wages := 300000 }], pensionContributions := 100000, raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool false)] }).incomeTax = 43934
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 169.1.1 PSP 50 % x 3,328 = 1,664/month, 169.4.1 limit 3,328 x 1.4 = 4,659.2 -> 4,660: wages 55,920 = 12 x 4,660 keeps PSP: (55,920 - 19,968) x 18 % = 6,471.36 -> 6,471)
+#guard (out { id := "u", adults := [{ wages := 55920 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 6471
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 169.4.1: one hryvnia above 12 x 4,660 loses the PSP: 55,921 x 18 % = 10,065.78 -> 10,066)
+#guard (out { id := "u", adults := [{ wages := 55921 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 10066
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; XX/10/16-1 item 1.3(1) military levy 5 %: 100,000 x 5 % = 5,000)
+#guard (out { id := "u", adults := [{ wages := 100000 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool false)] }).surtaxes == [("militaryLevy", 5000)]
+-- provenance: statute (Law 2464-VI art. 8(5) 22 %, art. 7 minimum base; Budget 4695-IX art. 8 "8647 гривень": 12 x 8,647 = 103,764 x 22 % = 22,828.08 -> 22,828)
+#guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 50000 }] }).employeeSocial = 22828
+-- provenance: statute (Law 2464-VI art. 1 maximum base 20 minimum wages, Budget 4695-IX: 12 x 20 x 8,647 = 2,075,280 x 22 % = 456,561.6 -> 456,562)
+#guard (out { id := "u", adults := [{ wages := 0, selfEmployment := 3000000 }] }).employeeSocial = 456562
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 291.4 group 3 "1167 розмірів мінімальної заробітної плати", 293.4 last-quarter rule as in uaSingle: 3 x 13,454,732 = 40,364,196 = 4 x 1,167 x 8,647; minimum ESV 12 x 8,647 x 22 % = 22,828)
+#guard (out { id := "u", adults := [{ wages := 0 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("simplifiedRegime", Lean.Json.bool true), ("businessRevenue", Lean.toJson (13454732 : Int))]])] }).employeeSocial = 22828
+-- provenance: statute (law/ptk_wb20261012.txt, Tax Code of Ukraine in force 2026; 291.4: revenue 13,454,733 is above the boundary 40,364,196 / 3; no single-tax ESV, no self-employment -> 0)
+#guard (out { id := "u", adults := [{ wages := 0 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("simplifiedRegime", Lean.Json.bool true), ("businessRevenue", Lean.toJson (13454733 : Int))]])] }).employeeSocial = 0
 
 end UaTax26

@@ -7,8 +7,18 @@ Stamp duty on transfer deeds of immovable property (0,35 % up to E7 000, 0,85 % 
 namespace SzGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Item 24 charges the duty "for every E100 or part thereof of the value or consideration" (saved text
+R4/fetch/p17/sz_sda1970_lii1998.html): the value is taken in started hundreds (B2 LAW FIX, 12 Dec 2026: the rate was
+applied to the exact value, e.g. E7 101 gave E60 instead of 72 x E0,85 = E61,20). The charge keeps the stated base. -/
+def stampStartedHundreds (v : Int) : Int := if v > 0 then divR .up v 100 * 100 else v
+
 def stampTransferDeed : Family :=
-  R4.transferBandFamily "Stamp duty on transfer deeds of immovable property (0,35 % up to E7 000, 0,85 % of the whole value above)" [.home, .realEstate, .land] [(7000, 35)] 85 false 0 "Stamp Duties Act, 1970 (Act 37 of 1970) s. 4 (duty per the Schedule), s. 4bis (Schedule amended by Gazette notice), s. 8 (m), Schedule item 24 'Transfer deed relating to immovable property' (eSwatiniLII consolidation at 1 December 1998 via an archived copy 20230923031008, R4/fetch/p17/sz_sda1970_lii1998.html). B: the 1998 edition; notices under s. 4bis after 1998 (eSwatiniLII lists a 2000 Gazette citing the Act) were not read (flag). Charged in addition to the transfer duty (P5)"
+  let f := R4.transferBandFamily "Stamp duty on transfer deeds of immovable property (0,35 % up to E7 000, 0,85 % of the whole value above)" [.home, .realEstate, .land] [(7000, 35)] 85 false 0 "Stamp Duties Act, 1970 (Act 37 of 1970) s. 4 (duty per the Schedule), s. 4bis (Schedule amended by Gazette notice), s. 8 (m), Schedule item 24 'Transfer deed relating to immovable property' (eSwatiniLII consolidation at 1 December 1998 via an archived copy 20230923031008, R4/fetch/p17/sz_sda1970_lii1998.html). B: the 1998 edition; notices under s. 4bis after 1998 (eSwatiniLII lists a 2000 Gazette citing the Act) were not read (flag). Charged in addition to the transfer duty (P5)"
+  { f with run := fun a g c =>
+      let original := f.run a g c
+      let adjusted := f.run a { g with purchases := g.purchases.map fun p =>
+        { p with price := stampStartedHundreds p.price, assessed := stampStartedHundreds p.assessed } } c
+      original.zipWith (fun before after => { before with gross := after.gross, credit := after.credit, due := after.due }) adjusted }
 
 def stampTransferDeedT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 6000 }, { kind := .home, price := 50000 }, { kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -18,3 +28,8 @@ def otherNotes (g : CanonGlobal) : List String :=
   []
 
 end SzGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from Item 24 as quoted in this module's docstring; not the model's output)
+-- provenance: statute (Stamp Duties Act 1970 Schedule Item 24: '(1) Where the value or consideration does not exceed E7,000: for every E100 or part thereof ... 0 35; (2) Where the value or consideration exceeds E7,000: for every E100 part thereof ... 0 85', quoted): E7 000 -> 70 x 0,35 = 24,50; E7 001 -> 71 x 0,85 = 60,35; E7 101 -> 72 x 0,85 = 61,20; E1 000 000 -> 8 500 (whole emalangeni, rounded down as the model reports)
+#guard ((SzGlobal.stampTransferDeed.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 7000 }, { kind := .home, price := 7001 }, { kind := .home, price := 7101 }, { kind := .home, price := 1000000 }] } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [24, 60, 61, 8500]
+-- B2 statute tests: end

@@ -250,3 +250,15 @@ def claimBonusY (y : Nat) (kids : List Kid) (own other : Int) (pooledTaper : Boo
   else plain
 
 end SkTax26
+
+-- B6 statute tests: begin (cents, 2026, children for the whole year; expected values by arithmetic from the anchored amounts (SkGlobal/Anchors.lean) and ZDP § 33; not the model's output)
+/- ZDP § 33 ods. 1 (2026): 100 eur a month for a child under 15, 50 eur from 15 to 18; reduced for each child by one tenth
+   of the excess of the tax base over 27 432 eur (per month: the excess x months / 120).
+   one child (10), base 27 432: 1 200; base 28 432: 1 200 - 100 = 1 100; base 39 432: 1 200 - 1 200 = 0;
+   children 10 and 16, base 28 432: 1 100 + (600 - 100) = 1 600. -/
+-- provenance: statute (ZDP § 33 ods. 1 (2026), via anchors anchor_SkTax26_Kid_monthly_2026 / anchor_SkTax26_Kid_reductionY_2026)
+#guard SkTax26.taperedBonusY 2026 [{ age := 10 }] 2743200 == 120000
+#guard SkTax26.taperedBonusY 2026 [{ age := 10 }] 2843200 == 110000
+#guard SkTax26.taperedBonusY 2026 [{ age := 10 }] 3943200 == 0
+#guard SkTax26.taperedBonusY 2026 [{ age := 10 }, { age := 16 }] 2843200 == 160000
+-- B6 statute tests: end

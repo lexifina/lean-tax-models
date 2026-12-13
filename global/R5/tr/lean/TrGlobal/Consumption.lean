@@ -1,3 +1,4 @@
+import TrGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.WellFormed
@@ -85,7 +86,7 @@ def reval (a pctE2 : Int) : Int := (a * (10000 + pctE2) + 5000) / 10000
 
 /-- List (III) (B) cigarettes in a window: `rateBp` ad valorem on the retail price, asgari per stick and maktu per
 20-stick pack in 1/10000 TL. -/
-def sigara (fromD toD : String) (rateBp asgariE4 maktuE4 : Int) (what : String) : ExciseRule :=
+def sigara (fromD toD : Option TaxKernel.Global.CalDay) (rateBp asgariE4 maktuE4 : Int) (what : String) : ExciseRule :=
   { good := .cigarettes, name := "Özel Tüketim Vergisi (III) sayılı liste (B) cetveli",
     perUnitNum := maktuE4, perUnitDen := 200000, adValoremBp := rateBp, valueBase := .retail,
     minNum := asgariE4 * 20 + maktuE4, minDen := 200000, validFrom := fromD, validTo := toD,
@@ -109,12 +110,12 @@ def maktu25b : Int := 121495 -- printed “12,1495” TL per 20-stick package
 #guard (asgari25b, maktu25b) == (21189, 121495)
 
 def tobacco : List ExciseRule :=
-  [sigara "" "2025-01-03" 5350 asgari24 78000 "CK 8958 53,5 %, maktu 7,80; asgari 1,4249 (CK 8001) +19,49 % (3/7/2024)",
-   sigara "2025-01-03" "2025-03-15" 5350 asgari25a maktu25a "53,5 %; GİB list III(B) 3/1/2025, asgari 1,8313 and maktu 8,3896",
-   sigara "2025-03-15" "2025-07-03" 5000 asgari25a 105000 "CK 9583 50 %, maktu 10,50 from 15/3/2025",
-   sigara "2025-07-03" "2025-10-24" 5000 asgari25b maktu25b "50 %; GİB list III(B) 3/7/2025, asgari 2,1189 and maktu 12,1495",
-   sigara "2025-10-24" "2025-12-31" 4500 19750 160000 "CK 10520 45 %, asgari 1,9750, maktu 16,00 from 24/10/2025",
-   sigara "2025-12-31" "" 4500 19750 172720 "CK 10799 45 %, asgari 1,9750, maktu 17,2720 from 31/12/2025"]
+  [sigara none (some (TaxKernel.Global.CalDay.ymd 2025 1 3)) 5350 asgari24 78000 "CK 8958 53,5 %, maktu 7,80; asgari 1,4249 (CK 8001) +19,49 % (3/7/2024)",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2025 1 3)) (some (TaxKernel.Global.CalDay.ymd 2025 3 15)) 5350 asgari25a maktu25a "53,5 %; GİB list III(B) 3/1/2025, asgari 1,8313 and maktu 8,3896",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2025 3 15)) (some (TaxKernel.Global.CalDay.ymd 2025 7 3)) 5000 asgari25a 105000 "CK 9583 50 %, maktu 10,50 from 15/3/2025",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2025 7 3)) (some (TaxKernel.Global.CalDay.ymd 2025 10 24)) 5000 asgari25b maktu25b "50 %; GİB list III(B) 3/7/2025, asgari 2,1189 and maktu 12,1495",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2025 10 24)) (some (TaxKernel.Global.CalDay.ymd 2025 12 31)) 4500 19750 160000 "CK 10520 45 %, asgari 1,9750, maktu 16,00 from 24/10/2025",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2025 12 31)) none 4500 19750 172720 "CK 10799 45 %, asgari 1,9750, maktu 17,2720 from 31/12/2025"]
 
 /-! ## List (III) (A): alcoholic beverages (pass 3l)
 
@@ -178,25 +179,28 @@ def publishedAlcohol25 (window : Nat) (a : Int) : Int :=
   | _, _ => a
 
 /-- Published GİB amount window; 31/12/2025 is governed separately by CK10799. -/
-def alkWindows : List (String × String × (Int → Int)) :=
-  [("", "2025-01-03", publishedAlcohol25 0),
-   ("2025-01-03", "2025-07-03", publishedAlcohol25 1),
-   ("2025-07-03", "2025-12-31", publishedAlcohol25 2)]
+def alkWindows : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × (Int → Int)) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 1 3)), publishedAlcohol25 0),
+   ((some (TaxKernel.Global.CalDay.ymd 2025 1 3)), (some (TaxKernel.Global.CalDay.ymd 2025 7 3)), publishedAlcohol25 1),
+   ((some (TaxKernel.Global.CalDay.ymd 2025 7 3)), (some (TaxKernel.Global.CalDay.ymd 2025 12 31)), publishedAlcohol25 2)]
 
-def alcoholSource25 (fromD : String) : String :=
-  if fromD == "" then "GİB list III(A) 25/12/2024" else
-  if fromD == "2025-01-03" then "GİB list III(A) 3/1/2025" else
+/-- L057 D5: a window's start bound as text (`""`: open), for the statute citations -/
+def dtxt (x : Option TaxKernel.Global.CalDay) : String := (x.map TaxKernel.Global.CalDay.iso).getD ""
+
+def alcoholSource25 (fromD : Option TaxKernel.Global.CalDay) : String :=
+  if fromD.isNone then "GİB list III(A) 25/12/2024" else
+  if fromD == some (TaxKernel.Global.CalDay.ymd 2025 1 3) then "GİB list III(A) 3/1/2025" else
   "GİB list III(A) 3/7/2025"
 
-def ickiRule (good : Good) (sub : String) (lo hi : Int) (amtE4 : Int) (pure perDegree : Bool) (fromD toD what : String) :
+def ickiRule (good : Good) (sub : String) (lo hi : Int) (amtE4 : Int) (pure perDegree : Bool) (fromD toD : Option TaxKernel.Global.CalDay) (what : String) :
     ExciseRule :=
   { good, sub, name := "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", minAbvBp := lo, maxAbvBp := hi,
     perUnitNum := if perDegree then amtE4 * 100 else amtE4, perUnitDen := 10000, onPureAlcohol := pure || perDegree,
     validFrom := fromD, validTo := toD, vatBp := kdvGeneral,
-    statute := s!"ÖTV Kanunu art. 11(2)(a), 12(3); (III) (A) {what}; window {fromD}..{toD}" }
+    statute := s!"ÖTV Kanunu art. 11(2)(a), 12(3); (III) (A) {what}; window {dtxt fromD}..{dtxt toD}" }
 
 /-- wine and spirits rules of one window, most specific first (applied with `firstOnly`) -/
-def ickiIn (w : String × String × (Int → Int)) : List ExciseRule :=
+def ickiIn (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × (Int → Int)) : List ExciseRule :=
   let (f, t, up) := w
   let s9309 := up 14284400
   let rules := [ickiRule .wine "sparkling" (-1) 100000 (up (chain24 1464895)) false false f t "2204.10 köpüklü şaraplar (CK 5614 146,4895)",
@@ -210,12 +214,12 @@ def ickiIn (w : String × String × (Int → Int)) : List ExciseRule :=
   rules.map fun r => { r with statute := r.statute ++ "; " ++ alcoholSource25 f }
 
 /-- beer: asgari per degree and litre, and the 63 % ad valorem rule on the price before ÖTV and KDV -/
-def biraAsgari (w : String × String × (Int → Int)) : ExciseRule :=
+def biraAsgari (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × (Int → Int)) : ExciseRule :=
   let (f, t, up) := w
   let r := ickiRule .beer "" (-1) 100000 (up (chain24 44096)) false true f t "2203.00 biralar, per degree and litre (CK 5614 4,4096; 63 %)"
   { r with statute := r.statute ++ "; " ++ alcoholSource25 f }
 
-def biraOran (w : String × String × (Int → Int)) : ExciseRule :=
+def biraOran (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × (Int → Int)) : ExciseRule :=
   let (f, t, _) := w
   { good := .beer, name := "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", adValoremBp := 6300,
     valueBase := .beforeTax, vatBp := kdvGeneral, validFrom := f, validTo := t }
@@ -254,7 +258,7 @@ def alk10799 : AlkAmounts :=
   { beer := 124849, wine := 613914, sparkling := 4147770, vermouth := 6260018, vermouth18 := 4971163,
     fermented := 1354355, spirits := 19191384, raki := 17059025 }
 
-def ickiIn26 (w : String × String × AlkAmounts × String) : List ExciseRule :=
+def ickiIn26 (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String) : List ExciseRule :=
   let (f, t, a, src) := w
   [ickiRule .wine "sparkling" (-1) 100000 a.sparkling false false f t s!"2204.10 köpüklü şaraplar ({src})",
    ickiRule .wine "vermouth" (-1) 1800 a.vermouth18 false false f t s!"2205.10.10 ≤ 18 % ({src})",
@@ -265,16 +269,16 @@ def ickiIn26 (w : String × String × AlkAmounts × String) : List ExciseRule :=
    ickiRule .spirits "raki" (-1) 100000 a.raki true false f t s!"2208.90.48.00.11 / 2208.90.71.00.11 rakı, per litre of alcohol ({src})",
    ickiRule .spirits "" (-1) 100000 a.spirits true false f t s!"22.08 / 2207.20, per litre of alcohol ({src})"]
 
-def biraAsgari26 (w : String × String × AlkAmounts × String) : ExciseRule :=
+def biraAsgari26 (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String) : ExciseRule :=
   let (f, t, a, src) := w
   ickiRule .beer "" (-1) 100000 a.beer false true f t s!"2203.00 biralar, per degree and litre; 63 % ({src})"
 
-def biraOran26 (w : String × String × AlkAmounts × String) : ExciseRule :=
+def biraOran26 (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String) : ExciseRule :=
   let (f, t, _, _) := w
   { good := .beer, name := "Özel Tüketim Vergisi (III) sayılı liste (A) cetveli", adValoremBp := 6300,
     valueBase := .beforeTax, vatBp := kdvGeneral, validFrom := f, validTo := t }
 
-def biraChargesW (ws : List (String × String × AlkAmounts × String)) (g : CanonGlobal) : List Charge :=
+def biraChargesW (ws : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String)) (g : CanonGlobal) : List Charge :=
   ws.flatMap fun w =>
     let sp := biraAsgari26 w
     let ad := biraOran26 w
@@ -285,8 +289,8 @@ def biraChargesW (ws : List (String × String × AlkAmounts × String)) (g : Can
       else none
 
 /-- 31/12/2025: CK 10799 art. 2 (1), in force on its publication that day -/
-def alkW31 : String × String × AlkAmounts × String :=
-  ("2025-12-31", "", alk10799, "CK 10799 art. 2 (1), RG 31/12/2025 5. Mük., in force that day")
+def alkW31 : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String :=
+  ((some (TaxKernel.Global.CalDay.ymd 2025 12 31)), none, alk10799, "CK 10799 art. 2 (1), RG 31/12/2025 5. Mük., in force that day")
 
 def alcoholCharges (g : CanonGlobal) : List Charge :=
   biraCharges g ++ biraChargesW [alkW31] g ++ alkWindows.flatMap (fun w => exciseRuleCharges (ickiIn w) g (firstOnly := true))
@@ -357,20 +361,20 @@ https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv/
 SHA-256 ab7e9617396956d7050fe2ff15bad9037d50358b5de4e8be27eef26c080e5ff2.
 Law 4760 art. 12(5): “virgülden sonraki dört hane dikkate alınır”. -/
 /-- `(validFrom, validTo, petrol 95, petrol 98, motorin)` in 1/10000 TL per litre -/
-def yakitWindows : List (String × String × Int × Int × Int) :=
-  [("", "2025-07-03", 119819, 125605, 112327),
-   ("2025-07-03", "2025-12-31", 138642, 145337, 129973),
-   ("2025-12-31", "", 148277, 155437, 139006)]
+def yakitWindows : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × Int × Int × Int) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2025 7 3)), 119819, 125605, 112327),
+   ((some (TaxKernel.Global.CalDay.ymd 2025 7 3)), (some (TaxKernel.Global.CalDay.ymd 2025 12 31)), 138642, 145337, 129973),
+   ((some (TaxKernel.Global.CalDay.ymd 2025 12 31)), none, 148277, 155437, 139006)]
 
-def yakitRule (good : Good) (sub : String) (amtE4 : Int) (fromD toD what : String) : ExciseRule :=
+def yakitRule (good : Good) (sub : String) (amtE4 : Int) (fromD toD : Option TaxKernel.Global.CalDay) (what : String) : ExciseRule :=
   { good, sub, name := "Özel Tüketim Vergisi (I) sayılı liste", perUnitNum := amtE4, perUnitDen := 10000,
     validFrom := fromD, validTo := toD,
-    statute := s!"ÖTV Kanunu art. 12(1), (5); (I) sayılı liste (A) cetveli {what}; window {fromD}..{toD}" }
+    statute := s!"ÖTV Kanunu art. 12(1), (5); (I) sayılı liste (A) cetveli {what}; window {dtxt fromD}..{dtxt toD}" }
 
 /-- one window, most specific first (applied with `firstOnly`) -/
-def yakitIn (w : String × String × Int × Int × Int) : List ExciseRule :=
+def yakitIn (w : Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × Int × Int × Int) : List ExciseRule :=
   let (f, t, b95, b98, mot) := w
-  let src := if f == "" then "CK 9380" else if t == "" then "CK 10799" else "GİB list (I)(A) 3/7/2025 (art. 12(5))"
+  let src := if f == none then "CK 9380" else if t == none then "CK 10799" else "GİB list (I)(A) 3/7/2025 (art. 12(5))"
   [yakitRule .petrol "98" b98 f t s!"2710.12.49 kurşunsuz benzin 98 oktan ({src})",
    yakitRule .petrol "" b95 f t s!"2710.12.45 kurşunsuz benzin 95 oktan ({src})",
    yakitRule .diesel "" mot f t s!"2710.19.43.00.11 motorin ({src})"]
@@ -379,7 +383,7 @@ def fuelCharges (g : CanonGlobal) : List Charge :=
   yakitWindows.flatMap (fun w => exciseRuleCharges (yakitIn w) g (firstOnly := true))
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard yakitWindows.getD 1 default == ("2025-07-03", "2025-12-31", 138642, 145337, 129973)
+#guard yakitWindows.getD 1 default == ((some (TaxKernel.Global.CalDay.ymd 2025 7 3)), (some (TaxKernel.Global.CalDay.ymd 2025 12 31)), 138642, 145337, 129973)
 -- 40 l of 95 octane on 1/8/2025: 40 × 13,8642 = 554,568
 #guard ((yakitIn (yakitWindows.getD 1 default)).getD 1 default).dutyOn { good := .petrol, amount := 2400, quantity := 40000 } {} == 554
 -- 50 l of motorin on 1/3/2025: 50 × 11,2327 = 561,64
@@ -407,9 +411,9 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
     ["ÖTV (III) (A) alcohol: line without quantity (ml) or strength (abvBp): the asgari maktu needs both"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes && s.quantity <= 0) then
     ["ÖTV cigarettes: line without quantity (sticks): maktu and asgari parts not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && TrGlobal.TrSub.ofText x.sub == TrGlobal.TrSub.unstated) then
     ["ÖTV: nonAlcoholic line without product class: no ÖTV applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (x.sub == "sweetenedDrinks" || x.sub == "energyDrinks")) then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && (TrGlobal.TrSub.ofText x.sub == TrGlobal.TrSub.«sweetenedDrinks» || TrGlobal.TrSub.ofText x.sub == TrGlobal.TrSub.«energyDrinks»)) then
     ["ÖTV list III(A) broad 20.09/22.02 drinks: packaged or wholesale delivery and excluded-product class not stated in the input contract; not computed"] else [])
 
 -- BKK 2007/13033 list II item 5; CK 7346 art. 1: clothing 10 % from 10/7/2023, unchanged in 2025/2026 decision index.

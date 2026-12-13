@@ -50,7 +50,7 @@ theorem gst2_valid : TaxKernel.Global.Vat.wf gst2 = true := by decide
 def st1 : String := "CGST/SGST Acts 2017 s. 9; Notification 1/2017-CT(Rate) as amended (to 21 September 2025)"
 def st2 : String := "CGST/SGST Acts 2017 s. 9; Notification 9/2025-CT(Rate), G.S.R. 641(E) of 17 Sep 2025 (Schedules I 2.5 %, II 9 %, III 20 %, VII 14 % CGST), 10/2025-CT(Rate) (G.S.R. 660(E)); services 11/2017 and 12/2017-CT(Rate) as amended by 15/2025 (G.S.R. 663(E)) and 16/2025-CT(Rate) (G.S.R. 666(E)) (from 22 September 2025)"
 
-def inGst : DatedVat := { periods := [{ vat := gst1, statute := st1 }, { start := "2025-09-22", vat := gst2, statute := st2 }] }
+def inGst : DatedVat := { periods := [{ vat := gst1, statute := st1 }, { start := some (TaxKernel.Global.CalDay.ymd 2025 9 22), vat := gst2, statute := st2 }] }
 
 /-! ## R3 session 9: central excise on fuel (5121), grade B
 Per litre, charged on removal from the refinery and passed into the retail price: Basic Excise Duty (Central Excise Act 1944
@@ -64,19 +64,19 @@ the earlier SAED are from the official PPAC table "Central Excise and Customs Ta
 13.00, AIDC 2.50, RIC 5.00; HSD BED 1.80 (branded 4.20), SAED 8.00 -> 10.00, AIDC 4.00, RIC 2.00 (rupees per litre).
 Branded fuel: consumption line `"sub": "branded"`. -/
 
-def inFuelRule (g : Good) (sub nm st : String) (paise : Int) (fr to : String) : ExciseRule :=
+def inFuelRule (g : Good) (sub nm st : String) (paise : Int) (fr to : Option TaxKernel.Global.CalDay) : ExciseRule :=
   { good := g, sub := sub, name := nm, perUnitNum := paise, perUnitDen := 100, validFrom := fr, validTo := to,
     statute := "Central Excise Act 1944 s. 3 (BED); Finance Act 2002 s. 147 and Notification 05/2019-CE as amended (SAED); AIDC; Road and Infrastructure Cess: " ++ st }
 
-def inFuel (fr to : String) (pB pU dB dU : Int) (st : String) : List ExciseRule :=
+def inFuel (fr to : Option TaxKernel.Global.CalDay) (pB pU dB dU : Int) (st : String) : List ExciseRule :=
   [inFuelRule .petrol "branded" "Central excise on petrol (branded)" st pB fr to,
    inFuelRule .petrol "" "Central excise on petrol" st pU fr to,
    inFuelRule .diesel "branded" "Central excise on high speed diesel (branded)" st dB fr to,
    inFuelRule .diesel "" "Central excise on high speed diesel" st dU fr to]
 
 def inExcisePeriods : List (List ExciseRule) :=
-  [inFuel "" "2025-04-08" 2110 1990 1820 1580 "to 7 April 2025: petrol 1.40 (branded 2.60) + SAED 11.00 + AIDC 2.50 + RIC 5.00; HSD 1.80 (branded 4.20) + SAED 8.00 + AIDC 4.00 + RIC 2.00 Rs per litre (PPAC table, an archived copy 20250214145448)",
-   inFuel "2025-04-08" "" 2310 2190 2020 1780 "from 8 April 2025: SAED 13.00 petrol, 10.00 HSD (Notification 02/2025-Central Excise, G.S.R. 220(E) of 7 April 2025); petrol 21.90 (branded 23.10), HSD 17.80 (branded 20.20) Rs per litre"]
+  [inFuel none (some (TaxKernel.Global.CalDay.ymd 2025 4 8)) 2110 1990 1820 1580 "to 7 April 2025: petrol 1.40 (branded 2.60) + SAED 11.00 + AIDC 2.50 + RIC 5.00; HSD 1.80 (branded 4.20) + SAED 8.00 + AIDC 4.00 + RIC 2.00 Rs per litre (PPAC table, an archived copy 20250214145448)",
+   inFuel (some (TaxKernel.Global.CalDay.ymd 2025 4 8)) none 2310 2190 2020 1780 "from 8 April 2025: SAED 13.00 petrol, 10.00 HSD (Notification 02/2025-Central Excise, G.S.R. 220(E) of 7 April 2025); petrol 21.90 (branded 23.10), HSD 17.80 (branded 20.20) Rs per litre"]
 
 def inExciseCharges (g : CanonGlobal) : List Charge :=
   inExcisePeriods.flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)

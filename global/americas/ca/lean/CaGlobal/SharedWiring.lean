@@ -70,6 +70,6 @@ def wrapYear (year : Nat) (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with
     base := wrapYear 2025 d.base,
-    years := d.years.map (fun m => wrapYear (m.year.toNat?.getD 2026) m) }
+    years := d.years.map (fun m => wrapYear (m.year) m) }
 
 end CaGlobal.SharedWiring

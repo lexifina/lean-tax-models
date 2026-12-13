@@ -33,28 +33,24 @@ open TaxKernel TaxKernel.Global R5Common
 vehicles are motor cars (Code 8703) and helicopters/airplanes (`aircraft`). Yachts/cutters/pleasure boats
 (`boat`, HS heading 8903) are exempt under art. 206(1)(ჰ³); motorcycles (8711), trucks (8704) and buses are
 outside art. 201(1)(c.a). -/
-def taxableVehicleKind (k : String) : Bool :=
-  k == "car" || k == "aircraft"
+def taxableVehicleKind (k : VehicleKind) : Bool :=
+  k == .car || k == .aircraft
 
-def vehicleLabel (k : String) : String :=
-  if k == "aircraft" then "ქონების გადასახადი (aircraft/helicopter)"
+def vehicleLabel (k : VehicleKind) : String :=
+  if k == .aircraft then "ქონების გადასახადი (aircraft/helicopter)"
   else "ქონების გადასახადი (motor car, Code 8703)"
 
 /-- True when vehicle `v` originates from an explicitly foreign asset or company vehicle record (`foreign: true` or `situs` ≠ `"GE"`). -/
 def isForeignVehicle (g : CanonGlobal) (v : Vehicle) : Bool :=
-  if v.source.startsWith "asset " then
-    match ((v.source.drop 6).toString.toNat?) with
-    | some n => if n > 0 then isForeignAsset g (n - 1) else false
-    | none => false
-  else if v.source.startsWith "company vehicle " then
-    match ((v.source.drop 16).toString.toNat?) with
-    | some n => if n > 0 then isForeignJson ((TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList.getD (n - 1) Lean.Json.null) else false
-    | none => false
-  else false
+  -- L057 D5: the record is the vehicle's typed origin (was parsed back out of its `source` label)
+  match v.origin with
+  | .asset n => if n > 0 then isForeignAsset g (n - 1) else false
+  | .companyVehicle n => if n > 0 then isForeignJson ((TaxKernel.K.«vehicles».arr (g.raw.getObjValD TaxKernel.K.«company».name)).toList.getD (n - 1) Lean.Json.null) else false
+  | .none => false
 
 /-- art. 202(9): months owned in `year`, preferring `heldFrom`/`heldTo` when given, else `v.months`. -/
 def vehicleMonthsFor (year : Nat) (v : Vehicle) : Nat :=
-  if v.heldFrom != "" || v.heldTo != "" then
+  if v.heldFrom != .absent || v.heldTo != .absent then
     match v.heldMonths year with
     | .ok (some (a, b)) => if b < a then 0 else min 12 (b - a + 1)
     | _ => v.months
@@ -76,7 +72,7 @@ def vehicles : Family :=
           (statute := s!"Tax Code art. 201(1)(c.a), 202(5) (maximum {propRateBp y} bp), 202(9) ({m}/12), 206(1)(a) (exempt to GEL 40 000)") }
 
 def vehiclesUnsupported (g : CanonGlobal) : List String :=
-  ((g.vehicles.zipIdx.filter fun (v, _) => g.entity == .company && !isFizCo g && !isForeignVehicle g v && v.kind != "boat" && v.value ≤ 0).map fun (_, k) =>
+  ((g.vehicles.zipIdx.filter fun (v, _) => g.entity == .company && !isFizCo g && !isForeignVehicle g v && v.kind != .boat && v.value ≤ 0).map fun (_, k) =>
       s!"enterprise property tax on company vehicle {k + 1}: value not given (art. 201(1)(ა), 202(1))")
   ++ ((g.vehicles.zipIdx.filter fun (v, _) => g.entity != .company && !isForeignVehicle g v && taxableVehicleKind v.kind && v.value < 0).map fun (_, k) =>
       s!"5200 property tax on motor cars/aircraft: vehicle {k + 1}: value not given (grade C)")
@@ -88,6 +84,6 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
 #guard carPropTax 120000 6 30000 == 150
 #guard carPropTax 60000 12 50000 == 100
 #guard carPropTax 40000 12 50000 == 0
-#guard taxableVehicleKind "car" && taxableVehicleKind "aircraft" && !taxableVehicleKind "boat" && !taxableVehicleKind "motorcycle"
+#guard taxableVehicleKind .car && taxableVehicleKind .aircraft && !taxableVehicleKind .boat && !taxableVehicleKind .motorcycle && !taxableVehicleKind (.other "car ")
 
 end GeGlobal

@@ -1,5 +1,7 @@
+import JpGlobal.Sub
 import JpGlobal.Consumption
 import TaxKernel.WellFormed
+import JpGlobal.ChargeIds
 
 /-!
 # Japan 2026: 5111 消費税・地方消費税, 5121 揮発油税・地方揮発油税・たばこ税 (国)・酒税
@@ -45,23 +47,38 @@ def jpVehicleTaxes26 : List VehicleTax :=
 
 /-- Read e-Gov Local Tax Act74-5/468, versions2026-03-31/04-01/07-01: local cigarette rates1070/6552 yen per1000 unchanged. -/
 def localTobacco26 (xs : List Spend) : List Charge :=
-  (JpGlobal.Consumption.extraCharges xs).filter (fun c => c.tax == "道府県たばこ税" || c.tax == "市町村たばこ税")
+  (JpGlobal.Consumption.extraCharges xs).filter (fun c => c.isId JpGlobal.ChargeIds.tax2 || c.isId JpGlobal.ChargeIds.tax)
 
 /-- Local Tax Act144-10:15000yen/kl. Supplement12-2-8 retains32100 through2026-03-31; read2026-04-01 text removes that rate. -/
 def dieselRules26 : List ExciseRule :=
   [{ good := .diesel, name := "軽油引取税", perUnitNum := 32100, perUnitDen := 1000,
-     validTo := "2026-04-01", statute := "地方税法附則12-2-8, e-Gov2026-03-31:32100yen/kl" },
+     validTo := (some (TaxKernel.Global.CalDay.ymd 2026 4 1)), statute := "地方税法附則12-2-8, e-Gov2026-03-31:32100yen/kl" },
    { good := .diesel, name := "軽油引取税", perUnitNum := 15000, perUnitDen := 1000,
-     validFrom := "2026-04-01", statute := "地方税法144-10, e-Gov2026-04-01:15000yen/kl; temporary32100 rate removed" }]
+     validFrom := (some (TaxKernel.Global.CalDay.ymd 2026 4 1)), statute := "地方税法144-10, e-Gov2026-04-01:15000yen/kl; temporary32100 rate removed" }]
 
-def beerRules26 : List ExciseRule :=
-  JpGlobal.Consumption.beerRules
-  ++ (JpGlobal.Consumption.beerRules.map fun r =>
+/-- 酒税法 第23条 第1項第1号 "発泡性酒類 十五万五千円" and 第2項 "その他の発泡性酒類に係る酒税の税率は ... 一キロリットルにつき十万円"
+(e-Gov `law/egov/shuzei_2026-12-11.txt`), applying from 2026-10-01 when the transitional rates of 平成29年法律第4号 附則 end
+(they run to 2026-09-30); その他の発泡性酒類 = アルコール分が十一度未満 (第3条第3号ハ). -/
+def beerRulesFromOct26 : List ExciseRule :=
+  (JpGlobal.Consumption.beerRules.map fun r =>
       { r with
-          validFrom := "2026-10-01", validTo := "",
-          perUnitNum := if r.sub == "other_sparkling" then 100000 else 155000,
-          maxAbvBp := if r.sub == "other_sparkling" then 1099 else 100000,
+          validFrom := (some (TaxKernel.Global.CalDay.ymd 2026 10 1)), validTo := none,
+          perUnitNum := if JpGlobal.JpSub.ofText r.sub == JpGlobal.JpSub.«other_sparkling» then 100000 else 155000,
+          maxAbvBp := if JpGlobal.JpSub.ofText r.sub == JpGlobal.JpSub.«other_sparkling» then 1099 else 100000,
           statute := "Read enacted平成29年法律第4号 art7 amendingLiquorTaxAct23(1)(1)/23(2); Supplement36(4),(5) transitionalrates end2026-09-30; foamy155000yen/kl; NTAJuly2026 table5 effective1October2026, 酒税法3(3)(ハ)/23(2): その他の発泡性酒類: ビール、発泡酒以外でアルコール分11度未満であって発泡性を有するもの,100000yen/kl; https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/2026/pdf/05-1.pdf; ordinaryfullytaxedrelease,producerreliefs separate" })
+
+/-- Both windows of 2026: the 附則 rates (to 2026-09-30) then 酒税法 23 (from 2026-10-01). Charged one window at a time
+(`families`): with one `firstOnly` pass over this list an undated line took only the first window's rule and lost
+1 October - 31 December. -/
+def beerRules26 : List ExciseRule :=
+  JpGlobal.Consumption.beerRules ++ beerRulesFromOct26
+
+/-- 酒税 on 発泡性酒類 in 2026: each window takes the line's first matching rule, so a line dated before 1 October is
+charged at the 附則 rate, one dated from 1 October at 酒税法 23, and an undated line at each for its share of the year
+(`ExciseRule.scaled`: 273 and 92 of 365 days). -/
+def beerCharges26 (g : CanonGlobal) : List Charge :=
+  exciseRuleCharges JpGlobal.Consumption.beerRules g (firstOnly := true)
+  ++ exciseRuleCharges beerRulesFromOct26 g (firstOnly := true)
 
 def olderVehicleTaxes26 : List VehicleTax :=
   (JpGlobal.Consumption.jpVehicleTaxes.take 6).map fun r =>
@@ -76,7 +93,7 @@ def families : List Family :=
        ++ extraCharges (g.consumption.filter (·.good != .spirits))
        ++ localTobacco26 g.consumption
        ++ exciseRuleCharges dieselRules26 g (firstOnly := true)
-       ++ exciseRuleCharges beerRules26 g (firstOnly := true)
+       ++ beerCharges26 g
        ++ JpGlobal.Consumption.distilledCharges g
        ++ vehicleTaxCharges (olderVehicleTaxes26 ++ jpVehicleTaxes26) g }]
 
@@ -104,6 +121,26 @@ private def vh : CanonGlobal :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (localTobacco26 [{ good := .cigarettes, amount := 0, quantity := 1000000 }]).map (·.due) == [1070, 6552]
-#guard (dieselRules26.filter (·.appliesTo 2026 { good := .diesel, amount := 0, quantity := 1000000 } { date := "2026-03-31" })).map (fun r => r.dutyOn { good := .diesel, amount := 0, quantity := 1000000 } {}) == [32100]
-#guard (dieselRules26.filter (·.appliesTo 2026 { good := .diesel, amount := 0, quantity := 1000000 } { date := "2026-04-01" })).map (fun r => r.dutyOn { good := .diesel, amount := 0, quantity := 1000000 } {}) == [15000]
+#guard (dieselRules26.filter (·.appliesTo 2026 { good := .diesel, amount := 0, quantity := 1000000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 31)) })).map (fun r => r.dutyOn { good := .diesel, amount := 0, quantity := 1000000 } {}) == [32100]
+#guard (dieselRules26.filter (·.appliesTo 2026 { good := .diesel, amount := 0, quantity := 1000000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 4 1)) })).map (fun r => r.dutyOn { good := .diesel, amount := 0, quantity := 1000000 } {}) == [15000]
+-- 酒税 2026 on 1 kl of beer (5 %), expected values computed by hand: undated, 181,000 yen x 747,945 ml (273/365 of the
+-- year, rounded down) + 155,000 x 252,054 ml (92/365); dated 15 September, 181,000 (附則); dated 1 November, 155,000 (酒税法 23).
+private def beerG (d : String) : CanonGlobal :=
+  match Lean.Json.parse ("{\"id\":\"b\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"b\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":1000000,\"quantity\":1000000,\"abvBp\":500" ++ d ++ "}]}") with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+-- provenance: regression (expected values computed by hand from the rates and day shares; not read from the model)
+#guard (beerCharges26 (beerG "")).map (·.due) == [135378, 39068]
+#guard (beerCharges26 (beerG ",\"date\":\"2026-09-15\"")).map (·.due) == [181000]
+#guard (beerCharges26 (beerG ",\"date\":\"2026-11-01\"")).map (·.due) == [155000]
 end JpGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (beer tax from 1.10.2026 at a large quantity, wrong-number detection)
+/- B9: no 2026 guard tested the beer rules. 酒税法 第23条 (law/egov/shuzei_2026-12-11.txt) 第1項第1号 発泡性酒類 "十五万五千円"
+a kilolitre and 第2項 "その他の発泡性酒類に係る酒税の税率は、... 一キロリットルにつき十万円" from 1.10.2026, when the 平成29年法律第4号
+附則 rates end: 1 234 567 l (1 234,567 kl) of beer or 発泡酒 -> 191 357 885 yen; of その他の発泡性酒類 (below 11 %) -> 123 456 700
+yen, through beerRulesFromOct26. -/
+-- provenance: statute (酒税法 第23条 第1項第1号, 第2項, law/egov/shuzei_2026-12-11.txt)
+#guard JpGlobal.Y2026.Consumption.beerRulesFromOct26.map (fun r => r.dutyOn { good := .beer, amount := 1, quantity := 1234567000, abvBp := 500 } { sub := r.sub })
+  == [191357885, 191357885, 191357885, 123456700, 191357885]
+-- B9 statute tests: end

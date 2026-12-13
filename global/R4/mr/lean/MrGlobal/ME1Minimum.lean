@@ -2,6 +2,7 @@ import MrGlobal.MF
 import R4Common
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MrGlobal.ChargeIds
 
 /-!
 Mauritania: ordinary-company income tax regimes in 2025 and 2026.
@@ -50,14 +51,14 @@ def intermediateDue (g : CanonGlobal) : Int :=
   max ordinary alternative
 
 def correctCharge (g : CanonGlobal) (ch : Charge) : Charge :=
-  if intermediate g && ch.tax == "Impôt sur les sociétés" then
+  if intermediate g && ch.isId MrGlobal.ChargeIds.ImpotSurLesSocietes then
     let amount := intermediateDue g
     let applied := min (pos ch.credit) amount
     { ch with gross := amount, credit := applied, due := (amount - applied), statute := ch.statute ++ "; CGI arts. 44(1), 46(1)-(2), 47, 51(2): bénéfice réel intermédiaire; égal à 25 % du bénéfice net imposable ou à 2,5 % des produits imposables définis à l’article 8 exceptés les transferts et reprises de charges si ce dernier montant est supérieur au premier; minimum de perception cent mille (100.000) Ouguiya applies only to régime du bénéfice réel normal" }
   else ch
 
 def correctFamily (f : Family) : Family :=
-  if f.name == "1200 Impôt sur les sociétés" then
+  if f.isFamily MrGlobal.corporate then
     { f with run := fun a g p => (f.run a g p).map (correctCharge g) }
   else f
 

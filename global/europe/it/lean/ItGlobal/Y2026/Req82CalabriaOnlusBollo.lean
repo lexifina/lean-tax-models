@@ -142,26 +142,26 @@ def companyJson (g : CanonGlobal) : Json := g.raw.getObjValD TaxKernel.K.«compa
 
 /-- Calabria +10% autovetture row helper (L.R. Calabria 30/2002 art. 2 c. 1 on L. 296/2006 art. 1 c. 321 Tabella 2). -/
 def calRow (lo hi a b : Int) (st : String) : VehicleTax :=
-  { name := calBolloName, kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid],
+  { name := calBolloName, kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid],
     «when» := [(.euroClass, lo, hi)], parts := [(.engineKw, ItGlobal.Other.p11itKw a b)],
     minAmount := 21, level := .state, statute := st }
 
 /-- Calabria electric car quarter-rate after the 5-year national exemption (L. 449/1997 art. 17 c. 5(b);
 L.R. Calabria 30/2002 art. 2 c. 1 +10%: 2.84 / 4 = 0.71 EUR/kW, min 21.02 EUR reported in whole EUR). -/
 def calElectricQuarter : VehicleTax :=
-  { name := calBolloName, kinds := ["car"], fuels := [.electric],
+  { name := calBolloName, kinds := [.car], fuels := [.electric],
     «when» := [(.age, 5, VehicleTax.noBound)],
     parts := [(.engineKw, QtyTable.perUnit 71 100)], minAmount := 21, level := .state,
     statute := "L. 449/1997 art. 17 c. 5(b), D.P.R. 39/1953 art. 20; L.R. Calabria 30/2002 art. 2 c. 1 (+10% su Tabella 2 L. 296/2006 art. 1 c. 321): autovettura elettrica oltre il quinquennio, un quarto di 2,84 EUR/kW, minimo 21,02 EUR (intero)" }
 
 /-- Calabria 2026 ordinary regional motor vehicle tariff schedule (+10% over L. 296/2006 Tabella 2). -/
 def calVehTaxes : List VehicleTax :=
-  [{ name := calBolloName, kinds := ["car"], «when» := [(.age, 29, VehicleTax.noBound)], level := .state,
+  [{ name := calBolloName, kinds := [.car], «when» := [(.age, 29, VehicleTax.noBound)], level := .state,
      statute := "L. 342/2000 art. 63 c. 1; L.R. Calabria 30/2002 art. 2: esenzione dal trentesimo anno dalla costruzione" },
-   { name := calBolloName, kinds := ["car"], fuels := [.electric], «when» := [(.age, -1, 4)], level := .state,
+   { name := calBolloName, kinds := [.car], fuels := [.electric], «when» := [(.age, -1, 4)], level := .state,
      statute := "D.P.R. 39/1953 art. 20; L.R. Calabria 30/2002 art. 2: autoveicoli nuovi a motore elettrico esenti per cinque anni" },
    calElectricQuarter,
-   { name := calBolloName, kinds := ["car"], fuels := [.electric, .lpg, .cng, .hydrogen],
+   { name := calBolloName, kinds := [.car], fuels := [.electric, .lpg, .cng, .hydrogen],
      parts := [(.engineKw, QtyTable.perUnit 284 100)], minAmount := 21, level := .state,
      statute := "L. 296/2006 art. 1 c. 321 Tabella 2; L.R. Calabria 30/2002 art. 2 c. 1 (+10%): alimentazione elettrica, GPL, metano o idrogeno, 2,84 EUR/kW" },
    calRow (-1) 0 330 495 "L.R. Calabria 30/2002 art. 2 c. 1 (+10% su Tabella 2 L. 296/2006 art. 1 c. 321): Euro 0, 3,30 EUR/kW fino a 100 kW, 4,95 EUR/kW oltre",

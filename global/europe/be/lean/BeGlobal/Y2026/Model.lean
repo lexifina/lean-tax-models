@@ -2,6 +2,7 @@ import BeGlobal.Model
 import BeGlobal.Y2026.Consumption
 import BeGlobal.Y2026.PitLine
 import BeGlobal.Y2026.Req42Portability
+import BeGlobal.FamilyIds
 
 /-!
 # Belgium: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -73,8 +74,11 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard BeGlobal.model.families.all fun f => (f.name == "1100 2026 ordinary listed-share financial gain") == (f.id == some BeGlobal.FamilyIds.fam11002026OrdinaryListedShareFinancialG)
+#guard model.families.all fun f => (f.name == "1100 2026 ordinary listed-share financial gain") == (f.id == some BeGlobal.FamilyIds.fam11002026OrdinaryListedShareFinancialG)
 end BeGlobal.Y2026
 
 namespace BeGlobal

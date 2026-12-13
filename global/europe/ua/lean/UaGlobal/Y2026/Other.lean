@@ -13,9 +13,9 @@ def p11uaVeh26 : List VehicleTax :=
   match p11uaVeh with
   | [old, _, _] =>
     [old,
-     { name := "Транспортний податок", kinds := ["car"], «when» := [(.value, -1, thr26)], level := .local,
+     { name := "Транспортний податок", kinds := [.car], «when» := [(.value, -1, thr26)], level := .local,
        statute := "ПКУ п. 267.2.1: only cars whose average market value exceeds 375 minimum wages (375 x 8 647 = 3 242 625 UAH on 1 January 2026, Закон № 4695-IX ст. 8) are taxable" },
-     { name := "Транспортний податок", kinds := ["car"], «when» := [(.age, -1, 5), (.value, thr26, VehicleTax.noBound)], fixed := 25000, level := .local,
+     { name := "Транспортний податок", kinds := [.car], «when» := [(.age, -1, 5), (.value, thr26, VehicleTax.noBound)], fixed := 25000, level := .local,
        statute := "ПКУ п. 267.2.1, 267.4: 25 000 UAH a year for each car of at most five years with an average market value above 375 minimum wages (3 242 625 UAH in 2026)" }]
   | l => l
 

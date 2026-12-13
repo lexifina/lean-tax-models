@@ -116,7 +116,7 @@ def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
     resident co-owners under art. 13(1)-(2) ("በቤት ኪራይ ገቢ ላይ ግብር የሚጣለው ... ቤት በማከራየት ገቢ በሚያገኝ ሰው ላይ"),
     each owner's Category B threshold being Birr 2,000,000 (combined gross rent < Birr 4,000,000). Households with
     three or more adults and unequal ownership shares remain unsupported. -/
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let empTax := sumInts (c.adults.map fun a => taxAnnual (pos a.wages))
   -- Proclamation 1395/2025 art. 2(15), new art. 50(1)-(4): tax annual gross receipts.
   -- etCategoryBEligible confirms the individual is Category B (total turnover below 2,000,000),
@@ -274,3 +274,73 @@ theorem schedAnnual_progressive : schedAnnual.progressive = true := by decide
 #guard (out { id := "r6", adults := [{ age := 40, wages := 0 }, { age := 38, wages := 0 }], rentalIncome := 4000000 }).incomeTax == 0
 
 end EtTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/et_proc1395_2025.txt: "ly rate of employment ሇሚጣሇው ግብር ተፈጻሚ የሚሆኑት income tax is: መጣኔዎች የሚከተለት ናቸው፦ በየወሩ ከመቀጠር በመቀጠር በሚገኝ ገቢ Monthly Income from Employment የሚገኝ ገቢ (ብር) ሊይ ተፈጻሚ የሚሆን Employment ( in Birr) Income መጣኔ Tax Rate 0 -2,000 0% 0 -2,000 0% 2,001-4,000 15% 2,001-4,000 15% 4,001-7,000 20% 4,001-7,000 20% 7,001-10,000 25% 7,001-10,000 25% 10,001 -14,000 30% 10,001 -14,000 30% ከ14,000 በሊይ 35% Over 14,000 35", quoted; bands as printed: from 0: 0 %; from 2,000: 15 %; from 4,000: 20 %; from 7,000: 25 %; from 10,000: 30 %; from 14,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard EtTax.sched.ticks 1999 == 0
+#guard EtTax.sched.ticks 2000 == 0
+#guard EtTax.sched.ticks 2001 == 1500
+#guard EtTax.sched.ticks 3999 == 2998500
+#guard EtTax.sched.ticks 4000 == 3000000
+#guard EtTax.sched.ticks 4001 == 3002000
+#guard EtTax.sched.ticks 6999 == 8998000
+#guard EtTax.sched.ticks 7000 == 9000000
+#guard EtTax.sched.ticks 7001 == 9002500
+#guard EtTax.sched.ticks 9999 == 16497500
+#guard EtTax.sched.ticks 10000 == 16500000
+#guard EtTax.sched.ticks 10001 == 16503000
+#guard EtTax.sched.ticks 13999 == 28497000
+#guard EtTax.sched.ticks 14000 == 28500000
+#guard EtTax.sched.ticks 14001 == 28503500
+#guard EtTax.sched.ticks 15400 == 33400000
+-- provenance: statute (law/et_proc1395_2025.txt: "come tax የሚሆኑት መጣኔዎች የሚከተለት of individuals shall be the ናቸው፦ following አመታዊ ግብር Annual Taxable Rental The rates of የኪራይ ገቢ የሚከፈሌበት የኪራይ ገቢ Income (in Birr) rental Income ግብር መጣኔ (በብር) tax 0-24,000 0% 0-24,000 0% 24,001-48,000 15% 24,001-48,000 15% 48,001-84,000 20% 48,001-84,000 20% 84,001-120,000 25% 84,001-120,000 25% 120,001-168,000 30% 120,001-168,000 30% ከ168,000 በሊይ 35% Over 168,00", quoted; bands as printed: from 0: 0 %; from 24,000: 15 %; from 48,000: 20 %; from 84,000: 25 %; from 120,000: 30 %; from 168,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard EtTax.schedAnnual.ticks 23999 == 0
+#guard EtTax.schedAnnual.ticks 24000 == 0
+#guard EtTax.schedAnnual.ticks 24001 == 1500
+#guard EtTax.schedAnnual.ticks 47999 == 35998500
+#guard EtTax.schedAnnual.ticks 48000 == 36000000
+#guard EtTax.schedAnnual.ticks 48001 == 36002000
+#guard EtTax.schedAnnual.ticks 83999 == 107998000
+#guard EtTax.schedAnnual.ticks 84000 == 108000000
+#guard EtTax.schedAnnual.ticks 84001 == 108002500
+#guard EtTax.schedAnnual.ticks 119999 == 197997500
+#guard EtTax.schedAnnual.ticks 120000 == 198000000
+#guard EtTax.schedAnnual.ticks 120001 == 198003000
+#guard EtTax.schedAnnual.ticks 167999 == 341997000
+#guard EtTax.schedAnnual.ticks 168000 == 342000000
+#guard EtTax.schedAnnual.ticks 168001 == 342003500
+#guard EtTax.schedAnnual.ticks 184800 == 400800000
+-- B3 band statute tests: end
+
+-- O4C step 2 (13 Dec 2026): band-edge tick pins (ticks = sum of rate bp x slice).
+-- provenance: statute (Proc. 1395/2025 art. 11 annual bands x2 / x4 as documented at schedAnnual2/schedAnnual4: 0 %, 15 %, 20 %, 25 %, 30 %, 35 %)
+#guard EtTax.schedAnnual2.ticks 48001 == 1500
+#guard EtTax.schedAnnual2.ticks 96000 == 72000000
+#guard EtTax.schedAnnual2.ticks 96001 == 72002000
+#guard EtTax.schedAnnual2.ticks 168000 == 216000000
+#guard EtTax.schedAnnual2.ticks 168001 == 216002500
+#guard EtTax.schedAnnual2.ticks 240000 == 396000000
+#guard EtTax.schedAnnual2.ticks 240001 == 396003000
+#guard EtTax.schedAnnual2.ticks 336000 == 684000000
+#guard EtTax.schedAnnual2.ticks 336001 == 684003500
+#guard EtTax.schedAnnual4.ticks 96001 == 1500
+#guard EtTax.schedAnnual4.ticks 192000 == 144000000
+#guard EtTax.schedAnnual4.ticks 192001 == 144002000
+#guard EtTax.schedAnnual4.ticks 336000 == 432000000
+#guard EtTax.schedAnnual4.ticks 336001 == 432002500
+#guard EtTax.schedAnnual4.ticks 480000 == 792000000
+#guard EtTax.schedAnnual4.ticks 480001 == 792003000
+#guard EtTax.schedAnnual4.ticks 672000 == 1368000000
+#guard EtTax.schedAnnual4.ticks 672001 == 1368003500
+-- provenance: statute (Proc. 979/2016 art. 11 monthly table, law/et_proc979_2016.txt lines 669-675, in force to 7 July 2025: 0-600 0 %, 601-1650 10 %, 1651-3200 15 %, 3201-5250 20 %, 5251-7800 25 %, 7801-10900 30 %, over 10900 35 %)
+#guard EtTax.sched979.ticks 601 == 1000
+#guard EtTax.sched979.ticks 1650 == 1050000
+#guard EtTax.sched979.ticks 1651 == 1051500
+#guard EtTax.sched979.ticks 3200 == 3375000
+#guard EtTax.sched979.ticks 3201 == 3377000
+#guard EtTax.sched979.ticks 5250 == 7475000
+#guard EtTax.sched979.ticks 5251 == 7477500
+#guard EtTax.sched979.ticks 7800 == 13850000
+#guard EtTax.sched979.ticks 7801 == 13853000
+#guard EtTax.sched979.ticks 10900 == 23150000
+#guard EtTax.sched979.ticks 10901 == 23153500

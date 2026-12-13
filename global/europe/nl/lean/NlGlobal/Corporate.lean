@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-!
 # NL 2025: Vennootschapsbelasting (1200) and withholding on payments abroad
@@ -110,7 +111,7 @@ an explicit whole-USD amount, with a strict greater-than boundary. -/
 def alDividendWht (rate : Int) : StateWht :=
   { name := wht.name, rules := [
       { rule := { kind := .dividend, toCompany := some true, minStakeBp := 2500, rateBp := rate, statute := "NL-AL treaty art. 10(2)(a)-(c), 10(6): eligible ordinary company dividends; 5 percent with at least 25 percent holding, 0 percent with at least 50 percent and more than USD 250000 invested; BWBV0001759, in force 2025 and 2026" },
-        tests := [.inStates ["AL"], .treaty true], ifUnknown := .general }]
+        tests := [.inStates [TaxKernel.Global.Iso3166.AL], .treaty true], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain, round := wht.round }
 
 /-- NL-VE treaty art.10(1)-(3),(7), Protocol I; national Netherlands.
@@ -132,7 +133,7 @@ portfolio rule. Unknown/false eligibility retains the domestic computation. -/
 def vePortfolioDividendWht : StateWht :=
   { name := wht.name, rules := [
       { rule := { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1000, statute := "NL-VE treaty art.10(1)-(3),(7), ProtocolI: declared eligible portfolio dividend,10% gross ceiling; officialBWBV0002844/1997-12-11,inforce2025/2026; direct-company and foreign-source-exempt profiles excluded" },
-        tests := [.inStates ["VE"], .treaty true], ifUnknown := .general }]
+        tests := [.inStates [TaxKernel.Global.Iso3166.VE], .treaty true], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain, round := wht.round }
 
 /-- NL-VE treaty art10(3): "shall not levy a tax" for a share-capital company
@@ -150,7 +151,7 @@ under Protocol VIII is not computed. Original text: ownnl/ve_direct_law.json. -/
 def veDirectDividendWht (rate : Int) : StateWht :=
   { name := wht.name, rules := [
       { rule := { kind := .dividend, toCompany := some true, minStakeBp := 2500, rateBp := rate, statute := "NL-VE treaty art10(3),(7), ProtocolsI/VII: declared eligible direct share-capital company holding>=25%; 0% at Venezuelan dividend burden>=10%,10% below; no Venezuelan foreign-source exemption; BWBV0002844/1997-12-11,inforce2025/2026" },
-        tests := [.inStates ["VE"], .treaty true], ifUnknown := .general }]
+        tests := [.inStates [TaxKernel.Global.Iso3166.VE], .treaty true], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain, round := wht.round }
 
 def dividendCharges (g : CanonGlobal) : List Charge :=
@@ -209,7 +210,7 @@ theorem p10whti_valid : TaxKernel.Global.Wht.wf p10whti = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Vennootschapsbelasting", covers := [.cit],
+  [{ name := "1200 Vennootschapsbelasting", id := some NlGlobal.FamilyIds.fam1200Vennootschapsbelasting, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then
           -- Wet Vpb20(2), 2025/2026: the input is an available assessed

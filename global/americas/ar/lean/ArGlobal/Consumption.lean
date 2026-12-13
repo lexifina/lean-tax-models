@@ -1,3 +1,5 @@
+import ArGlobal.Sub
+import ArGlobal.Place
 import ArGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -97,12 +99,12 @@ def arRate (gd : Good) (sub : String) : Option Int :=
 def arStatute : String := "LeyIVA7(a)/(f)/(h)7/12;28(a)3/5/7,(h)/(i),secondparagraph: explicit2025/2026qualifications; https://servicios.infoleg.gob.ar/infolegInternet/anexos/40000-44999/42701/texact.htm"
 
 def arBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ar"
+  (consumptionX g).any fun (_,x) => ArGlobal.ArScope.ofText x.sub == .scoped
 
 def arBasketReady (g : CanonGlobal) : Bool :=
   arDate g.year (TaxKernel.K.«date».str g.raw)
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-    && (x.date == "" || arDate g.year x.date) && (arRate s.good x.sub).isSome)
+    && (x.date == TaxKernel.Global.DateIn.absent || arDate g.year x.date.text) && (arRate s.good x.sub).isSome)
 
 def arBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -112,7 +114,7 @@ def arBasket (g : CanonGlobal) : List Charge :=
     let bp := (arRate s.good x.sub).getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := arStatute)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := arStatute)]
 
 def arBusinessActive (g : CanonGlobal) : Bool :=
   (TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)).startsWith "ar"
@@ -160,7 +162,7 @@ def arBusiness (g : CanonGlobal) : List Charge :=
   if !arBusinessReady g then [] else
   let due := isum ((g.company.sales.zip (arRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := arStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := arStatute)]
 
 def vatF : Family :=
   { name := "Impuesto al Valor Agregado", covers := [.vat], run := fun _ g _ => arBasket g ++ arBusiness g }
@@ -187,7 +189,7 @@ in owners/AR/law/CABA_SCOPE_SOURCES.json. The company's stated region wins;
 the top-level region is used when the company gives none. Empty retains the
 existing CABA reference-place convention. A different stated place is unpriced. -/
 def cabaCompany (g : CanonGlobal) : Bool :=
-  let region := if g.company.region == "" then TaxKernel.K.«region».str g.raw else g.company.region
+  let region := if ArGlobal.ArPlace.ofText g.company.region == ArGlobal.ArPlace.unstated then TaxKernel.K.«region».str g.raw else g.company.region
   region == "" || region == "CABA"
 
 def iibbF : Family :=
@@ -207,7 +209,7 @@ def intRule (good : Good) (name : String) (bp : Int) (lit : String) (sub : Strin
 
 def internos : List ExciseRule :=
   [intRule .cigarettes "Impuestos internos (cigarrillos)" 7300 "art. 15 (73 %, Ley 27.742 art. 230, from 9 Jul 2024)",
-   intRule .tobaccoOther "Impuestos internos (cigarros y cigarritos)" 2000 "art. 16 (20 %)" (sub := "cigar"),
+   intRule .tobaccoOther "Impuestos internos (cigarros y cigarritos)" 2000 "art. 16 (20 %)" (sub := ArGlobal.ArSub.«cigar».text),
    intRule .tobaccoOther "Impuestos internos (tabacos para fumar)" 2500 "art. 18 (25 %)",
    intRule .beer "Impuestos internos (cervezas, exentas hasta 1,2° GL)" 0 "art. 25 third para. (exempt up to 1,2° GL)" (lo := 0) (hi := 120),
    intRule .beer "Impuestos internos (cervezas)" 1400 "art. 25 (14 %)",
@@ -223,8 +225,8 @@ contraten", work-accident insurance 2,5 %, general-risk premiums placed with ins
 in 2025 (the last, Decreto 1111/2017, ran to 31.12.2018). The line's amount is the premium with the tax: the base is
 the amount before the tax. "sub" "workAccident" picks 2,5 %; an imported line (insurer abroad) 23 %. -/
 def segName : String := "Impuesto interno sobre seguros"
-def segRules (validTo : String := "") : List ExciseRule :=
-  [{ good := .insurance, sub := "workAccident", name := segName, adValoremBp := 250, valueBase := .beforeTax, validTo := validTo, statute := "Ley 24.674 art. 27: seguros de accidente de trabajo 2,5 %" },
+def segRules (validTo : Option TaxKernel.Global.CalDay := none) : List ExciseRule :=
+  [{ good := .insurance, sub := ArGlobal.ArSub.«workAccident».text, name := segName, adValoremBp := 250, valueBase := .beforeTax, validTo := validTo, statute := "Ley 24.674 art. 27: seguros de accidente de trabajo 2,5 %" },
    { good := .insurance, imported := some true, name := segName, adValoremBp := 2300, valueBase := .beforeTax, validTo := validTo, statute := "Ley 24.674 art. 27: 23 % sobre las primas de riesgo generales con aseguradoras del exterior" },
    { good := .insurance, name := segName, adValoremBp := 10, valueBase := .beforeTax, validTo := validTo, statute := "Ley 24.674 art. 27 (Ley 27.430 art. 113): uno por mil sobre las primas" }]
 

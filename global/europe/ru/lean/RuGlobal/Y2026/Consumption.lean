@@ -1,6 +1,8 @@
 import RuGlobal.Consumption
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import RuGlobal.FamilyIds
+import RuGlobal.Sub
 
 /-!
 # RU 2026: НДС (5111) (builder 2, y2026 S3)
@@ -24,7 +26,7 @@ def vatStatute26 : String :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 Налог на добавленную стоимость", covers := [.vat],
+  [{ name := "5111 Налог на добавленную стоимость", id := some RuGlobal.FamilyIds.fam5111, covers := [.vat],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [RuGlobal.PrintedMatterVat.basketCharge vat26 g vatStatute26])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat26.businessCharge g.company vatStatute26] else []) }]
@@ -64,7 +66,7 @@ Official sources, versions, hashes and conditions: owners/RU/SPARKLING_WINE_SOUR
 The subcategory supplies the legal product class, not merely carbonation. -/
 def sparklingRule26 : ExciseRule :=
   { (exciseRules26[1]!) with
-    name := "Акциз (игристые вина)", sub := "sparkling",
+    name := "Акциз (игристые вина)", sub := RuGlobal.RuSub.«sparkling».text,
     perUnitNum := 160,
     statute := "НК РФ ст.193(1)(16): 160 RUB/litre (2026); 425-ФЗ2(21)(а),25(3); gross consumer component with existing per-record presentation" }
 
@@ -74,7 +76,7 @@ Sources, versions, hashes and conditions: owners/RU/FORTIFIED_WINE_SOURCE.md.
 Explicit fortified-wine product class; beverage volume, not pure-alcohol volume. -/
 def fortifiedRule26 : ExciseRule :=
   { (exciseRules26[1]!) with
-    name := "Акциз (крепленые вина)", sub := "fortified",
+    name := "Акциз (крепленые вина)", sub := RuGlobal.RuSub.«fortified».text,
     perUnitNum := 165,
     statute := "НК РФ ст.193(1)(14.1): 165 RUB/litre (2026); 425-ФЗ2(21)(а),25(3); gross consumer component with existing per-record presentation" }
 

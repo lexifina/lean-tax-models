@@ -26,8 +26,8 @@ def p6cgStatute : String :=
 
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Tulumaks kasult vara võõrandamisest (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals") (statute := p6cgStatute),
-   charge .pit "Tulumaks kasult vara võõrandamisest (real estate)" (isum ((g.disposals.filter p6cgReSel).map (fun d => pos d.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals") (statute := p6cgStatute)]
+  [charge .pit "Tulumaks kasult vara võõrandamisest (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals") (onDisposal := true) (statute := p6cgStatute),
+   charge .pit "Tulumaks kasult vara võõrandamisest (real estate)" (isum ((g.disposals.filter p6cgReSel).map (fun d => pos d.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals") (onDisposal := true) (statute := p6cgStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

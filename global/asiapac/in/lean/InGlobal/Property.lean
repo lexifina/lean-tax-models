@@ -1,3 +1,4 @@
+import InGlobal.Place
 import InGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -70,7 +71,7 @@ def meteredWaterSewer (g : CanonGlobal) : Bool :=
 
 def statedResidential (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.assets.length == 1 &&
-    g.assets.all (fun a => a.kind == .home && a.region == "Mumbai" && 0 <= a.assessed) &&
+    g.assets.all (fun a => a.kind == .home && InGlobal.InPlace.ofText a.region == InGlobal.InPlace.mumbai && 0 <= a.assessed) &&
     TaxKernel.K.«inMumbaiPropertyCompleteFacts».bool g.raw &&
     0 < TaxKernel.K.«inMumbaiCarpetAreaHundredths».int g.raw &&
     (TaxKernel.K.«inMumbaiCarpetAreaHundredths».int g.raw <= 4645 ||

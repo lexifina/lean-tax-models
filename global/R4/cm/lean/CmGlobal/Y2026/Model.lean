@@ -9,6 +9,7 @@ import CmGlobal.Y2026.Req63Book3LocalIgs
 import CmGlobal.Y2026.Req66Book3C37C38
 import CmGlobal.Y2026.Req96WritCopyFormatFine
 import CmGlobal.Y2026.FamilyBenefits
+import CmGlobal.FamilyIds
 
 /-!
 # Cameroon: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -82,8 +83,11 @@ def model : GlobalModel := (CmGlobal.model.forYear plan).withBenefits [CmGlobal.
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CmGlobal.model.families.all fun f => (f.name == "1200 impôt sur les sociétés") == (f.id == some CmGlobal.FamilyIds.fam1200ImpotSurLesSocietes)
+#guard model.families.all fun f => (f.name == "1200 impôt sur les sociétés") == (f.id == some CmGlobal.FamilyIds.fam1200ImpotSurLesSocietes)
 end CmGlobal.Y2026
 
 namespace CmGlobal

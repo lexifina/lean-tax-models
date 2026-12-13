@@ -16,8 +16,17 @@ def tfT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ k
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((tf.run [] tfT []).map (·.due)) == [30000, 300]
 
+/-- Transfer duty as `R4.transferDutyFamily`, with CGI art. 261 «la base de taxation est arrondie aux cinq cents francs
+inférieurs», art. 262 «Le montant des droits dus est arrondi au multiple de cinq le plus voisin» and art. 263 «Il ne
+peut être perçu moins de 1.250 FCFA». -/
 def mutImm : Family :=
-  R4.transferDutyFamily "Droit d'enregistrement sur les mutations d'immeubles à titre onéreux (15 %)" 1500 [.home, .realEstate, .land] "CGI art. 269-270 (loi n° 10-014; consolidation 2017, flagged)"
+  { R4.transferDutyFamily "Droit d'enregistrement sur les mutations d'immeubles à titre onéreux (15 %)" 1500 [.home, .realEstate, .land] "CGI art. 269-270 (loi n° 10-014; consolidation 2017, flagged)" with
+    run := fun _ g _ =>
+      (g.purchases.zipIdx.filter (fun (p, _) => [AssetKind.home, .realEstate, .land].contains p.kind)).map fun (p, i) =>
+        charge .transactions "Droit d'enregistrement sur les mutations d'immeubles à titre onéreux (15 %)" (max p.price p.assessed)
+          (fun y => toMultiple .down 500 (pos y))
+          (fun y => if y ≤ 0 then 0 else max 1250 (toMultiple .halfUp 5 (divR .down (1500 * y) BP)))
+          (event := s!"purchase {i + 1}") (statute := "CGI art. 261-263, 269-270 (loi n° 10-014; consolidation 2017, flagged)") }
 
 def mutImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

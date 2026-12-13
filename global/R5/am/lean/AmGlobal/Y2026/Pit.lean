@@ -74,7 +74,7 @@ def stampSelf26 (y : Int) : Int :=
 def isSchoolChild (age : Nat) : Bool := 6 ≤ age && age ≤ 17
 
 /-- Decree 1067-N Annex pts. 2.1, 2.2(2), 3, 7(3), 8(2)(a): 3 000 AMD/year per school student, automatic without payment proof. -/
-def textbookRentalEligible (c : Canon) : Int :=
+def textbookRentalEligible (c : HouseholdLine) : Int :=
   3000 * ((c.children.filter fun ch => isSchoolChild ch.age).length : Int)
 
 /-- Allocate annual health (cap 50 000) and education (cap 100 000, combined cap 100 000) social-expense credit
@@ -106,7 +106,7 @@ def socialExpenseCredit (adultEarnTaxes : List Int) (capTax healthExp eduExp : I
 /-- HO-154-N arts. 28.2–28.4 & Decree 1566-N pt. 2 (amended 19.02.2026 N 186-N):
     universal childcare benefit under age 2 (31 600 AMD/mo default; 37 500 on childcare leave; 69 100 rural on leave).
     Age 1 receives 12 months; age 0 receives 9 months after the statutory 70-day post-birth waiting period (art. 28.3(1)(3)). -/
-def childcareBenefit26 (c : Canon) : Int :=
+def childcareBenefit26 (c : HouseholdLine) : Int :=
   let onLeave := c.bool? "childcareLeave" == some true
   let rural := c.bool? "rural" == some true
   let monthly : Int :=
@@ -119,13 +119,13 @@ def childcareBenefit26 (c : Canon) : Int :=
 /-- HO-154-N Ch. 6.1 arts. 26.1–26.2, HO-482-N art. 17 & Decree 194-N pt. 1(1) (19.02.2026):
     universal 50 000 AMD/month (600 000 AMD/year) for each 3rd or subsequent child under age 6 born on/after 01.01.2022
     (age <= 4 at end of 2026). Multiple births receive the highest birth order in their tie group (art. 26.2(3)). -/
-def thirdChildBenefit26 (c : Canon) : Int :=
+def thirdChildBenefit26 (c : HouseholdLine) : Int :=
   let ages := c.children.map (·.age)
   let qualifying := c.children.filter fun ch =>
     ch.age ≤ 4 && (ages.filter (· ≥ ch.age)).length ≥ 3
   600000 * (qualifying.length : Int)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let rows := c.adults.map fun a =>
     let m := divR .halfUp (pos a.wages) 12
     let socW := if participant a.age then 12 * AmTax.socWage.tax Rule.unitHalfUp m else 0
@@ -180,7 +180,7 @@ def evidence : String :=
   "Tax Code art. 150 unchanged for 2026 (armenia-law, 2025-07-01 vs 2026-11-22); TC arts. 147.1, 156(4.1)(3), 158(3) social-expense credit (Decree 1067-N amended 12.02.26 N 140-N, arlis.am/hy/acts/220792/latest); Law on Funded Pensions art. 6 identical (law/64546/6.md @ d95ceaba718b), minimum wage 75 000 unchanged (research am.json pit; errata 2026-11-22, A); art. 5 (1) (1) born 1974+ = age 52 or less at the end of 2026; stamp duty HO-245-N art. 12 amended by HO-477-N of 17.12.2025 (in force 01.01.2026, arlis.am/hy/acts/218648 & 230046, A); state child benefits HO-154-N arts. 26.1-26.2 & 28.2-28.4, HO-482-N art. 17, Decrees 194-N & 1566-N (arlis.am/hy/acts/87738/latest, 221341/latest, 203345/latest)"
 
 /- 400 000 a month, age 35, no children: income tax 960 000, social 240 000 in both years; stamp duty 12 000 in 2026 vs 66 000 in 2025; benefits 0. -/
-def h35 : Canon := { id := "a", adults := [{ age := 35, wages := 4800000 }] }
+def h35 : HouseholdLine := { id := "a", adults := [{ age := 35, wages := 4800000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h35).incomeTax = 960000 ∧ (k26.computeWith [] h35).employeeSocial = 240000 ∧ (k26.computeWith [] h35).benefits = 0
 #guard (k26.computeWith [] h35).surtaxes = [("stampDuty", 12000)] ∧ (AmTax.country.computeWith [] h35).surtaxes = [("stampDuty", 66000)]
@@ -188,27 +188,27 @@ def h35 : Canon := { id := "a", adults := [{ age := 35, wages := 4800000 }] }
 #guard stampSelf26 12000000 = 12000 ∧ stampSelf26 12000001 = 120000
 #guard (k26.computeWith [] h35).employeeSocial = (AmTax.country.computeWith [] h35).employeeSocial
 /- Year boundary: age 52 pays in 2026 (born 1974), not in the 2025 model; age 53 pays in neither. -/
-def h52 : Canon := { id := "a", adults := [{ age := 52, wages := 4800000 }] }
-def h53 : Canon := { id := "a", adults := [{ age := 53, wages := 4800000 }] }
+def h52 : HouseholdLine := { id := "a", adults := [{ age := 52, wages := 4800000 }] }
+def h53 : HouseholdLine := { id := "a", adults := [{ age := 53, wages := 4800000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h52).employeeSocial = 240000 ∧ (AmTax.country.computeWith [] h52).employeeSocial = 0
 #guard (k26.computeWith [] h53).employeeSocial = 0
 #guard (k26.computeWith [] h52).incomeTax = (AmTax.country.computeWith [] h52).incomeTax
 
 /- 2026 child effect: 3 children ages 4, 7, 10 -> 2 school-age (6 000 AMD textbook credit) + 3rd child age 4 (600 000 AMD benefit). -/
-def h3c : Canon := { id := "c3", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
+def h3c : HouseholdLine := { id := "c3", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h3c).incomeTax = 954000 ∧ (k26.computeWith [] h3c).benefits = 600000
 /- Toddler age 1 -> 12 * 31 600 = 379 200 AMD childcare benefit; no school credit. -/
-def h1t : Canon := { id := "c1", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 1 }] }
+def h1t : HouseholdLine := { id := "c1", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 1 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1t).incomeTax = 960000 ∧ (k26.computeWith [] h1t).benefits = 379200
 /- Multiple birth tie rule (HO-154-N art. 26.2(3)): ages 7, 3, 3 -> both twins have rank 3 -> 1 200 000 AMD benefit + 3 000 credit for age 7. -/
-def hTwins : Canon := { id := "tw", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 7 }, { age := 3 }, { age := 3 }] }
+def hTwins : HouseholdLine := { id := "tw", adults := [{ age := 35, wages := 4800000 }], children := [{ age := 7 }, { age := 3 }, { age := 3 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hTwins).incomeTax = 957000 ∧ (k26.computeWith [] hTwins).benefits = 1200000
 /- Non-refundability (TC art. 158(3)): zero income -> 0 income tax (never negative), benefits still paid. -/
-def hZero : Canon := { id := "z", adults := [{ age := 35, wages := 0 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
+def hZero : HouseholdLine := { id := "z", adults := [{ age := 35, wages := 0 }], children := [{ age := 4 }, { age := 7 }, { age := 10 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hZero).incomeTax = 0 ∧ (k26.computeWith [] hZero).benefits = 600000
 /- Spouse-swap symmetry for couples with unequal wages and explicit social expenses. -/

@@ -38,7 +38,7 @@ def flat15 : Schedule := Schedule.ofList [(0, 1500)]
 -- provenance: property (well-formedness of the parameter record)
 theorem flat15_valid : TaxKernel.Schedule.wf flat15 = true := by decide
 
-def out? (c : Canon) : Option Out :=
+def out? (c : HouseholdLine) : Option Out :=
   let adults := ((c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]).toList
   if adults.isEmpty || !adults.all adultNonresident then none else
   let main := RuTax.taxOn flat30 (sumInts (c.adults.map fun a => a.wages + pos a.selfEmployment) + c.rentalIncome)
@@ -50,7 +50,7 @@ def out? (c : Canon) : Option Out :=
       "interest and pensions ignored (as in the resident model)"]))
 
 /-- The PIT line of a model, replaced by the non-resident computation when every adult is non-resident. -/
-def wrapPit (pit : List String → Canon → Json) : List String → Canon → Json := fun args c =>
+def wrapPit (pit : List String → HouseholdLine → Json) : List String → HouseholdLine → Json := fun args c =>
   match out? c with
   | some o => o.toJson
   | none => pit args c

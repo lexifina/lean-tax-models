@@ -130,3 +130,11 @@ def mindestBemessungJahrC : Int := 1498000
 def familienversicherungMonat : Int := 535
 
 end DeTax26.P
+
+-- B9 statute tests: begin (Altersentlastungsbetrag rows, wrong-number detection)
+/- B9: EStG § 24a Satz 5 table (law/estg___24a_20261211.txt: "2021 15,2 722", "2022 14,4 684", "2023 14,0 665", "2024 13,6
+646"): in a 2026 assessment the row is the year after the 64th birthday, so these rows apply to people aged 68-69 to 65-66;
+the anchor tests the rows 2005, 2006, 2015, 2025, 2026 only. Model units: per mille x 10 (152 = 15,2 %) and euros. -/
+-- provenance: statute (EStG § 24a Satz 5, law/estg___24a_20261211.txt, via anchor anchor_DeTax26_P_altersentlastung)
+#guard [(2021, (152, 722)), (2022, (144, 684)), (2023, (140, 665)), (2024, (136, 646))].all fun (j, r) => DeTax26.P.altersentlastung j == r
+-- B9 statute tests: end

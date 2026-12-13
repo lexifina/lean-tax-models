@@ -87,14 +87,14 @@ def alcoholRate26 (s : Spend) (aprilOn : Option Bool) : Option ExciseRate :=
 
 def alcoholCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).filterMap fun (s, x) =>
-    (alcoholRate26 s ((dayOfYear? 2026 x.date).map (fun day => decide (day >= 90)))).map fun e =>
+    (alcoholRate26 s ((dayOfYear? 2026 x.date.text).map (fun day => decide (day >= 90)))).map fun e =>
       charge .excise e.name s.quantity id (fun _ => e.duty s) (event := s.good.name) (bearer := .consumer)
         (statute := e.statute)
 
 def gx26C : ExciseRule :=
-  { gxDated0 with perUnitNum := 1105, minNum := 4076, validFrom := "2026-01-01", validTo := "2026-07-01", statute := "Laki tupakkaverosta 1470/1994 liite (1353/2025), verotaulukko C (1.1.-30.6.2026): savukkeet 11,05 snt/kpl + 52,0 %, vähimmäisvero 40,76 snt/kpl" }
+  { gxDated0 with perUnitNum := 1105, minNum := 4076, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 1), statute := "Laki tupakkaverosta 1470/1994 liite (1353/2025), verotaulukko C (1.1.-30.6.2026): savukkeet 11,05 snt/kpl + 52,0 %, vähimmäisvero 40,76 snt/kpl" }
 def gx26D : ExciseRule :=
-  { gxDated1 with perUnitNum := 1159, minNum := 4256, validFrom := "2026-07-01", validTo := "2027-01-01", statute := "Laki tupakkaverosta 1470/1994 liite (1353/2025), verotaulukko D (1.7.-31.12.2026): savukkeet 11,59 snt/kpl + 52,0 %, vähimmäisvero 42,56 snt/kpl" }
+  { gxDated1 with perUnitNum := 1159, minNum := 4256, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1), validTo := some (TaxKernel.Global.CalDay.ymd 2027 1 1), statute := "Laki tupakkaverosta 1470/1994 liite (1353/2025), verotaulukko D (1.7.-31.12.2026): savukkeet 11,59 snt/kpl + 52,0 %, vähimmäisvero 42,56 snt/kpl" }
 def gx26Rules : List ExciseRule := [gx26C, gx26D]
 /-- Vero current2026 tableC/D:11.05/11.59cents perstick+52%,min40.76/42.56cents.
 The exact annual numerator is weighted181/184days; no intermediate wholeEUR conversion. -/
@@ -102,7 +102,7 @@ def cigaretteNumerator26 (s : Spend) (secondHalf : Bool) : Int :=
   max (pos s.quantity * (if secondHalf then 1159 else 1105) + pos s.amount * 5200000)
     (pos s.quantity * (if secondHalf then 4256 else 4076))
 def cigaretteDue26 (s : Spend) (x : SpendX) : Int :=
-  match dayOfYear? 2026 x.date with
+  match dayOfYear? 2026 x.date.text with
   | some day => divR .down (cigaretteNumerator26 s (day >= 181)) 10000000
   | none => divR .down (cigaretteNumerator26 s false * 181 + cigaretteNumerator26 s true * 184) (365 * 10000000)
 def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
@@ -160,3 +160,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gx26C.windowDays 2026 + gx26D.windowDays 2026 == 365
 
 end FiGlobal.Y2026.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/fin_statute_2025_1051_20261211.txt: "a | Tuoteryhmä | Veron määrä | | | | Olut | | | – yli 0,5 mutta enintään 3,5 | 11. | 28,75 senttiä senttilitralta etyylialkoholia | – yli 3,5 | 12. | 36,71 senttiä senttilitralta etyylialkoholia", quoted; 36.71 senttiä senttilitralta etyylialkoholia (= EUR per litre), beer over 3,5 %): 10,000 l at 5 % vol = 500 l of pure alcohol x 36.71 = 18,355.00
+#guard (FiGlobal.Y2026.Consumption.excise26.rates[0]!).specific { good := .beer, amount := 0, quantity := 10000000, abvBp := 500 } == 18355
+-- provenance: statute (law/fin_statute_2025_1051_20261211.txt: "alta valmista alkoholijuomaa | – yli 5,5 mutta enintään 8 | 23. | 340,70 senttiä litralta valmista alkoholijuomaa | – yli 8 mutta enintään 15 | 24. | 504,97 senttiä litralta valmista alkoholijuoma", quoted; 504.97 senttiä litralta, wine over 8 up to 15 %): 10,000 litres x 5.0497 = 50,497.0000
+#guard (FiGlobal.Y2026.Consumption.excise26.rates[1]!).specific { good := .wine, amount := 0, quantity := 10000000 } == 50497
+-- provenance: statute (law/fin_statute_2025_1051_20261211.txt: "| 31,33 senttiä senttilitralta etyylialkoholia | – yli 2,8 mutta enintään 10 | 42. | 55,57 senttiä senttilitralta etyylialkoholia | – yli 10 | 43. | 56,28 senttiä senttilitralta etyylialkoholia", quoted; 56.28 senttiä senttilitralta etyylialkoholia (= EUR per litre), over 10 %): 1,000 l at 40 % vol = 400 l of pure alcohol x 56.28 = 22,512.00
+#guard (FiGlobal.Y2026.Consumption.excise26.rates[2]!).specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 22512
+-- B4 excise statute tests: end

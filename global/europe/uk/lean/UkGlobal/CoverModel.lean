@@ -1,4 +1,5 @@
 import UkGlobal.Cover2
+import UkGlobal.FamilyIds
 
 /-! # United Kingdom: the released model with the optional inputs (`Cover`, `Cover2`)
 
@@ -26,15 +27,15 @@ def extraFamily (Y : Yr) : Family :=
       bikCharges Y args g ++ invCharges Y args g ++ penCharges Y args g ++ figCharges Y args g ++ carerCharges Y args g }
 
 def overrideF (Y : Yr) (f : Family) : Family :=
-  if f.name == "1100 CGT on disposals" then
+  if (f.id == some UkGlobal.FamilyIds.fam1100CgtOnDisposals) then
     unlessF f (fun g => g.entity != .company && !g.disposals.isEmpty && (coverDisposals g || hasOptionalHouseholdIncome g)) (fun args g _ => cgtChargesFull Y args g)
-  else if f.name == "4300 inheritance tax" then unlessF f estateOverride (fun args g prev => f.run args (estateG g) prev)
-  else if f.name == "4400 transfer duties" then unlessF f sdltOverride (fun args g prev =>
+  else if (f.id == some UkGlobal.FamilyIds.fam4300InheritanceTax) then unlessF f estateOverride (fun args g prev => f.run args (estateG g) prev)
+  else if (f.id == some UkGlobal.FamilyIds.fam4400TransferDuties) then unlessF f sdltOverride (fun args g prev =>
     f.run args (sdltG g) prev ++ devolvedMultiDwellingCharges g)
-  else if f.name == "4100 council tax and business rates" then unlessF f ratesOverride (fun args g prev => ratesCharges f args g prev)
-  else if f.name == "5111 VAT, 5121 tobacco and alcohol duty" then unlessF f vatOverride (fun args g prev => f.run args (vatG g) prev ++ (if g.entity == .company then datedVat g else []))
-  else if f.name == "5121 hydrocarbon oil duty" then unlessF f vatOverride (fun args g prev => f.run args (vatG g) prev)
-  else if f.name == "1200 Corporation tax" then unlessF f ctOverride (fun args g prev => f.run args (ctG g) prev)
+  else if (f.id == some UkGlobal.FamilyIds.fam4100CouncilTaxAndBusinessRates) then unlessF f ratesOverride (fun args g prev => ratesCharges f args g prev)
+  else if (f.id == some UkGlobal.FamilyIds.fam5111Vat5121TobaccoAndAlcoholDuty) then unlessF f vatOverride (fun args g prev => f.run args (vatG g) prev ++ (if g.entity == .company then datedVat g else []))
+  else if (f.id == some UkGlobal.FamilyIds.fam5121HydrocarbonOilDuty) then unlessF f vatOverride (fun args g prev => f.run args (vatG g) prev)
+  else if (f.id == some UkGlobal.FamilyIds.fam1200CorporationTax) then unlessF f ctOverride (fun args g prev => f.run args (ctG g) prev)
   else f
 
 def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=

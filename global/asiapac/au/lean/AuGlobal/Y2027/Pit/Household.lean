@@ -259,3 +259,37 @@ Division 293 + the fund's contributions tax + HELP repayment (if any) - FTB. -/
 def burden (r : Result) : Int := r.incomeTax + r.medicareLevy + r.mls + r.div293 + r.contribTax + r.help - r.benefits
 
 end AuTax27
+
+-- B2 statute tests: begin (cents; expected values hand-computed from the 2024-25 / 2025-26 amounts quoted in Params.lean and Person.lean; not the model's output)
+-- provenance: statute (ITRA 1986 Sch 7 Pt I cl 1, 2024-25 and 2025-26: nil to $18,200; 16 % to $45,000; 30 % to $135,000; 37 % to $190,000; 45 % above, quoted): taxable income $18,200 / $18,201 / $45,000 / $135,000 / $190,000 / $190,001
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 18200) == 0
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 18201) == 16
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 45000) == 428800
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 135000) == 3128800
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 190000) == 5163800
+#guard AuTax27.basicTaxC AuTax27.p2025 (AuTax27.aud 190001) == 5163845
+#guard AuTax27.basicTaxC AuTax27.p2026 (AuTax27.aud 190001) == 5163845
+-- provenance: statute (ITAA 1997 s. 61-115(1): $700 less 5 % of taxable income over $37,500; $325 less 1,5 % over $45,000; s. 61-110(1)(b): nil above $66,667, quoted): $37,500 / $40,000 / $45,000 / $50,000 / $66,668
+#guard AuTax27.litoC AuTax27.p2025 (AuTax27.aud 37500) == 70000
+#guard AuTax27.litoC AuTax27.p2025 (AuTax27.aud 40000) == 57500
+#guard AuTax27.litoC AuTax27.p2025 (AuTax27.aud 45000) == 32500
+#guard AuTax27.litoC AuTax27.p2025 (AuTax27.aud 50000) == 25000
+#guard AuTax27.litoC AuTax27.p2025 (AuTax27.aud 66668) == 0
+-- provenance: statute (Medicare Levy Act 1986 ss. 6(1), 7(1)-(2): 2 %, nil up to the threshold amount ($27,222 for 2024-25, $28,011 for 2025-26), at most 10 % of the excess, quoted): $27,222 / $30,000 / $34,027 / $40,000 (2024-25); $28,011 / $30,000 (2025-26)
+#guard AuTax27.levyS7C AuTax27.p2025 (AuTax27.aud 27222) == 0
+#guard AuTax27.levyS7C AuTax27.p2025 (AuTax27.aud 30000) == 27780
+#guard AuTax27.levyS7C AuTax27.p2025 (AuTax27.aud 34027) == 68050
+#guard AuTax27.levyS7C AuTax27.p2025 (AuTax27.aud 40000) == 80000
+#guard AuTax27.levyS7C AuTax27.p2026 (AuTax27.aud 28011) == 0
+#guard AuTax27.levyS7C AuTax27.p2026 (AuTax27.aud 30000) == 19890
+-- provenance: statute (HESA s. 154-20 and ATO table 1 (2025-26): 15c per $1 over $67,000; $8,700 plus 17c per $1 over $125,000; 10 % of all repayment income from $179,286; ATO table 2 (2024-25): 1 % of repayment income from $54,435 ... 10 % from $159,664, quoted): 2025-26 at $67,000 / $67,001 / $125,000 / $125,001 / $179,285 / $179,286; 2024-25 at $54,434 / $54,435 / $159,664
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 67000) == 0
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 67001) == 15
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 125000) == 870000
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 125001) == 870017
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 179285) == 1792845
+#guard AuTax27.helpRepaymentC AuTax27.p2026 (AuTax27.aud 179286) == 1792860
+#guard AuTax27.helpRepaymentC AuTax27.p2025 (AuTax27.aud 54434) == 0
+#guard AuTax27.helpRepaymentC AuTax27.p2025 (AuTax27.aud 54435) == 54435
+#guard AuTax27.helpRepaymentC AuTax27.p2025 (AuTax27.aud 159664) == 1596640
+-- B2 statute tests: end

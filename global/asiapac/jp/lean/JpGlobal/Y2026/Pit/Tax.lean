@@ -152,3 +152,33 @@ theorem fukko_mono {a b : Int} (h : a ≤ b) : fukko a ≤ fukko b := by
   unfold fukko pos; omega
 
 end JpTax26
+
+-- B2 statute tests: begin (yen, and hundredths of a yen for the 速算表; expected values hand-computed from 第89条第1項 as quoted above; not the model's output)
+-- provenance: statute (所得税法 第89条第1項: 百九十五万円以下 5 %; 三百三十万円以下 10 %; 六百九十五万円以下 20 %; 九百万円以下 23 %; 千八百万円以下 33 %; 四千万円以下 40 %; 四千万円を超える金額 45 %, quoted; the NTA 速算表 gives the same amounts): each bracket limit, 1,000 yen above it, and 50,000,000 yen
+#guard JpTax26.tax89 1950000 == 97500
+#guard JpTax26.quick 1950000 == 9750000
+#guard JpTax26.tax89 1951000 == 97600
+#guard JpTax26.quick 1951000 == 9760000
+#guard JpTax26.tax89 3300000 == 232500
+#guard JpTax26.quick 3300000 == 23250000
+#guard JpTax26.tax89 3301000 == 232700
+#guard JpTax26.quick 3301000 == 23270000
+#guard JpTax26.tax89 6950000 == 962500
+#guard JpTax26.quick 6950000 == 96250000
+#guard JpTax26.tax89 6951000 == 962730
+#guard JpTax26.quick 6951000 == 96273000
+#guard JpTax26.tax89 9000000 == 1434000
+#guard JpTax26.quick 9000000 == 143400000
+#guard JpTax26.tax89 9001000 == 1434330
+#guard JpTax26.quick 9001000 == 143433000
+#guard JpTax26.tax89 18000000 == 4404000
+#guard JpTax26.quick 18000000 == 440400000
+#guard JpTax26.tax89 18001000 == 4404400
+#guard JpTax26.quick 18001000 == 440440000
+#guard JpTax26.tax89 40000000 == 13204000
+#guard JpTax26.quick 40000000 == 1320400000
+#guard JpTax26.tax89 40001000 == 13204450
+#guard JpTax26.quick 40001000 == 1320445000
+#guard JpTax26.tax89 50000000 == 17704000
+#guard JpTax26.quick 50000000 == 1770400000
+-- B2 statute tests: end

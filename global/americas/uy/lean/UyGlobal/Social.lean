@@ -55,9 +55,13 @@ def jubCappedBase (year : Nat) (w : Int) : Int :=
   else UyTax.regularJubBase w UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26
 def capJub (g : CanonGlobal) (cs : List Charge) : List Charge :=
   if g.entity == .company then cs else
-  cs.map fun c =>
+  -- L057 (reviewer D19): the adult of each charge is read from the order `employerFamily` makes them in (per adult with
+  -- wages > 0, one charge per contribution of [jub, fonasa, frl]), not from the "adult N" event text
+  let owners := (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun ai => [jub, fonasa, frl].map fun _ => ai
+  if owners.length != cs.length then cs else
+  (owners.zip cs).map fun (ai, c) =>
     if c.tax != jub.name then c else
-    match (g.household.adults.zipIdx.find? fun (_, i) => s!"adult {i + 1}" == c.event) with
+    match some ai with
     | some (a, i) =>
       if jubMember g.household.raw i then
         let b := jubCappedBase g.household.year a.wages
@@ -68,6 +72,14 @@ def capJub (g : CanonGlobal) (cs : List Charge) : List Charge :=
     | none => c
 def fam1 : Family :=
   { fam1Base with run := fun a g b => capJub g (fam1Base.run a g b) }
+-- L057 (reviewer D19): each adult's own cap. Two adults with 6 000 000 wages in 2026, the second stated in the mixed
+-- regime: adult 1 7,5 % of 6 000 000 = 450 000; adult 2 base (min(6 000 000, 12 x 272 564) + 11 x min(6 000 000,
+-- 12 x 288 836)) / 12 = (3 270 768 + 38 126 352) / 12 = 3 449 760, 7,5 % = 258 732.
+def jubTestLine : TaxKernel.HouseholdLine :=
+  { id := "t", year := 2026, adults := [({ wages := 6000000 } : TaxKernel.Adult), ({ wages := 6000000 } : TaxKernel.Adult)],
+    raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [], Lean.Json.mkObj [("uyMixedOrCommonPensionSystem", Lean.Json.bool true)]])] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard ((fam1.run [] { id := "t", household := jubTestLine } []).filter (·.tax == jub.name)).map (·.due) == [450000, 258732]
 -- Ley 19.690 art. 10 (in force for 2025 and 2026): "Créase una contribución especial de
 -- seguridad social de 0,025% de las partidas que constituyan materia gravada" under
 -- Ley 16.713 art. 153. Official text https://www.impo.com.uy/bases/leyes/19690-2018,
@@ -151,4 +163,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard divR .halfUp (11 * 12 * UyTax.bfcCents 2025 * 750) (100 * BP) == 17270
 #guard divR .halfUp (11 * 12 * UyTax.bfcCents 2026 * 750) (100 * BP) == 18295
 
+-- O6C pins (13 Dec 2026). Ley 16.713 art. 173 «Once veces la Base Ficta de Contribución»; Ley 18.083 art. 87
+-- «Fíjase en el 7,5%»; BFC 2026 $ 1.847,96 (held uy_dgi_bfc2026_gubuy_20261127); Ley 18.211 art. 71 (Ley 18.731
+-- art. 15): 5 % on 6,5 BPC a month, BPC 2026 $ 6.864.
+-- provenance: statute (11 * 12 * 1 847,96 = 243 930,72 -> 243 931; 7,5 % = 18 294,80 -> 18 295;
+-- FONASA: 6,5 * 6 864 * 12 = 535 392, 5 % = 26 769,6 -> 26 770)
+#guard ((independentJub.run [] { id := "s", household := { id := "s", year := 2026, adults := [{ selfEmployment := 1000000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uyBpsFirstCategoryFullYear", Lean.Json.bool true), ("uyCapitalLabourUnipersonal", Lean.Json.bool true)]])] } } []).map (·.due)) == [18295, 26770]
+#guard ((independentJub.run [] { id := "s", household := { id := "s", year := 2026, adults := [{ selfEmployment := 1000000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uyBpsFirstCategoryFullYear", Lean.Json.bool true), ("uyCapitalLabourUnipersonal", Lean.Json.bool true)]])] } } []).map (·.base)) == [243931, 535392]
+
 end UyGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/bps_tributacion_24270.txt: "ravado tope de cotización ($ 288.836, valor 2/2026). Página 26 de 51 Tasas de aporte jubilatorio para Industria y Comercio Aporte personal Aporte patronal 15 % 7,5 % Para las prestaciones por alimenta", quoted; aporte patronal 7,5 %): earnings 10,000 and 50,000, below any ceiling, bear 750 and 3,750
+#guard UyGlobal.Social.jub.amount 10000 == 750
+#guard UyGlobal.Social.jub.amount 50000 == 3750
+-- B3 social statute tests: end

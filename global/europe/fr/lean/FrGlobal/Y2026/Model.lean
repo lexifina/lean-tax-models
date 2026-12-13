@@ -7,6 +7,7 @@ import FrGlobal.Y2026.Social
 import FrGlobal.Y2026.Req02ArtisteAuteur
 import FrGlobal.Y2026.Req49Cibs471
 import FrGlobal.Y2026.Req92IndirectPenalties
+import FrGlobal.FamilyIds
 
 /-!
 # France: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -95,13 +96,23 @@ def model : GlobalModel := Req02ArtisteAuteur.apply ((((FrGlobal.model.forYear p
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (FrGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
-#guard model.year == "2026"
+#guard model.year == 2026
 -- PIT 2026 (builder 2): 50 000 € of pay: PASS 48 060 moves the contributions (2025: 4 166)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax (pitLine26 [] (hh 50000)) == 4162
 #guard jsonIncomeTax (FrGlobal.pitLine [] (hh 50000)) == 4166
 #guard jsonIncomeTax (pitLine26 [] (hh 20000)) == jsonIncomeTax (FrGlobal.pitLine [] (hh 20000))
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard FrGlobal.model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some FrGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some FrGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard FrGlobal.model.families.all fun f => (f.name == "4300 droits de mutation à titre gratuit") == (f.id == some FrGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit)
+#guard model.families.all fun f => (f.name == "4300 droits de mutation à titre gratuit") == (f.id == some FrGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard FrGlobal.model.families.all fun f => (f.name == "1100 Plus-values mobilières (PFU + prélèvements sociaux) (reviewer F2)") == (f.id == some FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen)
+#guard model.families.all fun f => (f.name == "1100 Plus-values mobilières (PFU + prélèvements sociaux) (reviewer F2)") == (f.id == some FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen)
+#guard FrGlobal.model.families.all fun f => (f.name == "5111 TVA") == (f.id == some FrGlobal.FamilyIds.fam5111Tva)
+#guard model.families.all fun f => (f.name == "5111 TVA") == (f.id == some FrGlobal.FamilyIds.fam5111Tva)
 end FrGlobal.Y2026
 
 namespace FrGlobal

@@ -30,7 +30,7 @@ def p10skCcm : QtyTable := QtyTable.ofCeilings [(150, 50), (900, 62), (1200, 80)
 /-- § 7 (1): +10 % / 20 % / 30 % / 40 % / 50 % after 36 / 72 / 108 / 144 / 180 months (read by calendar years) -/
 def p10skAge : List (Int × Int) := [(0, 10000), (3, 11000), (6, 12000), (9, 13000), (12, 14000), (15, 15000)]
 def p10skVeh : List VehicleTax :=
-  [{ name := "Daň z motorových vozidiel", kinds := ["car", "motorcycle"], fuels := [.electric],    statute := "zákon 361/2014 Z. z. § 5 (1), príloha č. 1: a vehicle whose only energy source is electricity, 0 EUR" },  { name := "Daň z motorových vozidiel", kinds := ["car", "motorcycle"], fuels := [.hybrid, .pluginHybrid, .cng, .hydrogen],    parts := [(.engineCcm, p10skCcm)], ageFactors := p10skAge, multiplierBp := 5000,    statute := "zákon 361/2014 Z. z. § 5 (2), § 6 (1), § 7 (1), (2), príloha č. 1: hybrid, CNG/LNG or hydrogen: 50 % less" },  { name := "Daň z motorových vozidiel", kinds := ["car", "motorcycle"], fuels := [.petrol, .diesel, .lpg, .other],    parts := [(.engineCcm, p10skCcm)], ageFactors := p10skAge,    statute := "zákon 361/2014 Z. z. § 5 (2), § 6 (1), § 7 (1), príloha č. 1" }]
+  [{ name := "Daň z motorových vozidiel", kinds := [.car, .motorcycle], fuels := [.electric],    statute := "zákon 361/2014 Z. z. § 5 (1), príloha č. 1: a vehicle whose only energy source is electricity, 0 EUR" },  { name := "Daň z motorových vozidiel", kinds := [.car, .motorcycle], fuels := [.hybrid, .pluginHybrid, .cng, .hydrogen],    parts := [(.engineCcm, p10skCcm)], ageFactors := p10skAge, multiplierBp := 5000,    statute := "zákon 361/2014 Z. z. § 5 (2), § 6 (1), § 7 (1), (2), príloha č. 1: hybrid, CNG/LNG or hydrogen: 50 % less" },  { name := "Daň z motorových vozidiel", kinds := [.car, .motorcycle], fuels := [.petrol, .diesel, .lpg, .other],    parts := [(.engineCcm, p10skCcm)], ageFactors := p10skAge,    statute := "zákon 361/2014 Z. z. § 5 (2), § 6 (1), § 7 (1), príloha č. 1" }]
 /-- § 2 (1): only a vehicle used for business is subject to the tax; a household's vehicle is not -/
 def p10skHh : List VehicleTax :=
   [{ name := "Daň z motorových vozidiel", statute := "zákon 361/2014 Z. z. § 2 ods. 1: predmetom dane je vozidlo, ktoré sa používa na podnikanie: a household's vehicle is not subject" }]
@@ -45,7 +45,7 @@ def skN (k : String) (lo hi amt : Int) (st : String) : VehicleTax :=
   { name := "Daň z motorových vozidiel (N1, M2, N2)", kinds := [k], fuels := [.petrol, .diesel, .lpg, .other], «when» := [(.massKg, lo, hi)], fixed := amt,
     statute := "zákon 361/2014 Z. z. § 6 " ++ st ++ s!": {amt} EUR" }
 def skN25 : List VehicleTax :=
-  [{ name := "Daň z motorových vozidiel (N1, M2, N2)", kinds := ["van"], fuels := [.electric], statute := "zákon 361/2014 Z. z. § 6 (2), príloha č. 1a: N1 whose only energy source is electricity, 0 EUR" },
+  [{ name := "Daň z motorových vozidiel (N1, M2, N2)", kinds := [.van], fuels := [.electric], statute := "zákon 361/2014 Z. z. § 6 (2), príloha č. 1a: N1 whose only energy source is electricity, 0 EUR" },
    skN "van" (-1) 1000 74 "(2), príloha č. 1a: N1 do 1 t",
    skN "van" 1000 2000 133 "(2), príloha č. 1a: N1 nad 1 t do 2 t",
    skN "van" 2000 3500 212 "(2), príloha č. 1a: N1 nad 2 t do 3,5 t",
@@ -80,7 +80,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Daň z motorových vozidiel" (if g.entity == .company then p10skVeh else p10skHh) g).isEmpty then ["5200 Daň z motorových vozidiel: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !(vehicleTaxUnmatched "Daň z motorových vozidiel" (if g.entity == .company then p10skVeh ++ skN25 else p10skHh) g).isEmpty then ["5200 Daň z motorových vozidiel: a vehicle no rule reaches: M3 and N3 (axles, suspension), trailers, hybrid, gas or electric trucks and buses, a van or truck without its mass (grade C)"] else [])
-  ++ (if g.entity == .company && g.vehicles.any (fun v => v.kind == "van" || v.kind == "truck" || v.kind == "bus") then ["5200 daň z motorových vozidiel N1, M2, N2 (prílohy 1a, 1b): the § 7 adjustments (age, hybrid and gas reductions) are not applied to these categories (B)"] else [])
+  ++ (if g.entity == .company && g.vehicles.any (fun v => v.kind == .van || v.kind == .truck || v.kind == .bus) then ["5200 daň z motorových vozidiel N1, M2, N2 (prílohy 1a, 1b): the § 7 adjustments (age, hybrid and gas reductions) are not applied to these categories (B)"] else [])
   ++ (if g.entity == .company && !g.vehicles.isEmpty then ["5200 daň z motorových vozidiel: the 36-month periods of § 7 (1) are read by calendar years since first registration; a company's vehicles are taken as used for business all year"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

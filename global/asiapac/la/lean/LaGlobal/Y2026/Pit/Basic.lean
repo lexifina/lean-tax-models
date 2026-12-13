@@ -63,13 +63,15 @@ def monthTax (_i : Nat) (m : Int) : Int :=
 
 def salaryTax (wages : Int) : Int := perPeriodIdx 12 monthTax wages
 
-/-- SSL art. 74(2.2): 5.5 % of the insured wage (ceiling of art. 77 not reached: applied without a ceiling). -/
+-- the insured-wage ceiling, LAK a month (SSL art. 77 leaves it to the government; figure PwC Lao PDR 7.8.2026)
+def sscCeiling26 : Int := 4500000
 -- Y2026: the insured wage is capped at LAK 4 500 000 a month (SSL art. 77; PwC Lao PDR 7.8.2026; errata reviewer R14)
-def sscMonth (m : Int) : Int := divR .down (550 * min (pos m) 4500000) BP
+/-- SSL art. 74(2.2): 5.5 % of the insured wage (ceiling of art. 77 not reached: applied without a ceiling). -/
+def sscMonth (m : Int) : Int := divR .down (550 * min (pos m) sscCeiling26) BP
 def ssc (wages : Int) : Int := perPeriod 12 sscMonth wages
 
 /-- Input `adults[i].laPublicPersonnel` = true: the adult is public personnel insured in the civil-service scheme. Absent: not. -/
-def pubAt (c : Canon) (i : Nat) : Bool :=
+def pubAt (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
@@ -110,7 +112,7 @@ Conditions (art. 51 and MoF Instruction No. 0819/MoF art. 36, gazette id 1792):
 def depDedPerPerson : Int := 5000000
 def depMaxPerTaxpayer : Nat := 3
 
-def childHasNoIncome (c : Canon) (i : Nat) : Bool :=
+def childHasNoIncome (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«children».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
@@ -119,7 +121,7 @@ def childHasNoIncome (c : Canon) (i : Nat) : Bool :=
     | none => true
   | _ => true
 
-def qualifyingChildren (c : Canon) : Nat :=
+def qualifyingChildren (c : HouseholdLine) : Nat :=
   (c.children.zipIdx.filter fun (ch, i) => ch.age < 18 && childHasNoIncome c i).length
 
 /-- Annual employment income tax for one adult with `n` qualifying dependents under arts. 50-51 (Amended).
@@ -134,7 +136,7 @@ def adultTaxWithDeps (baseTax annBase : Int) (n : Nat) : Int :=
 Under MoF Instruction art. 36 (pp. 49-53), earning taxpayers in the same family book allocate qualifying dependents
 among themselves (each dependent claimed once, at most 3 per taxpayer); for a two-adult household the minimum total
 tax over valid allocations `(d0, d1)` with `d0 <= 3`, `d1 <= 3`, `d0 + d1 <= nKids` is taken (symmetric in adult order). -/
-def householdSalaryTax (c : Canon) : Int :=
+def householdSalaryTax (c : HouseholdLine) : Int :=
   let nKids := qualifyingChildren c
   let pairs := c.adults.zipIdx.map fun (a, k) =>
     let isPub := pubAt c k
@@ -154,7 +156,7 @@ def householdSalaryTax (c : Canon) : Int :=
         min best t) (b0 + b1)
   | ps => sumInts (ps.map Prod.fst)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let wt := householdSalaryTax c
   let ss := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then perPeriod 12 sscMonthPub a.wages else ssc a.wages)
   let divTax := divR .down (1000 * pos c.dividends) BP
@@ -195,5 +197,37 @@ abbrev sched := sched2019
 #guard (out { id := "g18", year := 2026, adults := [{ age := 35, wages := 180000000 }], children := [{ age := 18 }] }).incomeTax = 13500000
 #guard (out { id := "gsym1", year := 2026, adults := [{ age := 35, wages := 300000000 }, { age := 35, wages := 120000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }] }).incomeTax =
   (out { id := "gsym2", year := 2026, adults := [{ age := 35, wages := 120000000 }, { age := 35, wages := 300000000 }], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 15 }] }).incomeTax
+
+
+/- O3b pins (2026). Hand arithmetic from the cited texts:
+   sscCeiling26: PwC Lao PDR (7.8.2026) "base capped at LAK 4,500,000 a month" (SSL art. 77: amount set by the government; decision not held).
+   ssc below the ceiling: 40,000,008 / 12 = 3,333,334 a month; 5.5 % = 183,333.37 -> 183,333; x 12 = 2,199,996.
+   public personnel 8 % (SSL 54/NA art. 74(1.2)): 123,456,000 / 12 = 10,288,000; 8 % = 823,040; x 12 = 9,876,480;
+     base 10,288,000 - 823,040 = 9,464,960; art. 38(1): 125,000 + 10 % x 4,464,960 = 571,496; x 12 = 6,857,952.
+   annual scale top band (art. 50 amended): 127,500,000 + 25 % x (800,000,000 - 780,000,000) = 132,500,000. -/
+-- provenance: independent (PwC Worldwide Tax Summaries Lao PDR, reviewed 7.8.2026: insured-wage ceiling LAK 4,500,000 a month)
+#guard sscCeiling26 = 4500000
+-- provenance: statute (SSL 54/NA art. 74(2.2) employee 5.5 %; arithmetic above)
+#guard ssc 40000008 = 2199996
+-- provenance: statute (SSL 54/NA art. 74(1.2) 8 %; Law on Income Tax (amended 2025) art. 38(1), law/la_ita2025_gazette2597_p20_ocr_o3b.txt)
+#guard perPeriod 12 sscMonthPub 123456000 = 9876480 ∧ pubTax 123456000 = 6857952
+-- provenance: statute (Law on Income Tax (amended 2025) art. 50 annual scale, 25 % above 780,000,000; held p. 25 OCR)
+#guard sched2025Annual.tax Rule.unitDown 800000000 = 132500000
+
+/- Public employee, LAK 240,000,000, one child of 5 (arts. 50-51 amended, SSL art. 74(1.2)):
+   monthly 20,000,000; 8 % = 1,600,000; base 18,400,000; art. 38(1): 1,125,000 + 15 % x 3,400,000 = 1,635,000; x 12 = 19,620,000.
+   Annual: 240,000,000 - 12 x 1,600,000 = 220,800,000; less 5,000,000 = 215,800,000;
+   art. 50: 13,500,000 + 15 % x 35,800,000 = 18,870,000 (< 19,620,000, taken). Social 12 x 1,600,000 = 19,200,000.
+   Dividends 123,456,789 x 10 % = 12,345,678; rent 98,765,432 x 10 % = 9,876,543 (rounded down).
+   Private employee LAK 120,000,000: Jan-Aug detail 8 x (125,000 + 10 % x 5,000,000 = 625,000) = 5,000,000. -/
+def hPub26 : HouseholdLine :=
+  { id := "pub", year := 2026, adults := [{ age := 35, wages := 240000000 }], children := [{ age := 5 }],
+    dividends := 123456789, rentalIncome := 98765432,
+    raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("laPublicPersonnel", Lean.Json.bool true)]])] }
+-- provenance: statute (Law on Income Tax (amended 2025) arts. 38(1), 50-51; SSL 54/NA art. 74(1.2); dividend/rent 10 % Law 67/NA (2019) art. 39(5), the amended text's item not re-read; arithmetic above)
+#guard (out hPub26).incomeTax = 18870000 ∧ (out hPub26).employeeSocial = 19200000 ∧
+  (out hPub26).surtaxes.lookup "dividendTax" = some 12345678 ∧ (out hPub26).surtaxes.lookup "rentalIncomeTax" = some 9876543
+-- provenance: statute (Law on Income Tax (amended 2025) art. 38(1); arithmetic above)
+#guard (out { id := "jd", year := 2026, adults := [{ age := 35, wages := 120000000 }] }).detail.lookup "salaryTaxJanAug" == some (Lean.toJson (5000000 : Int))
 
 end LaTax26

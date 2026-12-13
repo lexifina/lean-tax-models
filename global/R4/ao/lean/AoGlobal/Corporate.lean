@@ -2,6 +2,7 @@ import R4Common
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import AoGlobal.FamilyIds
 
 /-!
 # Angola 2025: corporate income tax (1200) and withholding (generated from `R4/specs/ao.json`)
@@ -153,7 +154,7 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
 def corporate : Family :=
-  { name := "1200 Imposto Industrial", covers := [.cit],
+  { name := "1200 Imposto Industrial", id := some AoGlobal.FamilyIds.fam1200ImpostoIndustrial, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=

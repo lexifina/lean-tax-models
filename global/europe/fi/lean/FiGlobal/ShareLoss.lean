@@ -1,6 +1,7 @@
 import FiGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FiGlobal.ChargeIds
 
 /-!
 Finland, national corporate tax, ordinary realised fixed-asset share losses.
@@ -49,7 +50,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if addBack g > 0 && c.oecd == .cit && c.tax == "Yhteisön tulovero" then
+        if addBack g > 0 && c.oecd == .cit && c.isId FiGlobal.ChargeIds.YhteisonTulovero then
           { c with statute := c.statute ++
             "; EVL6(1)(1),6b(1)-(2),12: explicitly qualified ordinary fixed-asset share loss is nondeductible; recognised fiscal loss included in profit and not previously added back; entitlement and holding history supplied" }
         else c }

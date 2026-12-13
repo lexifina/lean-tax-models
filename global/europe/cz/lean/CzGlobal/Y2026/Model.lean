@@ -6,6 +6,7 @@ import CzGlobal.Y2026.PitLine
 import CzGlobal.Y2026.Consumption
 import CzGlobal.Y2026.Capital
 import CzGlobal.Y2026.Monitor
+import CzGlobal.FamilyIds
 
 /-!
 # Czechia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -53,14 +54,17 @@ def plan : YearPlan :=
     absent := [{ oecd := .transactions, why := "\"The real estate transfer tax was abolished in 2020\" (PwC corporate other taxes 27.7.2026). (builder B13)" }, { oecd := .estate, why := "\"There is no inheritance tax\"; gifts fall under PIT (PwC individual other taxes 27.7.2026). (builder B13)" }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in the Czech Republic\" (PwC 27.7.2026). (builder B13)" }],
     notes := ["Czechia 2026: kernel 2.10.0 dated model; family statuses in CzGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
-    unsupported := fun args g => CzGlobal.Consumption.unsupported args g ++ CzGlobal.Corporate.unsupported args g ++ CzGlobal.Capital.unsupported args g ++ CzGlobal.Y2026.Social.unsupported args g ++ CzGlobal.Y2026.SelfSocial.unsupported g ++ CzGlobal.Y2026.SelfHealth.unsupported g ++ CzGlobal.Property.unsupported args g ++ CzGlobal.Wealth.unsupported args g ++ CzGlobal.Other.unsupported args g ++ ["1100 PIT 2026: employee social and health rates and přídavek na dítě at 2025 values (not read for 2026: grade C, builder_query); the paušální režim and the životní minimum amounts at 2025 values; minimum wage, DPP limit and OSVČ minimum bases, rozhodná částka and maximum base are 2026 law (monitor M1, global/monitor)"] }
+    unsupported := fun args g => CzGlobal.Y2026.Consumption.unsupported args g ++ CzGlobal.Corporate.unsupported args g ++ CzGlobal.Capital.unsupported args g ++ CzGlobal.Y2026.Social.unsupported args g ++ CzGlobal.Y2026.SelfSocial.unsupported g ++ CzGlobal.Y2026.SelfHealth.unsupported g ++ CzGlobal.Property.unsupported args g ++ CzGlobal.Wealth.unsupported args g ++ CzGlobal.Other.unsupported args g ++ ["1100 PIT 2026: employee social and health rates and přídavek na dítě at 2025 values (not read for 2026: grade C, builder_query); the paušální režim and the životní minimum amounts at 2025 values; minimum wage, DPP limit and OSVČ minimum bases, rozhodná částka and maximum base are 2026 law (monitor M1, global/monitor)"] }
 
 def model : GlobalModel := CzGlobal.Cover.wrapModel 2026 (CzGlobal.model0.forYear plan)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CzGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CzGlobal.model0.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some CzGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some CzGlobal.FamilyIds.fam22003000EmployerContributions)
 end CzGlobal.Y2026
 
 namespace CzGlobal

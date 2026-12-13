@@ -15,8 +15,22 @@ INPS / AMO employer contributions (family 8 %, AMO 3,5 %, work accidents 1 %, ol
 namespace MlGlobal
 open TaxKernel TaxKernel.Global
 
+/-- An employer levy as `R4.payrollFamily`, with the taxable base rounded down to the thousand francs
+(CGI art. 160, 184, 185-B: «La base taxable est arrondie aux mille francs inférieurs.»). -/
+def payrollThousand (oecd : Oecd) (name : String) (rateBp : Int) (statute : String) (level : Level := .central) : Family :=
+  { R4.payrollFamily oecd name rateBp statute level with
+    run := fun _ g _ =>
+      if g.entity == .company then
+        (if g.company.payroll ≤ 0 then [] else
+          [charge oecd name g.company.payroll (fun x => toMultiple .down 1000 (pos x)) (fun x => divR .down (rateBp * pos x) BP)
+            (event := "payroll") (level := level) (statute := statute)])
+      else
+        (g.household.adults.zipIdx.filter (fun (a, _) => a.wages > 0)).map fun (a, i) =>
+          charge oecd name a.wages (fun x => toMultiple .down 1000 (pos x)) (fun x => divR .down (rateBp * pos x) BP)
+            (event := s!"adult {i + 1}") (level := level) (bearer := .employer) (statute := statute) }
+
 def cfe : Family :=
-  R4.payrollFamily .payroll "Contribution forfaitaire à la charge des employeurs (3,5 %)" 350 "CGI art. 159-160 (consolidation 2017; later finance laws not held, flagged)" (level := .central)
+  payrollThousand .payroll "Contribution forfaitaire à la charge des employeurs (3,5 %)" 350 "CGI art. 159-160 (consolidation 2017; later finance laws not held, flagged)" (level := .central)
 
 def cfeT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -50,14 +64,14 @@ private def researchPayrollFamily (ordinary : Family) : Family :=
       | _ => [] }
 
 def tfp : Family :=
-  researchPayrollFamily (R4.payrollFamily .payroll "Taxe de formation professionnelle (2 %)" 200 "CGI art. 183-184 (consolidation 2017, flagged)" (level := .central))
+  researchPayrollFamily (payrollThousand .payroll "Taxe de formation professionnelle (2 %)" 200 "CGI art. 183-184 (consolidation 2017, flagged)" (level := .central))
 
 def tfpT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((tfp.run [] tfpT []).map (·.due)) == [20000]
 
 def tej : Family :=
-  researchPayrollFamily (R4.payrollFamily .payroll "Taxe-emploi jeunes (2 %)" 200 "CGI art. 185-A, 185-B (loi n° 2008-020; consolidation 2017, flagged)" (level := .central))
+  researchPayrollFamily (payrollThousand .payroll "Taxe-emploi jeunes (2 %)" 200 "CGI art. 185-A, 185-B (loi n° 2008-020; consolidation 2017, flagged)" (level := .central))
 
 def tejT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -76,3 +90,12 @@ def socialNotes (g : CanonGlobal) : List String :=
   | .ok _ => []
 
 end MlGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Code de prévoyance sociale, art. 187 (wage base); INPS, Guide du cotisant, p. 3: « varie selon les branches d’activités ». CLEISS, Mali, 1 January 2025: « de 1 ; rate 8 % + 3.5 % + 1 % + 3.4 % + 2 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((MlGlobal.inps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [179000]
+#guard ((MlGlobal.inps.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [17900000000]
+-- provenance: statute (CGI art. 159-160 (consolidation 2017; later finance laws not held, flagged); art. 160 «taux est fixé à 3,5 %» «La base taxable est arrondie aux mille francs inférieurs»): payroll 1,000,000 -> 35,000; 123,456,789 -> base 123,456,000 x 3.5 % = 4,320,960
+#guard ((MlGlobal.cfe.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [35000]
+#guard ((MlGlobal.cfe.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4320960]
+-- B2 payroll tests: end

@@ -1,6 +1,7 @@
 import JpGlobal.AnnualShareBalance
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
 
 /-!
 Japan: verified positive annual ordinary share income routed into declared PIT.
@@ -88,7 +89,7 @@ def profile (g : CanonGlobal) : Option Int := do
 def person (pit : Json) : Json :=
   (TaxKernel.K.«persons».arr (pit.getObjValD TaxKernel.K.«detail».name)).getD 0 Json.null
 
-def qualified (m : GlobalModel) (g : CanonGlobal) : Option Canon := do
+def qualified (m : GlobalModel) (g : CanonGlobal) : Option HouseholdLine := do
   let balance ← profile g
   let c := m.route g
   if c.capitalGains != 0 || integer c.raw "capitalGains" (some 0) != some 0 then none else do
@@ -136,7 +137,7 @@ def annualCharges (m : GlobalModel) (pj : Json) : List Charge :=
     charges.filter (fun c => !(c.oecd == .pit && c.level == .central))
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     route := fun g =>
       match qualified m g with
@@ -151,7 +152,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
       if verified c.raw routeMarker then annotateAnnual pj else pj
     pitCharges := annualCharges m
     families := m.families.map fun f =>
-      if f.name != "1100 capital gains" then f else
+      if f.id != some JpGlobal.FamilyIds.fam1100CapitalGains then f else
       { f with run := fun args g previous =>
           if (qualified m g).isSome then [] else f.run args g previous }
     unsupported := fun args g => m.unsupported args g ++

@@ -15,6 +15,6 @@ def retirementCountry : Country :=
 def base : GlobalModel := GlobalModel.ofCountry retirementCountry
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end KzGlobal

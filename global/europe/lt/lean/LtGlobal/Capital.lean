@@ -24,7 +24,7 @@ def p6cgReBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.
 def p6cgReTax (b : Int) : Int := (Schedule.ofList [(0, 1500), (253065, 2000)]).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "GPM nuo turto pardavimo pajamų (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. (15 % to EUR 253 065 for 2025, 20 % above); 17 str. exemptions"),  charge .pit "GPM nuo turto pardavimo pajamų (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. (15 % to EUR 253 065 for 2025, 20 % above); 17 str. exemptions")]
+  [charge .pit "GPM nuo turto pardavimo pajamų (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. (15 % to EUR 253 065 for 2025, 20 % above); 17 str. exemptions"),  charge .pit "GPM nuo turto pardavimo pajamų (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. (15 % to EUR 253 065 for 2025, 20 % above); 17 str. exemptions")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

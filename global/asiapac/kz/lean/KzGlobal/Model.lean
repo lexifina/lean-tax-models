@@ -24,7 +24,7 @@ def model : GlobalModel :=
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Global PIT uses the retirement-aware household calculation (SC248(3), OSMS28(7)).
 The legacy salary contract remains separately available through KzTax.country. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit =
       (retirementCountry.computeWith args (Interest.route (CanonGlobal.ofCanon c))).toJson := by
   rfl

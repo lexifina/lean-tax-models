@@ -61,4 +61,10 @@ private def withCareGoods (model : GlobalModel) : GlobalModel :=
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withCareGoods model.base, years := model.years.map withCareGoods }
 
+
+/- Financial Act 2024/25 Sch. 1(A) item 7: 33.03 "Perfumes and toilet waters. 0% 25%", 33.04 "0% 25%" (FY2024/25 column 25 %).
+   Customs value 1,234,567: 25 % = 308,641.75 -> 308,641. -/
+-- provenance: statute (Financial Act 2024/25 Schedule 1(A) item 7, headings 33.03-33.04)
+#guard (match Lean.Json.parse "{\"good\":\"other\",\"hs\":\"3303.00.00\",\"date\":\"2025-03-15\",\"event\":\"importCompleted\",\"destinationCountry\":\"SS\",\"importUse\":\"finishedGoods\",\"customsValue\":1234567}" with | .ok l => (assessment l 1 "33.03").toOption.map (·.due) | .error _ => none) == some 308641
+
 end SsGlobal.CareGoods

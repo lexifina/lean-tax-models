@@ -340,7 +340,7 @@ theorem caY_examples :
 /-! ## Income tax -/
 
 /-- A child that makes a parent: "not over 18 years of age" (education to 23 not in the household contract). -/
-def qualifyingChildren (c : Canon) : Nat := (c.children.filter (·.age ≤ 18)).length
+def qualifyingChildren (c : HouseholdLine) : Nat := (c.children.filter (·.age ≤ 18)).length
 
 structure FamilyScope where
   ordinary : Bool := false
@@ -350,7 +350,7 @@ structure FamilyScope where
 def FamilyScope.table (scope : FamilyScope) : Table :=
   if scope.ordinary || scope.enhanced > 0 then .parent else .single
 
-def familyScope (c : Canon) (individual : Option Nat) : FamilyScope := Id.run do
+def familyScope (c : HouseholdLine) (individual : Option Nat) : FamilyScope := Id.run do
   if c.year < 2022 || c.year > 2026 then
     let count := qualifyingChildren c
     return ⟨count > 0, count, count > 0⟩
@@ -389,7 +389,7 @@ def familyScope (c : Canon) (individual : Option Nat) : FamilyScope := Id.run do
     { ordinary := scope.ordinary || (ofAge && basic && ordinaryIncomeOk), enhanced := scope.enhanced + (if enhanced then 1 else 0),
       custody := scope.custody || soleCustody }) {}
 
-def statedFamilyScope (c : Canon) : Bool :=
+def statedFamilyScope (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && ((TaxKernel.K.«adults».arr c.raw).any (fun adult =>
     ((adult.getObjVal? TaxKernel.K.«mtArt56Status».name).bind Lean.Json.getStr?).toOption.any (· != "") || TaxKernel.K.«mtIsParent».bool adult) ||
     (TaxKernel.K.«children».arr c.raw).any (fun child => !(TaxKernel.K.«mtParentBasis».arr child).isEmpty ||
@@ -407,7 +407,7 @@ structure Options where
   partTime2 : Int := 0
   deriving Repr
 
-def options (c : Canon) : Options :=
+def options (c : HouseholdLine) : Options :=
   { separate := (c.bool? "mtSeparate").getD false
     loneParent := (c.bool? "mtLoneParentConditions").getD (c.year < 2022 || c.year > 2026)
     interestDeclared := (c.bool? "mtInterestDeclared").getD false
@@ -438,7 +438,7 @@ def finalInterestSource (receipt : Lean.Json) : Bool :=
   (domestic || foreignEligible) && !TaxKernel.K.«grossElectionEffective».bool receipt &&
     !TaxKernel.K.«article42Determination».bool receipt
 
-def finalInterestBase (c : Canon) : Int :=
+def finalInterestBase (c : HouseholdLine) : Int :=
   let receipts := (TaxKernel.K.«mtInterestSources».arr c.raw).toList
   let amount := fun receipt => TaxKernel.K.«amount».int receipt
   if receipts.any (fun receipt => amount receipt < 0) || sumInts (receipts.map amount) > c.interest then 0
@@ -470,7 +470,7 @@ def leaseRebateCentDays (year : Nat) (lease : Lean.Json) : Int :=
     let tier := (if months < 36 then 100 else 200) + 100 * min 3 bedrooms
     min (TaxKernel.K.«grossRent».int lease * 15 * yearDays) (tier * 100 * days)
 
-def rentalCharge (c : Canon) (o : Options) : RentalCharge := Id.run do
+def rentalCharge (c : HouseholdLine) (o : Options) : RentalCharge := Id.run do
   if !o.rentFinal then return { ordinary := c.rentalIncome }
   if c.year != 2025 && c.year != 2026 then return { finalCents := c.rentalIncome * rentFinalBp / 100 }
   let gross := pos c.rentalIncome
@@ -486,7 +486,7 @@ def rentalCharge (c : Canon) (o : Options) : RentalCharge := Id.run do
   let rebate := divR .halfUp (sumInts (eligible.map (leaseRebateCentDays c.year))) (daysIn c.year)
   return { ordinary := gross - finalGross, finalCents := finalGross * 15 - rebate, rebateCents := rebate }
 
-def other (c : Canon) (o : Options) : Other :=
+def other (c : HouseholdLine) (o : Options) : Other :=
   let inScope := c.year == 2025 || c.year == 2026
   let finalBase := if o.interestDeclared then 0 else if inScope then finalInterestBase c else c.interest
   let iDecl := (if inScope then pos c.interest else c.interest) - finalBase
@@ -518,7 +518,7 @@ def partTime (pt wages pension : Int) (spouseQualifies : Bool) : Int × Int :=
     (q, q * partTimeBp / 100)
   else (0, 0)
 
-def partTimeFacts (c : Canon) (index : Nat) : Lean.Json :=
+def partTimeFacts (c : HouseholdLine) (index : Nat) : Lean.Json :=
   if c.year == 2025 || c.year == 2026 then ((TaxKernel.K.«adults».arr c.raw)[index]?).getD .null else .null
 
 def partTimeEducation (facts : Lean.Json) : Bool :=
@@ -585,7 +585,7 @@ def earn (year : Nat) (a : Adult) (ptq : Int) : Int :=
 4/2023 “€10,535”, 1/2024 “€11,620”, 358/2024 “€12,050”, 279/2025 “€12,445” (income 2022–26).
 R.3: “amount determined by deducting” €9,100 (ordinary single, through 2024), €10,500 (ordinary
 parent, 2023 and 2024), or €12,000 (ordinary single, 2025–26) from the employment income. -/
-def employmentDeduction (c : Canon) (o : Options) (index : Nat) (adult : Adult) (table : Table)
+def employmentDeduction (c : HouseholdLine) (o : Options) (index : Nat) (adult : Adult) (table : Table)
     (partTimeFinal : Int) : Int :=
   let ceiling : Int := match c.year with
     | 2022 => 10020 | 2023 => 10535 | 2024 => 11620 | 2025 => 12050 | 2026 => 12445 | _ => 0
@@ -600,16 +600,16 @@ def employmentDeduction (c : Canon) (o : Options) (index : Nat) (adult : Adult) 
      (rentalCharge c o).ordinary != 0 || c.dividends != 0 then 0
   else adult.wages - base
 
-def directorFeesForAllocation (c : Canon) (index : Nat) (adult : Adult) (registered : Int) : Int :=
+def directorFeesForAllocation (c : HouseholdLine) (index : Nat) (adult : Adult) (registered : Int) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
     let person := ((TaxKernel.K.«adults».arr c.raw)[index]?).getD .null
     let fees := ((person.getObjVal? TaxKernel.K.«mtDirectorFees».name).bind Lean.Json.getNat?).toOption.getD 0
     if (fees : Int) ≤ adult.wages - clamp 0 adult.wages registered then fees else 0
 
-def responsibleSpouse (c : Canon) : Nat :=
+def responsibleSpouse (c : HouseholdLine) : Nat :=
   ((c.raw.getObjVal? TaxKernel.K.«mtResponsibleSpouse».name).bind Lean.Json.getNat?).toOption.getD 0
 
-def couplePartTime (c : Canon) (o : Options) (first second : Adult) : (Int × Int) × (Int × Int) :=
+def couplePartTime (c : HouseholdLine) (o : Options) (first second : Adult) : (Int × Int) × (Int × Int) :=
   let facts1 := partTimeFacts c 0
   let facts2 := partTimeFacts c 1
   let qualifies := fun (adult : Adult) registered facts =>
@@ -617,7 +617,7 @@ def couplePartTime (c : Canon) (o : Options) (first second : Adult) : (Int × In
   (reportedPartTime o.partTime1 first facts1 (c.married && qualifies second o.partTime2 facts2),
    reportedPartTime o.partTime2 second facts2 (c.married && qualifies first o.partTime1 facts1))
 
-def applicableComputation (c : Canon) (o : Options) : Options :=
+def applicableComputation (c : HouseholdLine) (o : Options) : Options :=
   if !o.separate || !c.married || (c.year != 2025 && c.year != 2026) then o else
     match c.adults with
     | [first, second] =>
@@ -681,14 +681,14 @@ def childcareFees? (year payer : Nat) (child : Lean.Json) : Option Nat := do
   guard (paid > 0 && paid ≤ billed - subsidy)
   return (min 200000 paid + 99) / 100
 
-def educationFees (c : Canon) (payer : Nat) : Int :=
+def educationFees (c : HouseholdLine) (payer : Nat) : Int :=
   if c.year != 2025 && c.year != 2026 then 0 else
     Int.ofNat ((TaxKernel.K.«children».arr c.raw).foldl (fun total child => total +
       (schoolFees? c.year payer child).getD 0 + (childcareFees? c.year payer child).getD 0) 0)
 
 def feeAdjustedBase (amount fees : Int) : Int := if fees == 0 then amount else pos (amount - fees)
 
-def firstRetirementPayment? (c : Canon) : Option Int := do
+def firstRetirementPayment? (c : HouseholdLine) : Option Int := do
   guard ((c.year == 2025 || c.year == 2026) && c.adults.length == 2 && c.pensionContributions > 0)
   let record ← (c.raw.getObjVal? TaxKernel.K.«mtRetirementPayerAllocation».name).toOption
   guard (feeNat? record "contributionYear" == some c.year)
@@ -711,7 +711,7 @@ def empRebateCents (year : Nat) (t : Table) (earnIncome : Int) : Int :=
     | .single  => if earnIncome <= 15000 then 12500 else if earnIncome <= 30000 then 9500  else 6000
     | .parent  => if earnIncome <= 15000 then 13500 else if earnIncome <= 30000 then 10500 else 6000
 
-def beforePensionRebate (c : Canon) (o : Options) : Result :=
+def beforePensionRebate (c : HouseholdLine) (o : Options) : Result :=
   let oth := other c o
   let settle := !(c.isCouple && c.married && o.separate)  -- assessmentCents applies for all years (Cap.123 art.56(1)(a))
   let assessed := fun cents => if settle then assessmentCents cents else cents
@@ -807,7 +807,7 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
   | [] => { incomeTaxCents := 0, progressiveCents := 0, partTimeCents := 0, chargeable := [], tables := [],
             prsUsed := 0 }
 
-def compute (c : Canon) (o : Options) : Result :=
+def compute (c : HouseholdLine) (o : Options) : Result :=
   let o := applicableComputation c o
   let result := beforePensionRebate c o
   let recipients := c.adults.filter fun adult => decide (adult.age ≥ 61 ∧ adult.pension > 0)
@@ -840,7 +840,7 @@ def compute (c : Canon) (o : Options) : Result :=
   | _, _, _ => result
 
 /-- Income tax in euros (rounded once, on the total). -/
-def incomeTax (c : Canon) (o : Options) : Int := toEuro (compute c o).incomeTaxCents
+def incomeTax (c : HouseholdLine) (o : Options) : Int := toEuro (compute c o).incomeTaxCents
 
 /-- `--euromod` (convention, EUROMOD J2.0+, documented; never statute). EUROMOD Country Report Malta 2021-2024
 (Vella Magro, Said, Mifsud, ed. Cruces, JRC141187, 2025), § 2.7.1 "Tax unit (tin_mt)":
@@ -853,7 +853,7 @@ receipt of financial assistance in respect of the maintenance of the said child 
 hypothetical household without maintenance does not meet, so the parent computation applies (`mtLoneParentConditions`
 false). The statute says "not in receipt" (art. 56(1)(b) proviso (b)(iii); FINDINGS F10(a)): this reproduces
 EUROMOD's documented condition, not the law. -/
-def euromodOptions (c : Canon) : Options :=
+def euromodOptions (c : HouseholdLine) : Options :=
   let o := { options c with loneParent := false }
   if c.married && c.isCouple then
     { o with separate := decide (incomeTax c { o with separate := true } < incomeTax c { o with separate := false }) }
@@ -862,13 +862,13 @@ def euromodOptions (c : Canon) : Options :=
 -- Cap. 318 arts. 5, 7(1), First Schedule Part II item 3: insurability is determined by calendar week.
 def classOneWeeklyEvidenceYear (year : Nat) : Bool := 2022 ≤ year && year ≤ 2026
 
-def soleJobBelowEight (year : Nat) (household : Canon) (index : Nat) : Bool :=
+def soleJobBelowEight (year : Nat) (household : HouseholdLine) (index : Nat) : Bool :=
   let person := ((TaxKernel.K.«adults».arr household.raw)[index]?).getD .null
   match (person.getObjVal? TaxKernel.K.«mtSoleJobWeeklyMinutes».name).bind Lean.Json.getNat? with
   | .ok minutes => classOneWeeklyEvidenceYear year && TaxKernel.K.«wages».int person > 0 && 0 < minutes && minutes < 480
   | .error _ => false
 
-def allowanceAssessment? (household : Canon) : Option (Int × Int) := do
+def allowanceAssessment? (household : HouseholdLine) : Option (Int × Int) := do
   -- Cap. 318 art. 76(2): use the household's assessed yearly means for the award year.
   guard (2022 ≤ household.year && household.year ≤ 2026)
   let assessment ← (household.raw.getObjVal? TaxKernel.K.«mtChildAllowanceAssessment».name).toOption
@@ -889,7 +889,7 @@ def article76ExcludedWeeks (year : Nat) (child : Lean.Json) : Nat := Id.run do
     (basis == some "article76ACareAwardDue" || (age ≥ 14 && basis == some "article27VisualAssistancePayable")) do return 0
   return weeks
 
-def familyEventGrant? (household : Canon) (child : Lean.Json) : Option (Nat × Nat × Int) := do
+def familyEventGrant? (household : HouseholdLine) (child : Lean.Json) : Option (Nat × Nat × Int) := do
   let year := household.year
   guard (year == 2025 || year == 2026)
   let event ← (child.getObjVal? TaxKernel.K.«mtPublicRegistryEvent».name).toOption
@@ -909,7 +909,7 @@ def familyEventGrant? (household : Canon) (child : Lean.Json) : Option (Nat × N
   let amount : Int := (if year == 2025 then 500 else 1000) + (if order == 1 then 0 else if order == 2 then 500 else 1000)
   return (claimant, order, amount)
 
-def annualCoursePayment (household : Canon) (child : Lean.Json) : Int := Id.run do
+def annualCoursePayment (household : HouseholdLine) (child : Lean.Json) : Int := Id.run do
   unless household.year == 2025 || household.year == 2026 do return 0
   let some attendance := (child.getObjVal? TaxKernel.K.«mtPostSecondaryAttendance».name).toOption | return 0
   let number := fun (record : Lean.Json) (field : String) => ((record.getObjVal? field).bind Lean.Json.getNat?).toOption
@@ -925,7 +925,7 @@ def annualCoursePayment (household : Canon) (child : Lean.Json) : Int := Id.run 
       regular then return 500
   return 0
 
-def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Option (Int × Int) := do
+def soleJobPayroll? (year : Nat) (household : HouseholdLine) (adult : Adult) (index : Nat) : Option (Int × Int) := do
   guard (classOneWeeklyEvidenceYear year && adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0)
   let person ← (TaxKernel.K.«adults».arr household.raw)[index]?
   guard (TaxKernel.K.«mtDirectorFees».int person == 0)
@@ -961,7 +961,7 @@ def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Na
   guard ((lastWeek : Int) ≤ contribWeeks year && toEuro gross == adult.wages)
   return (toEuro employee, toEuro employer)
 
-def classOneWeekBasisMissing (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Bool := Id.run do
+def classOneWeekBasisMissing (year : Nat) (household : HouseholdLine) (adult : Adult) (index : Nat) : Bool := Id.run do
   -- Social Security Act (Cap. 318) art. 5, First Schedule Part II item 3 (employment <8 hours/week is excepted),
   -- art. 7(2)(a) first proviso, Tenth Schedule Part I Category B; S.L. 452.139 (2026 weekly NMW EUR 229.44):
   -- Cap. 318 sets no annual-wage cutoff for Class 1 liability. For 2026, only explicit weekly-hour or payroll
@@ -978,10 +978,10 @@ def classOneWeekBasisMissing (year : Nat) (household : Canon) (adult : Adult) (i
 def classOneMissingNotice : String :=
   "Cap.318 art.5, First Schedule II.3 and art.7(1): Class One not assessed for the adult without weekly work facts. Annual wages cannot support the ordinary full-year eight-hour projection at the standard minimum wage. Employee and employer totals are partial, not an exemption; provide sole-job weekly minutes or actual pay periods."
 
-def classOneUnassessedAdults (year : Nat) (household : Canon) : Nat :=
+def classOneUnassessedAdults (year : Nat) (household : HouseholdLine) : Nat :=
   (household.adults.zipIdx.filter fun (adult, index) => classOneWeekBasisMissing year household adult index).length
 
-def article31Pension (household : Canon) (adult : Adult) (index : Nat) : Int :=
+def article31Pension (household : HouseholdLine) (adult : Adult) (index : Nat) : Int :=
   if household.year != 2025 && household.year != 2026 then 0 else
     let person := ((TaxKernel.K.«adults».arr household.raw)[index]?).getD .null
     let award := (feeNat? person "mtArticle31SurvivorPension").getD 0
@@ -989,7 +989,7 @@ def article31Pension (household : Canon) (adult : Adult) (index : Nat) : Int :=
 
 /-- Cap. 318 arts. 2 and 10(1): ordinary residence for domestic Class Two is distinct from tax residence.
 An express affiliation decision takes precedence; an unstated status on a tax nonresident is unknown. -/
-def classTwoCoverage (household : Canon) (index : Nat) : Option Bool :=
+def classTwoCoverage (household : HouseholdLine) (index : Nat) : Option Bool :=
   if household.year != 2025 && household.year != 2026 then some true else
     let person := ((TaxKernel.K.«adults».arr household.raw)[index]?).getD .null
     let fact := fun key => ((person.getObjVal? key).bind Lean.Json.getBool?).toOption
@@ -1002,7 +1002,7 @@ def classTwoCoverage (household : Canon) (index : Nat) : Option Bool :=
 
 /-- Cap. 123 arts. 4(1), 56(1)(c): ordinary domestic chargeable income of one nonresident.
 The provisos (i)–(iv) and special treatments are not determined by the ordinary scale. -/
-def nonresidentBase? (household : Canon) : Option (Int × Bool) := do
+def nonresidentBase? (household : HouseholdLine) : Option (Int × Bool) := do
   guard (household.year == 2025 || household.year == 2026)
   let [adult] := household.adults | none
   let person ← (TaxKernel.K.«adults».arr household.raw)[0]?
@@ -1030,7 +1030,7 @@ def nonresidentBase? (household : Canon) : Option (Int × Bool) := do
 def nonresidentTaxCents (base : Int) : Int :=
   20 * min 2400 (pos (base - 700)) + 30 * min 4700 (pos (base - 3100)) + 35 * pos (base - 7800)
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let classified := c.adults.zipIdx.map fun (adult, index) => (adult, article31Pension c adult index)
   let exempt := sumInts (classified.map (·.2))
   let forTax := if exempt == 0 then c else
@@ -1212,9 +1212,31 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if (c.year == 2025 || c.year == 2026) && c.interest > 0 then
         ["Resident household: interest not identified as qualifying in mtInterestSources enters ordinary assessment. Non-resident exemptions, foreign remittance, bearer-account relief and credits on an article 42 determination are not computed."] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "MT", name := "Malta", currency := "EUR", year := "2025 (YA 2026)", compute := out, computeWith := outWith }
 
 end MtTax
+
+-- B5 statute tests: begin (cents a week; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (SSA (Cap. 318) art. 2 "self-occupied": earnings "exceeding €910 per annum", via anchor anchor_MtTax_c2Exempt; Tenth Schedule Part III (L.N. 10 of 2025): SA "less than €12,028.92": €34.70; SB "the weekly equivalent of 15% of their annual net earnings calculated to the nearest cent"; SC €79.84 (born 1962 or after), via anchor anchor_MtTax_class2_2025): net earnings €910 / €911 / €12,028 / €12,029 / €20,000 / €100,000 at age 40; €20,000 with €30.00 Class One paid; age 65
+#guard MtTax.class2Weekly 40 910 0 == 0
+#guard MtTax.class2Weekly 40 911 0 == 3470
+#guard MtTax.class2Weekly 40 12028 0 == 3470
+#guard MtTax.class2Weekly 40 12029 0 == 3470
+#guard MtTax.class2Weekly 40 20000 0 == 5769
+#guard MtTax.class2Weekly 40 100000 0 == 7984
+#guard MtTax.class2Weekly 40 20000 3000 == 4984
+#guard MtTax.class2Weekly 65 20000 0 == 0
+-- provenance: statute (SSA Fourteenth Schedule Part VI (L.N. 10 of 2025) Table A: "6.5% for each such child" on the difference between €27,006.12 and the reckonable income, income below €7,741.12 taken as €7,741.12, paid weekly (1/52); Table B: "€8.66 per week" minimum, via anchor anchor_MtTax_childrenAllowanceA_2025): income €0 / €20,000 / €25,000 / €27,007, cents a week per child
+#guard MtTax.caWeeklyPerChild 0 == 2408
+#guard MtTax.caWeeklyPerChild 20000 == 876
+#guard MtTax.caWeeklyPerChild 25000 == 866
+#guard MtTax.caWeeklyPerChild 27007 == 866
+-- provenance: statute (ITA (Cap. 123) art. 31D (1): final tax on rents from tenements "at the rate of fifteen per cent" of the gross rent, via anchor anchor_MtTax_rentFinalBp; without the election the rent stays ordinary income): gross rent €10,000 with and without the election, 2026, no lease detail
+#guard (MtTax.rentalCharge { id := "m", year := 2026, rentalIncome := 10000 } { rentFinal := true }).finalCents == 150000
+#guard (MtTax.rentalCharge { id := "m", year := 2026, rentalIncome := 10000 } { rentFinal := true }).ordinary == 0
+#guard (MtTax.rentalCharge { id := "m", year := 2026, rentalIncome := 10000 } {}).ordinary == 10000
+#guard (MtTax.rentalCharge { id := "m", year := 2026, rentalIncome := 10000 } {}).finalCents == 0
+-- B5 statute tests: end

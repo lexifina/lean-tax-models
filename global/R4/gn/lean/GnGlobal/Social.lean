@@ -42,3 +42,22 @@ def socialNotes (g : CanonGlobal) : List String :=
   if g.company.payroll > 0 then ["CNSS employer contributions: estimated from aggregate payroll; individual wages and months of service are not represented"] else []
 
 end GnGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (CNSS Guinée, page 'Cotisations sociales employeurs' as captured on 8 May 2025 (an archived copy 20250508102103; page last modified 18 August 2023; R4/fetch/p19/gn_cnss_w; rate 18 %, ceiling monthly 2 500 000 a month x 12 = 30,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GnGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 299999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [53999998200]
+#guard ((GnGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 300000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [54000000000]
+#guard ((GnGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 300000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [54000000000]
+-- provenance: statute (CGI 2021 art. 201 (LF 2025 checked; LF 2022-2024 not held); rate 6 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((GnGlobal.vfRaw.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [60000]
+#guard ((GnGlobal.vfRaw.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [7407407]
+-- B2 payroll tests: end
+
+-- O3b literal pins: begin (expected values by hand from the law; arithmetic in comments)
+-- provenance: statute (CGI art. 201: 6 % of wages "après déduction, le cas échéant, des cotisations pour les prestations familiales"; CNSS family benefits 6 % up to 2 500 000 GNF a month (30 000 000 a year))
+-- household wages 34567890: family-benefit contribution 6 % of min(34567890, 30 000 000) = 1800000; base 34567890-1800000 = 32767890; 6 % = 1966073.4 -> 1966073
+#guard ((GnGlobal.vf.run [] ({ id := "h", household := { id := "h", adults := [{ wages := 34567890 }] } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [1966073]
+-- provenance: statute (CGI art. 201: 6 % of wages "après déduction, le cas échéant, des cotisations pour les prestations familiales"; CNSS family benefits 6 % up to 2 500 000 GNF a month (30 000 000 a year))
+-- household wages 12345678: family contribution 6 % of 12345678 = 740740; base 11604938; 6 % = 696296.28 -> 696296
+#guard ((GnGlobal.vf.run [] ({ id := "h", household := { id := "h", adults := [{ wages := 12345678 }] } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [696296]
+-- O3b literal pins: end

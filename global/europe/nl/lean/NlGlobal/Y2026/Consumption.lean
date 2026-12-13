@@ -54,3 +54,18 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard excise26.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 730
 
 end NlGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (accijns 2026 at large quantities, wrong-number detection)
+/- B9: the existing 2026 guards use 100 litres and 1 000 cigarettes, so the cents of each rate round away. Wet op de accijns
+as in force in 2026 (law/accijns_art007/010/013/035_gl_b9_20261212.md): art. 7 beer € 8,12 per hl and % vol; art. 10 b wine
+above 8,5 % vol € 95,69 per hl; art. 13 € 18,27 per hl and % vol; art. 35 cigarettes 5 % of the retail price plus € 362,12
+per 1 000, at least € 390,42. On 1 000 000 litres (10 000 hl) and 1 000 000 cigarettes, through the 2026 charges:
+cigarettes at € 987 654 -> 362 120 + 49 382,70 -> 411 502; at € 500 000 -> 362 120 + 25 000 = 387 120 < minimum 390 420;
+beer 5 % -> 10 000 x 5 x 8,12 = 406 000; wine 12 % -> 10 000 x 95,69 = 956 900; ethyl alcohol 40 % -> 10 000 x 40 x 18,27 =
+7 308 000 (euros, rounded down). -/
+-- provenance: statute (Wet op de accijns arts. 7, 10, 13, 35, law/accijns_art007_gl_b9_20261212.md and art010 / art013 / art035)
+#guard (NlGlobal.Y2026.Consumption.excise26Charges [{ good := .cigarettes, amount := 987654, quantity := 1000000000 },
+    { good := .cigarettes, amount := 500000, quantity := 1000000000 }, { good := .beer, amount := 1, quantity := 1000000000, abvBp := 500 },
+    { good := .wine, amount := 1, quantity := 1000000000, abvBp := 1200 }, { good := .spirits, amount := 1, quantity := 1000000000, abvBp := 4000 }]).map (·.due)
+  == [411502, 390420, 406000, 956900, 7308000]
+-- B9 statute tests: end

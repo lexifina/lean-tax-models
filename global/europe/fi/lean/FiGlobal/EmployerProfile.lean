@@ -21,7 +21,7 @@ open TaxKernel TaxKernel.Global Lean
 
 def enabled (args : List String) : Bool := args.contains "--euromod-employer"
 
-def adultsRaw (c : Canon) : List Json :=
+def adultsRaw (c : HouseholdLine) : List Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) => xs.toList
   | _ => []
@@ -36,7 +36,7 @@ def zeroOrAbsent (j : Json) (k : String) : Bool :=
   | .error _ => true
   | .ok v => v == toJson (0 : Int)
 
-def salaryScope (c : Canon) : Bool :=
+def salaryScope (c : HouseholdLine) : Bool :=
   !c.adults.isEmpty && c.adults.all (fun a => a.wages >= 0 && a.selfEmployment == 0 && a.pension == 0) &&
   (c.adults.zipIdx).all (fun (a, i) => FiTax.adultCents c i "wages" a.wages >= 0) &&
   (adultsRaw c).all (fun j => fullYear j &&
@@ -57,12 +57,12 @@ def rateBp (age : Nat) (wagesCents : Int) : Int :=
   (if age >= 18 && age <= 64 then 61 else 0) + 54 +
   (if age <= 67 then 6 else 0)
 
-def numerator (c : Canon) : Int :=
+def numerator (c : HouseholdLine) : Int :=
   (c.adults.zipIdx).foldl (fun n (a, i) =>
     let w := FiTax.adultCents c i "wages" a.wages
     n + max w 0 * rateBp a.age w) 0
 
-def fields (c : Canon) : List (String × Json) :=
+def fields (c : HouseholdLine) : List (String × Json) :=
   if c.year == 2026 then
     [("euromodEmployerStatus", toJson "2026 employer profile source unread; amount not computed")]
   else if c.year != 2025 then
@@ -73,7 +73,7 @@ def fields (c : Canon) : List (String × Json) :=
     [("euromodEmployerCents", toJson ((numerator c + 5000) / 10000)),
      ("euromodEmployerStatus", toJson "JRC FI_2025 weighted-average salary profile; ordinary charges retained")]
 
-def attach (args : List String) (c : Canon) (j : Json) : Json :=
+def attach (args : List String) (c : HouseholdLine) (j : Json) : Json :=
   if !enabled args || c.raw == Json.null then j
   else
     match j with
@@ -107,7 +107,7 @@ Legacy household social cash includes this covered premium, with its own
 cent detail. Global mode continues to emit its separate OECD2300 charge;
 this legacy-only bridge does not add a second global charge. Payment-date
 adjustments and deduction of paid YEL contributions are outside this bridge. -/
-def withYelCash (c : Canon) (o : TaxKernel.Out) : TaxKernel.Out :=
+def withYelCash (c : HouseholdLine) (o : TaxKernel.Out) : TaxKernel.Out :=
   let charges := FiGlobal.Social.yelCharges (CanonGlobal.ofCanon c)
   if charges.isEmpty then o else
     let workIncome := (c.raw.getObjValAs? Int "fiYelWorkIncome").toOption.getD 0

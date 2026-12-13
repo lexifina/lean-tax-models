@@ -114,18 +114,30 @@ def employmentShare (p : Person) : Int :=
     let w12 := 12 * minWageMonth p.year
     if p.wages ≤ 0 then 0 else min BP (divR .down (p.wages * BP) w12)
 
+/-- MQ3 (12 Dec 2026, law fix): the s.p. insurance base before the 60 % / 3,5 PP bounds: the year's profit (actual-expense
+`se`, or flat-rate revenue less the normirani odhodki, `normProfit`) before contributions, reduced by
+`seProfitReduction` (25 %: ZPIZ-2 145. člen (2); Pravilnik o določanju zavarovalne osnove 2. člen (2), 3. člen (2)).
+Before this fix the flat-rate path (and the pre-2025 actual-expense path) used the unreduced profit (A17 / A20 flag). -/
+def seProfitBase (p : Person) : Int := divR .halfUp ((pos p.se + normProfit p) * (BP - seProfitReduction)) BP
+
 /-- s.p. contributions (both shares) on the base clamped between 60 % and 350 % of PP. An actual-expense s.p. who is
 also employed: insured as s.p. only for the part of full time the employment does not cover (čl. 13(3)), so the
 contributions are that share of the full ones; fully insured through employment -> the čl. 20 lump sums. The
 flat-rate path keeps its declared `siNormFullTime` input. Before this fix every s.p. paid the full contributions
 whatever the employment. -/
 def legacySeContrib (p : Person) : Int :=
-  let full := pct (clamp seMinBase seMaxBase (pos p.se + normProfit p)) (yp p.year).seRate
+  let full := pct (clamp seMinBase seMaxBase (seProfitBase p)) (yp p.year).seRate
   if p.se > 0 then
     let s := employmentShare p
     if s ≥ BP then sideContribYear else divR .halfUp (full * (BP - s)) BP
   else if p.normRev > 0 ∧ p.normFull then full
   else if p.normRev > 0 then sideContribYear else 0
+
+-- provenance: statute (ZPIZ-2 145. člen (2), Pravilnik o določanju zavarovalne osnove 2. člen (2), via anchor
+-- anchor_SiTax_seProfitReduction_2025; ZDoh-2 59. člen (1) 80 % to 60.000 EUR; ZPSV 39,20 % for 2025): a full-time
+-- flat-rate s.p. with 90.000 EUR revenue: profit 90.000 - 48.000 = 42.000, reduced by 25 % = 31.500 (between 60 % PP
+-- 17.243,40 and 3,5 PP 100.586,64), x 39,20 % = 12.348,00 EUR (unreduced: 16.464,00)
+#guard SiTax.legacySeContrib { year := 2025, normRev := 9000000, normFull := true } == 1234800
 
 /- Slovenia national, actual-expense activity, 2025/2026.
 ZPIZ-2 13(3), 15(1),(3), 145(2),(4)-(6): "zniža za 25 %", "60 % ...
@@ -264,6 +276,7 @@ def generalAmountAt (t : Taper) (limit : Int) (r : A111Reading := .continuous) (
 /-- A person's general allowance under reading `r`; `.continuous` is `generalAllowance` (`generalAllowanceAt_model`). -/
 def generalAllowanceAt (r : A111Reading) (limit : Int) (p : Person) : Int :=
   generalAmountAt (yp p.year).generalTaper limit r (skupniDohodek p)
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem generalAllowanceAt_model (limit : Int) (p : Person) : generalAllowanceAt .continuous limit p = generalAllowance p := rfl
 
@@ -359,7 +372,7 @@ def eurC (x : Int) : Int := x * CENT
 
 def jBool (j : Json) (k : String) (d : Bool) : Bool := boolField j k d
 
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   let raws := (TaxKernel.K.«adults».arr c.raw).toList
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 2 then (if i == 0 then half1 x else half2 x) else x
@@ -382,7 +395,7 @@ def persons (c : Canon) : List Person :=
       interest := share (eurC c.interest) i, dividends := share (eurC c.dividends) i,
       gains := share (eurC c.capitalGains) i, rent := share (eurC c.rentalIncome) i, year := c.year }
 
-def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
+def partners (c : HouseholdLine) : Bool := c.isCouple && (c.married || c.bool? "cohabiting" == some true)
 
 /-- Slovenia national, 2023/2025/2026; ZDoh-2 114. člen (10)-(11):
 "drugemu pa le morebitna razlika do celotne višine olajšave";
@@ -390,12 +403,12 @@ def partners (c : Canon) : Bool := c.isCouple && (c.married || c.bool? "cohabiti
 Valid explicit siChildClaim states the claimants of the same qualified supported children.
 Parent claims do not require marriage; spouse allowances still require partners.
 Official copies/URLs/version applicability/hashes: jobs/ownsi/child_claim_sources.json. -/
-def explicitChildClaim (c : Canon) : Bool :=
+def explicitChildClaim (c : HouseholdLine) : Bool :=
   c.int? "siChildClaim" == some 0 || c.int? "siChildClaim" == some 1 ||
   c.str? "siChildClaim" == some "half"
 
 /-- Dependent children for the tax allowance: under 18 (čl. 115(2)), or under 26 in school (čl. 115(3)). -/
-def taxChildren (c : Canon) : Nat :=
+def taxChildren (c : HouseholdLine) : Nat :=
   if c.bool? "siChildrenInSchool" == some true then c.childrenUnder 26 else c.childrenUnder 18
 
 /-- ZDoh-2 čl. 114(9): "upošteva le čas, ko je zavezanec takega člana dejansko preživljal".
@@ -406,7 +419,7 @@ When supplied, these calendars take precedence over the common siChildSupportMon
 Other qualified children keep their declared full-year profile. No birth month is inferred.
 Čl. 114(1), (9): apply the year's allowance to the supported children in each month;
 the annual proportion is assessed in cents, rather than monthly withholding amounts. -/
-def childSupportTotal (c : Canon) : Int :=
+def childSupportTotal (c : HouseholdLine) : Int :=
   let ageLimit := if c.bool? "siChildrenInSchool" == some true then 26 else 18
   let kids := (TaxKernel.K.«children».arr c.raw).toList.filter fun j => decide (TaxKernel.K.«age».nat j < ageLimit)
   let hasPeriod := kids.any fun j =>
@@ -453,7 +466,7 @@ def sumL (l : List Int) : Int := l.foldl (· + ·) 0
 (`Years.cbJanFeb`). 
 `janTable` (convention, not statute; `--jan-table`): the child-benefit table in force on 1 January (the previous
 Sklep) for all 12 months, as OECD TaxBEN 2024 does; ZUTPG čl. 3 applies each Sklep only "od 1. marca". -/
-def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (startOfYear : Bool := false)
+def compute (c : HouseholdLine) (oecd : Bool := false) (janTable : Bool := false) (startOfYear : Bool := false)
     (june30 : Bool := false) : Result :=
   let ps := (persons c).map fun p => { p with startOfYear, june30 }
   -- `siForgoDependants` (euros): child allowances the parents choose not to claim (čl. 114).
@@ -524,7 +537,7 @@ def compute (c : Canon) (oecd : Bool := false) (janTable : Bool := false) (start
     cbJanFeb := cbJF, largeFam := (if janTable then tJ.largeFamily (c.childrenUnder 18) else lf),
     benefits := if janTable then 12 * cbJF + tJ.largeFamily (c.childrenUnder 18) else 10 * cbMonthly + 2 * cbJF + lf }
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let jan := args.contains "--jan-table" && !oecd
   let euromod := args.contains "--euromod"
@@ -563,7 +576,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "SI", name := "Slovenia", currency := "EUR", year := "2025", compute := out, computeWith := outWith }

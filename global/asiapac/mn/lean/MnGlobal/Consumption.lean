@@ -1,3 +1,4 @@
+import MnGlobal.Sub
 import MnGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -83,16 +84,16 @@ def mnClassifiedDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int
     s.good == .cigarettes || s.good == .tobaccoOther
   let hasQty := s.quantity > 0 || (s.good == .tobaccoOther && x.massG > 0)
   if !hasQty then none
-  else if alcoholOrTobacco && x.sub == "mnDomesticExport" && !x.imported then some 0
-  else if alcoholOrTobacco && x.sub == "mnApprovedPassengerAllowance" && x.imported then some 0
-  else if s.good == .spirits && x.sub == "mnPersonalHomeMilkAlcohol" && !x.imported then some 0
-  else if s.good == .spirits && x.sub == "mnIndustrialMilkAlcohol" && !x.imported then
+  else if alcoholOrTobacco && MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnDomesticExport» && !x.imported then some 0
+  else if alcoholOrTobacco && MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnApprovedPassengerAllowance» && x.imported then some 0
+  else if s.good == .spirits && MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnPersonalHomeMilkAlcohol» && !x.imported then some 0
+  else if s.good == .spirits && MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnIndustrialMilkAlcohol» && !x.imported then
     some (divR .down (s.quantity * 350) 1000)
   else if s.good == .tobaccoOther && x.massG > 0 then
-    let preJul26 := g.year == 2025 || !x.imported || (x.date != "" && x.date < "2026-07-02")
+    let preJul26 := g.year == 2025 || !x.imported || (x.date != TaxKernel.Global.DateIn.absent && x.date.text < "2026-07-02")
     if !preJul26 then none
-    else if x.sub == "mnSnuff" || x.sub == "snuff" then some 0
-    else if x.sub == "" || x.sub == "mnLooseTobacco" then some (divR .down (x.massG * 3130) 1000)
+    else if MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnSnuff» || MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«snuff» then some 0
+    else if MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.unstated || MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«mnLooseTobacco» then some (divR .down (x.massG * 3130) 1000)
     else none
   else none
 
@@ -117,9 +118,9 @@ def mnFuelTaxDuty (s : Spend) (x : SpendX) : Option (String × Int) :=
   if s.amount < 0 || x.massG <= 0 then none
   else if s.good == .diesel then
     some ("Автобензин, дизелийн түлшний албан татвар (diesel, 2,140 MNT/t)", divR .down (x.massG * 2140) 1000000)
-  else if s.good == .petrol && (x.sub == "ron90OrLess" || x.sub == "lowOctane") then
+  else if s.good == .petrol && (MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«ron90OrLess» || MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«lowOctane») then
     some ("Автобензин, дизелийн түлшний албан татвар (petrol <=90 RON, 20,350 MNT/t)", divR .down (x.massG * 20350) 1000000)
-  else if s.good == .petrol && (x.sub == "ronAbove90" || x.sub == "highOctane") then
+  else if s.good == .petrol && (MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«ronAbove90» || MnGlobal.MnSub.ofText x.sub == MnGlobal.MnSub.«highOctane») then
     some ("Автобензин, дизелийн түлшний албан татвар (petrol >90 RON, 25,700 MNT/t)", divR .down (x.massG * 25700) 1000000)
   else none
 
@@ -179,3 +180,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (mnFuelTaxDuty { good := .petrol, amount := 5000000, quantity := 1000 } { massG := 1000000 }).isNone
 
 end MnGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/mn_vat2015_legalinfo.txt: "alue-added tax on imported goods shall be the day of its declaring to the Customs authority . CHAPTER FIVE TAX RATE Article 11.Rate of taxation 11.1. 10 percent shall be imposed on the sale", quoted): standard rate 10 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 100,000, and a tax-inclusive price of 1,100,000 holds 100,000
+#guard MnGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 100000
+#guard MnGlobal.Consumption.vat.embedded { good := .other, amount := 1100000 } == 100000
+-- B3 statute tests: end

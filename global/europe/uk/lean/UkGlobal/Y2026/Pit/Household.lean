@@ -329,3 +329,46 @@ def householdCalc (p : Params) (rd : Reading) (h : Household) : HouseholdResult 
     unsupported }
 
 end UkTax26
+
+-- B2 statute tests: begin (2025-26, p2025; pence, tax in ticks = pence x basis points; expected values hand-computed from the 2025-26 figures quoted in Params.lean / Person.lean; not the model's output)
+-- provenance: statute (ITA 2007 s. 35(1) personal allowance £12,570, (2) "reduced by one-half of the excess" over £100,000; s. 10 basic rate limit £37,700; ss. 6-7 rates 20 / 40 / 45 per cent; higher rate limit £125,140, quoted): employment £12,570 / £12,571 / £50,270 / £50,271 / £125,140 / £125,141
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 12570 } {}).liability == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 12571 } {}).liability == 200000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 50270 } {}).liability == 7540000000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 50271 } {}).liability == 7540400000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 125140 } {}).liability == 42516000000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 125141 } {}).liability == 42516450000
+#guard UkTax26.personalAllowance UkTax26.p2025 (UkTax26.gbp 100000) == 12570
+#guard UkTax26.personalAllowance UkTax26.p2025 (UkTax26.gbp 100002) == 12569
+#guard UkTax26.personalAllowance UkTax26.p2025 (UkTax26.gbp 125138) == 1
+#guard UkTax26.personalAllowance UkTax26.p2025 (UkTax26.gbp 125140) == 0
+-- provenance: statute (ITA 2007 s. 12 starting rate for savings £5,000 at 0 %, s. 12A personal savings allowance £1,000 for a basic rate taxpayer, s. 13A dividend allowance £500, s. 8 dividend ordinary rate 8.75 per cent, quoted): interest only £18,570 / £18,571; dividends only £13,070 / £13,071
+#guard (UkTax26.personCalc UkTax26.p2025 {} { interest := 18570 } {}).liability == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { interest := 18571 } {}).liability == 200000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { dividends := 13070 } {}).liability == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { dividends := 13071 } {}).liability == 87500
+-- provenance: statute (TCGA 1992 s. 1K(2) annual exempt amount £3,000; s. 1H(2)-(3), 1I 18 per cent within the unused basic rate band, 24 per cent above and on all gains of a higher rate taxpayer, quoted): gains £2,999 / £3,000 / £3,001 / £40,700 / £40,701 with no income; £13,000 with employment £60,000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { gains := 2999 } {}).cgt == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { gains := 3000 } {}).cgt == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { gains := 3001 } {}).cgt == 180000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { gains := 40700 } {}).cgt == 6786000000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { gains := 40701 } {}).cgt == 6786240000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 60000, gains := 13000 } {}).cgt == 2400000000
+-- provenance: statute (SSCBA 1992 s. 8(1)-(2): primary Class 1 at 8 per cent between the primary threshold £12,570 and the upper earnings limit £50,270, 2 per cent above (annual earnings period); none from pensionable age 66, quoted): employment £12,570 / £12,571 / £50,270 / £50,271; £50,270 at 66
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 12570 } {}).class1 == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 12571 } {}).class1 == 80000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 50270 } {}).class1 == 3016000000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { employment := 50271 } {}).class1 == 3016020000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { age := 66, employment := 50270 } {}).class1 == 0
+-- provenance: statute (SSCBA 1992 s. 15(3ZA): Class 4 at 6 per cent between £12,570 and £50,270, 2 per cent above, quoted): profits £12,570 / £12,571 / £50,270 / £50,271
+#guard (UkTax26.personCalc UkTax26.p2025 {} { trading := 12570 } {}).class4 == 0
+#guard (UkTax26.personCalc UkTax26.p2025 {} { trading := 12571 } {}).class4 == 60000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { trading := 50270 } {}).class4 == 2262000000
+#guard (UkTax26.personCalc UkTax26.p2025 {} { trading := 50271 } {}).class4 == 2262020000
+-- provenance: statute (ITA 2007 ss. 45-46, 2025-26: married couple's allowance £11,270, "reduced by half the excess" of adjusted net income over £37,700, not below the minimum £4,360; relief at 10 per cent, quoted): income £37,700 / £37,702 / £51,518 / £51,520 / £200,000
+#guard UkTax26.mcaReduction UkTax26.p2025 (UkTax26.gbp 37700) == 1127000000
+#guard UkTax26.mcaReduction UkTax26.p2025 (UkTax26.gbp 37702) == 1126900000
+#guard UkTax26.mcaReduction UkTax26.p2025 (UkTax26.gbp 51518) == 436100000
+#guard UkTax26.mcaReduction UkTax26.p2025 (UkTax26.gbp 51520) == 436000000
+#guard UkTax26.mcaReduction UkTax26.p2025 (UkTax26.gbp 200000) == 436000000
+-- B2 statute tests: end

@@ -1,6 +1,7 @@
 import NiGlobal.F2Excise3
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NiGlobal.FamilyIds
 
 namespace NiGlobal.ExcisePeriod
 open Lean TaxKernel TaxKernel.Global
@@ -45,8 +46,8 @@ private def periodNotes (original : CanonGlobal → List String) (g : CanonGloba
     | .error why => some s!"5121 Specific alcohol duty: consumption[{index}] {why}; not computed."
     | .ok _ => none)
 
-def family25 : Family := withPeriod F2Excise3.family25
-def family26 : Family := withPeriod F2Excise3.family26
+def family25 : Family := Family.withFamilyId ( withPeriod F2Excise3.family25) NiGlobal.FamilyIds.fam5121ImpuestoSelectivoAlConsumoAgentF2
+def family26 : Family := Family.withFamilyId ( withPeriod F2Excise3.family26) NiGlobal.FamilyIds.fam5121ImpuestoSelectivoAlConsumoAgentF2
 def notes25 (args : List String) :=
   if (dateArg args).1.isSome then F2Excise3.notes25 else periodNotes F2Excise3.notes25
 def notes26 (args : List String) :=
@@ -55,8 +56,8 @@ def notes26 (args : List String) :=
 private def asOfModel (lawDate : String) (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != F2Excise3.name then family
-      else if model.year == "2026" then F2Excise3.family26 else F2Excise3.family25
+      if (family.id != some NiGlobal.FamilyIds.fam5121ImpuestoSelectivoAlConsumoAgentF2) then family
+      else if model.year == 2026 then F2Excise3.family26 else F2Excise3.family25
     unsupported := fun args g => model.unsupported (("--date=" ++ lawDate) :: args) g }
 
 def datedMain (legacy : List String → IO UInt32) (model : DatedModel) (args : List String) : IO UInt32 :=

@@ -129,7 +129,7 @@ def model : GlobalModel := NoGlobal.Cover.wrapModel 2026 (NoGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NoGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end NoGlobal.Y2026
 

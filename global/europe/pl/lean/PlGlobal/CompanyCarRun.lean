@@ -55,7 +55,7 @@ def wrapYear (year : Int) (m : GlobalModel) : GlobalModel :=
 
 def wrapDated (d : DatedModel) : DatedModel :=
   { base := wrapYear 2025 d.base,
-    years := d.years.map (fun m => wrapYear (m.year.toInt?.getD 2026) m) }
+    years := d.years.map (fun m => wrapYear ((some (m.year : Int)).getD 2026) m) }
 
 /-- PIT Act art. 12 ust. 1, 2a-2c (Dz.U. 2025 poz. 163; Dz.U. 2026 poz. 592),
 SUS Act art. 18 ust. 1, art. 4 pkt 9 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199),

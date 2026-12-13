@@ -65,10 +65,10 @@ def excise : Excise :=
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- TUA All. I, benzina, before the DM 14 maggio 2025 (its premise: 728,40 EUR per 1 000 l). -/
-def petrolTo : ExciseRule := { good := .petrol, name := "Accisa sulla benzina", perUnitNum := 72840, perUnitDen := 100000, validTo := "2025-05-15", statute := "D.Lgs. 504/1995 All. I (benzina 728,40 EUR / 1 000 l, DM 14.5.2025 premessa), to 14.5.2025" }
-def petrolFrom : ExciseRule := { good := .petrol, name := "Accisa sulla benzina", perUnitNum := 71340, perUnitDen := 100000, validFrom := "2025-05-15", statute := "D.Lgs. 504/1995 All. I; DM 14.5.2025 art. 2 c. 1 a) (713,40 EUR / 1 000 l from 15.5.2025)" }
-def dieselTo : ExciseRule := { good := .diesel, name := "Accisa sul gasolio usato come carburante", perUnitNum := 61740, perUnitDen := 100000, validTo := "2025-05-15", statute := "D.Lgs. 504/1995 All. I (gasolio 617,40 EUR / 1 000 l, DM 14.5.2025 premessa), to 14.5.2025" }
-def dieselFrom : ExciseRule := { good := .diesel, name := "Accisa sul gasolio usato come carburante", perUnitNum := 63240, perUnitDen := 100000, validFrom := "2025-05-15", statute := "D.Lgs. 504/1995 All. I; DM 14.5.2025 art. 2 c. 1 b) (632,40 EUR / 1 000 l from 15.5.2025)" }
+def petrolTo : ExciseRule := { good := .petrol, name := "Accisa sulla benzina", perUnitNum := 72840, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 15), statute := "D.Lgs. 504/1995 All. I (benzina 728,40 EUR / 1 000 l, DM 14.5.2025 premessa), to 14.5.2025" }
+def petrolFrom : ExciseRule := { good := .petrol, name := "Accisa sulla benzina", perUnitNum := 71340, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 15), statute := "D.Lgs. 504/1995 All. I; DM 14.5.2025 art. 2 c. 1 a) (713,40 EUR / 1 000 l from 15.5.2025)" }
+def dieselTo : ExciseRule := { good := .diesel, name := "Accisa sul gasolio usato come carburante", perUnitNum := 61740, perUnitDen := 100000, validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 15), statute := "D.Lgs. 504/1995 All. I (gasolio 617,40 EUR / 1 000 l, DM 14.5.2025 premessa), to 14.5.2025" }
+def dieselFrom : ExciseRule := { good := .diesel, name := "Accisa sul gasolio usato come carburante", perUnitNum := 63240, perUnitDen := 100000, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 15), statute := "D.Lgs. 504/1995 All. I; DM 14.5.2025 art. 2 c. 1 b) (632,40 EUR / 1 000 l from 15.5.2025)" }
 def cigarettes : ExciseRule := { good := .cigarettes, name := "Accisa sui tabacchi lavorati (sigarette)", perUnitNum := 2950, perUnitDen := 100000, adValoremBp := 4950, minNum := 90, minDen := 1000, statute := "D.Lgs. 504/1995 art. 39-octies c. 3 (29,50 EUR / 1 000 + 49,50 % of the retail price, All. I c)), c. 10 (at least 90 EUR / 1 000)" }
 /-- TUA39-octies(3),(6)-(10): sum the specific and retail components;
 the overall minimum includes VAT, hence subtract actual retail VAT before comparison.
@@ -85,7 +85,7 @@ def cigaretteNumerator (s : Spend) (overallCents : Int) : Int :=
   max ordinary (max overall absolute)
 
 def cigaretteDue2025 (s : Spend) (x : SpendX) : Int :=
-  match dayOfYear? 2025 x.date with
+  match dayOfYear? 2025 x.date.text with
   | some day => divR .down (cigaretteNumerator s (if day < 31 then 20463 else 20930)) (122 * 100000000)
   | none =>
     -- An undated yearly basket is spread over31Januarydays and334remainingdays,
@@ -201,3 +201,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 414
 
 end ItGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/tua504_akn20250701.txt: "approvato con il decreto legislativo 26 ottobre 1995, n. 504 , e successive modificazioni, sono rideterminate nelle seguenti misure: a) benzina: euro 713,40 per mille litri; b) gasolio usato come", quoted; 713.40 euro per mille litri, benzina): 10,000 litres x 0.7134 = 7,134.0000
+#guard ItGlobal.Consumption.petrolFrom.perUnit { good := .petrol, amount := 0, quantity := 10000000 } == 7134
+-- provenance: statute (law/dlgs504_1995_art39octies_vig20261201_20261211.txt: "o, determinato, per l'anno 2023, in 28 euro per 1.000 sigarette, per l'anno 2024, in 29,30 euro per 1.000 sigarette e, a decorrere dall'anno 2025, in 29,50 euro per 1.000 sigarette; ((133)) b) un", quoted; 29.50 euro per 1.000 sigarette from 2025 (importo fisso)): 10,000 sticks x 0.0295 = 295.0000
+#guard ItGlobal.Consumption.cigarettes.perUnit { good := .cigarettes, amount := 0, quantity := 10000000 } == 295
+-- B4 excise statute tests: end

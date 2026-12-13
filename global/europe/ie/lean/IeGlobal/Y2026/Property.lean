@@ -62,3 +62,17 @@ def notes (g : CanonGlobal) : List String :=
 #guard amount 3000000 0 false true == 95
 #guard amount 3000000 0 true false == 0
 end IeGlobal.Y2026.Property
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): the 19 rows of Revenue's "Valuation bands and basic rates for the valuation period from
+2026 to 2030" (law/revenue_lpt_bands_2026_2030_b8_20261212.html): 240,000 -> 95; 315,000 -> 235; then 333, 428, 523,
+618, 713, 808, 903, 998, 1,094 (bands 3-11, the mid-point x 0.000906 of LPT Act s. 17 (4), law/lpt17_gl_20260507.txt),
+1,272, 1,535, 1,797, 2,060, 2,322, 2,585, 2,847, 3,110 (bands 12-19, s. 17 (5)); the edges 315,000 / 315,001 and
+1,470,000 / 1,470,001 change the charge. -/
+-- provenance: statute (Finance (Local Property Tax) Act 2012 s. 17 as amended by the 2025 Amendment Act s. 8, law/lpt17_gl_20260507.txt; Revenue 2026-2030 table, law/revenue_lpt_bands_2026_2030_b8_20261212.html)
+#guard IeGlobal.Y2026.Property.publishedBands ==
+  [(240000,95),(315000,235),(420000,333),(525000,428),(630000,523),(735000,618),(840000,713),(945000,808),(1050000,903),
+   (1155000,998),(1260000,1094),(1365000,1272),(1470000,1535),(1575000,1797),(1680000,2060),(1785000,2322),(1890000,2585),
+   (1995000,2847),(2100000,3110)]
+#guard [315000, 315001, 1470000, 1470001, 1890000, 1890001].map IeGlobal.Y2026.Property.basic == [235, 333, 1535, 1797, 2585, 2847]
+-- B8 statute tests: end

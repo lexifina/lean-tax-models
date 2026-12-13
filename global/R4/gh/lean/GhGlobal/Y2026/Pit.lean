@@ -126,7 +126,7 @@ def assessable26 (a : Adult) : Int :=
 def adultGross26 (a : Adult) : Int :=
   pos a.wages + pos a.selfEmployment + pos a.pension
 
-def familyReliefEligible26 (c : Canon) : Bool :=
+def familyReliefEligible26 (c : HouseholdLine) : Bool :=
   match c.bool? "ghFamilyReliefEligible" with
   | some b => b
   | none =>
@@ -140,14 +140,14 @@ def familyReliefEligible26 (c : Canon) : Bool :=
               (g1 == 0 && g2 > 0) || (g2 == 0 && g1 > 0)
       depSpouse || c.children.length ≥ 2
 
-def childrenInSchool26 (c : Canon) : Nat :=
+def childrenInSchool26 (c : HouseholdLine) : Nat :=
   let rawCount : Nat :=
     match c.int? "childrenInSchool" with
     | some n => n.toNat
     | none => (c.children.filter (fun ch => ch.age ≥ 4)).length
   min rawCount reliefEducationMax
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (childrenInSchool26 c)
   let hhRelief := (if familyReliefEligible26 c then reliefFamily26 else 0) + reliefEducation26 * inSchool
@@ -195,13 +195,13 @@ def evidence : String :=
 #guard sched.tax Rule.unitDown 50000 = 7682
 #guard sched26.tax Rule.unitDown 50000 = 7754
 #guard (8 * 7682 + 4 * 7754) / 12 = 7706
-def h1 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }] }
+def h1 : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 7706
 #guard (GhTax.country.computeWith [] h1).incomeTax = 7682
 /- Below 5 880 nothing is due in either year; at 7 000 the 2025 table charges 5 % x 1 120 = 56 and the 2026 table 0:
 (8 x 56) / 12 = 37. -/
-def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 7000 }] }
+def h0 : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 7000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = 37
 #guard (GhTax.country.computeWith [] h0).incomeTax = 56
@@ -217,7 +217,7 @@ def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
 #guard (GhTax.person false mieAbove 0).ssnit = 40260
 /- First Schedule para 1 (2): a non-resident with GHS 50 000 of business income pays 25 % = 12 500 (resident: 7 706). -/
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
-def h1NR : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }], raw := rawNR }
+def h1NR : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 50000 }], raw := rawNR }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1NR).incomeTax = 12500
 
@@ -231,7 +231,7 @@ At wages GHS 36,000 (SSNIT 1,980, assessable 34,020, 17.5% marginal rate in both
 - married single-earner (either spouse order): responsibility relief 1,200 -> tax drops 210 to 4,387
 - explicit overrides (`childrenInSchool: 0`, `ghFamilyReliefEligible: false`): relief 0 -> tax 4,597
 - 2025 key unchanged (4,642 for 0 or 3 children). -/
-def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Json.null) : Canon :=
+def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Json.null) : HouseholdLine :=
   { id := "w36", year := 2026, married := married, adults := [{ age := 35, wages := 36000 }], children := ch, raw := raw }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] (hW36 [])).incomeTax = 4597
@@ -239,8 +239,8 @@ def hW36 (ch : List Child) (married : Bool := false) (raw : Lean.Json := Lean.Js
 #guard (k26.computeWith [] (hW36 [{ age := 8 }, { age := 10 }])).incomeTax = 4177
 #guard (k26.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4072
 #guard (k26.computeWith [] (hW36 [{ age := 4 }, { age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4072
-def hM1 : Canon := { id := "m1", year := 2026, married := true, adults := [{ age := 35, wages := 36000 }, { age := 33, wages := 0 }] }
-def hM2 : Canon := { id := "m2", year := 2026, married := true, adults := [{ age := 33, wages := 0 }, { age := 35, wages := 36000 }] }
+def hM1 : HouseholdLine := { id := "m1", year := 2026, married := true, adults := [{ age := 35, wages := 36000 }, { age := 33, wages := 0 }] }
+def hM2 : HouseholdLine := { id := "m2", year := 2026, married := true, adults := [{ age := 33, wages := 0 }, { age := 35, wages := 36000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hM1).incomeTax = 4387
 #guard (k26.computeWith [] hM2).incomeTax = 4387
@@ -251,3 +251,26 @@ def rawNoRelief : Lean.Json := Lean.Json.mkObj [("childrenInSchool", Lean.toJson
 #guard (GhTax.country.computeWith [] (hW36 [{ age := 6 }, { age := 9 }, { age := 12 }])).incomeTax = 4642
 
 end GhGlobal.Y2026.Pit
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): 2026 PIT path, by hand. Act 766 s. 3 (1) 5.5 % worker contribution on monthly salary
+capped at the 2026 MIE GHS 69,000 (12 x 69,000 = 828,000 a year): wages 840,000 -> 5.5 % x 828,000 = 45,540;
+assessable / chargeable 840,000 - 45,540 = 794,460; a non-resident (First Schedule para 1 (2), Act 1094 s. 13) pays 25 %
+= 198,615. Act 896 s. 2 (2), 17 (4): business income is chargeable as it stands (no SSNIT): 50,000 and 7,000; wages
+36,000 -> SSNIT 1,980, chargeable 34,020. Fifth Schedule para 1 (c) old-age relief GH¢1,500 at 60 and above, claimed:
+a couple each on wages 36,000 (no family relief: both earn, no children), the second adult aged 60 -> adult 1 4,597
+(as at 36,000 alone) + adult 2 on 32,520: 2025 bands 66 + 156 + 17.5 % x 23,760 = 4,380, 2026 bands 48 + 120 + 17.5 %
+x 23,304 = 4,246.2 -> 4,246, (8 x 4,380 + 4 x 4,246) / 12 = 4,335 -> 8,932; aged 59: 2 x 4,597 = 9,194. -/
+-- provenance: statute (Act 766 s. 3 (1), SSNIT notice 13.1.2026 MIE 69,000; Act 896 s. 2 (2), s. 51, Fifth Schedule para 1 (c), First Schedule para 1 (2), via anchor anchor_GhGlobal_Y2026_Pit_sched26 / anchor_GhGlobal_Y2026_Pit_mie26; old-age relief GH¢1,500 at "60 years of age and above": law/gh_gra_personal_tax_relief_page_2026-11-26.html)
+#guard GhGlobal.Y2026.Pit.assessable26 { age := 40, wages := 840000 } == 794460
+#guard (GhGlobal.Y2026.Pit.personNR26 { age := 40, wages := 840000 }).tax == 198615
+#guard (GhGlobal.Y2026.Pit.personNR26 { age := 40, wages := 840000 }).ssnit == 45540
+#guard (GhGlobal.Y2026.Pit.person26 false GhGlobal.Y2026.Pit.mieAbove 0).chargeable == 794460
+#guard GhGlobal.Y2026.Pit.h1.adults.map (fun a => (GhGlobal.Y2026.Pit.person26 false a 0).chargeable) == [50000]
+#guard GhGlobal.Y2026.Pit.h1NR.adults.map (fun a => (GhGlobal.Y2026.Pit.personNR26 a).chargeable) == [50000]
+#guard GhGlobal.Y2026.Pit.h0.adults.map (fun a => (GhGlobal.Y2026.Pit.person26 false a 0).chargeable) == [7000]
+#guard (GhGlobal.Y2026.Pit.hW36 []).adults.map (fun a => (GhGlobal.Y2026.Pit.person26 false a 0).chargeable) == [34020]
+#guard (GhGlobal.Y2026.Pit.k26.computeWith [] { id := "a60", married := true, adults := [{ age := 40, wages := 36000 }, { age := 60, wages := 36000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [], Lean.Json.mkObj [("ghAgedReliefClaimed", Lean.Json.bool true)]])] }).incomeTax == 8932
+#guard (GhGlobal.Y2026.Pit.k26.computeWith [] { id := "a59", married := true, adults := [{ age := 40, wages := 36000 }, { age := 59, wages := 36000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [], Lean.Json.mkObj [("ghAgedReliefClaimed", Lean.Json.bool true)]])] }).incomeTax == 9194
+#guard (GhGlobal.Y2026.Pit.k26.computeWith [] { id := "b60", married := true, adults := [{ age := 60, wages := 36000 }, { age := 40, wages := 36000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("ghAgedReliefClaimed", Lean.Json.bool true)], Lean.Json.mkObj []])] }).incomeTax == 8932
+-- B8 statute tests: end

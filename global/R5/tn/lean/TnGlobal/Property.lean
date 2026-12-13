@@ -37,6 +37,9 @@ def refPriceMax (area : Int) : Int :=
 def tibRateBp (services : Int) : Int :=
   if services ≤ 0 then 1200 else if services ≤ 2 then 800 else if services ≤ 4 then 1000 else if services ≤ 6 then 1200 else 1400
 
+/-- CFL art. 33 (cfl l.877): TNB « 0,3 pour-cent de la valeur vénale », in bp. -/
+def tnbRateBp : Int := 30
+
 /-- TIB in dinars (down): 2 % × reference price × covered area × rate. -/
 def tib (area services : Int) : Int :=
   divR .down (200 * refPriceMax area * pos area * tibRateBp services) (BP * BP)
@@ -55,7 +58,7 @@ def property : Family :=
             (event := s!"property {i + 1}") (level := .local)
             (statute := s!"Code de la fiscalité locale art. 2, 4, 5 (2 % of {refPriceMax ar} dinars/m², décret 2017-397 maximum; rate {tibRateBp sv / 100} %)"))
         else if a.kind == .land then
-          some (charge .propertyRecurrent "Taxe sur les terrains non bâtis" a.statutoryValue pos (fun b => divR .down (30 * b) BP)
+          some (charge .propertyRecurrent "Taxe sur les terrains non bâtis" a.statutoryValue pos (fun b => divR .down (tnbRateBp * b) BP)
             (event := s!"land {i + 1}") (level := .local) (statute := "Code de la fiscalité locale art. 33 (0,3 % of market value)"))
         else none }
 
@@ -69,5 +72,13 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
 #guard tib 120 0 == 68      -- 2 % × 238 × 120 × 12 % = 68,544
 #guard tib 90 2 == 25       -- 2 % × 178 × 90 × 8 % = 25,632
 #guard tib 500 7 == 498     -- 2 % × 356 × 500 × 14 % = 498,4
+
+-- O3C literal pins: begin
+-- provenance: statute (Décret 2017-397 art. 1 maxima 178/238/297/356 D/m² for ≤100, 100-200, 200-400, >400 m²; CFL art. 5-I, cfl l.400-404: 8 % ≤2 services, 10 % 3-4, 12 % 5-6, 14 % more; 12 % default when not given)
+#guard [100, 101, 200, 201, 400, 401].map refPriceMax == [178, 238, 238, 297, 297, 356]
+#guard [0, 1, 2, 3, 4, 5, 6, 7].map tibRateBp == [1200, 800, 800, 1000, 1000, 1200, 1200, 1400]
+-- provenance: statute (CFL art. 33, cfl l.877: « 0,3 pour-cent de la valeur vénale »)
+#guard tnbRateBp = 30
+-- O3C literal pins: end
 
 end TnGlobal

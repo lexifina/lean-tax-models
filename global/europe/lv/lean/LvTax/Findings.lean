@@ -17,7 +17,7 @@ def burdenP (p : Person) (rel : Int) : Int := (personRes p rel).taxes + (personR
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F1: the self-employed minimum-wage notch (VSAOI 14.1 pants): one more euro of profit at 8 880 euro a year
 (740 a month) costs between 1 390 and 1 400 euro of VSAOI net of IIN.
-Rests on model parameters `capitalRate`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner`, `maxObject2224` (+11 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_seFullRate`, `anchor_LvTax_sePensionRate`, `anchor_LvTax_minWage`, `anchor_LvTax_eeRate` (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f1_se_notch :
     139000 ≤ burdenP { se := eur 8880 } 0 - burdenP { se := eur 8879 } 0 ∧
     burdenP { se := eur 8880 } 0 - burdenP { se := eur 8879 } 0 ≤ 140000 := by decide
@@ -25,35 +25,35 @@ theorem f1_se_notch :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F2: the same 12 000 euro profit received in one month instead of twelve saves more than 1 270 euro (the
 31,07 % rate on the minimum wage is charged per month with income at or above it).
-Rests on model parameters `capitalRate`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner`, `maxObject2224` (+11 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_seFullRate`, `anchor_LvTax_sePensionRate`, `anchor_LvTax_minWage`, `anchor_LvTax_eeRate` (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f2_se_months : burdenP { se := eur 12000, seMonths := 12 } 0 - burdenP { se := eur 12000, seMonths := 1 } 0 ≥ 127000 := by
   decide
 
 /-- F3: the non-working spouse relief (13. panta 1. daļas 1. punkts l)): a spouse at home with a child under 3
 earns one euro; the family's income tax rises by 765 euro (3 000 × 25,5 %). -/
-def f3Hh (sw : Int) (married : Bool) : Canon :=
+def f3Hh (sw : Int) (married : Bool) : HouseholdLine :=
   { id := "f3", married := married, adults := [{ wages := 21321 }, { wages := sw }], children := [{ age := 1 }] }
-def hhTax (c : Canon) : Int := totalTaxes (splitRes c (bestJ c))
+def hhTax (c : HouseholdLine) : Int := totalTaxes (splitRes c (bestJ c))
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-/-- Rests on model parameters `capitalRate`, `depMonth`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner` (+12 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+/-- Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_eeRate`, `anchor_LvTax_depMonth` (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f3_spouse_notch : hhTax (f3Hh 1 true) - hhTax (f3Hh 0 true) = 76500 := by decide
 /-- F3 (marriage): the same couple unmarried pays the same 765 euro more ("laulāto").
-Rests on model parameters `capitalRate`, `depMonth`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner` (+12 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_eeRate`, `anchor_LvTax_depMonth` (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f3_marriage_bonus : hhTax (f3Hh 0 false) - hhTax (f3Hh 0 true) = 76500 := by decide
 
 /-- F4: three children's reliefs claimed by the parent earning 7 000 euro instead of the one earning 30 000 lose
 more than 2 250 euro a year (the reliefs are not transferable once claimed in the tax book). -/
-def f4Hh : Canon :=
+def f4Hh : HouseholdLine :=
   { id := "f4", married := true, adults := [{ wages := 7000 }, { wages := 30000 }],
     children := [{ age := 5 }, { age := 6 }, { age := 7 }] }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-/-- Rests on model parameters `capitalRate`, `depMonth`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner` (+12 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+/-- Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_eeRate`, `anchor_LvTax_depMonth` (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f4_allocation : totalTaxes (splitRes f4Hh 3) - hhTax f4Hh ≥ 225000 := by decide
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F5: a payment costing 50 000 euro: as wages (40 456 euro + 23,59 % employer VSAOI) the state takes more than
 21 400 euro; as an author's royalty (PN 164, 25 %) 12 500 euro.
-Rests on model parameters `capitalRate`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner`, `maxObject2224` (+11 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text (2025): `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate`, `anchor_LvTax_eeRate`, `anchor_LvTax_royaltyRate` (the employer's 23,59 % in the 50 000 € framing is the statement's own figure) (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f5_royalty_vs_wage :
     (eur 50000 - eur 40456) + burdenP { wages := eur 40456 } 0 ≥ 2140000 ∧
     burdenP { se := eur 50000, regime := 2 } 0 = 1250000 := by decide
@@ -61,7 +61,7 @@ theorem f5_royalty_vs_wage :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F6: own company, whole profit distributed: 20 % CIT on the gross-up (UIN 3(1), 4(9)) and no IIN on the dividend
 up to 200 000 euro (9. panta 1. daļas 2.1 punkts); above it only the 3 % additional rate (15.1 pants); checked at 160 000 and 250 000 euro.
-Rests on model parameters `capitalRate`, `donationCap`, `donationPct`, `eeRate`, `eeRatePensioner`, `maxObject2224` (+11 more), not yet anchored in the in-force text; anchored: `anchor_LvTax_iinSched`, `anchor_LvTax_maxObject`, `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text (2025): `anchor_LvTax_surtax_2025` (9. panta 1. daļas 2.1 punkts: dividends taxed at the company are exempt; 15.1 pants base includes them) (2025 texts: IIN and VSAOI likumi.lv redactions of 1.7.2025, MK 786 and MK 656 in their 2025 redactions; donation, pension-premium, pensioner and micro-enterprise parameters act on zero amounts or other cases). Checked by hand, A19. -/
 theorem f6_dividends : burdenP { divs := eur 160000 } 0 = 0 ∧ (personRes { divs := eur 250000 } 0).surtax = 150000 := by
   decide
 
@@ -83,7 +83,8 @@ theorem f8_vid_reading : iinTicks (eur 18000) (eur 110000) - iinSched.ticks (eur
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F10: 12. panta 1. daļa (2025 text) says 570 euro a month; the 2025 amount is 510 (PN 197). Read alone, the
 article overstates the year's minimum by 720 euro, worth 183,60 euro of tax.
-Rests on model parameters `ntmMonth`, not yet anchored in the in-force text; anchored: `anchor_LvTax_wageRate`. -/
+Inputs anchored in the in-force text: `anchor_LvTax_ntmMonth_2025`, `anchor_LvTax_wageRate` (the 570 in the statement is the figure 12. panta
+1. daļa prints in the same saved text, law/iin_2026-07-01.txt: "Mēneša neapliekamais minimums ir 570 euro mēnesī"). -/
 theorem f10_ntm_text : 12 * (eur 570 - ntmMonth) = 72000 ∧ cents (wageRate * 72000) = 18360 := by decide
 
 end LvTax

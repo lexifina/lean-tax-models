@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -500,20 +505,20 @@ def arCat (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (a : Jso
   rows.find? (fun r => decide (TaxKernel.K.«businessRevenue».int a ≤ r.1))
 
 def arRules (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src : String) : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
     statute := "Ley de Impuesto a las Ganancias (t.o. 2019) art. 82: son ganancias de cuarta categoría las del trabajo personal en relación de dependencia, y las compensaciones en dinero y en especie; el valor de las acciones recibidas del empleador menos lo pagado por ellas tributa por la escala del art. 94, no por el impuesto cedular del art. 98 (aportes y contribuciones sobre el beneficio: no computados)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) arts. 53 y 82 (rentas de actividades por cuenta propia: ingresos menos gastos)",
     taxable := fun a _ => if (arCat tab svcMax a).isSome then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Monotributo: impuesto integrado",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Monotributo: impuesto integrado",
     statute := "Ley 24.977 Anexo (Régimen Simplificado para Pequeños Contribuyentes) arts. 2, 6, 8 y 11 (categoría por ingresos brutos anuales; impuesto integrado mensual que sustituye el impuesto a las ganancias y el IVA); " ++ src,
     taxable := fun a _ => match arCat tab svcMax a with
       | some r => 12 * (if TaxKernel.K.«businessActivity».str a == "goods" then r.2.2.1 else r.2.1)
       | none => 0,
     acts := [.levy .pit .entity .central "Impuesto integrado (Monotributo)" 10000] },
-  { key := "businessRevenue", who := .adult, name := "Monotributo: aportes al SIPA y a la obra social",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Monotributo: aportes al SIPA y a la obra social",
     statute := "Ley 24.977 Anexo art. 39 (aportes mensuales al SIPA y al Sistema Nacional del Seguro de Salud); " ++ src,
     taxable := fun a _ => match arCat tab svcMax a with
       | some r => 12 * (r.2.2.2.1 + r.2.2.2.2)
@@ -521,13 +526,13 @@ def arRules (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src :
     acts := [.levy .sscSelf .entity .social "Aportes SIPA y obra social (Monotributo)" 10000] } ]
 
 def arBase : List Rule := [
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Impuesto cedular sobre la enajenación de acciones y participaciones sociales",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«ownCompanyShareGain», who := .adult, name := "Impuesto cedular sobre la enajenación de acciones y participaciones sociales",
     statute := "Ley de Impuesto a las Ganancias (t.o. 2019) art. 98 inciso c) (ganancia neta de fuente argentina de las personas humanas por la enajenación de acciones, cuotas y participaciones sociales que no cotizan en bolsas o mercados autorizados: 15 %)",
     taxable := fun a _ => pos (TaxKernel.K.«ownCompanyShareGain».int a),
     acts := [.flat "Impuesto cedular 15 % (enajenación de acciones, art. 98 c)" 1500] } ]
@@ -540,20 +545,20 @@ def arCatCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (a 
   rows.find? (fun r => decide (TaxKernel.K.«businessRevenue».int a * 100 ≤ r.1))
 
 def arRulesCents (tab : List (Int × Int × Int × Int × Int)) (svcMax : Nat) (src : String) : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Ganancias: acciones o participaciones recibidas del empleador",
     statute := "Ley de Impuesto a las Ganancias (t.o. 2019) art. 82: son ganancias de cuarta categoría las del trabajo personal en relación de dependencia, y las compensaciones en dinero y en especie; el valor de las acciones recibidas del empleador menos lo pagado por ellas tributa por la escala del art. 94, no por el impuesto cedular del art. 98 (aportes y contribuciones sobre el beneficio: no computados)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Ganancias: rentas de actividades por cuenta propia (régimen general)",
     statute := "Ley 20.628 de Impuesto a las Ganancias (t.o. 2019) arts. 53 y 82 (rentas de actividades por cuenta propia: ingresos menos gastos)",
     taxable := fun a _ => if (arCatCents tab svcMax a).isSome then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Monotributo: impuesto integrado",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Monotributo: impuesto integrado",
     statute := "Ley 24.977 Anexo (Régimen Simplificado para Pequeños Contribuyentes, texto según Ley 27.743 art. 86) arts. 2, 6, 8 y 11 (categorías A a K para locaciones/servicios y venta de cosas muebles); " ++ src,
     taxable := fun a _ => match arCatCents tab svcMax a with
       | some r => TaxKernel.divR .halfUp (12 * (if TaxKernel.K.«businessActivity».str a == "goods" then r.2.2.1 else r.2.1)) 100
       | none => 0,
     acts := [.levy .pit .entity .central "Impuesto integrado (Monotributo)" 10000] },
-  { key := "businessRevenue", who := .adult, name := "Monotributo: aportes al SIPA y a la obra social",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Monotributo: aportes al SIPA y a la obra social",
     statute := "Ley 24.977 Anexo art. 39 (aportes mensuales al SIPA y al Sistema Nacional del Seguro de Salud); " ++ src,
     taxable := fun a _ => match arCatCents tab svcMax a with
       | some r => TaxKernel.divR .halfUp (12 * (r.2.2.2.1 + r.2.2.2.2)) 100

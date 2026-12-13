@@ -7,13 +7,19 @@ Prélèvement libératoire sur les plus-values immobilières des personnes physi
 namespace KmGlobal
 open TaxKernel TaxKernel.Global
 
+/-- CGI 2023 art. 115: « un prélèvement libératoire au taux de 20 % » (bp). -/
+def pvImmBp : Int := 2000
+
 def pvImm : Family :=
-  R4.gainsFamily "Prélèvement libératoire sur les plus-values immobilières des personnes physiques (20 %)" 2000 [.home, .realEstate, .land] "CGI 2022 (updated to 1 January 2022) art. 77 2°, 115 (LF 2024 OCR pp. 1-60 held; LF 2023 and 2025 not held)"
+  R4.gainsFamily "Prélèvement libératoire sur les plus-values immobilières des personnes physiques (20 %)" pvImmBp [.home, .realEstate, .land] "CGI 2022 (updated to 1 January 2022) art. 77 2°, 115 (LF 2024 OCR pp. 1-60 held; LF 2023 and 2025 not held)"
 
 def pvImmT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 5000000, cost := 3000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((pvImm.run [] pvImmT []).map (·.due)) == [400000]
 
+def pvImmT2 : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 5345670, cost := 3000000 }] }
+-- provenance: statute (CGI 2023 art. 115 'prélèvement libératoire au taux de 20 %': gain 2 345 670 x 20 % = 469 134)
+#guard ((pvImm.run [] pvImmT2 []).map (·.due)) == [469134]
 def capitalNotes (g : CanonGlobal) : List String :=
   []
 

@@ -30,19 +30,19 @@ open TaxKernel TaxKernel.Global
 /-- Nonresident noncitizens are an explicit exception to ordinary household treatment. -/
 def limitedRecipient (g : CanonGlobal) (p : Nat) : Bool :=
   let facts := adultNationality g p
-  facts.resident == some false && facts.national? "BT" == some false
+  facts.resident == some false && facts.national? (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.BT) == some false
 
 /-- A stated nonresident without citizenship facts has no determined capital regime. -/
 def unresolvedRecipient (g : CanonGlobal) (p : Nat) : Bool :=
   let facts := adultNationality g p
-  facts.resident == some false && (facts.national? "BT").isNone
+  facts.resident == some false && (facts.national? (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.BT)).isNone
 
 def recordSum (g : CanonGlobal) (kind : IncomeKind) (p : Nat) : Int :=
   isum ((g.incomes.filter fun i => i.kind == kind && !i.foreign && i.person == p).map (·.amount))
 
 /-- MF routes rent records into PIT. Use that same rent total when evaluating the
 dividend increment, so its progressive band and deduction limits include routed rent. -/
-def householdWithRent (g : CanonGlobal) : Canon :=
+def householdWithRent (g : CanonGlobal) : HouseholdLine :=
   let rent := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
   { g.household with rentalIncome := g.household.rentalIncome + rent }
 
@@ -82,7 +82,7 @@ def interestCharges (g : CanonGlobal) : List Charge :=
   ((g.incomes.zipIdx.filter fun (i, k) => i.kind == .interest && !i.foreign &&
       i.person < g.household.adults.length && limitedRecipient g i.person && recordBank g k).map fun (i, k) =>
     charge .pit "Final tax on nonresident interest (5 %)" i.amount pos (fun b => divR .down (500 * b) BP)
-      (event := s!"income {k + 1}") (statute := "ITA 2001 Part IV ss.14.1-14.2 (financial institution; nonresident noncitizen)"))
+      (event := s!"income {k + 1}") (record := some k) (statute := "ITA 2001 Part IV ss.14.1-14.2 (financial institution; nonresident noncitizen)"))
   ++ (g.household.adults.zipIdx.filterMap fun (_, p) =>
     let amount := BtTax.share2025 g.household g.household.interest p
     if amount <= 0 || !limitedRecipient g p || !aggregateBank g then none else

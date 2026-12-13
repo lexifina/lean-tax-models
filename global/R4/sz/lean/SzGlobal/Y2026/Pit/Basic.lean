@@ -53,8 +53,12 @@ theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 #guard [(100000, 20000), (150000, 32500), (200000, 47500)].all fun (t, b) => sched.ticks t = b * BP
 
 -- Y2026 (builder B16): LN 5 of 2025 reg. 2 (1) (b)-(c): E4,300 a month in 2026, E4,600 in 2027
+-- LN 5 of 2025 reg. 2 (1) (b): "Four Thousand Three Hundred Emalangeni (E4,300.00) or less during any calendar month for 2026"
+def enpfCapMonth26 : Int := 4300
+-- LN 5 of 2025 reg. 2 (1) (c): E4,600 a month for 2027 (Fund notice "E460 = 230:230 on E4 600")
+def enpfCapMonth27 : Int := 4600
 /-- ENPF employee 5 % on wages up to E4,300 a month (Jul-Dec 2026) and E4,600 (Jan-Jun 2027). -/
-def enpf : Contribution := Contribution.flatCapped "ENPF" 500 (6 * 4300 + 6 * 4600)
+def enpf : Contribution := Contribution.flatCapped "ENPF" 500 (6 * enpfCapMonth26 + 6 * enpfCapMonth27)
 
 -- provenance: property (well-formedness of the parameter record)
 theorem enpf_valid : TaxKernel.Contribution.wf enpf = true := by decide
@@ -70,7 +74,7 @@ months capped at 4,000 and six at 4,300: 5 % x (6 x min (w / 12, 4,000) + 6 x mi
 only at or below 48,000 and at or above 51,600; between them it overstates the contribution (49,800: 2,490 against
 2,445). Input `"szEnpfAnnualCap": true` restores the pre-review annual cap. -/
 -- Y2026: six months capped at E4,300 (E51,600 a year) and six at E4,600 (E55,200 a year)
-def enpfMonthly (w : Int) : Int := divR .down (500 * (min (pos w) 51600 + min (pos w) 55200)) (2 * BP)
+def enpfMonthly (w : Int) : Int := divR .down (500 * (min (pos w) (12 * enpfCapMonth26) + min (pos w) (12 * enpfCapMonth27))) (2 * BP)
 
 -- Y2026
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -87,8 +91,16 @@ def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos 
 /- ERS page: "The rates are applicable on the amount exceeding E41 000" = 8 200 / 20 %. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax 40 41000 = 0 ∧ personTax 40 41010 > 0
+-- provenance: statute (ITO 1975 Third Schedule Part II as replaced by Act 20 of 2023 s. 39, law/sz_IncomeTaxAmendmentAct2023.ocr.txt:
+-- "200 000 ... 47 500+ 33% of taxable income in excess of 200 000"; rebate E8 200, plus E2 700 for a person over 60 (Part I).
+-- Taxable income 234 567: 47 500 + 33 % x 34 567 = 47 500 + 11 407.11 = 58 907 (down); minus 8 200 = 50 707 (age 60);
+-- age 61: 50 707 - 2 700 = 48 007. Pins the top-band start 200 000, the rate 33 %, the age 60 and the E2 700.)
+#guard personTax 60 234567 = 50707 ∧ personTax 61 234567 = 48007
+-- provenance: statute (LN 5 of 2025 reg. 2 (1) (b)-(c), law/sz_enpf_notice_LN5_2025.txt: E4 300 a month in 2026, E4 600 in 2027;
+-- wages 53 457 a year: 5 % x (min (53 457, 51 600) + min (53 457, 55 200)) / 2 = 5 % x 105 057 / 2 = 2 626.43 -> 2 626)
+#guard enpfMonthly 53457 = 2626 ∧ enpfCapMonth26 = 4300 ∧ enpfCapMonth27 = 4600
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let w5 := (c.bool? "w5Contrib").getD true

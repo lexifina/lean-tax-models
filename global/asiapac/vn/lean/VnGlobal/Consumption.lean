@@ -1,3 +1,4 @@
+import VnGlobal.Sub
 import VnGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -56,7 +57,7 @@ def vatStatuteH1 : String := "Luật Thuế GTGT 13/2008/QH12 (as amended); Ngh�
 /-- Kernel 2.1 `DatedVat`: Law 13/2008 with Resolution 174/2024 to 30 June 2025, Law 48/2024 with Resolution 204/2025 from
 1 July 2025. Hand-edited: do not regenerate from `tools/specs/VN_cons.py`. -/
 def vnVat : DatedVat :=
-  { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := "2025-07-01", vat := vat, statute := vatStatute }] }
+  { periods := [{ vat := vatH1, statute := vatStatuteH1 }, { start := some (TaxKernel.Global.CalDay.ymd 2025 7 1), vat := vat, statute := vatStatute }] }
 
 /-- Law48/2024/QH15 arts5/9/11/12/18; Resolution204/2025 and Decree174/2025art1.
 Official2024Act: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf
@@ -91,7 +92,7 @@ def vnRate (gd : Good) (sub : String) : Option Int :=
   | _,_ => none
 
 def vnScopedStatute : String := "Law48/2024arts5/9/11/12/18;Decree174/2025art1: explicitJuly-December2025products and accountingmethod; https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf ; https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45374/57334-1-2025895-896174-2025-nd-cp.pdf"
-def vnBasketActive (g : CanonGlobal) : Bool := (consumptionX g).any fun (_,x) => x.sub.startsWith "vn"
+def vnBasketActive (g : CanonGlobal) : Bool := (consumptionX g).any fun (_,x) => VnGlobal.VnScope.ofText x.sub == .scoped
 def vnRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def vnBusinessActive (g : CanonGlobal) : Bool := (vnRegime g).startsWith "vn"
 
@@ -107,8 +108,8 @@ def vnH1SingleRentReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .rent && (x.sub == "vnSocialHousing" || x.sub == "vnOrdinaryRealEstate") &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .rent && (VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnSocialHousing» || VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnOrdinaryRealEstate») &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- Amended Law 13/2008 art. 8(3) keeps 10% on residual supplies;
 Decree 180/2024 art. 1(1)(a) excludes metal products from the temporary 8% reduction.
@@ -121,13 +122,13 @@ def vnH1SingleMetalReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .other && x.sub == "vnMetalProduct" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .other && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnMetalProduct» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- Amended Law 13/2008 art. 5(7), art. 8(3) and Decree 180/2024 art. 1(1)(a):
 ordinary nonlife insurance outside the listed exemptions keeps 10% in H1 2025. -/
 def vnNonlifeOrdinaryActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .insurance && x.sub == "vnNonlifeOrdinary"
+  (consumptionX g).any fun (s, x) => s.good == .insurance && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnNonlifeOrdinary»
 
 def vnH1SingleNonlifeReady (g : CanonGlobal) : Bool :=
   let d := TaxKernel.K.«date».str g.raw
@@ -137,13 +138,13 @@ def vnH1SingleNonlifeReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .insurance && x.sub == "vnNonlifeOrdinary" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .insurance && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnNonlifeOrdinary» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- Amended Law 13/2008 art. 5(15) excludes the domestic publishing or
 distribution of a declared textbook from VAT in the first half of 2025. -/
 def vnTextbookActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .books && x.sub == "vnTextbook"
+  (consumptionX g).any fun (s, x) => s.good == .books && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnTextbook»
 
 def vnH1SingleTextbookReady (g : CanonGlobal) : Bool :=
   let d := TaxKernel.K.«date».str g.raw
@@ -153,13 +154,13 @@ def vnH1SingleTextbookReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .books && x.sub == "vnTextbook" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .books && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnTextbook» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- Circular 219/2013 art. 10(1) places bottled drinking water outside the
 clean-water 5% class; Decree 180/2024 art. 1 gives eligible supplies 8% in H1 2025. -/
 def vnBottledWaterActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .water && x.sub == "vnBottledWaterEligible"
+  (consumptionX g).any fun (s, x) => s.good == .water && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnBottledWaterEligible»
 
 def vnH1SingleBottledReady (g : CanonGlobal) : Bool :=
   let d := TaxKernel.K.«date».str g.raw
@@ -169,14 +170,14 @@ def vnH1SingleBottledReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .water && x.sub == "vnBottledWaterEligible" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .water && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnBottledWaterEligible» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- `vnFarmerUnprocessed` declares the original producer selling their own
 crop/livestock/fish product without processing beyond ordinary preliminary steps.
 Amended Law 13/2008 art. 5(1) excludes this declared supply in H1 2025. -/
 def vnFarmerOwnProductionActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .food && x.sub == "vnFarmerUnprocessed"
+  (consumptionX g).any fun (s, x) => s.good == .food && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnFarmerUnprocessed»
 
 def vnH1SingleFarmerReady (g : CanonGlobal) : Bool :=
   let d := TaxKernel.K.«date».str g.raw
@@ -186,13 +187,13 @@ def vnH1SingleFarmerReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .food && x.sub == "vnFarmerUnprocessed" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .food && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnFarmerUnprocessed» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- `vnNewspaper` declares publishing or distribution of a listed newspaper.
 Amended Law 13/2008 art. 5(15) excludes this supply in H1 2025. -/
 def vnNewspaperActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .newspapers && x.sub == "vnNewspaper"
+  (consumptionX g).any fun (s, x) => s.good == .newspapers && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnNewspaper»
 
 def vnH1SingleNewspaperReady (g : CanonGlobal) : Bool :=
   let d := TaxKernel.K.«date».str g.raw
@@ -202,8 +203,8 @@ def vnH1SingleNewspaperReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .newspapers && x.sub == "vnNewspaper" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .newspapers && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnNewspaper» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 /-- Amended Law 13/2008 art. 8(2)(a): declared clean water for production
 or domestic use is in the 5% VAT class in the first half of 2025. -/
@@ -215,14 +216,14 @@ def vnH1SingleCleanWaterReady (g : CanonGlobal) : Bool :=
       | none => false)
   g.year == 2025 && dateReady && (consumptionX g).length == 1 &&
     (consumptionX g).all (fun (s, x) =>
-      s.good == .water && x.sub == "vnCleanWater" &&
-      s.amount >= 0 && !x.imported && (x.date == "" || x.date == d))
+      s.good == .water && VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.«vnCleanWater» &&
+      s.amount >= 0 && !x.imported && (x.date.text == TaxKernel.Global.DateIn.absent.text || x.date.text == d))
 
 def vnBasketReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (vnH1SingleRentReady g || vnH1SingleMetalReady g || vnH1SingleNonlifeReady g || vnH1SingleTextbookReady g || vnH1SingleBottledReady g || vnH1SingleFarmerReady g || vnH1SingleNewspaperReady g || vnH1SingleCleanWaterReady g ||
     (vnDate (TaxKernel.K.«date».str g.raw) &&
       (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported
-        && (x.date == "" || vnDate x.date) && (vnRate s.good x.sub).isSome)))
+        && (x.date == TaxKernel.Global.DateIn.absent || vnDate x.date.text) && (vnRate s.good x.sub).isSome)))
 
 def vnBasket (g : CanonGlobal) : List Charge :=
   if !vnBasketActive g || g.consumption.isEmpty || !vnBasketReady g then [] else
@@ -230,7 +231,7 @@ def vnBasket (g : CanonGlobal) : List Charge :=
     let bp := (vnRate s.good x.sub).getD 0
     divR .down (s.amount*bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := if vnH1SingleRentReady g then
       "Luật Thuế giá trị gia tăng 13/2008/QH12 (01/VBHN-VPQH 2016) Điều 8 khoản 2 điểm q, khoản 3; Nghị định 180/2024/NĐ-CP Điều 1(1)(a)"
       else if vnH1SingleMetalReady g then
@@ -289,13 +290,13 @@ def vnBusiness (g : CanonGlobal) : List Charge :=
       divR .down (TaxKernel.K.«vatDirectRevenueBeforeReduction».int co 0 * reduced) BP
     else isum ((g.company.sales.zip (vnRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := vnScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := vnScopedStatute)]
 
 def vnQualifiedFamily : Family :=
   { name := "5111 Thuế giá trị gia tăng (two periods)", covers := [.vat], run := fun opts g ctx =>
     let legacy := (vnVat.family "Thuế giá trị gia tăng (two periods)").run opts g ctx
-    (legacy.filter fun ch => !(ch.event == "basket" && vnBasketActive g)
-      && !(ch.event == "supplies" && vnBusinessActive g)) ++ vnBasket g ++ vnBusiness g }
+    (legacy.filter fun ch => !(ch.isEvent .basket && vnBasketActive g)
+      && !(ch.isEvent .supplies && vnBusinessActive g)) ++ vnBasket g ++ vnBusiness g }
 
 /-! ## R3 session 9: SCT and EPT (5121), grade A
 **Thuế tiêu thụ đặc biệt**: Luật 27/2008/QH12 as amended by Laws 70/2014, 71/2014, 106/2016, 03/2022 (official consolidation
@@ -331,7 +332,7 @@ def sctRules : List ExciseRule :=
 def sctCharge (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Charge :=
   let sx := e.scaled year s x
   charge .excise e.name sx.1.amount (fun _ => e.value sx.1 sx.2) (fun _ => e.adValorem sx.1 sx.2)
-    (event := if x.sub == "" then s.good.name else x.sub) (bearer := .consumer) (statute := e.statute)
+    (event := if VnGlobal.VnSub.ofText x.sub == VnGlobal.VnSub.unstated then s.good.name else x.sub) (bearer := .consumer) (statute := e.statute)
 
 /-- For 2025 petrol, remove the VAT of the same period from the retail-price proxy
 used for the SCT base. An undated annual basket follows the VAT period split.
@@ -341,7 +342,7 @@ def sctCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     ((sctRules.filter (·.appliesTo g.year s x)).take 1).flatMap fun e =>
       if g.year == 2025 && s.good == .petrol then
-        match dayOfYear? g.year x.date with
+        match dayOfYear? g.year x.date.text with
         | some d =>
           [sctCharge (if d < startDay g.year "2025-07-01" then e.withVat vatH1 else e) g.year s x]
         | none =>
@@ -355,8 +356,8 @@ def sctCharges (g : CanonGlobal) : List Charge :=
 def eptStatute : String := "Luật Thuế bảo vệ môi trường 57/2010/QH12; Nghị quyết 60/2024/UBTVQH15 Điều 1 khoản 1 (01/01/2025-31/12/2025): "
 
 def eptRules : List ExciseRule :=
-  [{ good := .petrol, sub := "e5", name := "Thuế bảo vệ môi trường (xăng E5)", perUnitNum := 1900, statute := eptStatute ++ "xăng, trừ etanol 2.000 đồng/lít on the 95 % petrol share" },
-   { good := .petrol, sub := "e10", name := "Thuế bảo vệ môi trường (xăng E10)", perUnitNum := 1800, statute := eptStatute ++ "xăng, trừ etanol 2.000 đồng/lít on the 90 % petrol share" },
+  [{ good := .petrol, sub := VnGlobal.VnSub.«e5».text, name := "Thuế bảo vệ môi trường (xăng E5)", perUnitNum := 1900, statute := eptStatute ++ "xăng, trừ etanol 2.000 đồng/lít on the 95 % petrol share" },
+   { good := .petrol, sub := VnGlobal.VnSub.«e10».text, name := "Thuế bảo vệ môi trường (xăng E10)", perUnitNum := 1800, statute := eptStatute ++ "xăng, trừ etanol 2.000 đồng/lít on the 90 % petrol share" },
    { good := .petrol, name := "Thuế bảo vệ môi trường (xăng)", perUnitNum := 2000, statute := eptStatute ++ "xăng, trừ etanol 2.000 đồng/lít" },
    { good := .diesel, name := "Thuế bảo vệ môi trường (dầu diesel)", perUnitNum := 1000, statute := eptStatute ++ "dầu diesel 1.000 đồng/lít" },
    { good := .heatingOil, name := "Thuế bảo vệ môi trường (dầu hỏa)", perUnitNum := 600, statute := eptStatute ++ "dầu hỏa 600 đồng/lít" }]

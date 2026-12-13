@@ -89,26 +89,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -117,7 +122,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -303,7 +308,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -349,21 +354,21 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Israel (Income Tax Ordinance [New Version] 5721-1961; gov.il) -/
 
 def rules (is2026 : Bool) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Severance pay above the exempt ceiling",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Severance pay above the exempt ceiling",
     statute := "Income Tax Ordinance s. 9 (7a) (severance pay on termination exempt up to 13,750 ILS for each year of service), s. 2 (2)",
-    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 13750 * TaxKernel.K.«serviceYears».int a), acts := [.add "wages" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
+    taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 13750 * TaxKernel.K.«serviceYears».int a), acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2); National Insurance Law s. 344(a): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a || !(sharePayrollEligible a is2026) || shareSocialViaPit a (if is2026 then "2026" else "2025") then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .income] },
-  { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
+    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a || !(sharePayrollEligible a is2026) || shareSocialViaPit a (if is2026 then "2026" else "2025") then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a || (sharePayrollEligible a is2026 && !shareSocialViaPit a (if is2026 then "2026" else "2025")) then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "Tax on the capital gains track of section 102",
+    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a || (sharePayrollEligible a is2026 && !shareSocialViaPit a (if is2026 then "2026" else "2025")) then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Tax on the capital gains track of section 102",
     statute := "Income Tax Ordinance s. 102 (b) (2) (25 % on the gain from shares held by a trustee for 24 months)",
     taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then TaxKernel.K.«employeeShareBenefit».int a else 0, acts := [.flat "Tax on section 102 capital gains track" 2500] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income",
     statute := "Income Tax Ordinance s. 2 (2), s. 121",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules25 : List Rule := rules false
 def rules26 : List Rule := rules true

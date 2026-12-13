@@ -7,6 +7,11 @@ import TaxKernel.KeyRead
 namespace TdGlobal.RetailRegime
 open Lean TaxKernel TaxKernel.Global
 
+-- provenance: statute (LF 2026 art. 30, CGI art. 229 (nouveau) I, II, IV: réel from 500 millions, RSI 100-500 millions, IGL below 50 millions of FCFA hors taxe)
+def iglMax : Nat := 50000000
+def rsiMin : Nat := 100000000
+def rrnMin : Nat := 500000000
+
 private inductive Invoice where
   | ordinary (row : Json)
   | igl
@@ -70,13 +75,13 @@ private def classify (fallback : Nat) (row : Json) (importDefault : Bool) : Invo
   if (val "supplierRegime").isSome && !["IGL", "RSI", "RRN"].contains regime then return .unknown
   let shown := (val "invoiceVatShown").bind (·.getBool?.toOption)
   if shown.isSome != (val "invoiceVatShown").isSome || (shown == some false && vat.any (· > 0)) then return .unknown
-  if regime == "IGL" || (regime.isEmpty && kind == "individual" && turnover.any (· < 50000000) && registered != some true) then
-    if ["legalPerson", "company"].contains kind || registered == some true || turnover.any (· ≥ 50000000) || shown == some true || vat.any (· > 0) ||
+  if regime == "IGL" || (regime.isEmpty && kind == "individual" && turnover.any (· < iglMax) && registered != some true) then
+    if ["legalPerson", "company"].contains kind || registered == some true || turnover.any (· ≥ iglMax) || shown == some true || vat.any (· > 0) ||
         !(same "tdSupplierRealRegime" (.bool false)) || turnover.any (fun amount => Int.ofNat amount < TaxKernel.K.«amount».int row) then return .unknown
     return .igl
-  if registered == some false || shown == some false || vat == some 0 || (regime == "RSI" && turnover.any (· ≥ 500000000)) then return .unknown
-  let real := regime == "RRN" || turnover.any (· ≥ 500000000)
-  let simplified := regime == "RSI" || (regime.isEmpty && registered != some true && turnover.any (fun amount => amount ≥ 100000000 && amount < 500000000))
+  if registered == some false || shown == some false || vat == some 0 || (regime == "RSI" && turnover.any (· ≥ rrnMin)) then return .unknown
+  let real := regime == "RRN" || turnover.any (· ≥ rrnMin)
+  let simplified := regime == "RSI" || (regime.isEmpty && registered != some true && turnover.any (fun amount => amount ≥ rsiMin && amount < rrnMin))
   if !real && !simplified && registered != some true then return .unknown
   if TaxKernel.K.«good».str row == "restaurants" && year == 2025 && (real || simplified) then
     if !(same "tdSupplierRealRegime" (.bool real)) then return .unknown
@@ -114,10 +119,10 @@ private def brickInvoice (year : Nat) (row : Json) (importDefault : Bool) : Invo
     if direct && (val "supplierRegime").isSome && !["IGL", "RSI", "RRN"].contains seller then return .ceramicUnknown
     if direct && !maker.isEmpty && !seller.isEmpty && maker != seller then return .ceramicUnknown
     let turnover := (val "supplierTurnover").bind (·.getNat?.toOption)
-    let regime := if !maker.isEmpty || !direct then maker else if !seller.isEmpty then seller else if turnover.any (· ≥ 500000000) then "RRN" else ""
+    let regime := if !maker.isEmpty || !direct then maker else if !seller.isEmpty then seller else if turnover.any (· ≥ rrnMin) then "RRN" else ""
     if direct then
       if turnover.isSome != (val "supplierTurnover").isSome || !(same "supplierTurnoverYear" (toJson year)) ||
-          (turnover.any (· ≥ 500000000) && regime != "RRN") || (regime == "IGL" && (turnover.any (· ≥ 50000000) ||
+          (turnover.any (· ≥ rrnMin) && regime != "RRN") || (regime == "IGL" && (turnover.any (· ≥ iglMax) ||
           !(same "supplierVatRegistered" (.bool false)) || !(same "supplierKind" (.str "individual")))) then return .ceramicUnknown
       if regime == "RRN" && !(same "supplierVatRegistered" (.bool true)) then return .ceramicUnknown
     if regime == "RRN" then

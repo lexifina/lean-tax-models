@@ -70,9 +70,21 @@ periods (18,000 -> 184; 25,000 -> 254). No provision for the extra 400 was found
 44-59, Schedule 6). Round D7. -/
 def irdCodeAllowance : Int := 25400
 
-/-- Income Tax Act Cap. 15.02 s. 44(4)(a) (Act 19 of 2023): aggregate cap on Parts 6 and 7 deductions
-(excluding personal allowance and medical expenses) effective 1 January 2023. -/
-def parts67Cap : Int := 30000
+/-- Income Tax Act Cap. 15.02 s. 44(4)(a) as substituted by the Income Tax (Amendment) Act No. 2 of 2026, s. 4:
+"effective from the 1st day of January, 2025 the aggregate allowances and deductions permitted under Parts 6 and 7,
+excluding the personal allowance and deduction for medical expenses must not exceed forty thousand dollars"
+(was thirty thousand under Act 19 of 2023). Used on the 2026 path only. -/
+def parts67Cap : Int := 40000
+
+/-- s. 48(1) as substituted by Act No. 2 of 2026, s. 5: "is entitled to a deduction of five thousand dollars". -/
+def s48Deduction : Int := 5000
+/-- s. 48(2) as substituted by Act No. 2 of 2026, s. 5: no deduction for "any child whose income from any source
+during the income year exceeds five thousand dollars". -/
+def s48ChildIncomeLimit : Int := 5000
+/-- s. 49(2) as substituted by Act No. 2 of 2026, s. 6: "five thousand dollars in respect of any one child". -/
+def s49Deduction : Int := 5000
+/-- s. 50(2) as substituted by Act No. 2 of 2026, s. 7: "ten thousand dollars in respect of any one person". -/
+def s50Deduction : Int := 10000
 
 def seniorWageExemption (year : Nat) (facts : Lean.Json) (adult : Adult) : Int :=
   let citizen := match facts.getObjVal? TaxKernel.K.«national».name with
@@ -107,19 +119,20 @@ def childIncome (cj : Lean.Json) : Int :=
     pos (TaxKernel.K.«selfEmployment».int cj)
   max total parts
 
-/-- Per-child deduction under Income Tax Act Cap. 15.02 (Revised Laws 2023):
-- s. 50(1)-(3): $5,000 for a university student (in lieu of s. 48);
-- s. 49(1)-(4): $2,000 for a student child aged >= 10 (in lieu of s. 48; no child-income cap);
-- s. 48(1)-(2): $1,000 for a child born in the year / under 16 / student / invalid whose income <= $1,000. -/
+/-- Per-child deduction under Income Tax Act Cap. 15.02 (Revised Laws 2023, amounts as amended by Act No. 2 of 2026
+from 1 January 2025):
+- s. 50(1)-(3): $10,000 for a university student (in lieu of s. 48);
+- s. 49(1)-(4): $5,000 for a student child aged >= 10 (in lieu of s. 48; no child-income cap);
+- s. 48(1)-(2): $5,000 for a child born in the year / under 16 / student / invalid whose income <= $5,000. -/
 def childDeductionOne (child : Child) (cj : Lean.Json) : Int :=
   let isUniversity :=
     TaxKernel.K.«universityStudent».bool cj || TaxKernel.K.«inHigherEducation».bool cj || TaxKernel.K.«university».bool cj
   let isStudent :=
     TaxKernel.K.«student».bool cj || TaxKernel.K.«studentChild».bool cj || TaxKernel.K.«inEducation».bool cj
   let isInvalid := TaxKernel.K.«invalid».bool cj || TaxKernel.K.«disabled».bool cj
-  if isUniversity then 5000
-  else if child.age ≥ 10 && isStudent then 2000
-  else if (child.age < 16 || isStudent || isInvalid) && childIncome cj ≤ 1000 then 1000
+  if isUniversity then s50Deduction
+  else if child.age ≥ 10 && isStudent then s49Deduction
+  else if (child.age < 16 || isStudent || isInvalid) && childIncome cj ≤ s48ChildIncomeLimit then s48Deduction
   else 0
 
 def assessableIncome (adult : Adult) (exemptWages : Int) : Int :=
@@ -151,7 +164,7 @@ tie-broken by usable Parts 6-7 headroom then assessable income; symmetric under 
 def betterChildClaimant (a b : Int × Int × Int) : Bool :=
   a.1 > b.1 || (a.1 == b.1 && (a.2.1 > b.2.1 || (a.2.1 == b.2.1 && a.2.2 ≥ b.2.2)))
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let allow := if args.contains "--ird-code" then irdCodeAllowance else personalAllowance
   let applyChild2026 := c.year ≥ 2026
   let facts := (TaxKernel.K.«adults».arr c.raw).toList
@@ -256,15 +269,57 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- The IRD code's extra 400 costs 60 / 80 / 120 of tax in the 15 / 20 / 30 % bands. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person personalAllowance { age := 40, wages := 60000 } none).tax - (person irdCodeAllowance { age := 40, wages := 60000 } none).tax = 120
-/- Child deductions (ss. 48-50, 2026 only): 2025 unchanged, 2026 applies s. 48 ($1,000), s. 49 ($2,000), s. 50 ($5,000), s. 48(2) income cap, and s. 44(4)(a) $30,000 cap. -/
+/- Child deductions (ss. 48-50, 2026 path) and the s. 44(4)(a) cap, amounts as amended by the Income Tax (Amendment)
+Act No. 2 of 2026 (s. 48 $5,000 with child-income limit $5,000, s. 49 $5,000, s. 50 $10,000, cap $40,000).
+Hand arithmetic, wages 60,000 at age 40: NIC 5 % x 60,000 = 3,000; s. 53 = min(3,000, 8,000, 6,000) = 3,000.
+2025 key (no child deduction on that path): 60,000 - 25,000 - 3,000 = 32,000 -> 15 % x 15,000 + 20 % x 15,000
++ 30 % x 2,000 = 2,250 + 3,000 + 600 = 5,850. 2026 with a child aged 5: 32,000 - 5,000 = 27,000 -> 2,250 + 20 % x
+12,000 = 4,650. Child aged 16, not a student: no deduction -> 5,850. -/
+-- provenance: statute (ITA ss. 45, 48(1), 53, Sched. 5 para. 1, Sched. 6; Act No. 2 of 2026 s. 5 "a deduction of five thousand dollars")
 #guard (out [] { id := "y25", year := 2025, adults := [{ age := 40, wages := 60000 }], children := [{ age := 5 }] }).incomeTax = 5850
-#guard (out [] { id := "y26-s48", year := 2026, adults := [{ age := 40, wages := 60000 }], children := [{ age := 5 }] }).incomeTax = 5550
+-- provenance: statute (as above; 2026 key with one child aged 5: chargeable 27,000, tax 4,650)
+#guard (out [] { id := "y26-s48", year := 2026, adults := [{ age := 40, wages := 60000 }], children := [{ age := 5 }] }).incomeTax = 4650
+-- provenance: statute (s. 48(1)(b) "has not attained the age of sixteen years": a non-student aged 16 gets no deduction)
 #guard (out [] { id := "y26-a16", year := 2026, adults := [{ age := 40, wages := 60000 }], children := [{ age := 16 }] }).incomeTax = 5850
-#guard childDeductionOne { age := 12 } (Lean.Json.mkObj [("student", Lean.Json.bool true)]) = 2000
-#guard childDeductionOne { age := 9 } (Lean.Json.mkObj [("student", Lean.Json.bool true)]) = 1000
-#guard childDeductionOne { age := 20 } (Lean.Json.mkObj [("universityStudent", Lean.Json.bool true)]) = 5000
-#guard childDeductionOne { age := 5 } (Lean.Json.mkObj [("income", Lean.toJson (1000 : Int))]) = 1000
-#guard childDeductionOne { age := 5 } (Lean.Json.mkObj [("income", Lean.toJson (1001 : Int))]) = 0
-#guard (person personalAllowance { age := 40, wages := 100000 } none 0 35000 true).chargeable = 45000
+-- provenance: statute (s. 49(2) as substituted by Act No. 2 of 2026 s. 6 "five thousand dollars in respect of any one child")
+#guard childDeductionOne { age := 12 } (Lean.Json.mkObj [("student", Lean.Json.bool true)]) = 5000
+-- provenance: statute (s. 48(1) as substituted by Act No. 2 of 2026 s. 5 "a deduction of five thousand dollars"; student under 10 -> s. 48)
+#guard childDeductionOne { age := 9 } (Lean.Json.mkObj [("student", Lean.Json.bool true)]) = 5000
+-- provenance: statute (s. 50(2) as substituted by Act No. 2 of 2026 s. 7 "ten thousand dollars in respect of any one person")
+#guard childDeductionOne { age := 20 } (Lean.Json.mkObj [("universityStudent", Lean.Json.bool true)]) = 10000
+-- provenance: statute (s. 48(2) as substituted by Act No. 2 of 2026 s. 5: excluded only if income "exceeds five thousand dollars")
+#guard childDeductionOne { age := 5 } (Lean.Json.mkObj [("income", Lean.toJson (5000 : Int))]) = 5000
+-- provenance: statute (s. 48(2): income 5,001 exceeds five thousand dollars -> no deduction)
+#guard childDeductionOne { age := 5 } (Lean.Json.mkObj [("income", Lean.toJson (5001 : Int))]) = 0
+/- s. 44(4)(a) cap 40,000 (Act No. 2 of 2026 s. 4). Wages 100,000 at age 40: NIC 5 % x 60,000 = 3,000; s. 53 = min(3,000,
+8,000, 10,000) = 3,000. Child deductions 35,000: Parts 6-7 = 38,000 < 40,000 -> chargeable 100,000 - 25,000 - 38,000
+= 37,000. Child deductions 45,000: 48,000 capped at 40,000 -> chargeable 100,000 - 25,000 - 40,000 = 35,000. -/
+-- provenance: statute (s. 44(4)(a) "must not exceed forty thousand dollars"; below the cap)
+#guard (person personalAllowance { age := 40, wages := 100000 } none 0 35000 true).chargeable = 37000
+-- provenance: statute (s. 44(4)(a) "must not exceed forty thousand dollars"; above the cap)
+#guard (person personalAllowance { age := 40, wages := 100000 } none 0 45000 true).chargeable = 35000
+
+/- Pins for the NIC age range, the NIC ceiling, the s. 25(1)(k)(iii) exemption, the s. 49 age, the s. 53 one-tenth
+limit and the s. 46 spouse allowance (2026 path; O9B, 13 Dec 2026). -/
+-- provenance: statute (NIC Act Cap. 16.01 s. 26(1)(a) "is between the ages of 16 and 60", retirement age 65 by S.I. 102/2002 s. 2; age 15 is not insured -> 0)
+#guard nicAnnual 15 30000 = 0
+-- provenance: statute (NIC Act s. 26(1)(a), Sched. 2 "each be 5% of the total salary or wages": age 16, 5 % x 30,000 = 1,500)
+#guard nicAnnual 16 30000 = 1500
+-- provenance: statute (NIC Act Sched. 3 para. 1 "in excess of $60,000 per annum ... exempted": 5 % x min(61,234, 60,000) = 3,000; a ceiling 1 higher is below the rounding unit, 20 higher gives 3,001)
+#guard nicAnnual 40 61234 = 3000
+-- provenance: statute (ITA s. 25(1)(k)(iii), S.I. 225/2025 s. 2 "who has reached the age of sixty years the earned income up to a maximum of six thousand dollars": wages 7,345 -> exempt 6,000)
+#guard seniorWageExemption 2026 (Lean.Json.mkObj [("national", Lean.Json.bool true), ("resident", Lean.Json.bool true)]) { age := 62, wages := 7345 } = 6000
+-- provenance: statute (as above; wages 5,432 below the maximum -> exempt 5,432)
+#guard seniorWageExemption 2026 (Lean.Json.mkObj [("national", Lean.Json.bool true), ("resident", Lean.Json.bool true)]) { age := 62, wages := 5432 } = 5432
+-- provenance: statute (ITA s. 49(1)(a) "had attained the age of 10 years", s. 49(2) as substituted by Act No. 2 of 2026 s. 6 $5,000, no child-income limit: student aged 10 with income 6,000 -> 5,000; under s. 48(2) income 6,000 > 5,000 would give 0)
+#guard childDeductionOne { age := 10 } (Lean.Json.mkObj [("student", Lean.Json.bool true), ("income", Lean.toJson (6000 : Int))]) = 5000
+-- provenance: statute (ITA s. 49(1)(a): a student aged 9 with income 6,000 falls under s. 48(2) "exceeds five thousand dollars" -> 0)
+#guard childDeductionOne { age := 9 } (Lean.Json.mkObj [("student", Lean.Json.bool true), ("income", Lean.toJson (6000 : Int))]) = 0
+-- provenance: statute (ITA s. 53(2) "shall not exceed the lower of (a) one-tenth of his or her assessable income; or (b) eight thousand dollars": age 62, wages 7,000, exempt 6,000; NIC 5 % x 7,000 = 350; assessable 1,000, one-tenth 100; min(350, 8,000, 100) = 100)
+#guard personBaseOtherDed { age := 62, wages := 7000 } none 6000 = 100
+-- provenance: statute (ITA s. 46 "allowance of $1,500 in respect of his or her spouse", reduced "by $1 for each dollar of the excess" over $1,500: age 70, no wages (NIC 0); spouse income 1,234 -> 1,500)
+#guard personBaseOtherDed { age := 70, wages := 0 } (some 1234) = 1500
+-- provenance: statute (ITA s. 46 as above: spouse income 2,345, excess 845 -> 1,500 - 845 = 655)
+#guard personBaseOtherDed { age := 70, wages := 0 } (some 2345) = 655
 
 end LcTax

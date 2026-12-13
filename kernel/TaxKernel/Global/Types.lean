@@ -12,7 +12,7 @@ OECD Revenue Statistics classification (Interpretative Guide; codes 1100 … 600
 * `Oecd`: the categories a charge is booked under (1100 individuals' income, 1200 corporate, 2100/2200/2300 social
   security by payer, 3000 payroll, 4100 … 4400 property, 5111 VAT, 5121 excises, 6000 other).
 * `CanonGlobal`: one **entity** (a household or a company) with
-  - `household : Canon`, the 1.x household **verbatim** (the existing 197 PIT models read only this);
+  - `household : HouseholdLine`, the 1.x household **verbatim** (the existing 197 PIT models read only this);
   - `incomes`: income items in more detail than the legacy aggregates (kind, person, foreign source);
   - `assets`: holdings at the valuation date (market value, the statute's assessed value, debt, region);
   - `disposals`: sales of shares, property and other assets (proceeds, cost, holding period, main home, stake);
@@ -345,7 +345,7 @@ structure CanonGlobal where
   year : Nat := 2025
   entity : EntityKind := .household
   /-- the 1.x household, verbatim (for a company: an empty household with the same id) -/
-  household : Canon
+  household : HouseholdLine
   incomes : List Income := []
   assets : List Asset := []
   disposals : List Disposal := []
@@ -358,11 +358,11 @@ structure CanonGlobal where
   deriving Inhabited
 
 /-- A 1.x household as a global entity: the household verbatim, every new list empty. -/
-def CanonGlobal.ofCanon (c : Canon) : CanonGlobal :=
+def CanonGlobal.ofCanon (c : HouseholdLine) : CanonGlobal :=
   { id := c.id, year := c.year, household := c, raw := c.raw }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem CanonGlobal.ofCanon_household (c : Canon) : (CanonGlobal.ofCanon c).household = c := rfl
+theorem CanonGlobal.ofCanon_household (c : HouseholdLine) : (CanonGlobal.ofCanon c).household = c := rfl
 
 /-- True when the entity carries nothing beyond the 1.x household. -/
 def CanonGlobal.isLegacy (g : CanonGlobal) : Bool :=
@@ -372,7 +372,7 @@ def CanonGlobal.isLegacy (g : CanonGlobal) : Bool :=
     && g.company.paymentsAbroad.isEmpty
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem CanonGlobal.ofCanon_isLegacy (c : Canon) : (CanonGlobal.ofCanon c).isLegacy = true := rfl
+theorem CanonGlobal.ofCanon_isLegacy (c : HouseholdLine) : (CanonGlobal.ofCanon c).isLegacy = true := rfl
 
 /-- An extra string field of the whole input line. -/
 def CanonGlobal.str? (g : CanonGlobal) (k : String) : Option String :=
@@ -470,7 +470,7 @@ def parseGlobal (j : Json) : Except String CanonGlobal := do
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x line read in global mode is exactly `ofCanon` of its 1.x parse. -/
-theorem parseGlobal_legacy {e : String} (j : Json) (c : Canon) (hh : j.getObjVal? TaxKernel.K.«household».name = .error e)
+theorem parseGlobal_legacy {e : String} (j : Json) (c : HouseholdLine) (hh : j.getObjVal? TaxKernel.K.«household».name = .error e)
     (hc : (TaxKernel.K.«entity».str j == "company") = false) (hp : parseCanon j = .ok c) :
     parseGlobal j = .ok (CanonGlobal.ofCanon c) := by
   simp [parseGlobal, hh, hc, hp, bind, Except.bind, pure, Except.pure]

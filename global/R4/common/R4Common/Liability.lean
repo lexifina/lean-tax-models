@@ -26,7 +26,7 @@ def disposalDutyFamily (name : String) (kinds : List AssetKind) (bands : List (I
     run := fun _ g _ =>
       (g.disposals.zipIdx.filter (fun (d, _) => kinds.contains d.kind)).map fun (d, i) =>
         charge .transactions name d.proceeds id (fun y => bandDuty bands top marginal nilUpTo y)
-          (event := s!"disposal {i + 1}") (level := level) (statute := statute) }
+          (event := s!"disposal {i + 1}") (onDisposal := true) (level := level) (statute := statute) }
 
 def estateWholeFamily (name : String) (bands : List (Int × Int)) (top nilBand : Int) (exempt : List Relation)
     (statute : String) : Family :=

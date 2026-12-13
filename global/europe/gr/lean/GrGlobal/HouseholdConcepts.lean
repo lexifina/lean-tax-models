@@ -67,28 +67,33 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   /-- ΚΦΕ arts.13(2),14(1)(δ): taxable benefit in cents, without inventing insured cash wages. -/
   | wageBenefitCents
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -97,7 +102,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -295,7 +300,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -340,6 +345,9 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Greece (Κώδικας Φορολογίας Εισοδήματος, ν. 4172/2013; aade.gr) -/
 
+/-- ΚΦΕ art. 13 par. 2 bands of the list price before taxes (ΛΤΠΦ, cents) and percentage (bp) taken as yearly income. -/
+def grCarBands : List (Int × Int) := [(0, 400), (1400000, 2000), (1700000, 3300), (2000000, 3500), (2500000, 3700), (3000000, 2000)]
+
 /-- ν. 4172/2013 άρθρο 13 παρ. 2, replaced by ν. 4646/2019 άρθρο 4 (2025 and 2026):
 «α) ... έως ... (14.000) ευρώ ... τέσσερα τοις εκατό (4%)»;
 «β) ... (14.001) έως ... (17.000) ευρώ ... είκοσι τοις εκατό (20%)»;
@@ -351,7 +359,7 @@ def grCarCents (a : Json) : Int :=
   let p := TaxKernel.K.«companyCarListPrice».int a
   if (TaxKernel.K.«carFuelType».str a == "electric" || (TaxKernel.K.«carCo2».has a && TaxKernel.K.«carCo2».int a ≤ 50)) && p ≤ 40000 then 0 else
   -- ΚΦΕ art.13(2): retain cents from the percentage valuation until the final tax output.
-  let value := bandTax [(0, 400), (1400000, 2000), (1700000, 3300), (2000000, 3500), (2500000, 3700), (3000000, 2000)] (p * 100)
+  let value := bandTax grCarBands (p * 100)
   let age := TaxKernel.K.«companyCarAgeYears».int a
   -- ΚΦΕ art.13(2): «0-2 έτη καμία μείωση», «3-5 έτη ... (10%)», «6-9 έτη ... (25%)», «Από 10 έτη ... (50%)».
   -- Official KFE codification 06.04.2026, ADA Ε7ΔΠΗ-Φ32, p.26; https://diavgeia.gov.gr/doc/%CE%957%CE%94%CE%A0%CE%97-%CE%A632
@@ -367,22 +375,22 @@ def grCar (a : Json) : Int := grCarCents a / 100
 #guard grCarCents (Json.mkObj [("companyCarListPrice", toJson (30919 : Int))]) == 593380
 
 def rules25 : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Φόρος αποζημίωσης απόλυσης (αυτοτελής φορολόγηση)",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Φόρος αποζημίωσης απόλυσης (αυτοτελής φορολόγηση)",
     statute := "ν. 4172/2013 άρθρο 15 παρ. 2 (αποζημίωση απόλυσης: 0 % έως 60 000 EUR, 10 % έως 100 000, 20 % έως 150 000, 30 % πάνω από 150 000)",
     taxable := fun a _ => TaxKernel.K.«terminationPayment».int a,
     acts := [.scale "Φόρος αποζημίωσης απόλυσης" [(0, 0), (60000, 1000), (100000, 2000), (150000, 3000)] 10000] },
-  { key := "companyCarListPrice", who := .adult, name := "Παροχή σε είδος: εταιρικό αυτοκίνητο",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Παροχή σε είδος: εταιρικό αυτοκίνητο",
     statute := "ν. 4172/2013 άρθρο 13 παρ. 2 (ετήσια αξία: 4 % έως 20 % της λιανικής τιμής προ φόρων κατά κλίμακα τιμής; εξαίρεση οχημάτων μηδενικών ή χαμηλών εκπομπών έως 40 000 EUR)",
     taxable := fun a _ => grCarCents a, acts := [.wageBenefitCents] },
-  { key := "childInvestmentIncome", who := .child, name := "Τόκοι ανήλικου τέκνου στο εισόδημα του γονέα",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Τόκοι ανήλικου τέκνου στο εισόδημα του γονέα",
     statute := "ν. 4172/2013 άρθρο 11 παρ. 4 (το εισόδημα των ανήλικων τέκνων προστίθεται στα εισοδήματα του γονέα που ασκεί τη γονική μέριμνα), άρθρο 40 (15 % επί τόκων)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Φόρος του ενήλικου τέκνου επί τόκων",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Φόρος του ενήλικου τέκνου επί τόκων",
     statute := "ν. 4172/2013 άρθρο 3, άρθρο 40 (το ενήλικο τέκνο φορολογείται το ίδιο)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Φόρος του τέκνου επί μισθωτών εισοδημάτων",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Φόρος του τέκνου επί μισθωτών εισοδημάτων",
     statute := "ν. 4172/2013 άρθρο 11 παρ. 4 α) (το εισόδημα του ανηλίκου από εργασιακή σχέση φορολογείται στο ίδιο), άρθρο 12",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

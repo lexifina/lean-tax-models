@@ -66,4 +66,31 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
                ["foreign capital income: changes for arrivals from 2026 not read; the foreign tax credit and the dividends of companies taxed in Uruguay not applied"]
            else []) }
 
+-- O6C pins (13 Dec 2026). T.O. 2023 Título 7 art. 24-BIS (law/impo_todgi2023_t7_art37_24bis_o6.txt): «durante los
+-- diez ejercicios fiscales siguientes»; «IRPF al 50 % ... durante los cinco ejercicios fiscales siguientes»; art. 37 B
+-- «Restantes Rentas 12%»; art. 24 (law/todgi_t7_2024.txt) lit. b) 7 % and ten years for arrivals before 2026.
+def pinA (r : String) (y0 : Int) (bis : Bool) : Json :=
+  if bis then Json.mkObj [("uyArt24BisEligible", Json.bool true), ("residentSinceYear", toJson y0), ("foreignIncomeRegime", Json.str r)]
+  else Json.mkObj [("residentSinceYear", toJson y0), ("foreignIncomeRegime", Json.str r)]
+-- provenance: statute (art. 24-BIS: arrival 2026 + diez ejercicios = 2036 at 0 %; 2037 at the art. 37 B rate 12 %)
+#guard rateBp 2036 (pinA "exempt" 2026 true) == 0
+#guard rateBp 2037 (pinA "exempt" 2026 true) == 1200
+-- provenance: statute (art. 24-BIS: 50 % of 12 % = 6 % for the cinco ejercicios 2037-2041; 2042 and 2036 at 12 %)
+#guard rateBp 2037 (pinA "halfRate" 2026 true) == 600
+#guard rateBp 2041 (pinA "halfRate" 2026 true) == 600
+#guard rateBp 2042 (pinA "halfRate" 2026 true) == 1200
+#guard rateBp 2036 (pinA "halfRate" 2026 true) == 1200
+-- provenance: statute (art. 24: arrival 2020 + ten years = 2030 at 0 %, 2031 at 12 %; option lit. b) 7 %)
+#guard rateBp 2030 (pinA "exempt" 2020 false) == 0
+#guard rateBp 2031 (pinA "exempt" 2020 false) == 1200
+#guard rateBp 2031 (pinA "rate7" 2020 false) == 700
+#guard rateBp 2031 (pinA "other" 2020 false) == 1200
+-- provenance: statute (arrival 2020 with the 24-BIS key present: same art. 24 years; 6 % for 2031-2035)
+#guard rateBp 2031 (pinA "rate7" 2020 true) == 700
+#guard rateBp 2030 (pinA "exempt" 2020 true) == 0
+#guard rateBp 2031 (pinA "exempt" 2020 true) == 1200
+#guard rateBp 2031 (pinA "halfRate" 2020 true) == 600
+#guard rateBp 2035 (pinA "halfRate" 2020 true) == 600
+#guard rateBp 2036 (pinA "halfRate" 2020 true) == 1200
+
 end UyGlobal.Cover

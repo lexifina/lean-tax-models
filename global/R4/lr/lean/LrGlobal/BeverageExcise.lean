@@ -24,7 +24,7 @@ def Kind.cents (kind : Kind) (newRates imported : Bool) : Int :=
 
 def kindFor (line : Json) : Except String (Option Kind) :=
   let category := TaxKernel.K.«good».str line
-  let hs := (hsNormalize (CustomsX.ofJson line).hsRaw).getD ""
+  let hs := ((CustomsX.ofJson line).hsRaw.code?).getD ""
   if hsCovers "2201" hs then .error "HS 2201: the scope in section 1106(a) and Schedule 1 differ"
   else
     let kind : Option Kind :=
@@ -39,8 +39,9 @@ def kindFor (line : Json) : Except String (Option Kind) :=
 def imported (facts : CanonGlobal) (line : Json) : Bool :=
   let origin := (CustomsX.ofJson line).origin
   let fromGoods := (strList facts.raw "importedGoods").contains (TaxKernel.K.«good».str line)
-  let fromOrigin := if origin == "domestic" || origin == "LR" then false
-    else if origin.length == 2 && origin.toList.all Char.isAlpha then true else fromGoods
+  let fromOrigin := if origin == TaxKernel.Global.OriginIn.domestic || origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.LR) then false
+    -- L057 (reviewer D6 2026-12-12): any other origin given (a code, or text that is not one) makes the line imported
+    else match origin with | .code _ | .bad _ => true | _ => fromGoods
   (SpendX.ofJson line "" fromOrigin).imported
 
 structure RatedLine where
@@ -79,7 +80,7 @@ def RatedLine.charges (rated : RatedLine) (rate : FxRate) : List Charge :=
   R4.exciseCharges [excise] [rated.spend]
 
 def charges (year : Nat) (facts : CanonGlobal) : List Charge :=
-  match fxFor facts "USD" none with
+  match fxFor facts TaxKernel.Global.Iso4217.USD none with
   | none => []
   | some rate => (assessment year facts).flatMap fun result => match result with
     | .ok (some rated) => rated.charges rate
@@ -87,7 +88,7 @@ def charges (year : Nat) (facts : CanonGlobal) : List Charge :=
 
 def notes (year : Nat) (facts : CanonGlobal) : List String :=
   let results := assessment year facts
-  let rateMissing := (fxFor facts "USD" none).isNone && results.any fun result =>
+  let rateMissing := (fxFor facts TaxKernel.Global.Iso4217.USD none).isNone && results.any fun result =>
     match result with | .ok (some _) => true | _ => false
   (if rateMissing then [fxUnknownLine "5121" "Beverage excise" "USD"] else []) ++
     results.filterMap fun result => match result with
@@ -95,16 +96,21 @@ def notes (year : Nat) (facts : CanonGlobal) : List String :=
       | .ok _ => none
 
 def wrap (model : GlobalModel) : GlobalModel :=
-  let year := model.year.toNat?.getD 0
+  let year := (some model.year).getD 0
   if year != 2025 && year != 2026 then model else
   { model with
     families := model.families.map fun family =>
-      if family.name == exciseUsd.name then
+      if family.isFamily exciseUsd then
         { family with run := fun args facts prev => family.run args facts prev ++ charges year facts }
       else family
     unsupported := fun args facts => model.unsupported args facts ++ notes year facts }
 
 def dated (model : DatedModel) : DatedModel :=
   { base := wrap model.base, years := model.years.map wrap }
+
+-- provenance: statute (law/lr_tax_amendment_act_dec2025_s806_s1000_s1021_gl_20261212.md, Schedule 1 "Proposed" column,
+-- in force 1 April 2026 (Part 3): HS 2009 juices "$0.45 / L")
+-- 1 234.567 L at L$187.34: 1234567*45*18734/(100*100*1000) = 104077.70 -> 104077
+#guard (({ kind := .juice, spend := { good := .nonAlcoholic, amount := 10000, quantity := 1234567 }, cents := 45, newRates := true } : RatedLine).charges LrGlobal.usdPinRate).map (·.due) == [104077]
 
 end LrGlobal.BeverageExcise

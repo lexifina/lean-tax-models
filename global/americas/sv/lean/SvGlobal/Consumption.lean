@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import SvGlobal.FamilyIds
 
 /-!
 # El Salvador 2025: Impuesto a la Transferencia de Bienes Muebles y a la Prestación de Servicios (5111); FOVIAL, tobacco, alcohol and soft-drink taxes (5121)
@@ -210,7 +211,7 @@ def vatBusinessCharge (sales inputs : List BusinessVatSupply) : Option Charge :=
   let statute := if balance < 0 then
     applicableStatute ++ "; arts. 67, 76–77: excess credit is not deducted beyond current debit; carryforward and refund claims not modelled"
     else applicableStatute
-  return charge .vat vat.name salesTotal id (fun _ => divR .down (pos balance) scale) (event := "supplies")
+  return charge .vat vat.name salesTotal id (fun _ => divR .down (pos balance) scale) (eventTag := some .supplies)
     (bearer := .consumer) (statute := statute)
 
 def vatF : Family :=
@@ -232,7 +233,7 @@ def lines : List ExLine :=
     { good := .nonAlcoholic, name := "Impuesto sobre bebidas gaseosas", advBp := 1000, vatBp := 1300, statute := "D.L. 237/2009 art. 4 B) 1 (10 %)" }]
 
 def exciseF : Family :=
-  { name := "5121 excises", covers := [.excise],
+  { name := "5121 excises", id := some SvGlobal.FamilyIds.fam5121Excises, covers := [.excise],
     run := fun _ g _ => exciseCharges lines g.consumption }
 
 /-- Ley de Impuestos sobre Productos del Tabaco art. 4 A): US$ 0.0225 per cigarette (`quantity` in thousandths of a stick). -/
@@ -263,7 +264,7 @@ def svMat : List VehicleTax :=
   [svMatRule "car" [] 400 "categoría 2.1/2.2 (read as 4x2)", svMatRule "motorcycle" [(.engineCcm, -1, 250)] 100 "subcategoría 4.1 (hasta 250 cm3)",
    svMatRule "motorcycle" [(.engineCcm, 250, VehicleTax.noBound)] 800 "subcategoría 4.2 (más de 250 cm3)"]
 private def svMatExceedsCarCapacity (vehicle : Vehicle) : Bool :=
-  vehicle.kind == "car" && decide (9 < vehicle.seats)
+  vehicle.kind == .car && decide (9 < vehicle.seats)
 private def svMatFutureRegistration (year : Nat) (vehicle : Vehicle) : Bool :=
   vehicle.newReg && decide (year < vehicle.firstRegYear)
 private def svMatRulesFor (year : Nat) (vehicle : Vehicle) : List VehicleTax :=
@@ -295,8 +296,8 @@ def svMatNotes (g : CanonGlobal) : List String :=
   let inCapacity := consistent.filter fun vehicle => !svMatExceedsCarCapacity vehicle
   (if inCapacity.any (fun vehicle => svMat.any (·.selects g.year vehicle) &&
       !svMat.any (·.computesIn g vehicle)) then ["5200 primera matrícula: a new vehicle lacks its price, cm3 or first-registration year (grade C)"] else [])
-  ++ (if consistent.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != "car" && v.kind != "motorcycle"))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (grade C)"] else [])
-  ++ (if inCapacity.any (fun v => v.newReg && v.kind == "car") then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound (B)"] else [])
+  ++ (if consistent.any (fun v => v.newReg && (v.firstRegYear != g.year || (v.kind != .car && v.kind != .motorcycle))) then ["5200 primera matrícula: imported or used vehicles (customs value plus duties), buses, goods and special vehicles not modelled (grade C)"] else [])
+  ++ (if inCapacity.any (fun v => v.newReg && v.kind == .car) then ["5200 primera matrícula: cars read as 4x2 (4 %; 4x4 pay 6 %): lower bound (B)"] else [])
   ++ svMatInputNotes g
 def svMatAmt (v : Vehicle) : Int :=
   match (svMatRulesFor 2025 v).find? (·.computes 2025 v) with
@@ -340,5 +341,29 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 200, listPrice := 11300, firstRegYear := 2025, newReg := true } == 100
 #guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 600, listPrice := 11300, firstRegYear := 2025, newReg := true } == 800
 #guard svMatAmt { kind := "car", fuel := .petrol, listPrice := 22600, firstRegYear := 2020 } == -1
+
+-- provenance: statute (Ley del Fondo de Conservación Vial art. 26, law/mh_dc5814_fovial.txt: "VEINTE CENTAVOS DE
+-- DÓLAR" per gallon; 1 gallon = 3.785 litres). 378,500 litres = 100,000 gallons x 0.20 = 20,000
+#guard (lines.find? (·.good == .petrol)).get!.duty { good := .petrol, amount := 100000, quantity := 378500000 } == 20000
+#guard (lines.find? (·.good == .diesel)).get!.duty { good := .diesel, amount := 100000, quantity := 378500000 } == 20000
+-- provenance: statute (D.L. 640/1996 art. 43, law/mh_dc5830_alcohol.txt: "ocho por ciento (8%)" ad valorem + 0.09 per
+-- 1 % vol per litre; IVA "TRECE POR CIENTO", D.L. 296 art. 54). 1,000,000 l at 5 % vol for 11,300,000:
+-- specific 50,000 l pure x 9 = 450,000; net of IVA 10,000,000 - 450,000 = 9,550,000; / 1.08 = 8,842,592 (down);
+-- 8 % = 707,407 (down); duty 1,157,407
+#guard (lines.find? (·.good == .beer)).get!.duty { good := .beer, amount := 11300000, quantity := 1000000000, abvBp := 500 } == 1157407
+#guard (lines.find? (·.good == .wine)).get!.duty { good := .wine, amount := 11300000, quantity := 1000000000, abvBp := 500 } == 1157407
+#guard (lines.find? (·.good == .spirits)).get!.duty { good := .spirits, amount := 11300000, quantity := 1000000000, abvBp := 500 } == 1157407
+-- provenance: statute (D.L. 237/2009 art. 4 B) 1, law/mh_dc5818_gaseosas.txt: "diez por ciento (10%)"). 11,300,000:
+-- net of IVA 10,000,000; / 1.10 = 9,090,909 (down); 10 % = 909,090 (down)
+#guard (lines.find? (·.good == .nonAlcoholic)).get!.duty { good := .nonAlcoholic, amount := 11300000 } == 909090
+-- provenance: statute (Ley de Impuestos sobre Productos del Tabaco art. 4, law/mh_dc5821_tabaco.txt: "$0.0225" per
+-- cigarette; "treinta y nueve por ciento (39%)"). 1,000,000 cigarettes for 11,300,000: specific 22,500;
+-- net of IVA 10,000,000 - 22,500 = 9,977,500; 39 % = 3,891,225; duty 3,913,725
+#guard tobDuty { good := .cigarettes, amount := 11300000, quantity := 1000000000 } == 3913725
+-- provenance: statute (D.L. 234/2009 art. 7 a) price without IVA 13 %, art. 8: cars 4 %, motorcycles "hasta 250 cm3" 1 %,
+-- above 8 %). Price 1,130,000 incl. IVA = 1,000,000: car 40,000; 250 cm3 10,000; 251 cm3 80,000
+#guard svMatAmt { kind := "car", fuel := .petrol, listPrice := 1130000, firstRegYear := 2025, newReg := true } == 40000
+#guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 250, listPrice := 1130000, firstRegYear := 2025, newReg := true } == 10000
+#guard svMatAmt { kind := "motorcycle", fuel := .petrol, engineCcm := 251, listPrice := 1130000, firstRegYear := 2025, newReg := true } == 80000
 
 end SvGlobal.Consumption

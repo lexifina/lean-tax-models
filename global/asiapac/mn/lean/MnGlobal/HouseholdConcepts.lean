@@ -3,6 +3,7 @@ import TaxKernel.Global2.MultiYear
 import MnTax.Basic
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MnGlobal.ChargeIds
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -68,28 +69,33 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   /-- Mongolia PIT art. 11/18/21.1 indirect income stacked on employment taxable income (PIT only, no SI/HI, no art. 23.1 credit) -/
   | stackMnIndirect (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -98,7 +104,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -222,10 +228,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let a0 := ((TaxKernel.K.«adults».arr h).toList).getD ai Json.null
     let w := pos (TaxKernel.K.«wages».int a0)
     let ev := s!"adult {ai + 1}"
-    let priorInd := isum ((st.out.filter fun c => c.event == ev && c.tax.startsWith "ХХОАТ шууд бус орлого").map (·.base))
+    let priorInd := isum ((st.out.filter fun c => c.event == ev && c.isId MnGlobal.ChargeIds.PitIndirectIncome).map (·.base))
     let ti0 := pos (w - MnTax.employeeSocial w g.year) + priorInd -- PIT 14.1; SIGL 19.4, dated monthly cap.
     let t := MnTax.sched.tax Rule.unitDown (ti0 + pos x) - MnTax.sched.tax Rule.unitDown ti0
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (event := ev) (statute := r.statute) (base := pos x)] }
+    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (event := ev) (statute := r.statute) (base := pos x)
+      (chargeId := some MnGlobal.ChargeIds.PitIndirectIncome)] }
 
 def people (r : Rule) (h : Json) : List (Nat × Json) :=
   match r.who with
@@ -285,7 +292,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -331,33 +338,33 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## MN: Law on Personal Income Tax (2019) -/
 
 def rules25 : List Rule := [
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Law on Personal Income Tax (2019) (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Law on Personal Income Tax (2019) (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "ХХОАТ шууд бус орлого — орон сууц (employer housing)",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "ХХОАТ шууд бус орлого — орон сууц (employer housing)",
     statute := "PIT law (2019) arts. 11.1.2, 11.3, 18.1, 21.1 (10/15/20 % progressive PIT stacked on employment taxable income; in-kind indirect income exempt from SI/HI and art. 23.1 credit; cash allowances are subject to SI under SIGL art. 19.1.3)",
     taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a), acts := [.stackMnIndirect "ХХОАТ шууд бус орлого — орон сууц (PIT art. 11.1.2)"] },
-  { key := "employerPensionContribution", who := .adult, name := "ХХОАТ шууд бус орлого — сайн дурын тэтгэврийн хураамж (employer voluntary pension contribution)",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "ХХОАТ шууд бус орлого — сайн дурын тэтгэврийн хураамж (employer voluntary pension contribution)",
     statute := "PIT law (2019) arts. 11.1.7, 11.2.7, 11.3, 18.1, 21.1 (employer-paid voluntary insurance premiums outside 11.2.7 life/health/accident/liability taxed as indirect income at 10/15/20 % PIT; no SI/HI, no art. 23.1 credit)",
     taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a), acts := [.stackMnIndirect "ХХОАТ шууд бус орлого — сайн дурын тэтгэврийн хураамж (PIT art. 11.1.7)"] },
-  { key := "businessRevenue", who := .adult, name := "ХХОАТ үйл ажиллагааны орлого — хялбаршуулсан горим (1 %)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "ХХОАТ үйл ажиллагааны орлого — хялбаршуулсан горим (1 %)",
     statute := "PIT law (2019) arts. 15.6, 21.3 (2025-2026 wording: elected simplified regime at 1 % of gross business revenue; 1 bn MNT cap applies from 2027-01-01 only)",
     taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then pos (TaxKernel.K.«businessRevenue».int a) else 0,
     acts := [.flat "ХХОАТ үйл ажиллагааны орлого — хялбаршуулсан горим (1 %)" 100] },
-  { key := "businessRevenue", who := .adult, name := "ХХОАТ үйл ажиллагааны орлого (10 %)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "ХХОАТ үйл ажиллагааны орлого (10 %)",
     statute := "PIT law (2019) arts. 8.1, 15.1, 21.2.4 (10 % of gross business revenue less deductible business costs)",
     taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then 0 else pos (TaxKernel.K.«businessRevenue».int a - pos (TaxKernel.K.«businessCosts».int a)),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "farmIncome", who := .adult, name := "ХХОАТ хөдөө аж ахуйн орлого (10 %)",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "ХХОАТ хөдөө аж ахуйн орлого (10 %)",
     statute := "PIT law (2019) arts. 8.1, 15.1, 21.2.4 (10 % of net agricultural/livestock income; herder exemption art. 22.1.4 repealed 2020-11-13; art. 23.2 50 % credit applies only to specified crops)",
-    taxable := fun a _ => pos (TaxKernel.K.«farmIncome».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "ХХОАТ шууд бус орлого — ажилтны хувьцааны урамшуулал (employee share benefit)",
+    taxable := fun a _ => pos (TaxKernel.K.«farmIncome».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "ХХОАТ шууд бус орлого — ажилтны хувьцааны урамшуулал (employee share benefit)",
     statute := "PIT law (2019) arts. 7.1.1, 11.1.11, 11.3, 18.1, 21.1 (no preferential employee share scheme; employer share benefit taxed as stacked 10/15/20 % PIT indirect income, no SI/HI, no art. 23.1 credit)",
     taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a), acts := [.stackMnIndirect "ХХОАТ шууд бус орлого — ажилтны хувьцааны урамшуулал (PIT art. 11.1.11)"] },
-  { key := "terminationPayment", who := .adult, name := "ХХОАТ шууд бус орлого — ажлаас чөлөөлөгдөх тэтгэмж (termination payment excess over Labor Law art. 82.1)",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "ХХОАТ шууд бус орлого — ажлаас чөлөөлөгдөх тэтгэмж (termination payment excess over Labor Law art. 82.1)",
     statute := "Labor Law (2021, lawId=16230709635751) art. 82.1 (statutory severance floor: 1/2/3/4 months base salary for <2/2-5/5-10/10+ years exempt under PIT art. 22.1.1); PIT law (2019) arts. 7.1.2, 21.1 (excess employer termination payment taxed at stacked 10/15/20 % PIT; no SI/HI under SIGL art. 19.1.1)",
     taxable := fun a _ =>
       let pay := pos (TaxKernel.K.«terminationPayment».int a)
@@ -367,21 +374,21 @@ def rules25 : List Rule := [
       let exemptFloor := months * (w / 12)
       pos (pay - exemptFloor),
     acts := [.stackMnIndirect "ХХОАТ шууд бус орлого — ажлаас чөлөөлөгдөх тэтгэмжийн зөрүү (PIT arts. 7.1.2, 22.1.1)"] },
-  { key := "childEmployedByParent", who := .child, name := "ХХОАТ гэр бүлийн гишүүнд олгосон хөдөлмөрийн хөлсний хасагдах зардал (PIT art. 15.5)",
+  { key := TaxKernel.K.«childEmployedByParent», who := .child, name := "ХХОАТ гэр бүлийн гишүүнд олгосон хөдөлмөрийн хөлсний хасагдах зардал (PIT art. 15.5)",
     statute := "PIT law (2019) art. 15.5 (wages paid to a family member are deductible from business income in proportion to social insurance contributions paid; SI wage cap 10 x 792,000 MNT/mo = 95,040,000 MNT/yr under SIGL art. 19.4)",
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then min (pos (TaxKernel.K.«childEarnings».int c)) (12 * 10 * MnTax.minWage) else 0,
-    acts := [.sub "selfEmployment" .pit] },
-  { key := "tuitionPaid", who := .household, name := "ХХОАТ сургалтын төлбөрийн хөнгөлөлт (PIT arts. 23.5-23.6)",
+    acts := [.sub TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "ХХОАТ сургалтын төлбөрийн хөнгөлөлт (PIT arts. 23.5-23.6)",
     statute := "PIT law (2019) arts. 23.5, 23.6, 23.14, 28.1 (10 % non-refundable tax credit on documented first-degree university/college/TVET tuition paid by a Mongolian citizen, capped at PIT due)",
     taxable := fun h _ => pos (TaxKernel.K.«tuitionPaid».int h),
     acts := [.credit "ХХОАТ сургалтын төлбөрийн хөнгөлөлт (PIT arts. 23.5-23.6)" 1000 (-1) false] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Connected-party disposal market-value adjustment (GTL arts. 27, 28.3, 37.1-37.2)",
+  { key := TaxKernel.K.«buyerConnected», name := "Connected-party disposal market-value adjustment (GTL arts. 27, 28.3, 37.1-37.2)",
     statute := "General Tax Law (2019, lawId=14403) arts. 27.1, 28.3, 37.1-37.2 (controlled-transaction proceeds adjusted upward to arm's-length market value when below market value)",
     rw := connectedRw 10000 false },
-  { key := "donatedToCharity", name := "Asset donated to charity (PIT arts. 10.1, 17.1, 23.8)",
+  { key := TaxKernel.K.«donatedToCharity», name := "Asset donated to charity (PIT arts. 10.1, 17.1, 23.8)",
     statute := "PIT law (2019) arts. 10.1, 17.1, 23.8 (gratuitous donation has no taxable sale proceeds; no general charitable PIT deduction or credit; only documented cultural-heritage donations qualify under art. 23.8)",
     rw := charityRw2 true 0 } ]
 def disp26 : List DispRule := disp25

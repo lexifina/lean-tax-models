@@ -176,6 +176,7 @@ theorem senior_gone (fl : Filing) (m : Int) (h : seniorThreshold fl + 99992 ≤ 
 
 theorem senior_end_exact : seniorPerPerson .single 174991 = 1 ∧ seniorPerPerson .single 174992 = 0 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem seniorCount_bounds (h : Household) (f : Facts) : 0 ≤ seniorCount h f ∧ seniorCount h f ≤ 2 := by
   unfold seniorCount
   split

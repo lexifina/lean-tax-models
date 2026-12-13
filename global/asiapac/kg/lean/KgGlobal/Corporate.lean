@@ -53,4 +53,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard cit.citTax { profit := 1000000 } == 100000
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 
+-- provenance: statute (Tax Code art. 240(1) 10 %; art. 249(2) items 1, 3, 4: 10 %): 1234560 * 10 % = 123456
+#guard cit.citTax { profit := 1234560 } == 123456
+#guard wht.amount { kind := .dividend, amount := 1234560 } == 123456
+#guard wht.amount { kind := .interest, amount := 1234560 } == 123456
+#guard wht.amount { kind := .royalty, amount := 1234560 } == 123456
+#guard wht.amount { kind := .services, amount := 1234560 } == 123456
 end KgGlobal.Corporate

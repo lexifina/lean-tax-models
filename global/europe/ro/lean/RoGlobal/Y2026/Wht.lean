@@ -46,4 +46,9 @@ def families : List Family :=
 #guard (RoGlobal.Corporate.p10roSw.chargeOf { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 16000
 #guard families.length == 1
 
+-- Codul fiscal art. 224 alin. (4) (held law/cf_20261211.txt, version at 01-08-2025, Legea 141/2025): "b) 16% pentru
+-- veniturile din dividende prevăzute la art. 223 alin. (1) lit. a)". Dividend 123 457 lei: 16 % = 19 753,12 -> 19 753.
+-- provenance: statute (Codul fiscal art. 224 alin. (4) lit. b), in force 2026)
+#guard (wht26.chargeOf { kind := .dividend, amount := 123457, toCompany := true, stakeBp := 0 } {} 0).due == 19753
+
 end RoGlobal.Y2026.Wht

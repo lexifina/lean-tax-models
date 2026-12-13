@@ -21,7 +21,7 @@ def st26 : String := "Codul fiscal art. 470 alin. (2) tabel from 1.1.2026 (OUG 7
 
 /-- one cell: cars with `lo < cmc ≤ hi` and the column's condition; `r10` tenths of a leu per 200 cmc or fraction -/
 def cell (fs : List VehicleFuel) (w : List (VehicleAttr × Int × Int)) (lo hi r10 : Int) (col : String) : VehicleTax :=
-  { name := "Impozitul pe mijloacele de transport", kinds := ["car"], fuels := fs, «when» := [(.engineCcm, lo, hi)] ++ w, parts := [(.engineCcm, QtyTable.perUnit r10 2000 (step := 200))], proRata := false, level := .local, statute := st26 ++ s!": {col}, {r10 / 10},{r10 % 10} lei/200 cmc" }
+  { name := "Impozitul pe mijloacele de transport", kinds := [.car], fuels := fs, «when» := [(.engineCcm, lo, hi)] ++ w, parts := [(.engineCcm, QtyTable.perUnit r10 2000 (step := 200))], proRata := false, level := .local, statute := st26 ++ s!": {col}, {r10 / 10},{r10 % 10} lei/200 cmc" }
 
 /-- the five columns: Euro 0-3 (and non-euro), 4, 5, 6 for combustion cars; hybrids above 50 g CO2/km -/
 def cols : List (List VehicleFuel × List (VehicleAttr × Int × Int) × String) :=
@@ -42,7 +42,7 @@ def motorcycleRows26 : List (Int × Int × List Int) :=
 
 def motorcycles26 : List VehicleTax :=
   motorcycleRows26.flatMap fun (lo, hi, rs) => (cols.zip rs).map fun ((fs, w, col), r) =>
-    { cell fs w lo hi r col with kinds := ["motorcycle", "tricycle", "quadricycle"], proRata := false }
+    { cell fs w lo hi r col with kinds := [.motorcycle, .tricycle, .quadricycle], proRata := false }
 
 /- Code470(2) row7,2026: "Autobuze, autocare, microbuze", amounts
 "31,2 30,0 28,1 26,4 25,9" lei per started200cc in the five columns.
@@ -50,10 +50,10 @@ Article491(1) excludes these2026amounts from indexation. Municipal quotas and
 special uses remain unpriced/qualified; sources: owners/RO/VEHICLE_BUS_REVIEW.md. -/
 def buses26 : List VehicleTax :=
   (cols.zip [312, 300, 281, 264, 259]).map fun ((fs, w, col), r) =>
-    { cell fs w 0 VehicleTax.noBound r col with kinds := ["bus", "coach", "minibus"] }
+    { cell fs w 0 VehicleTax.noBound r col with kinds := [.bus, .coach, .minibus] }
 
 def veh26 : List VehicleTax :=
-  [{ name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle", "tricycle", "quadricycle", "bus", "coach", "minibus"], fuels := [.electric], fixed := 40, proRata := false, level := .local, statute := "Codul fiscal470(3^1), Legea239/2025artXII46:40lei/year from1January2026" }]
+  [{ name := "Impozitul pe mijloacele de transport", kinds := [.car, .motorcycle, .tricycle, .quadricycle, .bus, .coach, .minibus], fuels := [.electric], fixed := 40, proRata := false, level := .local, statute := "Codul fiscal470(3^1), Legea239/2025artXII46:40lei/year from1January2026" }]
   ++ buses26
   ++ cars26 ++ motorcycles26
 
@@ -115,3 +115,35 @@ def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=
 #guard amt26 veh26 { kind := "motorcycle", fuel := .petrol, engineCcm := 250, euroClass := 6, firstRegYear := 2023 } == 33
 #guard amt26 veh26 { kind := "motorcycle", fuel := .petrol, engineCcm := 1800, euroClass := 6, firstRegYear := 2023 } == 168
 end RoGlobal.Y2026.Other
+
+-- B7 statute tests: begin (lei, 2026; expected values by arithmetic from the anchored Codul fiscal art. 470 (2) rows (RoGlobal/Anchors.lean); not the model's output)
+section B7Moto
+open TaxKernel TaxKernel.Global
+private def b7v (cc : Int) (euro : Nat) : CanonGlobal :=
+  { id := "v", year := 2026, entity := .household, household := { id := "v" },
+    assets := [{ kind := .vehicle, value := 0 }],
+    raw := Lean.Json.mkObj [("assets", Lean.Json.arr #[Lean.Json.mkObj [
+      ("kind", "vehicle"), ("vehicleKind", "motorcycle"), ("engineCcm", cc), ("fuel", "petrol"), ("euroClass", euro), ("firstRegYear", (2020 : Nat)), ("months", (12 : Nat))]])] }
+/- Codul fiscal art. 470 alin. (2) rows 1-2 (OUG 78/2025, from 1.1.2026): motorcycles, tricycles and quadricycles up to
+   1 600 cmc 19,5 / 18,8 / 17,6 / 16,5 lei (non-euro or Euro 0-3 / Euro 4 / Euro 5 / Euro 6), above 1 600 cmc
+   22,1 / 21,3 / 19,9 / 18,7 lei, for each 200 cmc or fraction. 1 200 cmc (6 groups): Euro 3 117, Euro 6 99; 2 000 cmc (10 groups): Euro 4 213, Euro 6 187. -/
+-- provenance: statute (Codul fiscal art. 470 alin. (2), via anchor anchor_RoGlobal_Y2026_Other_motorcycleRows26)
+#guard [(1200, 3), (1200, 6), (2000, 4), (2000, 6)].map (fun ((cc, e) : Int × Nat) => (vehicleTaxCharges RoGlobal.Y2026.Other.motorcycles26 (b7v cc e) true).map (·.due)) == [[117], [99], [213], [187]]
+end B7Moto
+-- B7 statute tests: end
+
+-- O3C statute tests (buses, 2026): begin
+section O3CBus
+open RoGlobal.Y2026.Other
+/- Codul fiscal art. 470 alin. (2) row 7 (OUG 78/2025, from 1.1.2026; held law/cf_20261211.txt): "Autobuze, autocare,
+   microbuze 31,2 30,0 28,1 26,4 25,9" lei per 200 cmc or fraction (non-euro or Euro 0-3 / Euro 4 / Euro 5 / Euro 6 /
+   hybrid > 50 g CO2/km). 2 000 cmc = 10 groups: 312 / 300 / 281 / 264 / 259; 1 899 cmc = 10 groups (fraction counts):
+   264; coach 10 837 cmc = 55 groups x 26,4 = 1 452. -/
+-- provenance: statute (Codul fiscal art. 470 alin. (2) row 7, in force 2026)
+#guard [((2000 : Int), (0 : Nat)), (2000, 4), (2000, 5), (2000, 6), (1899, 6)].map (fun (p : Int × Nat) => amt26 veh26 { kind := "bus", fuel := .diesel, engineCcm := p.1, euroClass := p.2, firstRegYear := 2015 }) == [312, 300, 281, 264, 264]
+-- provenance: statute (Codul fiscal art. 470 alin. (2) row 7, hybrid column, in force 2026)
+#guard amt26 veh26 { kind := "bus", fuel := .hybrid, engineCcm := 2000, co2GKm := 120, firstRegYear := 2021 } == 259
+-- provenance: statute (Codul fiscal art. 470 alin. (2) row 7, Euro 6, in force 2026)
+#guard amt26 veh26 { kind := "coach", fuel := .diesel, engineCcm := 10837, euroClass := 6, firstRegYear := 2021 } == 1452
+end O3CBus
+-- O3C statute tests (buses, 2026): end

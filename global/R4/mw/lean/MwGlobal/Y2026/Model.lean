@@ -13,6 +13,10 @@ from `y2026/build/b1/mw_cfg.json`.
 |---|---|
 | 5121 Excise duty | same (B): None touches the modelled lines: beer 2203.00.90 40 %, wine 2204.21.10 95 %, spirits 110 %, sweetened waters 2202.10 10  |
 | 4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser) | same (B): 2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (grade B: t |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace MwGlobal.Y2026
@@ -30,8 +34,7 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "5121 Excise duty" => .replace [MwGlobal.scopedExcise (fun _ => MwGlobal.Y2026.Corp.accises26)]
   | "1200 Income tax on companies" => .replace [MwGlobal.Y2026.Corp.corporate26]
-  | "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" => .replace ((MwGlobal.model.families.filter (·.name == "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax on companies", "Value added tax", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: 2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (grade B: the speech's complete list of measures is the evidence; the enacting Acts Nos 3-6 of 2026 were published 14.4.2026, and their MalawiLII pages answer a Cloudflare challenge to le ... (Reviewer R17; builder B15, B)" } })
+  | "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" => .same "2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (grade B: the speech's complete list of measures is the evidence; the enacting Acts Nos 3-6 of 2026 were published 14.4.2026, and their MalawiLII pages answer a Cloudflare challenge to le ... (Reviewer R17; builder B15, B)"
   | "5111 Value added tax" =>
     .replace [MwGlobal.scopedBasketVat MwGlobal.Y2026.vat26 (fun _ => MwGlobal.Y2026.vatX26)]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
@@ -50,7 +53,7 @@ def model : GlobalModel := MwGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end MwGlobal.Y2026
 

@@ -1,4 +1,5 @@
 import CaGlobal.Pit
+import CaGlobal.FamilyIds
 
 /-!
 # Canada 2025: capital income and gains of households (1100), all disposals, stacked on the 1.x model
@@ -32,7 +33,7 @@ def addAll (g : CanonGlobal) : HouseholdAdd :=
   { r with dividends := r.dividends - fd, interest := r.interest + fd + roy,
            capitalGains := pos (isum ((g.disposals.filter fun d => !(d.mainHome && d.kind == .home)).map (·.gain))) }
 def capF : Family :=
-  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
+  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", id := some CaGlobal.FamilyIds.fam1100CapitalIncomeAndGainsAllDisposals, covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
       let a := addAll g

@@ -3,6 +3,7 @@ import NaGlobal.Other
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 namespace NaGlobal.PropertyDuties
 open Lean TaxKernel TaxKernel.Global
@@ -19,6 +20,9 @@ def ordinaryDuty (value : Int) : Int :=
   else if value ≤ 3150000 then 4800 + (value - 1580000) * 5 / 100
   else if value ≤ 12100000 then 83300 + (value - 3150000) * 8 / 100
   else 799300 + (value - 12100000) * 11 / 100
+
+/-- Transfer Duty Act 14/1993 s. 2(1)(c): "12 per cent of the said value" for a person other than a natural person. -/
+def otherPersonRatePct : Int := 12
 
 def agriculturalDuty (value : Int) : Int :=
   if value ≤ 1500000 then 0
@@ -68,7 +72,7 @@ def classification (deed natural : Bool) (purchase : Purchase) (record : Json) :
     return .liable basis (deedDuty natural basis) "Stamp Duties Act 15/1993 Schedule 1 item 16, including partition exemption (a); Act 7/2024 s. 4; GN 279/2024: N$10 per N$1,000 or part above N$1,100,000 (natural person), N$12 per N$1,000 or part (other purchaser)"
   let part := if mode == "partition" then "; s. 9(1)(h), consideration payable on partition" else ""
   let interest := if share then "; s. 1 as amended by Act 6/2024 s. 2, company owning residential property" else ""
-  if !natural then return .liable basis (basis * 12 / 100) ("Transfer Duty Act 14/1993 ss. 2(1)(c), 2(2), 5; Act 6/2013 s. 1: 12 per cent for other persons" ++ part ++ interest)
+  if !natural then return .liable basis (basis * otherPersonRatePct / 100) ("Transfer Duty Act 14/1993 ss. 2(1)(c), 2(2), 5; Act 6/2013 s. 1: 12 per cent for other persons" ++ part ++ interest)
   if immovable && TaxKernel.K.«use».str record == "agricultural" then
     match field? record "agribankSection5cAcquisitionAdvance" with
     | some true => return .liable basis (agriculturalDuty basis) ("Transfer Duty Act 14/1993 s. 2(1)(b); Act 6/2013 s. 1: agricultural land with qualifying Agribank acquisition advance" ++ part)
@@ -94,10 +98,10 @@ def family (deed natural : Bool) : Family :=
         return some (charge .transactions label base id (fun _ => amount) (event := s!"purchase {index + 1}") (statute := statute)) }
 
 def replace (original : Family) : Family :=
-  if original.name == NaGlobal.transferDutyNat.name then family false true
-  else if original.name == NaGlobal.transferDutyCo.name then family false false
-  else if original.name == NaGlobal.stampTransferNat.name then family true true
-  else if original.name == NaGlobal.stampTransferCo.name then family true false else original
+  if (original.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByNatur) then family false true
+  else if (original.id == some NaGlobal.FamilyIds.fam4400TransferDutyOnAcquisitionsByPerso) then family false false
+  else if (original.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab) then family true true
+  else if (original.id == some NaGlobal.FamilyIds.fam4400StampDutyOnTransferDeedsOfImmovab2) then family true false else original
 
 def notes (input : CanonGlobal) : List String :=
   input.purchases.zipIdx.flatMap fun (purchase, index) =>
@@ -112,6 +116,6 @@ def model (original : GlobalModel) : GlobalModel :=
   { original with families := original.families.map replace, unsupported := fun args input => original.unsupported args input ++ notes input }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base, years := models.years.map fun entry => if entry.year == "2026" then model entry else entry }
+  { base := model models.base, years := models.years.map fun entry => if (toString entry.year) == "2026" then model entry else entry }
 
 end NaGlobal.PropertyDuties

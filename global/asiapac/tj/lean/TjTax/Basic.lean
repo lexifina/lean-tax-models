@@ -45,13 +45,13 @@ def personalYear : Int := 12 * 2 * indicator
 #guard personalYear = 1800
 
 /-- TC art. 332(2): «барои муассисаҳои буҷетӣ - 1 фоиз; барои ташкилотҳои дигар - 2 фоиз». -/
-def insuredTerms (c : Canon) : Int × String :=
+def insuredTerms (c : HouseholdLine) : Int × String :=
   match c.str? "sector" with
   | some "public" => (socRatePublic, "budgetary institution")
   | some "private" => (socRate, "other organisation")
   | _ => (socRate, "other organisation assumed")
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let (insuredRate, employerClass) := insuredTerms c
   let rows := c.adults.map fun a =>
     let w := pos a.wages
@@ -83,5 +83,12 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- 2 000 somoni a month: social tax 480, base 24 000 - 1 800 - 480 = 21 720, tax 2 606. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (out { id := "t", adults := [{ wages := 24000 }] }).incomeTax = 2606
+
+
+-- provenance: statute (Tax Code ed. 17.06.2026, law: exchange/law/TJ/tj_tc_20260617_tj.pdf (andoz.tj Tax Code ed. 17.06.2026, sha256 871545b22cff88c9); in force 2026): art. 183(3) "бо меъёри 15 фоиз"; art. 332(2) insured "барои муассисаҳои буҷетӣ - 1 фоиз; барои ташкилотҳои дигар - 2 фоиз"; art. 237(1) "бо меъёри 12 фоиз"; art. 238(1) "12 фоиз аз маблағи додашаванда"
+theorem anchor_basic_rates : otherRate = 15 * 100 ∧ socRate = 2 * 100 ∧ socRatePublic = 1 * 100 ∧ divRate = 12 * 100 ∧ intRate = 12 * 100 := by decide
+/- pct works in basis points of 10 000, half up: 98 765 x 1 234 / 10 000 = 12 187.601 -> 12 188. -/
+-- provenance: independent (arithmetic of the basis-point unit)
+#guard pct 1234 98765 = 12188
 
 end TjTax

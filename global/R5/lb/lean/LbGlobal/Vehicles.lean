@@ -99,7 +99,7 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
       if miss.isEmpty then [] else
       [s!"5200 رسم السير السنوي: vehicle {k + 1} ({v.source}) not computed: missing " ++ String.intercalate ", " miss ++ " (grade C)"]
     let truckNote :=
-      if v.kind == "truck" then
+      if v.kind == .truck then
         [s!"5200 رسم السير السنوي: vehicle {k + 1} ({v.source}) additional LBP 250/kg net-payload surcharge for petrol/diesel freight trucks (Budget Law 324/2024 art. 70(3)) not computed (massKg does not give net payload)"]
       else []
     missNote ++ truckNote

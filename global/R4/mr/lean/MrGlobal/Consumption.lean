@@ -40,7 +40,7 @@ def accises : List R4.Exc :=
 def climateCharges2025 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
   (consumptionX g).filterMap fun (s,x) =>
-    if !x.imported || s.quantity <= 0 || x.date < "2025-02-01" || x.date > "2025-12-31" then none else
+    if !x.imported || s.quantity <= 0 || x.date.text < "2025-02-01" || x.date.text > "2025-12-31" then none else
     let factor := if s.good == .petrol then 279 else if s.good == .diesel then 317 else 0
     if factor == 0 then none else
     some (charge .excise "Contribution-climat" s.quantity id

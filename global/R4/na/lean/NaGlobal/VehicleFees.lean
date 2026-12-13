@@ -73,7 +73,7 @@ def charges (input : CanonGlobal) : List Charge :=
     | .error _ => none
 
 def family (original : Family) : Family :=
-  if original.name != Vehicle25.family.name then original else
+  if original.id != some NaGlobal.FamilyIds.fam5200VehicleLicenceFees then original else
     { original with run := fun _ input _ => charges input }
 
 def model (original : GlobalModel) : GlobalModel :=
@@ -87,6 +87,6 @@ def model (original : GlobalModel) : GlobalModel :=
         (previous.filter fun note => !note.startsWith "5200 licence fee") ++ current }
 
 def dated (models : DatedModel) : DatedModel :=
-  { base := model models.base, years := models.years.map fun entry => if entry.year == "2026" then model entry else entry }
+  { base := model models.base, years := models.years.map fun entry => if (toString entry.year) == "2026" then model entry else entry }
 
 end NaGlobal.VehicleFees

@@ -1,3 +1,4 @@
+import GnGlobal.Sub
 import GnTax.Legacy
 import GnGlobal.Consumption
 import GnGlobal.Corporate
@@ -22,12 +23,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry GnTax.country) with
+    inputNotes := GnGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside GnSub, reported
     families := [vat, excise, corporate, patente, ircmDiv, ircmInt, ipvi, vf, cnss, cfuHome, cfuLet, mutImm] ++ [GnGlobal.F2Gifts11.family25] ++ [GnGlobal.Z1Records0.family25], unsupported := fun a g => unsupported a g ++ GnGlobal.F2Gifts11.notes25 g ++ GnGlobal.Z1Records0.notes25 g, absent := absentList,
     notes := ["Guinea 2025 (R4): CGI 2021 (Loi 2021-32) with LF 2024 OCR; LF 2025 not held: grade B"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (GnTax.country.computeWith args c).toJson :=
   conservative_pit model GnTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

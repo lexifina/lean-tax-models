@@ -1,6 +1,7 @@
 import SgGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import SgGlobal.FamilyIds
 
 /-!
 # Singapore 2025-2026: recurrent property tax and buyer stamp duty (4100, 4400)
@@ -111,7 +112,7 @@ def bsd : TransferDuty :=
 -- provenance: property (well-formedness of the parameter record)
 theorem bsd_valid : TaxKernel.Global.TransferDuty.wf bsd = true := by decide
 def bsdF : Family :=
-  { name := "4400 buyer's stamp duty", covers := [.transactions],
+  { name := "4400 buyer's stamp duty", id := some SgGlobal.FamilyIds.fam4400BuyerSStampDuty, covers := [.transactions],
     run := fun _ g _ =>
       let ps := g.purchases.map fun p => if p.nonResident then { p with additionalHome := false } else p
       bsd.charges ps "Stamp Duties Act 1929 First Schedule art. 3(a)(iv), 3(bi)(iii), (xviii)" }

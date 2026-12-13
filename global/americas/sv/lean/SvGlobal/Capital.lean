@@ -24,7 +24,7 @@ def capF : Family :=
 def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax : Disposal → Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.disposals.zipIdx.filter fun (d, _) => taxable d).map fun (d, i) =>
-    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (statute := statute)
+    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := statute)
 
 def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFund
 
@@ -73,5 +73,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
 #guard taxOf { kind := .realEstate, proceeds := 200000, cost := 120000, heldMonths := 36 } == 8000
 #guard taxable { id := "g", household := { id := "g" } } { kind := .realEstate, proceeds := 1, cost := 0, heldMonths := 12 } == false
 #guard taxable { id := "g", household := { id := "g" } } { kind := .unlistedShares, proceeds := 1, cost := 0, heldMonths := 3 } == true
+
+-- provenance: statute (LISR art. 42, law/ssf_lisr.txt: "DIEZ POR CIENTO (10%) DE DICHAS GANANCIAS, SALVO CUANDO EL BIEN SE
+-- REALICE DENTRO DE LOS DOCE MESES"): real estate held 13 months is taxed at 10 %: gain 1,234,567 -> 123,456 (down)
+#guard taxable { id := "g", household := { id := "g" } } { kind := .realEstate, proceeds := 1, cost := 0, heldMonths := 13 } == true
+#guard taxOf { kind := .realEstate, proceeds := 2234567, cost := 1000000, heldMonths := 36 } == 123456
 
 end SvGlobal.Capital

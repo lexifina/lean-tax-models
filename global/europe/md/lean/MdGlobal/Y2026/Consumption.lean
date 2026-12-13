@@ -41,7 +41,7 @@ def famWith (thr : Int) (st : String) : Family :=
 
 def families : List Family :=
   [Family.dated "5111 Taxa pe valoarea adăugată" [.vat]
-    (versions [("2026-01-01", famWith 1500000 st26a), ("2026-03-01", famWith 1700000 st26b)])]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), famWith 1500000 st26a), ((TaxKernel.Global.CalDay.ymd 2026 3 1), famWith 1700000 st26b)])]
 
 def gl (s : String) : CanonGlobal :=
   match Lean.Json.parse s with

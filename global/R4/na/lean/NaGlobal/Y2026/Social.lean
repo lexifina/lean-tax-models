@@ -1,4 +1,5 @@
 import NaGlobal.Social
+import NaGlobal.FamilyIds
 
 /-! # Namibia 2026: MSD Fund employer contribution (2200)
 
@@ -17,7 +18,7 @@ def msdStatute26 : String :=
 def msd26Base : Family :=
   R4.payrollCapFamily .sscEmployer "Maternity Leave, Sick Leave and Death Benefit Fund, employer contribution (0,9 % up to N$11 000 a month to February 2026, N$12 500 from March 2026)" 90 (2 * 11000 + 10 * 12500) msdStatute26
 
-def msd26 : Family := { msd26Base with name := NaGlobal.msd.name }
+def msd26 : Family := Family.withFamilyId ( { msd26Base with name := NaGlobal.msd.name }) NaGlobal.FamilyIds.fam2200MaternityLeaveSickLeaveAndDeathBe
 
 /- Guards. Payroll 264 000 for one employee (22 000 a month, above both ceilings): 0,9 % x 147 000 = 1 323 in 2026,
 0,9 % x 132 000 = 1 188 through the 2025 family. Payroll 120 000 (10 000 a month, below both): 1 080 in both years. -/
@@ -31,3 +32,10 @@ def msdL : CanonGlobal := { id := "c", entity := .company, household := { id := 
 #guard msd26.name == NaGlobal.msd.name
 
 end NaGlobal.Y2026
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Maternity Leave, Sick Leave and Death Benefit Fund, employer contribution (0,9 % up to N$1; rate 0,9 %, ceiling 147 000 a year = 147,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((NaGlobal.Y2026.msd26Base.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1469990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13229910]
+#guard ((NaGlobal.Y2026.msd26Base.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1470000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13230000]
+#guard ((NaGlobal.Y2026.msd26Base.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1470010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [13230000]
+-- B2 payroll tests: end

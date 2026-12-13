@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 /-!
 # France: securities disposal assessment (1100)
@@ -93,7 +94,7 @@ def charges (cs : List DCls) (g : CanonGlobal) : List Charge :=
       if ds.isEmpty then [] else
       (if c.perDisposal then ds.map (fun d => [d]) else [ds]).map fun part =>
         charge .pit c.tax (isum (part.map (·.gain))) (fun _ => divR .down (gainsOf c part * c.ratioNum) c.ratioDen) (fun v => r.due v)
-          (event := "disposals") (statute := c.statute)
+          (event := "disposals") (onDisposal := true) (statute := c.statute)
     | _, _ => []
 
 def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=
@@ -120,8 +121,8 @@ def cryptoCharges (g : CanonGlobal) : List Charge :=
   [charge .pit "Plus-values sur actifs numériques (12,8 % + prélèvements sociaux)" net id (fun v => divR .down (v * 157) 500)
     (event := "crypto disposals") (statute := "CGI art. 150 VH bis I, II B, III, art. 200 C (12,8 %); CSS art. L136-6, L136-8 (18,6 %)")]
 
-def family25 : Family := { name := name, covers := [], run := fun _ g _ => charges classes25 g ++ cryptoCharges g }
-def family26 : Family := { name := name, covers := [], run := fun _ g _ => charges classes26 g ++ cryptoCharges g }
+def family25 : Family := Family.withFamilyId ( { name := name, covers := [], run := fun _ g _ => charges classes25 g ++ cryptoCharges g }) FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen
+def family26 : Family := Family.withFamilyId ( { name := name, covers := [], run := fun _ g _ => charges classes26 g ++ cryptoCharges g }) FrGlobal.FamilyIds.fam1100PlusValuesMobilieresPfuPrelevemen
 def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
 def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 

@@ -2,6 +2,7 @@ import KrGlobal.Transfers
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KrGlobal.FamilyIds
 
 /-! # Tax-return credit on inheritance and gifts, 2025 and 2026
 
@@ -60,7 +61,7 @@ def applyCredit (g : CanonGlobal) (c : Charge) : Charge :=
   else c
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "4300 상속세·증여세" then f else
+  if f.id != some KrGlobal.FamilyIds.fam4300 then f else
     { f with run := fun args g previous => (f.run args g previous).map (applyCredit g) }
 
 def wrap (m : GlobalModel) : GlobalModel :=

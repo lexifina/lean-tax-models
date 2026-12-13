@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import QaGlobal.Corporate
 
 /-!
 Qatar,national ordinary income tax,2025/2026. ITL24/2018art4(6)(c),
@@ -84,8 +85,8 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
   { g with company := { g.company with profit := n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
-    c.tax == "الضريبة على الدخل"
+  c.oecd == .cit && c.bearer == .entity && c.level == .central &&
+    c.isId QaGlobal.citId  -- L057 (reviewer D11): by the id its making rule sets (was: event "year" and the tax text)
 
 /-- Runtime ordinary-profile qualification; source checks are external. -/
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) (base : Int) : Bool :=
@@ -117,7 +118,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1200 uncomputed: foreign-share relief requires all verified enterprise/residence, actual foreign capital-sale, tax-paid/substance, final fiscal-gain, no-deducted-exempt-expense, complete-accounting and outside-minimum-tax facts, one matching positive share sale and a compatible ordinary company assessment. Stake/listing/holding alone do not qualify; loss, mixed, valuation-adjusted and special cases need separate treatment."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

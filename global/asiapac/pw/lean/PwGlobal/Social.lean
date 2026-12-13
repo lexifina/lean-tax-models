@@ -51,4 +51,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
 #guard (famEmployee.run [] { id := "t", household := { id := "t", adults := [{ wages := 20000 }] } } []).map (·.due) == [1400, 500]
 
+-- provenance: statute (41 PNC § 743 (a) (5), § 744 (e): «after 1 October 2017 - seven percent (7%)»; § 742: no maximum; § 924 (a), (e): «two point five percent (2.5%)»: 123,457 x 7 % = 8,641.99 -> 8,641; 123,457 x 2.5 % = 3,086.425 -> 3,086)
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 123457 }] } } []).map (·.due) == [8641, 3086]
+#guard (famEmployee.run [] { id := "t", household := { id := "t", adults := [{ wages := 123457 }] } } []).map (·.due) == [8641, 3086]
+
 end PwGlobal.Social

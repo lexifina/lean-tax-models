@@ -54,4 +54,8 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
 
+/- hand arithmetic: 10 % x 123,450 = 12,345 for each kind -/
+-- provenance: statute (exchange/law/TL/consolidated.pdf, Jornal da República I-33-B 27 Aug 2019, Lei 8/2008 republished, sha256 ab1cc7e9... art. 57.º "deve reter imposto do montante ilíquido do pagamento, à taxa de 10%"; art. 55.º rent "à taxa de 10%")
+#guard [wht.amount { kind := .interest, amount := 123450 }, wht.amount { kind := .royalty, amount := 123450 },
+  wht.amount { kind := .services, amount := 123450 }, wht.amount { kind := .rent, amount := 123450 }] == [12345, 12345, 12345, 12345]
 end TlGlobal.Corporate

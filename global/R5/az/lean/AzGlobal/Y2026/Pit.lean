@@ -63,7 +63,7 @@ def isStudentChildJson (j : Lean.Json) : Bool :=
 def childQualifies26 (ch : Child) (j? : Option Lean.Json) : Bool :=
   ch.age ≤ 18 || (ch.age ≤ 23 && (j?.map isStudentChildJson |>.getD false))
 
-def qualifyingDependants26 (c : Canon) : Nat :=
+def qualifyingDependants26 (c : HouseholdLine) : Nat :=
   let rawChildren : Array Lean.Json :=
     match c.raw.getObjVal? TaxKernel.K.«children».name with
     | .ok (.arr arr) => arr
@@ -75,7 +75,7 @@ def qualifyingDependants26 (c : Canon) : Nat :=
       go (i + 1) acc' rest
   go 0 0 c.children
 
-def dependantDeductionEligible26 (c : Canon) : Bool :=
+def dependantDeductionEligible26 (c : HouseholdLine) : Bool :=
   c.married && qualifyingDependants26 c ≥ 3
 
 /-- Annual wage tax for 2026 applying Tax Code art. 102.1.6 (2 400 AZN/yr when annual wage ≤ 30 000 AZN)
@@ -100,10 +100,10 @@ def monthSoc26 (pub : Bool) (m : Int) : Int :=
 hotels and accommodation in hotel-type premises. The household declares
 rentTenant="individual" and rentPropertyKind="privateDwelling" for this scope.
 Other or missing facts retain the 2025 14% calculation with an explicit qualification. -/
-def privateDwellingRent26 (c : Canon) : Bool :=
+def privateDwellingRent26 (c : HouseholdLine) : Bool :=
   (c.str? "rentTenant") == some "individual" && (c.str? "rentPropertyKind") == some "privateDwelling"
 
-def rentRate26 (c : Canon) : Int :=
+def rentRate26 (c : HouseholdLine) : Int :=
   if privateDwellingRent26 c then 1000 else AzTax.nonEntRate
 -- 3 000 a month, non-oil private: medical 2026 50 + 2.5 = 52.5 -> 53 (2025 60); public sector unchanged
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -111,7 +111,7 @@ def rentRate26 (c : Canon) : Int :=
 #guard monthSoc26 false 2500 = AzTax.monthSoc false 2500
 #guard monthSoc26 true 9000 = AzTax.monthSoc true 9000
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let pub := (c.str? "sector") == some "public"
   let depEligible := dependantDeductionEligible26 c
   let rows := c.adults.map fun a =>
@@ -155,12 +155,12 @@ def evidence : String :=
   "Builder 6 (reviewer M2 az 0, 2): employee medical 2 % band to 2 500 a month in the non-oil private sector (Law 725-IQ art. 15-10.1.2-1) and residential letting to individuals 10 % (art. 124.1), both from Law 297-VIIQD (A). Tax Code art. 101.1-1 as replaced by Law 297-VIIQD (9.12.2025), azerbaijan-law code/46948/madde-101.md @ 885cfb86c102: 2026 private non-oil wages 3 % to AZN 2 500 a month, 75 + 10 % to 8 000, 625 + 14 % above; art. 102.5 dependant deduction (50 AZN/month for one spouse with >=3 qualifying dependants, held official madde-102.md); employee premiums (social, unemployment, medical) not re-read for 2026 (2025 rates kept)"
 
 /- 12 000 a year in the private sector: 2026 tax 12 x 24 = 288 after the main-workplace exemption (2025: 0); premiums unchanged 12 x 111. -/
-def h1 : Canon := { id := "z", adults := [{ wages := 12000 }] }
+def h1 : HouseholdLine := { id := "z", adults := [{ wages := 12000 }] }
 /- builder 6: 36 000 a year (3 000 a month): premiums 12 x 7.5 lower in 2026 (annual whole-AZN output); rent 10 000: 1 000 in 2026, 1 400 in 2025 -/
-def h2 : Canon := { id := "z", adults := [{ wages := 36000 }] }
+def h2 : HouseholdLine := { id := "z", adults := [{ wages := 36000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h2).employeeSocial + 90 = (AzTax.country.computeWith [] h2).employeeSocial
-def h3 : Canon :=
+def h3 : HouseholdLine :=
   { id := "z"
     adults := [{ wages := 0 }]
     rentalIncome := 10000
@@ -171,32 +171,32 @@ def h3 : Canon :=
 #guard (k26.computeWith [] h1).employeeSocial = 12 * 111
 
 /- Art. 102.5 checks (2026): married with >=3 qualifying dependants reduces one spouse's taxable employment income by 600 AZN/year. -/
-def hDepPriv2 : Canon :=
+def hDepPriv2 : HouseholdLine :=
   { id := "d2", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }] }
-def hDepPriv3 : Canon :=
+def hDepPriv3 : HouseholdLine :=
   { id := "d3", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
-def hDepPub3 : Canon :=
+def hDepPub3 : HouseholdLine :=
   { id := "d3p", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }],
     raw := Lean.Json.mkObj [("sector", Lean.Json.str "public")] }
-def hDepUnm3 : Canon :=
+def hDepUnm3 : HouseholdLine :=
   { id := "d3u", year := 2026, married := false, adults := [{ wages := 30000 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
-def hDepAge18 : Canon :=
+def hDepAge18 : HouseholdLine :=
   { id := "d18", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }, { age := 18 }] }
-def hDepAge19 : Canon :=
+def hDepAge19 : HouseholdLine :=
   { id := "d19", year := 2026, married := true, adults := [{ wages := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }, { age := 19 }] }
-def hDepDualA : Canon :=
+def hDepDualA : HouseholdLine :=
   { id := "dda", year := 2026, married := true, adults := [{ wages := 40000 }, { wages := 20000 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
-def hDepDualB : Canon :=
+def hDepDualB : HouseholdLine :=
   { id := "ddb", year := 2026, married := true, adults := [{ wages := 20000 }, { wages := 40000 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
-def hDepSeOnly : Canon :=
+def hDepSeOnly : HouseholdLine :=
   { id := "dse", year := 2026, married := true, adults := [{ wages := 0, selfEmployment := 30000 }, { wages := 0 }],
     children := [{ age := 5 }, { age := 8 }, { age := 12 }] }
 
@@ -215,3 +215,32 @@ def hDepSeOnly : Canon :=
 #guard (k26.computeWith [] hDepSeOnly).incomeTax = 6000
 
 end AzGlobal.Y2026.Pit
+
+-- B6 statute tests: begin (manat, 2026 annual wages of the private non-oil sector; expected values by arithmetic from the anchored values (AzGlobal/Anchors.lean) and the quoted Tax Code articles; not the model's output)
+/- Tax Code art. 101.1-1 (2026, private non-oil): 3 % to 2 500 a month, 10 % to 8 000, 14 % above (annual: 30 000 / 96 000);
+   art. 102.1.6: 2 400 a year off when the annual wage is at most 30 000; art. 102.5: 50 a month (600 a year) off for one
+   spouse supporting at least three dependants.
+   30 000: 3 % x 27 600 = 828; with the dependant deduction: 3 % x 27 000 = 810
+   120 000: 900 + 6 600 + 14 % x 24 000 = 10 860; with the deduction: 900 + 6 600 + 14 % x 23 400 = 10 776 -/
+-- provenance: statute (Tax Code art. 102.5 50 AZN a month, via anchor anchor_AzGlobal_Y2026_Pit_dependantDeductionMonth; art. 101.1-1, 102.1.6, via anchor anchor_AzGlobal_Y2026_Pit_annualWageTax26)
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false AzGlobal.Y2026.Pit.dependantDeductionYear 30000 == 810
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false 0 30000 == 828
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false AzGlobal.Y2026.Pit.dependantDeductionYear 120000 == 10776
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false 0 120000 == 10860
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false 0 30001 == 900
+-- B6 statute tests: end
+
+-- O3b literal pins: begin (hand arithmetic from the statute; not model output)
+-- provenance: statute (250-IQ art. 14.3.2 "3 faizi" to 200 manat/month, 10 % above; 765-VQ art. 9.0.2 "işçinin əməkhaqqının 0,5 faizi"; 725-IQ art. 15-10.1.2 2 % to 2500/month, 0,5 % above; 2026)
+-- w = 123412/yr: social 0.03*2400 + 0.10*121012 = 12173.2; unemployment 617.06; medical 0.02*30000 + 0.005*93412 = 1067.06; sum 13857.32 -> 13857
+#guard AzTax.annualEmployeeSocial false AzGlobal.Y2026.Pit.medical26 123412 == 13857
+-- provenance: statute (250-IQ art. 14.3.2 public sector 3 % flat; 765-VQ 9.0.2 0,5 %; 725-IQ 15-10.1.2 2 % to 8000/month, 0,5 % above, schedule as in AzTax.medical)
+-- w = 123412: 3702.36 + 617.06 + (0.02*96000 + 0.005*27412 = 2057.06) = 6376.48 -> 6376
+#guard AzTax.annualEmployeeSocial true AzTax.medical 123412 == 6376
+-- provenance: statute (Tax Code art. 122.1 "5 faiz", 123.1 "10 faiz", 102.1.22-3 deposit interest exempt "200 manatadək" per month, 124.1 "14 faiz"; 2026)
+-- 0.05*123457 = 6172.85 -> 6173; 0.10*(54321-2400) = 5192.1 -> 5192; 0.14*77777 = 10888.78 -> 10889; total 22254
+#guard (AzGlobal.Y2026.Pit.k26.computeWith [] { id := "o3bcap", year := 2026, adults := [{ wages := 0 }], dividends := 123457, interest := 54321, rentalIncome := 77777 }).incomeTax = 22254
+-- provenance: statute (Tax Code art. 102.1.6 "illik gəliri 30000 manatadək olduqda, 2400 manat"; 2026)
+-- 0.03*(29917-2400) = 825.51 -> 826 (with 2401: 825.48 -> 825)
+#guard AzGlobal.Y2026.Pit.annualWageTax26 false 0 29917 == 826
+-- O3b literal pins: end

@@ -18,7 +18,7 @@ allowances under Sub-part C, D or E of Part III unless he is resident in Mauriti
 income is derived." The dependents deduction (s. 27 (2), Third Schedule; Sub-part C) is claimed by the first adult in
 this model, so a first adult with `resident = false` gets none (as with `muDependentDeductionClaimed = false`). The
 First Schedule rate bands (0 % band included) are rates, not reliefs, and stay the same. -/
-def noReliefsIfNonResident (c : Canon) : Canon :=
+def noReliefsIfNonResident (c : HouseholdLine) : HouseholdLine :=
   match (TaxKernel.K.«adults».arr c.raw)[0]? with
   | some j =>
     match j.getObjVal? TaxKernel.K.«resident».name with
@@ -35,9 +35,9 @@ def k26 : Country :=
 def evidence : String :=
   "income year 2026-27: FA 2026 s. 7 (v) First Schedule Part I 0/10/20/35 % (35 % above Rs 12 m), s. 7 (b) no individual FSC (A); CSG untouched (s. 18); dependent deductions not re-read (B); NSF cap29,710 from MRA1July2026 table and statutory ages18-64; 1.x copy MuTax26 + build/b3/mu_patch26.py (builder 3)"
 
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 15000000 }] }
-def hDiv : Canon := { id := "a", adults := [{ age := 40, wages := 13000000 }], dividends := 2000000 }
-def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 1000000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 15000000 }] }
+def hDiv : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 13000000 }], dividends := 2000000 }
+def hLo : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 1000000 }] }
 -- 15 m: 50 000 + 20 % x 11 m + 35 % x 3 m = 3 300 000 (2025-26: 50 000 + 20 % x 14 m = 2 850 000, plus FSC 450 000)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).incomeTax == 3300000
@@ -55,22 +55,22 @@ def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 1000000 }] }
 #guard (k26.computeWith [] hLo).incomeTax == (MuTax.country.computeWith [] hLo).incomeTax
 #guard (k26.computeWith [] hLo).employeeSocial == (MuTax.country.computeWith [] hLo).employeeSocial + 132
 -- ITA 1995 s. 27 (2), (4), (5) (a), (6): dependent claiming is symmetric across both spouses.
-private def hSwapA : Canon := { id := "sa", married := true, adults := [{ age := 45, wages := 1000000 }, { age := 45, wages := 0 }] }
-private def hSwapB : Canon := { id := "sb", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 1000000 }] }
+private def hSwapA : HouseholdLine := { id := "sa", married := true, adults := [{ age := 45, wages := 1000000 }, { age := 45, wages := 0 }] }
+private def hSwapB : HouseholdLine := { id := "sb", married := true, adults := [{ age := 45, wages := 0 }, { age := 45, wages := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MuTax.country.computeWith [] hSwapA).incomeTax == 39000
 #guard (MuTax.country.computeWith [] hSwapB).incomeTax == 39000
 #guard (k26.computeWith [] hSwapA).incomeTax == 39000
 #guard (k26.computeWith [] hSwapB).incomeTax == 39000
-private def hChA : Canon := { id := "ca", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 500000 }] }
-private def hChB : Canon := { id := "cb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 500000 }, { age := 45, wages := 2000000 }] }
+private def hChA : HouseholdLine := { id := "ca", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 500000 }] }
+private def hChB : HouseholdLine := { id := "cb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 500000 }, { age := 45, wages := 2000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MuTax.country.computeWith [] hChA).incomeTax == 228000
 #guard (MuTax.country.computeWith [] hChB).incomeTax == 228000
 #guard (k26.computeWith [] hChA).incomeTax == 228000
 #guard (k26.computeWith [] hChB).incomeTax == 228000
-private def hChSpA : Canon := { id := "csa", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 110000 }] }
-private def hChSpB : Canon := { id := "csb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 110000 }, { age := 45, wages := 2000000 }] }
+private def hChSpA : HouseholdLine := { id := "csa", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 2000000 }, { age := 45, wages := 110000 }] }
+private def hChSpB : HouseholdLine := { id := "csb", married := true, children := [{ age := 5 }], adults := [{ age := 45, wages := 110000 }, { age := 45, wages := 2000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MuTax.country.computeWith [] hChSpA).incomeTax == 234000
 #guard (MuTax.country.computeWith [] hChSpB).incomeTax == 234000

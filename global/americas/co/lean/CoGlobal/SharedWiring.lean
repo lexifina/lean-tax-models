@@ -3,6 +3,7 @@ import CoGlobal.Shared.LegalFacts
 import CoGlobal.Shared.StatutoryOps
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
 
 /-!
 # Colombia: Régimen Simple de Tributación — SIMPLE (`CoGlobal.SharedWiring`)
@@ -130,7 +131,7 @@ def evaluateCo (g : CanonGlobal) : CoSimpleOutcome :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name != "1200 Impuesto sobre la renta (personas jurídicas)" then f else
+      if (f.id != some CoGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasJurid) then f else
       { f with run := fun args g prev =>
           match evaluateCo g with
           | .eligible grossBase simpleTax =>

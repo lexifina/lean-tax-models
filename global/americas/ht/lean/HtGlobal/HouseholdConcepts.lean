@@ -73,26 +73,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -110,7 +115,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -356,7 +361,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -402,18 +407,18 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Haiti (Décret du 29 septembre 2005 sur l'impôt sur le revenu, texte consolidé, DGI) -/
 
 def rules25 : List Rule := [
-  { key := "childEarnings", who := .child, name := "Revenus d'un enfant mineur imposés avec ceux du parent",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Revenus d'un enfant mineur imposés avec ceux du parent",
     statute := "Décret IR 2005 art. 4 al. 2 (chaque personne physique est assujettie à l'impôt sur le revenu en raison tant de ses revenus personnels que de ceux de ses enfants mineurs et autres personnes à charge); al. 3 (déclaration par l'un ou l'autre des conjoints)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add "wages" .pit] },
-  { key := "childEarnings", who := .child, name := "Impôt propre d'un enfant majeur sur sa rémunération",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impôt propre d'un enfant majeur sur sa rémunération",
     statute := "Décret IR 2005 art. 4 a) (toute personne physique domiciliée en Haïti, en raison de l'ensemble de ses revenus)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own "wages"] },
-  { key := "childInvestmentIncome", who := .child, name := "Revenus de capitaux d'un enfant mineur imposés avec ceux du parent",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Revenus de capitaux d'un enfant mineur imposés avec ceux du parent",
     statute := "Décret IR 2005 art. 4 al. 2 (revenus des enfants mineurs et autres personnes à charge imposés chez le parent)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Impôt propre d'un enfant majeur sur ses revenus de capitaux",
     statute := "Décret IR 2005 art. 4 a)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own "interest"] } ]
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own TaxKernel.K.«interest»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []
@@ -465,3 +470,15 @@ example : HtGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+-- Pins of the age of majority in the art. 4 child rules (minor = under 18): a child of 17 with 12,345 of earnings is taxed
+-- with the parent (first rule), at 18 on its own (second rule); investment income 6,789 likewise (third, fourth).
+-- provenance: independent (décret IR 2005 art. 4 al. 2 «enfants mineurs»; age of majority 18 as in the model rules; the text fixing it (Constitution 1987 art. 16-2) is not held and was not read)
+#guard (match Lean.Json.parse "{\"age\":17,\"childEarnings\":12345,\"childInvestmentIncome\":6789}" with
+  | .ok j => HtGlobal.HouseholdConcepts.rules25.map (fun r => r.taxable j Lean.Json.null) == [12345, 0, 6789, 0]
+  | .error _ => false)
+#guard (match Lean.Json.parse "{\"age\":18,\"childEarnings\":12345,\"childInvestmentIncome\":6789}" with
+  | .ok j => HtGlobal.HouseholdConcepts.rules25.map (fun r => r.taxable j Lean.Json.null) == [0, 12345, 0, 6789]
+  | .error _ => false)
+-- provenance: property (schema: a rate that is missing, not a number or not positive means the field enters in full, 10000 bp)
+#guard HtGlobal.HouseholdConcepts.fieldRate "pension*0" == ("pension", 10000)
+#guard HtGlobal.HouseholdConcepts.fieldRate "pension*x" == ("pension", 10000)

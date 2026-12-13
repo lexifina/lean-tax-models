@@ -32,9 +32,9 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
   | none => -1
 
 def p11huRow (lo hi r : Int) (st : String) : VehicleTax :=
-  { name := "Gépjárműadó", kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],   «when» := [(.age, lo, hi)], parts := [(.engineKw, QtyTable.perUnit r 1)], statute := st }
+  { name := "Gépjárműadó", kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],   «when» := [(.age, lo, hi)], parts := [(.engineKw, QtyTable.perUnit r 1)], statute := st }
 def p11huVeh : List VehicleTax :=
-  [{ name := "Gépjárműadó", kinds := ["car"], fuels := [.electric, .hydrogen],    statute := "Gjt. 5. § g): a környezetkímélő gépkocsi (KöHÉM 2. § (6): purely electric and other zero-emission cars) is exempt" },  p11huRow (-1) 3 360 "Gjt. 6. § (1), 7. § (1), 7/A. §: year of manufacture and the 3 following calendar years, 360 Ft/kW (2025, NAV)",  p11huRow 3 7 310 "Gjt. 6. § (1), 7. § (1), 7/A. §: 4th-7th calendar year after the year of manufacture, 310 Ft/kW (2025, NAV)",  p11huRow 7 11 240 "Gjt. 6. § (1), 7. § (1), 7/A. §: 8th-11th calendar year, 240 Ft/kW (2025, NAV)",  p11huRow 11 15 195 "Gjt. 6. § (1), 7. § (1), 7/A. §: 12th-15th calendar year, 195 Ft/kW (2025, NAV)",  p11huRow 15 VehicleTax.noBound 145 "Gjt. 6. § (1), 7. § (1), 7/A. §: 16th calendar year and later, 145 Ft/kW (2025, NAV)"]
+  [{ name := "Gépjárműadó", kinds := [.car], fuels := [.electric, .hydrogen],    statute := "Gjt. 5. § g): a környezetkímélő gépkocsi (KöHÉM 2. § (6): purely electric and other zero-emission cars) is exempt" },  p11huRow (-1) 3 360 "Gjt. 6. § (1), 7. § (1), 7/A. §: year of manufacture and the 3 following calendar years, 360 Ft/kW (2025, NAV)",  p11huRow 3 7 310 "Gjt. 6. § (1), 7. § (1), 7/A. §: 4th-7th calendar year after the year of manufacture, 310 Ft/kW (2025, NAV)",  p11huRow 7 11 240 "Gjt. 6. § (1), 7. § (1), 7/A. §: 8th-11th calendar year, 240 Ft/kW (2025, NAV)",  p11huRow 11 15 195 "Gjt. 6. § (1), 7. § (1), 7/A. §: 12th-15th calendar year, 195 Ft/kW (2025, NAV)",  p11huRow 15 VehicleTax.noBound 145 "Gjt. 6. § (1), 7. § (1), 7/A. §: 16th calendar year and later, 145 Ft/kW (2025, NAV)"]
 
 /-! 2025 fix (builder 5, research c2025/hu.json entry 8): cégautóadó (Gjt. 17/A-17/G. §) on a company's passenger cars,
 monthly by kW and környezetvédelmi osztály (17/E. § (1), 1. melléklet; 17/E (2) indexes only after 2025): columns 0-4,
@@ -43,7 +43,7 @@ Euro 6 and later as 14-15 (B); hybrids and zero-emission cars (class 5 / 5E, 19/
 amount = 12 x the monthly one, x months held / 12. The 17/F. § credit of the gépjárműadó paid on the same car is not
 applied (upper bound). Heavy vehicles (7. § (2) per 100 kg of own mass + half the payload) stay grade C. -/
 def cegRow (lo hi elo ehi m : Int) (st : String) : VehicleTax :=
-  { name := "Cégautóadó", kinds := ["car"], fuels := [.petrol, .diesel, .lpg, .cng, .other],
+  { name := "Cégautóadó", kinds := [.car], fuels := [.petrol, .diesel, .lpg, .cng, .other],
     «when» := [(.engineKw, lo, hi), (.euroClass, elo, ehi)], fixed := 12 * m, statute := st ++ s!": {m} Ft per month" }
 def cegKw : List (Int × Int × String) := [(-1, 50, "0-50 kW"), (50, 90, "51-90 kW"), (90, 120, "91-120 kW"), (120, VehicleTax.noBound, "120 kW felett")]
 def cegCols : List (Int × Int × String) := [(-1, 0, "osztály 0-4 (Euro 0)"), (0, 5, "osztály 6-10 (Euro 1-5)"), (5, VehicleTax.noBound, "osztály 5, 14-15 (Euro 6)")]

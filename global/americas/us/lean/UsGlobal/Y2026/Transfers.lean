@@ -1,3 +1,4 @@
+import UsGlobal.Place
 import UsGlobal.Transfers
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -24,7 +25,7 @@ def ula26 (lo hi p : Int) : Int := if p ≥ hi then divR .down (550 * p) BP else
 def dttWith (lo hi : Int) (ulaStatute : String) : Family :=
   { name := "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)", covers := [.transactions],
     run := fun _ g _ =>
-      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && ((p.region == "" && !UsGlobal.Transfers.otherState g) || p.region == "CA-LA")).flatMap fun (p, i) =>
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && ((UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.unstated && !UsGlobal.Transfers.otherState g) || UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-LA»)).flatMap fun (p, i) =>
         [charge .transactions "Documentary transfer tax (LA County)" p.price id countyDtt (event := s!"purchase {i + 1}") (level := .local)
            (statute := "Cal. R&TC § 11911 (a): $0.55 per $500 or fractional part; 2026: not amended (united-states-california-law to Stats. 2026 ch. 1036)"),
          charge .transactions "Real property transfer tax (City of LA, base)" p.price id cityBase (event := s!"purchase {i + 1}") (level := .local)
@@ -34,8 +35,8 @@ def dttWith (lo hi : Int) (ulaStatute : String) : Family :=
 
 def dttF : Family :=
   Family.dated "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)" [.transactions]
-    (versions [("2026-01-01", dttWith 5300000 10600000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ): 4 % over $5,300,000, 5.5 % from $10,600,000 (FY 2025-26, to 30 June 2026)"),
-               ("2026-07-01", dttWith 5400000 10900000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ, read 2026-11-22): 4 % over $5,400,000, 5.5 % from $10,900,000 (transactions closing after 30 June 2026)")])
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), dttWith 5300000 10600000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ): 4 % over $5,300,000, 5.5 % from $10,600,000 (FY 2025-26, to 30 June 2026)"),
+               ((TaxKernel.Global.CalDay.ymd 2026 7 1), dttWith 5400000 10900000 "LAMC Art. 1.9 Measure ULA (Office of Finance FAQ, read 2026-11-22): 4 % over $5,400,000, 5.5 % from $10,900,000 (transactions closing after 30 June 2026)")])
 
 /-- San Mateo County documentary transfer tax: Cal. R&TC § 11911 and San Mateo County Ordinance Code ch. 2.93 (County
 Assessor-Clerk-Recorder, read 3 Dec 2026: "levied at the rate of 55 cents per $500, or fraction thereof", when the value
@@ -45,7 +46,7 @@ def sanMateoF : Family :=
   { name := "4400 documentary transfer tax (San Mateo County)", covers := [.transactions],
     run := fun _ g _ =>
       if g.year != 2026 then [] else
-      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && p.region == "CA-San-Mateo").map fun (p, i) =>
+      (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-San-Mateo»).map fun (p, i) =>
         charge .transactions "Documentary transfer tax (San Mateo County)" p.price id countyDtt (event := s!"purchase {i + 1}")
           (level := .local) (statute := "Cal. R&TC § 11911; San Mateo County Ordinance Code ch. 2.93: $0.55 per $500 or fraction above $100") }
 
@@ -72,7 +73,7 @@ def entityControlF : Family :=
 def families : List Family := [dttF, sanMateoF, entityControlF]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (fun p => p.kind.isRealEstate && ((p.region == "" && !UsGlobal.Transfers.otherState g) || p.region == "CA-LA")) then
+  (if g.purchases.any (fun p => p.kind.isRealEstate && ((UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.unstated && !UsGlobal.Transfers.otherState g) || UsGlobal.UsPlace.ofText p.region == UsGlobal.UsPlace.«CA-LA»)) then
     ["transfer taxes: ULA thresholds by the event date ($5,300,000 / $10,600,000 to 30 June 2026, $5,400,000 / $10,900,000 from 1 July 2026); ULA exemptions (affordable-housing and nonprofit buyers) not modelled"]
    else [])
   ++ UsGlobal.Transfers.waUnsupported g

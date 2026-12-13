@@ -30,13 +30,13 @@ def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.disposals.zipIdx.filter fun (d, _) => [.unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .pit "Capital gains tax on unlisted shares (15 %)" d.gain pos (fun b => divR .down (1500 * b) BP) (event := s!"disposal {k + 1}") (level := .central) (statute := "NIRC s. 24 (C)")) }
+        charge .pit "Capital gains tax on unlisted shares (15 %)" d.gain pos (fun b => divR .down (1500 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "NIRC s. 24 (C)")) }
 
 def rpF : Family :=
   { name := "1100 Capital gains tax on real property (6 % of the selling price)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
-        charge .pit "Capital gains tax on real property (6 % of the selling price)" d.proceeds pos (fun b => divR .down (600 * b) BP) (event := s!"disposal {i + 1}") (statute := "NIRC s. 24 (D) (1)") }
+        charge .pit "Capital gains tax on real property (6 % of the selling price)" d.proceeds pos (fun b => divR .down (600 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "NIRC s. 24 (D) (1)") }
 
 /-- The date of disposal `i` (`"date"` on the input record), as yyyymmdd. -/
 def dispDay (g : CanonGlobal) (i : Nat) : Option Nat :=
@@ -49,7 +49,7 @@ def sttF : Family :=
       (g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares).filterMap fun (d, k) =>
         (dispDay g k).map fun day =>
           charge .transactions (if day < 20250701 then "Stock transaction tax (0.6 %, sale to 30 June 2025)" else "Stock transaction tax (0.1 %, sale from 1 July 2025)")
-            d.proceeds pos (fun b => divR .down (sttBp day * b) BP) (event := s!"disposal {k + 1}")
+            d.proceeds pos (fun b => divR .down (sttBp day * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true)
             (statute := if day < 20250701 then "NIRC s. 127 (A) as amended by RA 10963 (6/10 of 1 %)" else "NIRC s. 127 (A) as amended by RA 12214 (0.1 %, from 1 July 2025)") }
 
 def families : List Family := [fam0, fam1, rpF, sttF]

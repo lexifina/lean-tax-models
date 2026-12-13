@@ -78,7 +78,7 @@ def stampSelf (y : Int) : Int :=
 
 def taxOn (x : Int) : Int := sched.tax Rule.unitHalfUp (pos x)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let rows := c.adults.map fun a =>
     let m := divR .halfUp (pos a.wages) 12
     let socW := if participant a.age then 12 * socWage.tax Rule.unitHalfUp m else 0

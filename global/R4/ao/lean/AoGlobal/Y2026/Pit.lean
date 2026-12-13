@@ -19,7 +19,7 @@ def monthTax (x : Int) : Int :=
   r.fixed + pos (x - r.base) * r.rate / BP
 def monthIRT (m : Int) : Int := monthTax (pos (m - AoTax.inss m))
 def yearIRT (w : Int) : Int := perPeriod 12 monthIRT w
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let old := AoTax.out c
   let was := sumInts (c.adults.map fun a => AoTax.yearIRT a.wages)
   let now := sumInts (c.adults.map fun a => yearIRT a.wages)
@@ -38,4 +38,18 @@ def out (c : Canon) : Out :=
 #guard monthTax 500000 == 87250
 #guard monthTax 1000000 == 187250
 #guard monthTax 10000000 == 2342250
+-- provenance: statute (Lei 14/25 art. 21 n.º 3, Anexo I, DR I Série 244, 30 Dec 2025: 'parcela fixa' + 'taxa' x 'excesso de'; worked by hand: e.g. 176 543: 12 500 + 16 % x 26 542 = 16 746 (floor); 1 234 567: 187 250 + 21 % x 234 566 = 236 509; 12 345 678: 2 342 250 + 25 % x 2 345 677 = 2 928 669)
+#guard monthTax 123456 == 0
+#guard monthTax 176543 == 16746
+#guard monthTax 234567 == 37472
+#guard monthTax 412345 == 70595
+#guard monthTax 765432 == 140336
+#guard monthTax 1234567 == 236509
+#guard monthTax 1765432 == 350645
+#guard monthTax 2345678 == 481755
+#guard monthTax 3456789 == 746879
+#guard monthTax 7654321 == 1767558
+#guard monthTax 12345678 == 2928669
+-- provenance: statute (Lei 14/25 Anexo I with DP 227/18 art. 12 n.º 1 worker 3 %: monthly 1 234 568 - 37 037 = 1 197 531; 187 250 + 21 % x 197 530 = 228 731; x 12 = 2 744 772)
+#guard yearIRT 14814816 == 2744772
 end AoGlobal.Y2026.Pit

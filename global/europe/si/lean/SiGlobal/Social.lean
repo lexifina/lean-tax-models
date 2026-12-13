@@ -14,7 +14,7 @@ Source: Finančna uprava RS (FURS), brochure "Prispevki za socialno varnost" (20
 namespace SiGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Prispevek za pokojninsko in invalidsko zavarovanje (delodajalec)", sched := Schedule.flat 885, ceiling := -1 }
+def c0 : Contribution := Contribution.withContribId ( { name := "Prispevek za pokojninsko in invalidsko zavarovanje (delodajalec)", sched := Schedule.flat 885, ceiling := -1 }) ⟨"SiGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
@@ -34,7 +34,7 @@ def c4 : Contribution := { name := "Prispevek za primer brezposelnosti (delodaja
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
-def c5 : Contribution := { name := "Prispevek za dolgotrajno oskrbo (delodajalec, od 1. 7. 2025)", sched := Schedule.flat 50, ceiling := -1 }
+def c5 : Contribution := Contribution.withContribId ( { name := "Prispevek za dolgotrajno oskrbo (delodajalec, od 1. 7. 2025)", sched := Schedule.flat 50, ceiling := -1 }) ⟨"SiGlobal.Social.c5"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c5_valid : TaxKernel.Contribution.wf c5 = true := by decide
@@ -63,7 +63,7 @@ def olderEmployeeBase (r : Lean.Json) (age : Nat) (base : Int) : Int :=
 
 /-- ZPIZ-2 čl. 156: "v višini 30 %"; exemption affects employer pension insurance only. -/
 def olderEmployeeAmount (c : Contribution) (eligible base : Int) : Int :=
-  if c.name != c0.name || eligible <= 0 then c.amount base else
+  if !c.isContrib c0 || eligible <= 0 then c.amount base else
   let grossCents := c.amount (base * 100)
   let reliefCents := (c.amount (eligible * 100) * 30 + 50) / 100
   (max 0 (grossCents - reliefCents) + 50) / 100
@@ -114,7 +114,7 @@ def useEmployeeMinimum (r : Lean.Json) (y : Nat) (base : Int) : Bool :=
   minimumProfile r y && minimumAnnualGap r y base > 0
 
 def monthlyEmployerContribution (c : Contribution) (y month : Nat) (base : Int) : Int :=
-  let sched := if c.name == c5.name then
+  let sched := if c.isContrib c5 then
     Schedule.flat (if y == 2026 || month >= 6 then 100 else 0) else c.sched
   sched.tax Rule.unitHalfUp base
 
@@ -129,7 +129,7 @@ def minimumOrdinaryAmount (c : Contribution) (r : Lean.Json) (age y : Nat) (base
   let gross := ((List.range 12).map fun m =>
     monthlyEmployerContribution c y m (minimumMonthlyBase r y base m)).foldl (· + ·) 0
   let eligible := olderMinimumEligible r age (minimumAnnualBase r y base)
-  let relief := if c.name == c0.name then
+  let relief := if c.isContrib c0 then
     ((c.sched.tax Rule.unitHalfUp eligible) * 30 + 50) / 100 else 0
   (max 0 (gross - relief) + 50) / 100
 
@@ -171,7 +171,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     else contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
         (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
+        (bearer := .employer) (statute := st ++ (if c.isContrib c0 && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -213,3 +213,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c5.amount 200000 == 1000
 
 end SiGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zpsv_npb14_pisrs.txt: "ninsko in invalidsko zavarovanje 8. člen Prispevek za pokojninsko in invalidsko zavarovanje plačujejo: - zavarovanci po stopnji 15,50% - delodajalci po stopnji 8,85% 9. člen (črtan) 10. člen Prispevek", quoted; PIZ delodajalec 8,85 %): earnings 10,000 and 50,000, below any ceiling, bear 885 and 4,425
+#guard SiGlobal.Social.c0.amount 10000 == 885
+#guard SiGlobal.Social.c0.amount 50000 == 4425
+-- provenance: statute (law/zpiz2_npb27_20261211.txt: "ih stroškov v zvezi z uveljavljanjem zdravstvenih storitev, pogrebnino in posmrtnino. Prispevek zavarovanca po stopnji 6,36 %, prispevek delodajalca po stopnji 6,56 % ter prispevek za poškodbo pri del", quoted; ZZ delodajalec 6,56 %): earnings 10,000 and 50,000, below any ceiling, bear 656 and 3,280
+#guard SiGlobal.Social.c1.amount 10000 == 656
+#guard SiGlobal.Social.c1.amount 50000 == 3280
+-- provenance: statute (law/zpiz2_npb27_20261211.txt: "stvenih storitev, pogrebnino in posmrtnino. Prispevek zavarovanca po stopnji 6,36 %, prispevek delodajalca po stopnji 6,56 % ter prispevek za poškodbo pri delu 0,53 % plačuje Republika Slovenija od os", quoted; poškodbe pri delu 0,53 %): earnings 10,000 and 50,000, below any ceiling, bear 53 and 265
+#guard SiGlobal.Social.c2.amount 10000 == 53
+#guard SiGlobal.Social.c2.amount 50000 == 265
+-- provenance: statute (law/zpsv_npb14_pisrs.txt: ". člena ZZZ po stopnji 0,20% 4. Prispevki za zaposlovanje 14. člen Prispevek za zaposlovanje plačujejo: - zavarovanci po stopnji 0,14% - delodajalci po stopnji 0,06% IV. SKUPNE DOLOČBE 15. člen ( deln", quoted; zaposlovanje delodajalec 0,06 %): earnings 10,000 and 50,000, below any ceiling, bear 6 and 30
+#guard SiGlobal.Social.c4.amount 10000 == 6
+#guard SiGlobal.Social.c4.amount 50000 == 30
+-- B3 social statute tests: end

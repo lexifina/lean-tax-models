@@ -1,3 +1,4 @@
+import EgGlobal.Sub
 import EgTax.Legacy
 import TaxKernel.Global
 import EgGlobal.Consumption
@@ -16,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry EgTax.country) with
+    inputNotes := EgGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside EgSub, reported
     families := [consumption, corporate, social, property], unsupported := unsupported, absent := otherAbsent,
     notes := ["Egypt 2025, kernel 2.0 (global/R5/eg); statutes cited per charge"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (EgTax.country.computeWith args c).toJson :=
   conservative_pit model EgTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

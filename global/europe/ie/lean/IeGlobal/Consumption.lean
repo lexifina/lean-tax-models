@@ -78,7 +78,7 @@ def basketVatAmount (v : Vat) (xs : List Spend) : Int :=
 
 def basketVatCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
   charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => basketVatAmount v xs)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := statute ++ "; VATCA 2010 s. 37(1): fractional VAT retained until basket output")
 
 -- VATCA 2010 ss. 37(1), 46(1)(a): partitioning the same standard-rated
@@ -139,7 +139,7 @@ def businessChargesWith (v : Vat) (g : CanonGlobal) : List Charge :=
   let rule := { v with threshold := 0 }
   let due := if exempt then 0 else rule.net { g.company with turnover := max 1 g.company.turnover }
   [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := "VATCA2010ss2/6, FinanceAct2024s78, SI69/2025reg5: eligible90%goods85000, services42500; previous/current calendar year; effective election; https://revisedacts.lawreform.ie/eli/2010/act/31/revised/en/html")]
 
 def businessCharges (g : CanonGlobal) : List Charge := businessChargesWith vat g
@@ -166,23 +166,23 @@ the existing kernel's days-per-window convention, not actual release dates.
 Official source/version/hash and conditions: owners/IE/LAW_NOTES.md. -/
 def fuelRules2025 : List ExciseRule :=
   [{ good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 68878, perUnitDen := 100000,
-     validTo := "2025-10-08",
+     validTo := some (TaxKernel.Global.CalDay.ymd 2025 10 8),
      statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: petrol EUR688.78 per1000litres,9October2024–7October2025; carbon included" },
    { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 70614, perUnitDen := 100000,
-     validFrom := "2025-10-08",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 8),
      statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: petrol EUR706.14 per1000litres from8October2025; carbon included" },
    { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 59568, perUnitDen := 100000,
-     validTo := "2025-10-08",
+     validTo := some (TaxKernel.Global.CalDay.ymd 2025 10 8),
      statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: heavy oil used as propellant EUR595.68 per1000litres,9October2024–7October2025; carbon included" },
    { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 61576, perUnitDen := 100000,
-     validFrom := "2025-10-08",
+     validFrom := some (TaxKernel.Global.CalDay.ymd 2025 10 8),
      statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: heavy oil used as propellant EUR615.76 per1000litres from8October2025; carbon included" }]
 
 /-- Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
-  { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 19917,   perUnitDen := 100000,   validTo := "2025-05-01",   statute := "Finance Act 1999 Part 2 Ch. 1, Sch. 2A; TEDB IE 4093 at 1.1.2025: 199,17 EUR / 1 000 l" }
+  { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 19917,   perUnitDen := 100000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Finance Act 1999 Part 2 Ch. 1, Sch. 2A; TEDB IE 4093 at 1.1.2025: 199,17 EUR / 1 000 l" }
 def gxDated1 : ExciseRule :=
-  { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 21950,   perUnitDen := 100000,   validFrom := "2025-05-01",   statute := "Finance Act 1999 Sch. 2A; TEDB IE 4093 at 1.7.2025: 219,50 EUR / 1 000 l (the record: from 1 May 2025 the carbon charge of 63,50 EUR per tonne of CO2 applies to the other mineral oils)" }
+  { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 21950,   perUnitDen := 100000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 5 1),   statute := "Finance Act 1999 Sch. 2A; TEDB IE 4093 at 1.7.2025: 219,50 EUR / 1 000 l (the record: from 1 May 2025 the carbon charge of 63,50 EUR per tonne of CO2 applies to the other mineral oils)" }
 
 def gxDatedRules : List ExciseRule := [gxDated0, gxDated1]
 
@@ -207,7 +207,7 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then excise.charges (g.consumption.filter (fun s => s.good == .cigarettes)) else
   ((consumptionX g).filter (fun (s, _) => s.good == .cigarettes)).map fun (s, x) =>
     charge .excise "Excise duty on cigarettes" s.quantity id
-      (fun _ => cigaretteDue2025 s x.date) (event := "cigarettes") (bearer := .consumer)
+      (fun _ => cigaretteDue2025 s x.date.text) (event := "cigarettes") (bearer := .consumer)
       (statute := "Finance Act 2005 s. 72 & Sch. 2 as substituted by Finance Act 2024 s. 70 (to 7 Oct 2025: EUR 463.62/1000 + 8.97% retail, min EUR 515.20/1000) and Finance Act 2025 (No. 18 of 2025) s. 56 (from 8 Oct 2025: EUR 483.50/1000 + 8.78% retail, min EUR 533.99/1000); combined before floor rounding")
 
 /-- 2025 Alcohol Products Tax rules (Finance Act 2003 s. 75 & Schedule 2; TEDB 2025-07-01 & Revenue APT table):
@@ -296,3 +296,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (alcoholRules2025.filter (·.appliesTo 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {})).map (·.duty 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {}) == [616]
 
 end IeGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/fa2024_act43_print.txt: "Fine-cut tobacco for the rolling of cigarettes …. …. …. …. Other smoking tobacco …. …. …. …. Rate of tax at— (a) except where paragraph (b) applies, €463.62 per thousand together with an amount eq", quoted; 463.62 EUR per thousand (plus 8.97 %), cigarettes): 100,000 sticks x 0.46362 = 46,362.00000
+#guard (IeGlobal.Consumption.excise.rates[0]!).specific { good := .cigarettes, amount := 0, quantity := 100000000 } == 46362
+-- B4 excise statute tests: end

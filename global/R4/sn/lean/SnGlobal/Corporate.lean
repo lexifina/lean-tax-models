@@ -66,3 +66,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard [(10000999, 100000000, 0), (-5000000, 2000000000, 0), (1000000, 400000000, 0), (10000000, 50000000, 30000000), (0, 1000000, 0)].all fun (p, t, l) => (R4.corpRule is imf 1000).tax 10000 { profit := p, turnover := t, lossesForward := l } == R4.corpTax is imf { profit := p, turnover := t, lossesForward := l } 1000
 
 end SnGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/sn_cgi2025_dgid_20261005.txt: "de celle de leurs membres, pour l'application de l'impôt. Sous-section 4. TAUX DE L’IMPOT Article 36. Le taux de l’impôt sur les sociétés est fixé à 30 % du bénéfice imposable. Toute fracti", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 300,000 / 3,000,000
+#guard SnGlobal.is.citTax { profit := 1000000, turnover := 0 } == 300000
+#guard SnGlobal.is.citTax { profit := 10000000, turnover := 0 } == 3000000
+-- B3 statute tests: end

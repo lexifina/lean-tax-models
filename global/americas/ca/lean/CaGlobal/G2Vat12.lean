@@ -31,7 +31,7 @@ def vat25_0 : Vat := { name := "Retail sales tax on insurance premiums (Ontario,
 theorem vat25_0_valid : TaxKernel.Global.Vat.wf vat25_0 = true := by decide
 
 def dv25 : DatedVat :=
-  { periods := [{ start := "", vat := vat25_0, statute := "Retail Sales Tax Act (Ontario) s. 2 (4)-(6): 8 % of the premium on insurance contracts (text unchanged 2025 and 2026)" }] }
+  { periods := [{ start := none, vat := vat25_0, statute := "Retail Sales Tax Act (Ontario) s. 2 (4)-(6): 8 % of the premium on insurance contracts (text unchanged 2025 and 2026)" }] }
 
 def charges25 (g : CanonGlobal) : List Charge := (dv25.basketCharges g).map fun c => { c with oecd := .salesTax }
 def family25 : Family := { name := name, covers := [.salesTax], run := fun _ g _ => charges25 g }
@@ -43,7 +43,7 @@ def vat26_0 : Vat := { name := "Retail sales tax on insurance premiums (Ontario,
 theorem vat26_0_valid : TaxKernel.Global.Vat.wf vat26_0 = true := by decide
 
 def dv26 : DatedVat :=
-  { periods := [{ start := "", vat := vat26_0, statute := "Retail Sales Tax Act (Ontario) s. 2 (4)-(6): 8 % of the premium on insurance contracts (text unchanged 2025 and 2026)" }] }
+  { periods := [{ start := none, vat := vat26_0, statute := "Retail Sales Tax Act (Ontario) s. 2 (4)-(6): 8 % of the premium on insurance contracts (text unchanged 2025 and 2026)" }] }
 
 def charges26 (g : CanonGlobal) : List Charge := (dv26.basketCharges g).map fun c => { c with oecd := .salesTax }
 def family26 : Family := { name := name, covers := [.salesTax], run := fun _ g _ => charges26 g }

@@ -41,7 +41,7 @@ def recordTreatment (g : CanonGlobal) (r : Income) (i : Nat) : JoTax.InterestPay
   if t == .ordinary && (!validPerson g r facts || r.withheld != 0) then .uncomputed else t
 
 /-- Internal PIT assessment mapping; the original global household, income receipts and SSC wage inputs remain intact. -/
-def addOrdinary (c : Canon) (i : Nat) (amount : Int) : Canon :=
+def addOrdinary (c : HouseholdLine) (i : Nat) (amount : Int) : HouseholdLine :=
   if amount == 0 then c else
   { c with
     adults := c.adults.zipIdx.map (fun (a, k) =>
@@ -50,12 +50,12 @@ def addOrdinary (c : Canon) (i : Nat) (amount : Int) : Canon :=
            if i < adults.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (adults.modify i fun a =>
              a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + amount)))) else c.raw }
 
-def aggregateInput (g : CanonGlobal) (c : Canon) : Canon :=
+def aggregateInput (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   { c with
     raw := c.raw.setObjVal! TaxKernel.K.«incomePayers».name
       (match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with | .ok o => o | _ => Json.null) }
 
-def route (g : CanonGlobal) (c : Canon) : Canon :=
+def route (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.companyOnly then c else
   let input := aggregateInput g c
   let (first, second) := JoTax.InterestPayer.ordinaryShares input

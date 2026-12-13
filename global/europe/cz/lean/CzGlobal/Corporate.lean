@@ -210,3 +210,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p10czSw2.chargeOf { kind := .services, amount := 100000, toCompany := true, stakeBp := 6000 } {  } 0).due == 15000
 
 end CzGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zdp_gl_20260101.txt: "atníka právnickou osobu, b) k němu patří, pokud jde o poplatníka, který není právnickou osobou. ### § 21 **Sazba a výpočet daně** (1) Sazba daně činí 21 %, pokud v odstavcích 2 a 3 není stan", quoted): 21 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 210,000 / 2,100,000
+#guard CzGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 210000
+#guard CzGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 2100000
+-- B3 statute tests: end

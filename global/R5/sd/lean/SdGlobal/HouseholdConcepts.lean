@@ -73,26 +73,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -110,7 +115,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -356,7 +361,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -402,18 +407,18 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Sudan (Income Tax Act 1986 as amended; Ministry of Justice English text) -/
 
 def rules25 : List Rule := [
-  { key := "childEarnings", who := .child, name := "Income of a minor taxed as part of the parent's income",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Income of a minor taxed as part of the parent's income",
     statute := "Income Tax Act 1986 s. 13 (1)-(2) (the income of minor sons and daughters, under eighteen, is subject to tax as part of the income of the parent, except pension and inheritance)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add "wages" .pit] },
-  { key := "childEarnings", who := .child, name := "The adult child's own tax on earnings",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The adult child's own tax on earnings",
     statute := "Income Tax Act 1986 s. 13 (1) (tax levied upon the total income of the individual); s. 13 (2) (minor: under eighteen)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own "wages"] },
-  { key := "childInvestmentIncome", who := .child, name := "Investment income of a minor taxed as part of the parent's income",
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Investment income of a minor taxed as part of the parent's income",
     statute := "Income Tax Act 1986 s. 13 (1)-(2) (income of minor sons and daughters taxed as part of the parent's income)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "The adult child's own tax on investment income",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The adult child's own tax on investment income",
     statute := "Income Tax Act 1986 s. 13 (1)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own "interest"] } ]
+    taxable := fun c _ => if TaxKernel.K.«age».int c ≥ 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.own TaxKernel.K.«interest»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []
@@ -426,6 +431,13 @@ open TaxKernel TaxKernel.Global Lean
 
 def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
 def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+
+-- provenance: statute (Income Tax Act 1986 s. 13 (2): income of minor sons and daughters, under eighteen, taxed as part of the parent's income;
+-- child earnings 23,459 and investment income 12,347: at 17 rules 1 and 3 (parent) take 23,459 and 12,347, rules 2 and 4 (own) 0; at 18 the reverse)
+#guard (match rules25, Lean.Json.parse "{\"age\":17,\"childInvestmentIncome\":12347,\"childEarnings\":23459}", Lean.Json.parse "{\"age\":18,\"childInvestmentIncome\":12347,\"childEarnings\":23459}" with
+  | [r1, r2, r3, r4], .ok a, .ok b => r1.taxable a a == 23459 && r2.taxable a a == 0 && r3.taxable a a == 12347 && r4.taxable a a == 0
+      && r1.taxable b b == 0 && r2.taxable b b == 23459 && r3.taxable b b == 0 && r4.taxable b b == 12347
+  | _, _, _ => false)
 
 end SdGlobal.HouseholdConcepts
 

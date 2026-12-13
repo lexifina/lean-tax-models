@@ -40,7 +40,7 @@ def scopeNotes (canon : CanonGlobal) : List String :=
       some s!"CGI arts. 155–162 TVM: {source} {index + 1}: vehicle class outside the modelled passenger tariff"
 
 def passengerFamily (family : Family) : Family :=
-  if family.name == TgGlobal.tvm.name then
+  if family.isFamily TgGlobal.tvm then
     { family with run := fun args canon prior => family.run args (passengerInput canon) prior }
   else family
 

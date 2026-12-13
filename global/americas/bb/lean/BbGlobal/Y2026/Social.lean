@@ -43,3 +43,9 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard BbGlobal.Social.nis.amount 100000 == 8078
 
 end BbGlobal.Y2026.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/nis_earnings_ceiling_2026_20261211.txt (NISSS): "Effective January 1, 2026, the maximum insurable earnings ceiling will be as follows: $5,360 for monthly paid workers": 12 x 5,360 = 64,320, quoted): ceiling 64,320; earnings above 64,320 add nothing, 64,319 counts less
+#guard BbGlobal.Y2026.Social.nis26.ticks 64321 == BbGlobal.Y2026.Social.nis26.ticks 64320 && BbGlobal.Y2026.Social.nis26.ticks 128640 == BbGlobal.Y2026.Social.nis26.ticks 64320
+#guard decide (BbGlobal.Y2026.Social.nis26.ticks 64319 < BbGlobal.Y2026.Social.nis26.ticks 64320)
+-- B4 contribution ceiling statute tests: end

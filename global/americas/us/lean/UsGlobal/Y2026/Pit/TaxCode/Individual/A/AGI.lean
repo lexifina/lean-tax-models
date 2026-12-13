@@ -128,3 +128,14 @@ def niit (h : Household) (agi : Int) : Int :=
   roundDollar (38 * min (netInvestmentIncome h) (max 0 (agi - niitThreshold h.filing))) 1000
 
 end TaxCode26.Individual.A
+
+-- B6 statute tests: begin (dollars, taxable year 2026; expected values from the anchored loss limit (UsGlobal/Anchors.lean) and IRC § 1211 (b); not the model's output)
+/- IRC § 1211 (b): a net capital loss is allowed up to $3,000 ($1,500 for a married person filing separately).
+   single, short-term loss 10,000: 3,000; single, net loss 2,000 (gain 1,000, loss 3,000): 2,000;
+   married filing separately, long-term loss 10,000: 1,500; net gain 5,000: no deduction. -/
+-- provenance: statute (IRC § 1211 (b), via anchor anchor_TaxCode26_Individual_A_capitalGainLine)
+#guard TaxCode26.Individual.A.capitalLossDeduction { filing := .single, head := ⟨40, false⟩, shortTermGains := -10000 } == 3000
+#guard TaxCode26.Individual.A.capitalLossDeduction { filing := .single, head := ⟨40, false⟩, shortTermGains := -3000, longTermGains := 1000 } == 2000
+#guard TaxCode26.Individual.A.capitalLossDeduction { filing := .mfs, head := ⟨40, false⟩, longTermGains := -10000 } == 1500
+#guard TaxCode26.Individual.A.capitalLossDeduction { filing := .single, head := ⟨40, false⟩, longTermGains := 5000 } == 0
+-- B6 statute tests: end

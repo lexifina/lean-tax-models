@@ -33,7 +33,7 @@ def vat25_0 : Vat := { name := "General sales tax (Law 19/2001)", standard := 50
 theorem vat25_0_valid : TaxKernel.Global.Vat.wf vat25_0 = true := by decide
 
 def dv25 : DatedVat :=
-  { periods := [{ start := "", vat := vat25_0, statute := "General Sales Tax Law 19/2001 (Deloitte Yemen Highlights 2025 and 2026): 5 % general rate, 10 % on some telecommunications and mobile communication products or services" }] }
+  { periods := [{ start := none, vat := vat25_0, statute := "General Sales Tax Law 19/2001 (Deloitte Yemen Highlights 2025 and 2026): 5 % general rate, 10 % on some telecommunications and mobile communication products or services" }] }
 
 def charges25 (g : CanonGlobal) : List Charge := (dv25.charges g)
 def family25 : Family := { name := name, covers := [.vat], run := fun _ g _ => charges25 g }
@@ -45,7 +45,7 @@ def vat26_0 : Vat := { name := "General sales tax (Law 19/2001)", standard := 50
 theorem vat26_0_valid : TaxKernel.Global.Vat.wf vat26_0 = true := by decide
 
 def dv26 : DatedVat :=
-  { periods := [{ start := "", vat := vat26_0, statute := "General Sales Tax Law 19/2001 (Deloitte Yemen Highlights 2025 and 2026): 5 % general rate, 10 % on some telecommunications and mobile communication products or services" }] }
+  { periods := [{ start := none, vat := vat26_0, statute := "General Sales Tax Law 19/2001 (Deloitte Yemen Highlights 2025 and 2026): 5 % general rate, 10 % on some telecommunications and mobile communication products or services" }] }
 
 def charges26 (g : CanonGlobal) : List Charge := (dv26.charges g)
 def family26 : Family := { name := name, covers := [.vat], run := fun _ g _ => charges26 g }

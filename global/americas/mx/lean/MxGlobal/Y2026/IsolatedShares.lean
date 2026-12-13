@@ -1,6 +1,7 @@
 import MxGlobal.Y2026.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.Global2.InputVocab
 
 /-!
 # Mexico 2026: isolated ordinary unlisted-share annual income
@@ -25,14 +26,33 @@ def noIncomeFields (j : Lean.Json) : Bool :=
   ["wages", "selfEmployment", "pension", "bankInterest", "interest", "dividends",
    "rentalIncome", "capitalGains", "charitable", "donations", "ppr"].all fun key => intField j key == 0
 
+/-- L057 (reviewer D15 2026-12-12): the `regime` text of the adult and of the household (absent: general) read as the
+2026 PIT regime (`MxTax26.Regime`), so the scope test compares a constructor, not text; a text outside the regimes is
+reported under `"assumedInputs"` (`regimeNotes`, wired in `MxGlobal.MF.withMF`). -/
+def regimeOf (j : Lean.Json) : Option MxTax26.Regime :=
+  MxTax26.Regime.ofString? (TaxKernel.K.«regime».str j TaxKernel.K.«general».name)
+
+def regimeNotes (g : CanonGlobal) : List String :=
+  if g.year != 2026 then [] else
+  let j := (TaxKernel.K.«adults».arr g.household.raw).getD 0 Lean.Json.null
+  [("household.adults[0].regime", TaxKernel.K.«regime».str j TaxKernel.K.«general».name),
+   ("household.regime", TaxKernel.K.«regime».str g.household.raw TaxKernel.K.«general».name)].filterMap fun (p, t) =>
+    vocabNote p "the MX 2026 PIT regimes (general, resico, company)" t (MxTax26.Regime.ofString? t).isSome
+
+-- provenance: property (L057 reviewer D15: the regime reader; an absent field is general, an undeclared text is reported)
+#guard regimeOf Lean.Json.null == some .general && regimeOf (Lean.Json.mkObj [("regime", "resico")]) == some .resico
+  && regimeOf (Lean.Json.mkObj [("regime", "x")]) == none
+#guard regimeNotes { (default : CanonGlobal) with year := 2026, household := { (default : HouseholdLine) with raw := Lean.Json.mkObj [("regime", "x")] } } ==
+  ["household.regime \"x\" is not in the MX 2026 PIT regimes (general, resico, company): no rule of the model by that value meets it"]
+
 def inScope (g : CanonGlobal) : Bool :=
   let j := (TaxKernel.K.«adults».arr g.household.raw).getD 0 Lean.Json.null
   g.year == 2026 && g.entity != .company && g.household.adults.length == 1
   && g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0 && a.pension == 0)
   && noIncomeFields g.household.raw && noIncomeFields j
   && (TaxKernel.K.«monthly@list».arr j).isEmpty && (TaxKernel.K.«wageMonths».arr j).isEmpty
-  && TaxKernel.K.«regime».str j TaxKernel.K.«general».name == "general"
-  && TaxKernel.K.«regime».str g.household.raw TaxKernel.K.«general».name == "general"
+  && regimeOf j == some .general
+  && regimeOf g.household.raw == some .general
   && g.incomes.isEmpty && !g.disposals.isEmpty
   && g.disposals.all (fun d => d.kind == .unlistedShares && 0 <= d.gain)
 
@@ -57,5 +77,5 @@ def charges (g : CanonGlobal) : List Charge :=
   let (a, n) := amounts g
   if a + n <= 0 then [] else
   [flatCharge .pit "ISR por enajenación de acciones no cotizadas (art. 120)"
-    (tax a n) (base := a + n) (event := "disposals of unlisted shares") (statute := evidence)]
+    (tax a n) (base := a + n) (event := "disposals of unlisted shares") (onDisposal := true) (statute := evidence)]
 end MxGlobal.Y2026.IsolatedShares

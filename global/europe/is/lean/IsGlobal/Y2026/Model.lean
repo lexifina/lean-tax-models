@@ -49,7 +49,7 @@ def familyYear (n : String) : FamilyYear :=
 /-- 68. gr. A: barnabætur are reduced by the carers' income including their capital income (fjármagnstekjur,
 66. gr.); a gain taxed under 15. or 66. gr. that the line gives as a disposal record enters that income as the same
 gain given as `capitalGains` does. -/
-def bbRoute (g : CanonGlobal) (c : Canon) : Canon :=
+def bbRoute (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let gain := pos (isum ((g.disposals.filter (fun d => IsGlobal.Capital.p6cgSecSel d || IsGlobal.Capital.p6cgReSel d)).map (·.gain)))
   match c.raw with
   | .obj _ => if gain == 0 then c else { c with raw := c.raw.setObjVal! TaxKernel.K.«bbDisposalGains».name (Lean.toJson gain) }
@@ -79,7 +79,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard IsGlobal.model.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end IsGlobal.Y2026
 

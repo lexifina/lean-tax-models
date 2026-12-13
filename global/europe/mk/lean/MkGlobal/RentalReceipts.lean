@@ -14,7 +14,7 @@ private def records (g : CanonGlobal) : List (Income × Json) :=
 private def special (income : Income) (record : Json) : Bool :=
   income.kind == .rent && ["furnishedLease", "sublease"].contains (TaxKernel.K.«rentClass».str record)
 
-private def routeIncome (model : GlobalModel) (g : CanonGlobal) : Canon :=
+private def routeIncome (model : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let items := records g
   if items.any (fun (income, record) => special income record) then
     model.route { g with incomes := items.filterMap (fun (income, record) =>

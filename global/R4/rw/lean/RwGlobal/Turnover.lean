@@ -2,6 +2,8 @@ import TaxKernel.Global2
 import RwGlobal.RoadCarrier
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RwGlobal.FamilyIds
+import RwGlobal.ChargeIds
 
 namespace RwGlobal.Turnover
 open TaxKernel TaxKernel.Global Lean
@@ -94,6 +96,15 @@ private def flat (sales : Nat) : Nat :=
   if sales < 2000000 then 0 else if sales ≤ 4000000 then 60000 else if sales ≤ 7000000 then 120000
   else if sales ≤ 10000000 then 210000 else 300000
 
+-- provenance: statute (expected values = amounts printed in Law n° 027/2022 art. 14 micro-enterprise table, law/rw_law027_2022.txt: « From 2,000,000 to 4,000,000 » 60,000; 4,000,001-7,000,000 120,000; 7,000,001-10,000,000 210,000; 10,000,001-12,000,000 300,000)
+/-- Law n° 027/2022 art. 14 (micro-enterprises, annual flat amount of tax by annual turnover), tested at each band edge and at
+non-round turnovers. Private definition: anchored here, not in Anchors.lean. -/
+theorem anchor_RwGlobal_Turnover_flat :
+    flat 1999999 = 0 ∧ flat 2000000 = 60000 ∧ flat 3456789 = 60000 ∧ flat 4000000 = 60000 ∧ flat 4000001 = 120000 ∧
+    flat 7000000 = 120000 ∧ flat 7000001 = 210000 ∧ flat 9876543 = 210000 ∧ flat 10000000 = 210000 ∧
+    flat 10000001 = 300000 ∧ flat 11999999 = 300000 := by
+  decide
+
 private def assess (year : String) (entity : CanonGlobal) : Assessment := Id.run do
   if entity.entity != .company then return .unchanged
   let record := companyJson entity
@@ -126,25 +137,27 @@ private def assess (year : String) (entity : CanonGlobal) : Assessment := Id.run
   return .turnover sales (sales * 3 / 100)
 
 private def route (year : String) (family : Family) : Family :=
-  if family.name != "1200 Corporate income tax" then family else
+  if family.id != some RwGlobal.FamilyIds.fam1200CorporateIncomeTax then family else
   { family with run := fun args entity prior =>
       let lines := family.run args entity prior
       match assess year entity with
       | .unchanged => lines
       | outcome => lines.filterMap fun line =>
-        if line.oecd != .cit || line.tax != title || line.event != "year" then some line else
+        -- L057 (reviewer D13): the annual CIT line by its typed id (citR's chargeId; its makers leave the event at "year" and the
+        -- rebuilt lines below keep it), as tax == title and event == "year" did
+        if line.oecd != .cit || !line.isId RwGlobal.ChargeIds.CorporateIncomeTax then some line else
         match outcome with
-        | .listed percent => some (charge .cit title line.base (fun _ => line.relieved) (fun base => base * (percent : Int) / 100)
+        | .listed percent => some (charge .cit title (chargeId := line.chargeId) line.base (fun _ => line.relieved) (fun base => base * (percent : Int) / 100)
             (credit := line.credit) (statute := s!"Law 027/2022 art. 48(1)-(2) as replaced by Law 051/2023 art. 2: {percent}% on taxable company profit following first Rwanda listing and completed public sale"))
-        | .carrier vehicles amount => some (charge .cit title vehicles id (fun _ => (amount : Int))
+        | .carrier vehicles amount => some (charge .cit title (chargeId := line.chargeId) vehicles id (fun _ => (amount : Int))
             (statute := "Law 027/2022 art. 49(3) and annex: annual flat income tax per operating vehicle; base counts vehicles, not sales or value"))
-        | .turnover sales amount => some (charge .cit title sales id (fun _ => (amount : Int)) (statute := authority))
+        | .turnover sales amount => some (charge .cit title (chargeId := line.chargeId) sales id (fun _ => (amount : Int)) (statute := authority))
         | _ => none }
 
 private def wrap (model : GlobalModel) : GlobalModel :=
-  { model with families := model.families.map (route model.year), unsupported := fun args entity =>
+  { model with families := model.families.map (route (toString model.year)), unsupported := fun args entity =>
       let notes := model.unsupported args entity
-      match assess model.year entity with
+      match assess (toString model.year) entity with
       | .listed _ => (notes.filter (· != "Law 027/2022 art. 48: reduced rates for newly listed companies and incentive regimes not applied")) ++
           ["Other corporate investment incentives are not assessed."]
       | outcome => notes ++ (match outcome with
@@ -156,5 +169,54 @@ private def wrap (model : GlobalModel) : GlobalModel :=
       | _ => []) }
 
 def dated (model : DatedModel) : DatedModel := { model with base := wrap model.base, years := model.years.map wrap }
+
+
+/-! O5D pins (13 Dec 2026) for probe survivors. Expected values worked out by hand from Law n° 027/2022 art. 3(5°)/(6°) and
+art. 14 (annual turnover above FRW 12,000,000 up to FRW 20,000,000: 3 % of turnover; up to 12,000,000: flat table) and art. 48
+as replaced by Law 051/2023 art. 2 (law/rw_051-2023_art-002_gl_20261212.md): "20% if that company sells at least 40% of its
+shares ... 25% if ... at least 30%", for five years from the first listing. -/
+private def o5dCo (fields : List (String × Json)) : CanonGlobal :=
+  (parseGlobal (Json.mkObj [("id", Json.str "c"), ("year", toJson (2026 : Nat)), ("entity", Json.str "company"),
+    ("company", Json.mkObj ([("sector", Json.str "manufacturing"), ("resident", Json.bool true)] ++ fields))])).toOption.get!
+private def o5dListed (turnover issued sold : Nat) : CanonGlobal := o5dCo [("turnover", toJson turnover), ("profit", toJson (5000000 : Nat)),
+  ("initialListing", Json.mkObj [("marketCountry", Json.str "RW"), ("date", Json.str "2024-01-01"), ("issuedShares", toJson issued),
+    ("sharesSoldToPublic", toJson sold)])]
+private def o5dTurn : Assessment → Option (Nat × Nat)
+  | .turnover s a => some (s, a)
+  | _ => none
+private def o5dPct : Assessment → Option Nat
+  | .listed p => some p
+  | _ => none
+private def o5dOpen : Assessment → Bool
+  | .unresolved _ => true
+  | _ => false
+private def o5dUnchanged : Assessment → Bool
+  | .unchanged => true
+  | _ => false
+
+-- provenance: statute (art. 14 flat table: turnover 12,000,000 is in 10,000,001-12,000,000 -> FRW 300,000)
+#guard o5dTurn (assess "2026" (o5dCo [("turnover", toJson (12000000 : Nat))])) == some (12000000, 300000)
+-- provenance: statute (art. 14: 3 % of 17,654,300 = 529,629)
+#guard o5dTurn (assess "2026" (o5dCo [("turnover", toJson (17654300 : Nat))])) == some (17654300, 529629)
+-- provenance: statute (art. 3(6°): turnover 20,000,000 is still in the 3 % range: 600,000)
+#guard o5dTurn (assess "2026" (o5dCo [("turnover", toJson (20000000 : Nat))])) == some (20000000, 600000)
+-- provenance: statute (art. 3(5°): turnover 20,000,001 is above the small-business range -> ordinary 28 % line left unchanged)
+#guard o5dUnchanged (assess "2026" (o5dCo [("turnover", toJson (20000001 : Nat))]))
+-- provenance: independent (3 % of 17,654,301 = 529,629.03 is not a whole franc; the model leaves it open)
+#guard o5dOpen (assess "2026" (o5dCo [("turnover", toJson (17654301 : Nat))]))
+-- provenance: independent (input check: a 12-month accounting period is the ordinary annual case; 11 months is outside it)
+#guard o5dTurn (assess "2026" (o5dCo [("turnover", toJson (17654300 : Nat)), ("accountingPeriodMonths", toJson (12 : Nat))])) == some (17654300, 529629)
+-- provenance: statute (art. 48(2) as replaced: 400 of 1,000 shares sold = 40 % -> 20 %)
+#guard o5dPct (assess "2026" (o5dListed 34567890 1000 400)) == some 20
+-- provenance: statute (art. 48(2): 399 of 1,000 = 39.9 % < 40 %, >= 30 % -> 25 %)
+#guard o5dPct (assess "2026" (o5dListed 34567890 1000 399)) == some 25
+-- provenance: statute (art. 48(2): 300 of 1,000 = 30 % -> 25 %)
+#guard o5dPct (assess "2026" (o5dListed 34567890 1000 300)) == some 25
+-- provenance: statute (art. 48(2): 299 of 1,000 < 30 % -> no reduced rate, ordinary line unchanged)
+#guard o5dUnchanged (assess "2026" (o5dListed 34567890 1000 299))
+-- provenance: statute (art. 3(6°): a listed company with turnover 20,000,000 and no actual-profit return is in the turnover range -> open)
+#guard o5dOpen (assess "2026" (o5dListed 20000000 1000 400))
+-- provenance: statute (art. 3(5°)/48: turnover 20,000,001 -> actual-profit company, 40 % sold -> 20 %)
+#guard o5dPct (assess "2026" (o5dListed 20000001 1000 400)) == some 20
 
 end RwGlobal.Turnover

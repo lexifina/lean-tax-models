@@ -1,6 +1,8 @@
 import TwGlobal.Model
 import TwGlobal.Y2026.Social
 import TwGlobal.Y2026.PitLine
+import TwGlobal.FamilyIds
+import TwGlobal.ChargeIds
 
 /-!
 # Taiwan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -41,7 +43,7 @@ def familyYear (n : String) : FamilyYear :=
           f.run args g prev ++
           ((TwGlobal.Consumption.additional2025.charges (g.consumption.filter (fun x => x.good != .wine || x.abvBp > 50))).map fun ch =>
             { ch with
-              statute := ch.statute ++ (if ch.tax == "菸品健康福利捐 (紙菸)" then "; current official 菸害防制法4(1),6 read2026-11-26:1000NTD/1000cigarettes" else "; 2026: currentofficial 菸酒稅法 第2條三、第8條一（二）, MOJ copy21November2026, lastamended24January2025:「其他釀造酒：每公升按酒精成分每度徵收新臺幣七元」; wineinput denotes otherfermentedwine, alcoholstrictlyabove0.5%; rate7NTD/L/degree confirmed") }) })
+              statute := ch.statute ++ (if ch.isId TwGlobal.ChargeIds.tax then "; current official 菸害防制法4(1),6 read2026-11-26:1000NTD/1000cigarettes" else "; 2026: currentofficial 菸酒稅法 第2條三、第8條一（二）, MOJ copy21November2026, lastamended24January2025:「其他釀造酒：每公升按酒精成分每度徵收新臺幣七元」; wineinput denotes otherfermentedwine, alcoholstrictlyabove0.5%; rate7NTD/L/degree confirmed") }) })
   | "1200 corporate income tax and withholding" =>
     .same "所得稅法 art. 5 (20 %) untouched by the 2025-12-28 and 2026-01-01 versions (taiwan-law); non-resident withholding: 各類所得扣繳率標準 latest version in force 2021-07-02 (taiwan-law), arts. 73/88 untouched in 2025-26 (reviewer D, A)"
   | "4300 遺產稅・贈與稅" =>
@@ -69,8 +71,14 @@ def model : GlobalModel := TwGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (TwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard TwGlobal.model.families.all fun f => (f.name == TwGlobal.Transfers.inhF.name) == f.isFamily TwGlobal.Transfers.inhF
+#guard model.families.all fun f => (f.name == TwGlobal.Transfers.inhF.name) == f.isFamily TwGlobal.Transfers.inhF
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard TwGlobal.model.families.all fun f => (f.name == "4100 房屋稅") == (f.id == some TwGlobal.FamilyIds.fam4100)
+#guard model.families.all fun f => (f.name == "4100 房屋稅") == (f.id == some TwGlobal.FamilyIds.fam4100)
 end TwGlobal.Y2026
 
 namespace TwGlobal

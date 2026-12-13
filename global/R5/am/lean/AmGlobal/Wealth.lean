@@ -50,7 +50,7 @@ def wealth : Family :=
 
 def wealthUnsupported (g : CanonGlobal) : List String :=
   ((transfersX g).zipIdx.filterMap fun ((_, x), i) =>
-    if x.assetKind.isNone && x.realPropertyValue < 0 then
+    if x.assetKind.isNone && x.realPropertyValue.isNone then
       some s!"state duty art. 11(10): transfer {i + 1} does not say whether it is immovable property (give \"assetKind\"): not charged"
     else none) ++
   (if g.transfers.any (fun t => t.relation == .otherRelative) then

@@ -16,8 +16,8 @@ def foncierT : CanonGlobal := { id := "h", household := { id := "h" }, assets :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((foncier.run [] foncierT []).map (·.due)) == [75000, 5000]
 
-def regImm : Family :=
-  R4.transferDutyFamily "Droits d'enregistrement et d'immatriculation (ventes d'immeubles)" 120 [.home, .realEstate, .land] "CGI art. 443 (0,6 % registration + 0,6 % land-title registration)"
+def regImm : Family := Family.withFamilyId (
+  R4.transferDutyFamily "Droits d'enregistrement et d'immatriculation (ventes d'immeubles)" 120 [.home, .realEstate, .land] "CGI art. 443 (0,6 % registration + 0,6 % land-title registration)") ⟨"TgGlobal.regImm"⟩
 
 def regImmT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

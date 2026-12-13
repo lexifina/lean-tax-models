@@ -15,7 +15,7 @@ Referee values (BGN = EUR × 1.95583), `refs/eurostat/eurostat_bg.json`:
 namespace BgTax.Tests
 open TaxKernel BgTax
 
-def h (id : String) (ws : List Int) (kids : List Nat := []) : Canon :=
+def h (id : String) (ws : List Int) (kids : List Nat := []) : HouseholdLine :=
   { id, adults := ws.map fun w => { wages := w }, married := ws.length == 2,
     children := kids.map fun a => { age := a } }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)

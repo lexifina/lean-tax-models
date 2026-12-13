@@ -132,7 +132,7 @@ private def bestCoupleRebates
     let cur := eval k
     if cur.1 + cur.2 > best.1 + best.2 then cur else best) (eval 0)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
@@ -227,5 +227,13 @@ def country : Country :=
 #guard rebateAmount 1482 4000 (canastasForCargas 1) canasta2026Cents == 720
 #guard rebateAmount 1482 0 (canastasForCargas 1) canasta2026Cents == 0
 #guard rebateAmount 1482 20000 (canastasForCargas 2) canasta2026Cents == 1482
+
+
+/- Rebate without cargas: 18 % of the lesser of expenses 3 000.00 USD and 7 canastas x 821.80 = 5 752.60 USD:
+0.18 x 3 000.00 = 540.00 USD; with expenses 9 137.00 the cap binds: 0.18 x 5 752.60 = 1 035.47 -> 1 035 (half up),
+below the tax 5 000. -/
+-- provenance: statute (Decreto-Ley 742 art. 3, law/dl742_2023_art003.md: 18 % and «multiplicado por siete (7)»)
+#guard rebateAmount 5000 3000 (canastasForCargas 0) 82180 == 540
+#guard rebateAmount 5000 9137 (canastasForCargas 0) 82180 == 1035
 
 end EcTax26

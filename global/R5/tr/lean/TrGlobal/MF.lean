@@ -22,13 +22,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -37,7 +37,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -72,8 +72,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rentalIncome : Int := 0)
     (allowInterestRecords : Bool := false) (allowExemptSgkPension : Bool := false)
@@ -98,7 +98,7 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
     else 0
   | _, _ => 0
 
-def domesticDividendLimit (m : GlobalModel) : Int := if m.year == "2026" then 400000 else 330000
+def domesticDividendLimit (m : GlobalModel) : Int := if m.year == 2026 then 400000 else 330000
 
 def documentedBankDepositItem (item : IncomeItem) : Bool :=
   TaxKernel.K.«payer».str item.facts == "bank" && TaxKernel.K.«instrument».str item.facts == "deposit" &&
@@ -154,7 +154,7 @@ def domesticDividendTradeLossBase (m : GlobalModel) (g : CanonGlobal) : Option (
   if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
 
 def domesticDividendTax (m : GlobalModel) (taxable : Int) : Int :=
-  TrTax.toTL (if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable)
+  TrTax.toTL (if m.year == 2026 then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable)
 
 def domesticDividendFlag (g : CanonGlobal) (key : String) : Bool :=
   (TrGlobal.Cover.adultsJ g).any (fun facts => boolField facts key)
@@ -236,9 +236,14 @@ def domesticDividendTradeLossProjectedGross (m : GlobalModel) (g : CanonGlobal) 
       projectDomesticCashDividendWithholding g then some gross
   else none
 
+/-- L057 (reviewer D11): the typed identities of the two dividend-withholding source charges (event "dividend withholding"),
+set by their making rules; cleared when a rule relabels the event. -/
+def recordedSourceId : ChargeId := ⟨"tr.dividend.recordedSource"⟩
+def projectedSourceId : ChargeId := ⟨"tr.dividend.projectedSource"⟩
+
 def recordedDomesticDividendSourceCharge (gross paid : Int) (statute : String) : Charge :=
-  flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (belgelenen)" paid
-    (event := "dividend withholding") (base := gross) (statute := statute)
+  (flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (belgelenen)" paid
+    (event := "dividend withholding") (base := gross) (statute := statute)).withId recordedSourceId
 
 def domesticDividendSettlementCharges (m : GlobalModel) (g : CanonGlobal) (name basis : String)
     (gross taxable : Int) (recorded : Option Int) (otherBase : Int := 0) : List Charge :=
@@ -293,18 +298,28 @@ def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List S
 def domesticCashDividendWithholding (gross : Int) : Int :=
   TrTax.toTL (pct 1500 (gross * TrTax.KR))
 
+/-- L057 (reviewer D9): the projected annual dividend balance (statutory withholding assumed), the charge the GVK art. 121 (2)
+refund step changes (`applyProjectedDividendRefund`; was found by a marker in its statute text); typed, never printed. -/
+def projectedBalanceId : ChargeId := ⟨"tr.dividend.projectedBalance"⟩
+
 def projectedDomesticCashDividendCharges (m : GlobalModel) (name basis : String)
     (gross : Int) (taxable : Option Int) (otherBase : Int := 0) : List Charge :=
   let withheld := domesticCashDividendWithholding gross
-  let source := flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
+  let source := (flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
     (event := "dividend withholding") (base := gross)
-    (statute := "GVK arts. 22(3), 94(6)(b)(i), 96; BKK 2009/14592 art. 1(6)(a), as amended by CK 9286 arts. 1, 4: 15% of gross in 2025/2026")
+    (statute := "GVK arts. 22(3), 94(6)(b)(i), 96; BKK 2009/14592 art. 1(6)(a), as amended by CK 9286 arts. 1, 4: 15% of gross in 2025/2026")).withId projectedSourceId
   match taxable with
   | none => [source]
   | some base =>
-    [source, charge .pit name (gross + otherBase) (fun _ => TrTax.toTL base)
+    [source, (charge .pit name (gross + otherBase) (fun _ => TrTax.toTL base)
       (fun _ => domesticDividendTax m base) (credit := withheld)
-      (statute := basis ++ "; projected annual balance assuming statutory withholding, before any excess refund")]
+      (statute := basis ++ "; projected annual balance assuming statutory withholding, before any excess refund")).withId
+      projectedBalanceId]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+-- L057 (reviewer D9): the projected balance (and only it) carries the id the art. 121 (2) refund step selects
+#guard (projectedDomesticCashDividendCharges TrGlobal.model "x" "b" 1000000 (some 1000000)).map (·.isId projectedBalanceId)
+  == [false, true]
 
 def domesticDividendRentalLossProjectedCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   let name := "Gelir vergisi: kâr payı ve kira zararı"
@@ -432,9 +447,9 @@ def documentedTradeDividendSource (g : CanonGlobal) : Option (Int × Int) := do
 def wageWithinDeclarationCeiling (m : GlobalModel) (g : CanonGlobal) (owner : Nat)
     (wages housing : Int) : Bool :=
   let employeeRate := if TrGlobal.sgdpEligible g.household owner then 750 else TrTax.rateEmployee
-  let wage := if m.year == "2026" then TrGlobal.Y2026.Pit.wageYear26 wages housing employeeRate
+  let wage := if m.year == 2026 then TrGlobal.Y2026.Pit.wageYear26 wages housing employeeRate
     else TrTax.wageYear wages housing employeeRate
-  let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
+  let ceiling := if m.year == 2026 then TrGlobal.Y2026.Pit.wageDeclLimitTL26 else TrTax.wageDeclLimitTL
   decide (wage.base ≤ ceiling * TrTax.KR)
 
 /-- GVK art. 86(1)(b),(c), 2025/2026: "[(a) ve (b) bentlerinde belirtilenler hariç]".
@@ -520,12 +535,14 @@ def twoOwnerDomesticCashDividends (m : GlobalModel) (g : CanonGlobal) : Option (
           [s!"1100 dividend {label}: annual treatment not determined when the owner's own trade loss crosses the Art. 86 threshold (GVK arts. 86, 88)"]
         else if let some base := taxable then projectedDomesticCashDividendNotes m item.amount base
         else []
-      some (charges.map (fun line => { line with event := if line.event == "dividend withholding" then
-        sourceEvent else s!"dividend annual {label}" }), notes)
+      -- L057 (reviewer D11): the source charges by id; the relabelled line no longer carries it
+      some (charges.map (fun line =>
+        let src := line.isId recordedSourceId || line.isId projectedSourceId
+        { line with event := if src then sourceEvent else s!"dividend annual {label}", chargeId := if src then none else line.chargeId }), notes)
     else if adult.wages == 0 && half ≤ limit && 0 < paid && paid ≤ item.amount then
       let source := recordedDomesticDividendSourceCharge item.amount paid
         "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 96; dividend of identified owner not included in annual return"
-      some ([{ source with event := sourceEvent }], [])
+      some ([{ source with event := sourceEvent, chargeId := none }], [])
     else none
   let first ← forOwner 0
   let second ← forOwner 1
@@ -600,8 +617,8 @@ def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : C
 def homeRentDividendAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
   let rent := g.household.rentalIncome
   let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
-  let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
-  let grossLimit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  let allowance := if m.year == 2026 then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
+  let grossLimit := if m.year == 2026 then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   if g.entity != .household || rent ≤ allowance || g.household.capitalGains != 0 ||
       g.household.adults.any (fun adult => adult.pension != 0) || TaxKernel.K.«person».int facts (-1) != 0 ||
       !TaxKernel.K.«article21NonWithheldHomeRent».bool facts || !TaxKernel.K.«article74RentalLumpSumElection».bool facts ||
@@ -648,7 +665,7 @@ def foreignDividendCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Ch
   let items := incomeItems g .dividend
   let isForeign := fun (item : IncomeItem) => item.foreign ||
     (TaxKernel.K.«payerResident».hasEntry item.facts && !TaxKernel.K.«payerResident».bool item.facts)
-  if m.year != "2026" || g.companyOnly || items.isEmpty || !items.all isForeign ||
+  if m.year != 2026 || g.companyOnly || items.isEmpty || !items.all isForeign ||
       h.adults.length != 1 || h.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0) ||
       h.interest != 0 || h.rentalIncome != 0 || h.capitalGains != 0 || !g.disposals.isEmpty then none else
   let half := fun (item : IncomeItem) => TaxKernel.K.«foreignParticipationHalfExempt».bool item.facts
@@ -730,7 +747,7 @@ def ordinaryLoanInterestNet (g : CanonGlobal) (additionalKind : IncomeKind := .i
       items.all ordinaryLoanInterestItem then some (ordinaryLoanNetAmount items)
   else none
 
-def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == "2026" then 22000 else 18000
+def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == 2026 then 22000 else 18000
 
 def confirmedWorkplaceRent (scenario : CanonGlobal) : Option (Int × Json) :=
   match scenario.incomes.zipIdx.filter (fun pair => pair.1.kind == .rent) with
@@ -929,8 +946,8 @@ def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat ×
   let rent := household.rentalIncome
   let facts := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«rent».name
   let owner := TaxKernel.K.«person».int facts (-1)
-  let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
-  let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  let allowance := if m.year == 2026 then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
+  let limit := if m.year == 2026 then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   let (items, payments) ← privateDomesticBankDepositPayments g
   let gross := rent + isum (payments.map (·.amount))
   if g.entity != .household || rent ≤ allowance || gross ≤ limit || owner < 0 ||
@@ -942,7 +959,7 @@ def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat ×
       household.pensionContributions != 0 || !g.disposals.isEmpty || TaxKernel.K.«foreign».bool facts ||
       !TaxKernel.K.«article21NonWithheldHomeRent».bool facts || !TaxKernel.K.«article74RentalLumpSumElection».bool facts ||
       TaxKernel.K.«article74NoRentalExpenseDeduction».bool facts then none
-  else some (owner.toNat, if m.year == "2026" then TrGlobal.Y2026.Pit.rentNet26 rent gross else TrTax.rentNet rent gross)
+  else some (owner.toNat, if m.year == 2026 then TrGlobal.Y2026.Pit.rentNet26 rent gross else TrTax.rentNet rent gross)
 
 def homeRentBankDepositCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   match homeRentBankDepositBase m g with
@@ -1093,7 +1110,7 @@ def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : Cano
   let net := gross - costs
   let limit := ordinaryLoanInterestLimit m
   let assessable := (split g net).filter (fun pair => pair.2 > limit)
-  let statute := if m.year == "2026" then
+  let statute := if m.year == 2026 then
     "GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103; GVGT 332 art. 3(2)(i): 2026 declaration limit 22,000 TRY per person, general tariff"
   else
     "GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103; GVGT 329 art. 3(2)(i): 2025 declaration limit 18,000 TRY per person, general tariff"
@@ -1101,7 +1118,7 @@ def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : Cano
   | some net =>
     if net ≤ limit then [] else
       let taxable := net * TrTax.KR
-      let tax := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable
+      let tax := if m.year == 2026 then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable
       [flatCharge .pit "Income tax on ordinary loan interest" (TrTax.toTL tax) (base := net) (statute := statute)]
   | none =>
     if gross == 0 || payerOf g "interest" != "company" || !TaxKernel.K.«payerResident».bool p false ||
@@ -1139,8 +1156,8 @@ Art. 81(g) sums (a) long-term “%20’sidir” (2025), “%21’idir” (2026, 
 (c) short-term “%2,25’idir” and (f) health “%12,5’idir”; (j) reduces the long-term premium by
 “beş puanlık kısmına isabet eden tutar” for eligible months. Art. 82 anchors the floor to the year's minimum wage. -/
 def independentWorkerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
-  let floor := if m.year == "2026" then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
-  let rate := (if m.year == "2026" then 2100 else 2000) + 225 + 1250
+  let floor := if m.year == 2026 then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
+  let rate := (if m.year == 2026 then 2100 else 2000) + 225 + 1250
   let monthly := fun bp => divR .halfUp (bp * floor) BP
   g.household.adults.zipIdx.filterMap fun (adult, index) =>
     let (months, relief) := independentMonths g index
@@ -1152,7 +1169,7 @@ def independentWorkerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :
       -- 5510 art. 4(1)(b), 80(2)(a): the floor applies to an active proprietor whatever the sign of the reported profit
       if adult.selfEmployment ≠ 0 ∧ adult.wages ≤ 0 ∧ ¬continuingOldAgePension then
         some (flatCharge .sscSelf "4/1-b sigortalı primi (Bağ-Kur, alt sınır)"
-          (if m.year == "2026" then 121881 else 92840) (event := event) (level := .social)
+          (if m.year == 2026 then 121881 else 92840) (event := event) (level := .social)
           (statute := "5510 arts. 80–82: estimated full-year minimum with art. 81(j) relief")
           (base := if 0 < adult.selfEmployment then pos adult.selfEmployment else TrTax.toTL (12 * floor)))
       else none
@@ -1176,8 +1193,8 @@ pays all premiums on the insured-day floor shortfall; sgkFullYear states 360 ins
 Both years use their existing minimum and ceiling. Monthly equal-pay/cent rounding matches wages. -/
 def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
-  let floor := if m.year == "2026" then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
-  let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.ssCeiling26 else TrTax.ssCeiling
+  let floor := if m.year == 2026 then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
+  let ceiling := if m.year == 2026 then TrGlobal.Y2026.Pit.ssCeiling26 else TrTax.ssCeiling
   let full := TaxKernel.K.«sgkFullYear».bool g.raw
   g.household.adults.zipIdx.flatMap fun (adult, index) =>
     if !TrGlobal.sgdpEligible g.household index then [] else
@@ -1230,9 +1247,10 @@ def projectedRefundMarker : String := "projected annual balance assuming statuto
 
 def applyProjectedDividendRefund (g : CanonGlobal) (cs : List Charge) : List Charge :=
   if !domesticDividendFlag g "article121DividendRefundApplied" then cs else
-  let withheld := isum ((cs.filter (fun c => c.event == "dividend withholding" && (c.tax.splitOn "hesaplanan").length > 1)).map (·.due))
+  -- L057 (reviewer D11): the projected source charge by its id (was: event text and "hesaplanan" in the tax name)
+  let withheld := isum ((cs.filter (fun c => c.isId projectedSourceId)).map (·.due))
   cs.map fun c =>
-    if (c.statute.splitOn projectedRefundMarker).length > 1 && withheld > 0 then
+    if c.isId projectedBalanceId && withheld > 0 then
       { c with credit := withheld, due := c.gross - withheld,
                statute := c.statute ++ "; excess refunded on the taxpayer's application (GVK art. 121 (2))" }
     else c
@@ -1263,7 +1281,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
@@ -1294,14 +1312,14 @@ def commercialRentalOperatingLoss (g : CanonGlobal) : Option Int := do
     else none
   | _, _ => none
 
-def employerHousingValues (c : Canon) : List Int :=
+def employerHousingValues (c : HouseholdLine) : List Int :=
   (TaxKernel.K.«adults».arr c.raw).toList.map (fun adult => pos (TaxKernel.K.«employerHousingValue».int adult))
 
 def confirmedSoleHomeRentOwner (m : GlobalModel) (g : CanonGlobal) : Option Nat := do
   let household := g.household
   let adults := TrGlobal.Cover.adultsJ g
   let records := (TaxKernel.K.«incomes».arr g.raw).toList
-  let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  let limit := if m.year == 2026 then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
   let first ← g.incomes.head?
   if g.entity != .household || household.adults.length != 2 || adults.length != 2 || first.person ≥ 2 ||
       records.length != g.incomes.length ||
@@ -1318,14 +1336,14 @@ def confirmedSoleHomeRentOwner (m : GlobalModel) (g : CanonGlobal) : Option Nat 
       isum (g.incomes.map (·.amount)) > limit then none
   else some first.person
 
-def housingPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+def housingPit (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   let values := employerHousingValues c
   -- 5510 provisional art. 14(a) and GVK art. 63(2): deduct the actual 7.5% employee share.
   let rates := c.adults.zipIdx.map fun (_, index) => if TrGlobal.sgdpEligible c index then 750 else TrTax.rateEmployee
   let index := TaxKernel.K.«trHomeRentOwner».int c.raw (-1)
   let rentOwner := if 0 ≤ index && index < Int.ofNat c.adults.length then some index.toNat else none
   if values.all (· == 0) && rates.all (· == TrTax.rateEmployee) && rentOwner.isNone then m.pit args c else
-  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values rates rentOwner).toJson
+  if m.year == 2026 then (TrGlobal.Y2026.Pit.out26WithHousing c values rates rentOwner).toJson
   else (TrTax.outWithHousing c values rates rentOwner).toJson
 
 def withMF (m : GlobalModel) : GlobalModel :=
@@ -1353,7 +1371,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
         | some (_, false, _, _) => []
         | none => if (twoOwnerDomesticCashDividends m g).isSome then [] else domesticDividendTradeLossNotes m g
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
-        (if m.year == "2026" then TrGlobal.ktDividendScopeNotes g else []) ++
+        (if m.year == 2026 then TrGlobal.ktDividendScopeNotes g else []) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++
         tradeNotes ++
         -- OWN3 2026-11-29: a named-payer line takes the same defaults as in `charges` (withDividendPayerDefaults), so it
@@ -1368,7 +1386,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
 
 def householdConcepts (d : DatedModel) : DatedModel :=
   let remaining := fun (rules : List HouseholdConcepts.Rule) =>
-    rules.filter (fun rule => rule.key != "employerHousingValue")
+    rules.filter (fun rule => rule.key != TaxKernel.K.«employerHousingValue»)
   HouseholdConcepts.wrapDated (remaining HouseholdConcepts.rules25) (remaining HouseholdConcepts.rules26)
     HouseholdConcepts.disp25 HouseholdConcepts.disp26 d
 
@@ -1378,3 +1396,6 @@ def before : DatedModel := TrGlobal.Cover.dated
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
 
 end TrGlobal.MF
+
+-- provenance: property (L057 reviewer D14: the typed key test agrees with the name test it replaced on every rule of the lists the code runs on)
+#guard (TrGlobal.HouseholdConcepts.rules25 ++ TrGlobal.HouseholdConcepts.rules26).all fun r => (r.key != TaxKernel.K.«employerHousingValue») == (r.key.name != "employerHousingValue")

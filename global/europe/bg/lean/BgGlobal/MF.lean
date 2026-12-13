@@ -6,6 +6,7 @@ import BgGlobal.HouseholdConcepts
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BgGlobal.FamilyIds
 
 /-!
 # BG: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
@@ -25,13 +26,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -40,7 +41,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -75,15 +76,15 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10, D11): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "Данък върху доходите от лихви (10 %)" x id (fun y => pct 1000 y) (event := "household interest") (statute := "ЗДДФЛ чл. 35, 48 (10 %); deposit and state-bond interest exempt (чл. 13)")] else [])) else [])
-  ++ (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment && (0 < a.pension || i >= 2) then (let mn : Int := (if m.year == "2026" then 6956 else 12492); let mx : Int := (if m.year == "2026" then 26281 else 48420); let b := min (pos (mx - pos a.wages)) (max mn (pos a.selfEmployment)); if 0 < b then some (charge .sscSelf "Осигурителни вноски на самоосигуряващо се лице (пенсии, УПФ, здравно осигуряване)" (pos a.selfEmployment) (fun _ => b) (fun y => pct 2780 y) (event := s!"adult {i + 1}") (level := .social) (statute := "КСО чл. 4, ал. 3, чл. 6 (19,8 % или 14,8 % + 5 % УПФ); ЗЗО чл. 40 (8 %); минимален и максимален осигурителен доход: ЗБДОО 2025 чл. 9, ЗБДОО 2026")) else none) else none)
+  ++ (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment && (0 < a.pension || i >= 2) then (let mn : Int := (if m.year == 2026 then 6956 else 12492); let mx : Int := (if m.year == 2026 then 26281 else 48420); let b := min (pos (mx - pos a.wages)) (max mn (pos a.selfEmployment)); if 0 < b then some (charge .sscSelf "Осигурителни вноски на самоосигуряващо се лице (пенсии, УПФ, здравно осигуряване)" (pos a.selfEmployment) (fun _ => b) (fun y => pct 2780 y) (event := s!"adult {i + 1}") (level := .social) (statute := "КСО чл. 4, ал. 3, чл. 6 (19,8 % или 14,8 % + 5 % УПФ); ЗЗО чл. 40 (8 %); минимален и максимален осигурителен доход: ЗБДОО 2025 чл. 9, ЗБДОО 2026")) else none) else none)
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -125,7 +126,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend
@@ -137,7 +138,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 
 open BgRentHealth
 
-def withSelfPaidHealth (c : Canon) (out : Json) : Json :=
+def withSelfPaidHealth (c : HouseholdLine) (out : Json) : Json :=
   if c.year != 2025 && c.year != 2026 then out else
   let (base, due) := selfPaidHealth c
   match out.getObjValD TaxKernel.K.«detail».name with
@@ -241,7 +242,7 @@ def stakeFamily : Family :=
         (base := base) (statute := "ЗКПО чл. 235–240, 2025; удържа се от оператора") }
 
 def separateStakeProfit (f : Family) : Family :=
-  if f.name != "1200 Корпоративен данък" then f else
+  if f.id != some BgGlobal.FamilyIds.fam1200 then f else
     { f with run := fun args g prev => match stakeAccount g with
       | none => f.run args g prev
       | some account => match (account.getObjVal? TaxKernel.K.«activityProfit».name >>= Json.getInt?).toOption with
@@ -263,8 +264,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
     route := fun g => foldRecords [.dividend, .rent] g (m.route g)
     pit := fun args c => withSelfPaidHealth c (m.pit args c)
     pitCharges := fun out => bookPersonalContributions m out ++ selfPaidHealthCharges out
-    families := (m.families.map (wrapCit m)).map (fun f => if m.year == "2025" then separateStakeProfit f else f) ++
-      [family m, traderFamily] ++ (if m.year == "2025" then [stakeFamily] else [])
+    families := (m.families.map (wrapCit m)).map (fun f => if m.year == 2025 then separateStakeProfit f else f) ++
+      [family m, traderFamily] ++ (if m.year == 2025 then [stakeFamily] else [])
     unsupported := fun args g => m.unsupported args g ++ traderNotes g ++ stakeNotes g }
 
 -- base: BgGlobal.dated

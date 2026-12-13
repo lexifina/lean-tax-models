@@ -1,3 +1,4 @@
+import SaGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.WellFormed
@@ -39,20 +40,20 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
     Source: ZATCA Implementing Regulations art. 29(1)(7)(8), `law/zatca/vat_regs_en_2025.pdf`,
     archived 2025-04-20. Year in force: 2025. -/
 def vatRateBp (s : Spend) (x : SpendX) : Int :=
-  if s.good == .financial && x.sub == "explicitFee" then 1500
-  else if s.good == .insurance && x.sub == "qualifyingLifeContract" then 0
+  if s.good == .financial && SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«explicitFee» then 1500
+  else if s.good == .insurance && SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«qualifyingLifeContract» then 0
   -- Implementing Regulations art. 30(1)(b): only residential real estate lease is exempt;
   -- commercial lease is a standard-rated supply (15 %).
   -- Source: ZATCA VAT Implementing Regulations art. 30(1)(b), law/zatca/vat_regs_en_2025.txt line 876,
   --   "The Supply of residential real estate through lease or license" [exempt].
   --   Year in force: 2025 (amended BoD Resolution 1-5-20, 14/02/1442H = 01/10/2020).
-  else if s.good == .rent && x.sub == "commercialLease" then 1500
+  else if s.good == .rent && SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«commercialLease» then 1500
   -- Implementing Regulations Chapter Six art. 1: only *Qualifying* Medicines are zero-rated;
   -- non-qualifying medicines (sub = "nonqualifyingMedicine") are standard-rated supplies at 15 %.
   -- Source: ZATCA VAT Implementing Regulations Chapter Six (Medicines and Medical Equipment) art. 1,
   --   law/zatca/vat_regs_en_2025.txt line 1022: "the Supply of any Qualifying Medicines ... is zero-rated".
   --   Year in force: 2025.
-  else if s.good == .medicines && x.sub == "nonqualifyingMedicine" then 1500
+  else if s.good == .medicines && SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.«nonqualifyingMedicine» then 1500
   else vat.rate (vat.classOf s.good)
 
 /-- VAT embedded in a tax-inclusive amount for a single line, using sub-category. -/
@@ -64,7 +65,7 @@ def vatEmbedded (s : Spend) (x : SpendX) : Int :=
 def vatBasket (g : CanonGlobal) (statute : String) : Charge :=
   let total := isum (g.consumption.map (·.amount))
   let due := isum ((consumptionX g).map fun (s, x) => vatEmbedded s x)
-  charge .vat vat.name total id (fun _ => due) (event := "basket") (bearer := .consumer)
+  charge .vat vat.name total id (fun _ => due) (eventTag := some .basket) (bearer := .consumer)
     (statute := statute)
 
 def drink (sub : String) (bp : Int) (what : String) : ExciseRule :=
@@ -91,7 +92,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company then ["VAT registration threshold (Implementing Regulations) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the standard retail price list floor (higher of declared and listed price) not applied"] else [])
-  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
+  ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && SaGlobal.SaSub.ofText x.sub == SaGlobal.SaSub.unstated) then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -101,5 +102,17 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 -- 100 % on the price before excise and VAT: 230 = 100 + 100 + 15 % VAT
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 230 } { sub := "energyDrinks" } == 100
+
+-- provenance: statute (VAT Law art. 2 / vat_2025.txt:197 "(15%)"; ZATCA Commodities Subject to Excise Tax v.01: "Sweetned Beverages is 50%", soft drinks 50 %, tobacco 100 %)
+-- arithmetic: 17250 incl. VAT 15 % -> 15000; value before excise 15000/1.5 = 10000; 50 % -> 5000.
+-- arithmetic: 23000 incl. VAT -> 20000; value 20000/2 = 10000; 100 % -> 10000. Minimum: floor(100000*400/(1000*1000)) = 40 > ad valorem 10.
+#guard vatRateBp { good := .financial, amount := 1 } { sub := "explicitFee" } == 1500
+#guard vatRateBp { good := .rent, amount := 1 } { sub := "commercialLease" } == 1500
+#guard vatRateBp { good := .medicines, amount := 1 } { sub := "nonqualifyingMedicine" } == 1500
+#guard (excise.getD 0 default).dutyOn { good := .nonAlcoholic, amount := 17250 } { sub := "softDrinks" } == 5000
+#guard (excise.getD 1 default).dutyOn { good := .nonAlcoholic, amount := 17250 } { sub := "sweetenedDrinks" } == 5000
+#guard (excise.getD 3 default).dutyOn { good := .cigarettes, amount := 23000 } {} == 10000
+#guard (excise.getD 4 default).dutyOn { good := .tobaccoOther, amount := 23000 } {} == 10000
+#guard (excise.getD 3 default).dutyOn { good := .cigarettes, amount := 23, quantity := 100000 } {} == 40
 
 end SaGlobal

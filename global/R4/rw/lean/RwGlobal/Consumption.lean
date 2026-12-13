@@ -3,6 +3,7 @@ import R4Common
 import RwGlobal.MedicalVat
 import RwGlobal.DeclaredExcise
 import TaxKernel.WellFormed
+import RwGlobal.FamilyIds
 
 /-!
 # Rwanda 2025: VAT (5111) and excises (5121) (generated from `R4/specs/rw.json` by `R4/tools/gen_country.py`)
@@ -27,7 +28,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := MedicalVat.family vatX "Law 049/2023 arts. 4(b) (18%) and 8(1)(d) (books and newspapers exempt); Law 009/2025 art. 1 retains art. 8(1)(d)"
+def vat : Family := Family.withFamilyId ( MedicalVat.family vatX "Law 049/2023 arts. 4(b) (18%) and 8(1)(d) (books and newspapers exempt); Law 009/2025 art. 1 retains art. 8(1)(d)") RwGlobal.FamilyIds.fam5111ValueAddedTax
 
 -- the standard rate as printed: 18 % inside a tax-inclusive 11800
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -38,6 +39,12 @@ def accises : List R4.Exc :=
   [ { good := .beer, name := "Excise duty (other beers)", advBp := 6500, vatBp := 1800, statute := "Law 011/2025 annex item 6 (65 %)" },
     { good := .wine, name := "Excise duty (other wines)", advBp := 7000, vatBp := 1800, statute := "Law 011/2025 annex item 8 (70 %)" },
     { good := .nonAlcoholic, name := "Excise duty (lemonade, soda)", advBp := 3900, vatBp := 1800, statute := "Law 011/2025 annex (39 %)" } ]
+-- provenance: statute (Law 049/2023 art. 4(b): "or 18% for other goods and services supplied in Rwanda or imported"; law/fetch/vat2023.txt)
+-- arithmetic: tax inside a tax-inclusive 1,180,000,000 at 18 % = 1,180,000,000 x 18 / 118 = 180,000,000
+#guard vatX.standard == 1800
+#guard vatX.embedded { good := .other, amount := 1180000000 } == 180000000
+-- provenance: statute (Law 011/2025 annex items 6, 8, 3: "Other beers 65%", "Other wines 70%", "Lemonades, sodas and other juices 39%"; VAT 18 % by Law 049/2023 art. 4(b))
+#guard accises.map (fun e => (e.advBp, e.vatBp)) == [(6500, 1800), (7000, 1800), (3900, 1800)]
 def excise : Family := DeclaredExcise.family accises
 -- Law 011/2025 annex item 6 (65 %): 10000 paid for 1 unit(s) at 5 % vol → 3337
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

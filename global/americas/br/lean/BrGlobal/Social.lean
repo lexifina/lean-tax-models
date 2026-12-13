@@ -3,6 +3,7 @@ import TaxKernel.Global2.Employer
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import BrGlobal.FamilyIds
 
 /-!
 # Brazil 2025: employer social security contribution (2200); RAT and third-party contributions grade C
@@ -41,7 +42,7 @@ namespace BrGlobal.Social
 open TaxKernel TaxKernel.Global AmerCommon BrGlobal
 
 def inssEmp (w : Int) : Int := divR .down (2000 * pos w) BP
-def sscF : Family := employerFamily "2200 contribuição patronal (Lei 8.212 art. 22 I)" [{ name := "Contribuição patronal previdenciária", sched := Schedule.flat 2000 }] "Lei 8.212/1991 art. 22 I: 20 % of the total remuneration (no ceiling)"
+def sscF : Family := Family.withFamilyId ( employerFamily "2200 contribuição patronal (Lei 8.212 art. 22 I)" [{ name := "Contribuição patronal previdenciária", sched := Schedule.flat 2000 }] "Lei 8.212/1991 art. 22 I: 20 % of the total remuneration (no ceiling)") BrGlobal.FamilyIds.fam2200ContribuicaoPatronalLei8212Art22I
 
 /-- Lei 8.212/1991 art. 22 III: "vinte por cento sobre o total das remunerações pagas ou creditadas
 a qualquer título, no decorrer do mês, aos segurados contribuintes individuais que lhe prestem serviços".
@@ -103,19 +104,19 @@ The Câmara current consolidated text says “a) 1% (um por cento) ... risco ...
 “b) 2% (dois por cento) ... médio”, “c) 3% (três por cento) ... grave”.
 The existing employerRiskClass (company riskClass) supplies the statutory class;
 an absent or unrecognized class supplies no rate. FAP is not applied. -/
-def ratForRisk (risk : String) : Option Contribution :=
-  if risk == "1" then some rat
-  else if risk == "2" then some { name := "RAT/GILRAT (risco médio)", sched := Schedule.flat 200 }
-  else if risk == "3" then some { name := "RAT/GILRAT (risco grave)", sched := Schedule.flat 300 }
+def ratForRisk (risk : RiskClassIn) : Option Contribution :=
+  if risk == .num 1 then some rat
+  else if risk == .num 2 then some { name := "RAT/GILRAT (risco médio)", sched := Schedule.flat 200 }
+  else if risk == .num 3 then some { name := "RAT/GILRAT (risco grave)", sched := Schedule.flat 300 }
   else none
 
-def ratStatute (risk : String) : String :=
-  if risk == "2" then "Lei 8.212/1991 art. 22 II b): 2 % (risco médio); FAP not applied"
-  else if risk == "3" then "Lei 8.212/1991 art. 22 II c): 3 % (risco grave); FAP not applied"
+def ratStatute (risk : RiskClassIn) : String :=
+  if risk == .num 2 then "Lei 8.212/1991 art. 22 II b): 2 % (risco médio); FAP not applied"
+  else if risk == .num 3 then "Lei 8.212/1991 art. 22 II c): 3 % (risco grave); FAP not applied"
   else "Lei 8.212/1991 art. 22 II a): 1 % (risco leve; 2 % médio, 3 % grave)"
 
 def ratF : Family :=
-  { name := "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))", covers := [.sscEmployer],
+  { name := "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))", id := some BrGlobal.FamilyIds.fam2200RatGilratLei8212Art22IiA, covers := [.sscEmployer],
     run := fun args g prev =>
       if g.entity == .company then
         let risk := (companyEmployer g).riskClass
@@ -134,7 +135,7 @@ def ratF : Family :=
                 (statute := ratStatute risk)]
           | none => [] }
 
-def seF : Family := employerFamily "3000 salário-educação (Lei 9.424 art. 15)" [salEdu] "Lei 9.424/1996 art. 15: 2,5 % sobre o total de remunerações" (oecd := .payroll) (level := .central)
+def seF : Family := Family.withFamilyId ( employerFamily "3000 salário-educação (Lei 9.424 art. 15)" [salEdu] "Lei 9.424/1996 art. 15: 2,5 % sobre o total de remunerações" (oecd := .payroll) (level := .central)) BrGlobal.FamilyIds.fam3000SalarioEducacaoLei9424Art15
 /-- Salário mínimo 2025, centavos a month (the lower limit of the salário-de-contribuição, Lei 8.212 art. 28 § 3; the
 first band limit of the 1.x model's 2025 INSS table). -/
 def salMin : Int := 151800
@@ -196,10 +197,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard inssEmp 100000 == 20000
 #guard rat.amount 100000 == 1000
-#guard ((ratForRisk "2").map (·.amount 100000)) == some 2000
-#guard ((ratForRisk "3").map (·.amount 100000)) == some 3000
-#guard ((ratForRisk "1").map (·.amount 100000)) == some 1000
-#guard (ratForRisk "0").isNone
+#guard ((ratForRisk (.num 2)).map (·.amount 100000)) == some 2000
+#guard ((ratForRisk (.num 3)).map (·.amount 100000)) == some 3000
+#guard ((ratForRisk (.num 1)).map (·.amount 100000)) == some 1000
+#guard (ratForRisk (.num 0)).isNone
 #guard salEdu.amount 100000 == 2500
 #guard BrTax.inss.ceiling == 815741
 #guard ciAnnual 60000 0 == 12000

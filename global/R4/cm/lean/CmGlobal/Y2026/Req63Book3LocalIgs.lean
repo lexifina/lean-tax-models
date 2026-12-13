@@ -442,3 +442,33 @@ private def runCase (pairs : List (String × Lean.Json)) (fallbackRev : Int := 0
 ]).charges.map (·.due) == [500000, 1000000, 250000]
 
 end CmGlobal.Y2026.Req63Book3LocalIgs
+
+-- B6 statute tests: begin (F CFA, 2026; annual IGS of one establishment, inputs as read by parseInput; expected values by arithmetic from the anchored thresholds, rates and the art. C 40 (1) tariff (CmGlobal/Anchors.lean) and the quoted CGI 2026 articles; not the model's output)
+section B6Req63
+open CmGlobal.Y2026.Req63Book3LocalIgs
+/- Art. 93 quater (1): IGS for annual turnover "inférieur à" 50 000 000 (a.) / 30 000 000 for liberal professions (b.);
+   (2) a.: "égal ou supérieur" -> real regime, no IGS. Art. C 40 (1): 30 000 000 to < 50 000 000 -> 2 000 000;
+   20 000 000 to < 30 000 000 -> 1 000 000.
+   commercial 49 999 999 -> 2 000 000; 50 000 000 -> none; 50 000 001 -> none
+   liberal 29 999 999 -> 1 000 000; 30 000 000 -> none -/
+-- provenance: statute (CGI 2026 art. 93 quater (1) a. 50 000 000 F CFA, via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_igsCeilingGeneral; (1) b. 30 000 000 F CFA, via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_igsCeilingLiberal; art. C 40 (1) tariff, via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_igsTariffClass)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (49999999 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [2000000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (50000000 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == []
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (50000001 : Int))]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == []
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (29999999 : Int)), ("liberalProfession", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [1000000]
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (30000000 : Int)), ("liberalProfession", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == []
+/- Art. C 38 (2), C 40 (4): the tariff is halved for a member of a Centre de Gestion Agréé. Turnover 10 000 000
+   (C 40 (1): 10 000 000 to < 20 000 000 -> 500 000; C 44 accounting threshold met): 500 000 x 50 % = 250 000. -/
+-- provenance: statute (CGI 2026 art. C 38 (2) "abattement de 50 % sur le tarif applicable" and C 40 (4) "réduits de moitié", via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_cgaAbatementBps)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (10000000 : Int)), ("cgaMember", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [250000]
+/- Art. C 45: 50 % penalty on IGS not paid in time. Turnover 5 000 000 (C 40 (1): 5 000 000 to < 10 000 000 ->
+   300 000): IGS 300 000, penalty 50 % x 300 000 = 150 000. -/
+-- provenance: statute (CGI 2026 art. C 45 pénalité de 50 %, via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_latePenaltyBps)
+#guard (evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (5000000 : Int)), ("latePayment", Lean.toJson true)]) (Lean.Json.mkObj []) 0)).charges.map (·.due) == [300000, 150000]
+/- Art. C 44 (1), (3): OHADA SMT accounts and the DSF are required from 10 000 000 of annual turnover: no such
+   obligation reported at 9 999 999, reported at 10 000 000. -/
+-- provenance: statute (CGI 2026 art. C 44 (1), (3) 10 000 000 F CFA, via anchor anchor_CmGlobal_Y2026_Req63Book3LocalIgs_smtThreshold)
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (9999999 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "6000 Book III IGS compliance")) == false
+#guard ((evalParsed (parseInput (Lean.Json.mkObj [("revenue", Lean.toJson (10000000 : Int))]) (Lean.Json.mkObj []) 0)).notes.any (·.startsWith "6000 Book III IGS compliance")) == true
+end B6Req63
+-- B6 statute tests: end

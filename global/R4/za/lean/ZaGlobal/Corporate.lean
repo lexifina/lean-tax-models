@@ -1,3 +1,4 @@
+import ZaGlobal.ChargeIds
 import R4Common
 import TaxKernel.WellFormed
 
@@ -28,10 +29,13 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 #guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 270000
 def whtR : Wht :=
   { name := "Dividends tax",
-    rules := [{ kind := .dividend, rateBp := 2000, statute := "ITA 1962 s. 64E (20 %; SARS, official secondary)" },
-              { kind := .interest, rateBp := 1500, statute := "Income Tax Act 1962 s. 50A-50H (withholding tax on interest 15 %, final; SARS page fetched 2026-11-21, R4/fetch/za12, official secondary)" },
-              { kind := .royalty, rateBp := 1500, statute := "Income Tax Act 1962 s. 49A-49H (withholding tax on royalties 15 %, final; SARS page fetched 2026-11-21, R4/fetch/za12, official secondary)" },
-              { kind := .services, rateBp := 0, toCompany := some true, statute := "Taxation Laws Amendment Act 15 of 2016 s. 60: Part IVC of Chapter II is hereby repealed; effective 1 January 2017. No general service-fee withholding for ordinary payments to non-resident companies (2025 and 2026); normal income tax remains separate." }] }
+    rules := [{ kind := .dividend, rateBp := 2000, statute := "ITA 1962 s. 64E (20 %; SARS, official secondary)", chargeId := some ZaGlobal.ChargeIds.DwtDividend },
+              { kind := .interest, rateBp := 1500, statute := "Income Tax Act 1962 s. 50A-50H (withholding tax on interest 15 %, final; SARS page fetched 2026-11-21, R4/fetch/za12, official secondary)", chargeId := some ZaGlobal.ChargeIds.DwtInterest },
+              { kind := .royalty, rateBp := 1500, statute := "Income Tax Act 1962 s. 49A-49H (withholding tax on royalties 15 %, final; SARS page fetched 2026-11-21, R4/fetch/za12, official secondary)", chargeId := some ZaGlobal.ChargeIds.DwtRoyalty },
+              { kind := .services, rateBp := 0, toCompany := some true, statute := "Taxation Laws Amendment Act 15 of 2016 s. 60: Part IVC of Chapter II is hereby repealed; effective 1 January 2017. No general service-fee withholding for ordinary payments to non-resident companies (2025 and 2026); normal income tax remains separate.", chargeId := some ZaGlobal.ChargeIds.DwtServicesZero }] }
+-- L057 D18: every rule names its typed id (read by the `Periods.headings` family selector)
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard whtR.rules.all (·.chargeId.isSome)
 
 -- provenance: property (well-formedness of the parameter record)
 theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
@@ -136,3 +140,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ++ (if microElected g then ["turnover tax (Sixth Schedule, elected): turnover taken as taxable turnover; replaces the income tax on taxable income; the exclusions of para 3 not distinguished"] else [])
 
 end ZaGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/sars_rates_companies_20261211.txt: "dget webpage. Companies 25 February 2026 – No changes: | Years of assessment ending on any date from… | Rate of Tax | 1 April 2026 to 31 March 2027 | 27% | 1 April 2025 to 31 March 2026 | 27", quoted): 27 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 270,000 / 2,700,000
+#guard ZaGlobal.citR.citTax { profit := 1000000, turnover := 0 } == 270000
+#guard ZaGlobal.citR.citTax { profit := 10000000, turnover := 0 } == 2700000
+-- B3 statute tests: end

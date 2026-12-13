@@ -13,7 +13,7 @@ capital-gains family is rebuilt on it (`withStack`, PATTERN.md § 2). Builder 3.
 namespace AuGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -32,7 +32,7 @@ def evidence : String :=
 /-- The 2025 PIT model with the 2025-26 line, and its stacked family (capital gains on the 2025-26 PIT). -/
 def model0_26 : GlobalModel := { AuGlobal.model0 with pit := fun args c => pitLine26 args c.raw }
 def stacked26 : List Family :=
-  (AuGlobal.Stack.withStackFrozen model0_26 AuGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")
+  (AuGlobal.Stack.withStackFrozen model0_26 AuGlobal.Stack.rules).families.filter (·.id == some TaxKernel.Global.stackFamilyId)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard stacked26.length == 1
 

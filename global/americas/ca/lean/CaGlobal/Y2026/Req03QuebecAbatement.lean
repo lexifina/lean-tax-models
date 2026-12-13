@@ -1,6 +1,7 @@
 import CaGlobal.Y2026.PitLine
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CaGlobal.ChargeIds
 
 /-!
 # Canada (2026): Quebec federal tax abatement and ITA s. 118.7 credit adjustment (`provinceDec31 = "QC"`)
@@ -145,9 +146,9 @@ structure QcFedSummary where
 
 /-- Compute 2026 federal tax for a Quebec resident household (ITA s. 118.7 QPP/EI/QPIP credit + 16.5 % abatement
     under ITA s. 120(2) and FPFAA s. 27) and compare against the default Ontario-based 2026 household output. -/
-def computeQc26 (args : List String) (c : Canon) : QcFedSummary :=
+def computeQc26 (args : List String) (c : HouseholdLine) : QcFedSummary :=
   let o : CaTax26.Options := { splitPension := args.contains "--split-pension" }
-  let c26 : Canon := { c with year := 2026 }
+  let c26 : HouseholdLine := { c with year := 2026 }
   let y := CaTax26.y2026
   let ps := CaTax26.toPersons c26 o
   let incs := ps.map fun p => incomeQc26 p y
@@ -195,7 +196,7 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     [flatCharge .pit "localIncomeTax" (-r.oldOnDollars) (level := .local)
       (statute := "Income Tax Regulations s. 2601(1) (residence in Quebec on 31 December); Ontario Taxation Act, 2007 s. 4(1): Ontario provincial income tax removed for Quebec residents")])
   ++ (if r.oldOhpDollars == 0 then [] else
-    [flatCharge .pit "OntarioHealthPremium" (-r.oldOhpDollars)
+    [flatCharge .pit "OntarioHealthPremium" (-r.oldOhpDollars) (chargeId := some CaGlobal.ChargeIds.ohp)
       (statute := "Income Tax Regulations s. 2601(1) (residence in Quebec on 31 December); Ontario Taxation Act, 2007 s. 24(1): Ontario Health Premium removed for Quebec residents")])
 
 def family : Family :=
@@ -266,3 +267,29 @@ private def nonQcGlobal : CanonGlobal :=
 #guard (charges [] nonQcGlobal).isEmpty
 
 end CaGlobal.Y2026.Req03QuebecAbatement
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted rates; not the model's output)
+-- provenance: statute (Act respecting parental insurance (CQLR c. A-29.011) and its 2026 regulation: employee QPIP rate 0.430 %, maximum insurable earnings $103,000 (CRA T4127 122nd ed., 2026), via anchor anchor_CaGlobal_Y2026_Req03QuebecAbatement_qpipMie26; EI Act s. 66 Quebec rate 1.30 % to the MIE $68,900; QPP base 5.30 % above the $3,500 basic exemption, via anchor anchor_CaTax26_cppYbe): wages $50,000 / $103,000 / $103,001 / $150,000, age 40, 2026
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 5000000 0 CaTax26.y2026).ei == 86500
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 10300000 0 CaTax26.y2026).ei == 133860
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 10300100 0 CaTax26.y2026).ei == 133860
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 15000000 0 CaTax26.y2026).ei == 133860
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 5000000 0 CaTax26.y2026).base == 246450
+#guard (CaGlobal.Y2026.Req03QuebecAbatement.socialQc26 40 350000 0 CaTax26.y2026).base == 0
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (cents, 2026, Quebec residents; expected relation from the anchored abatement rate (CaGlobal/Anchors.lean); not the model's output)
+section B7Qc
+private def b7c (interest : Int) : TaxKernel.HouseholdLine :=
+  match TaxKernel.parseCanon (Lean.Json.mkObj [("id", "q"), ("year", (2026 : Nat)), ("provinceDec31", "QC"), ("interest", Lean.toJson interest),
+    ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat))]])]) with
+  | .ok c => c
+  | .error _ => { id := "" }
+/- Income Tax Act s. 120 (2): a Quebec resident's federal tax is reduced by 3 % of the basic federal tax, and by 13,5 %
+   more under the Federal-Provincial Fiscal Arrangements Act s. 27: 16,5 % in all. Interest income 50 000 / 100 000: the
+   abatement is 16,5 % of the basic federal tax (to the cent) and positive. -/
+-- provenance: statute (ITA s. 120 (2), FPFAA s. 27, via anchor anchor_Ca_quebecAbatementRate_ita_a21)
+#guard [50000, 100000].all (fun x => let s := CaGlobal.Y2026.Req03QuebecAbatement.computeQc26 [] (b7c x);
+  s.basicFedCents > 0 && (1000 * s.abatementCents - 165 * s.basicFedCents).natAbs ≤ 500)
+end B7Qc
+-- B7 statute tests: end

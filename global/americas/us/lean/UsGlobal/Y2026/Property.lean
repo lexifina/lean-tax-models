@@ -1,5 +1,6 @@
 import UsGlobal.Property
 import Compare.Extra
+import UsGlobal.FamilyIds
 
 /-!
 # United States 2026: 4300 federal estate and gift tax
@@ -38,7 +39,7 @@ def giftTax (t : Transfer) (b : Int := bea) : Int :=
   if exemptRel t.relation then 0 else unified (isum (t.prior.map (·.1))) (pos (t.statutoryValue - annualExclusion)) b
 
 def estateF : Family :=
-  { name := "4300 federal estate and gift tax", covers := [.estate],
+  { name := "4300 federal estate and gift tax", id := some UsGlobal.FamilyIds.federalEstate, covers := [.estate],
     run := fun _ g _ =>
       let inh := g.transfers.filter fun t => t.kind == .inheritance
       (if inh.isEmpty then [] else
@@ -63,3 +64,16 @@ def families : List Family := [estateF]
 #guard giftTax { kind := .gift, relation := .child, value := 19000 } == 0
 
 end UsGlobal.Y2026.Property
+
+-- B5 statute tests: begin (dollars; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (26 U.S.C. § 2001 (b), (c): tentative tax "$345,800, plus 40 percent of the excess" over $1,000,000, less the tax on the basic exclusion amount, § 2010 (c) (3) as amended by Pub. L. 119-21 § 70106: $15,000,000 for 2026, via anchor anchor_UsGlobal_Y2026_Property_bea; § 2056 marital deduction): taxable estate to a child 15,000,000 / 16,000,000 / 20,000,000; 20,000,000 to a spouse
+#guard UsGlobal.Y2026.Property.estateTax [{ kind := .inheritance, value := 15000000, relation := .child }] == 0
+#guard UsGlobal.Y2026.Property.estateTax [{ kind := .inheritance, value := 16000000, relation := .child }] == 400000
+#guard UsGlobal.Y2026.Property.estateTax [{ kind := .inheritance, value := 20000000, relation := .child }] == 2000000
+#guard UsGlobal.Y2026.Property.estateTax [{ kind := .inheritance, value := 20000000, relation := .spouse }] == 0
+-- provenance: statute (26 U.S.C. § 2503 (b), Rev. Proc. 2025-32 § 4.42 (1): "For calendar year 2026, the first $19,000 of gifts to any person" excluded, via anchor anchor_UsGlobal_Y2026_Property_annualExclusion; §§ 2001, 2502, 2505 with the $15,000,000 basic exclusion amount, via anchor anchor_UsGlobal_Y2026_Property_bea): gifts to a child of 19,000 / 15,019,000 / 16,019,000; 1,019,000 after 15,000,000 of earlier taxable gifts
+#guard UsGlobal.Y2026.Property.giftTax { kind := .gift, value := 19000, relation := .child } == 0
+#guard UsGlobal.Y2026.Property.giftTax { kind := .gift, value := 15019000, relation := .child } == 0
+#guard UsGlobal.Y2026.Property.giftTax { kind := .gift, value := 16019000, relation := .child } == 400000
+#guard UsGlobal.Y2026.Property.giftTax { kind := .gift, value := 1019000, relation := .child, prior := [(15000000, 1)] } == 400000
+-- B5 statute tests: end

@@ -1,5 +1,6 @@
 import UsGlobal.Pit
 import UsGlobal.CapitalX
+import UsGlobal.FamilyIds
 
 /-!
 # United States 2025: capital income and gains of households (1100), all disposals, stacked on the 1.x model
@@ -32,7 +33,7 @@ def addAll (g : CanonGlobal) : HouseholdAdd :=
     capitalGains := pos (isum ((g.disposals.filter fun d => decide (d.heldMonths > 12)).map (gainAfterHome · (jointExcl g)))),
     interest := (CapitalX.routedOnce g).interest + pos (isum ((g.disposals.filter fun d => decide (d.heldMonths ≤ 12)).map (gainAfterHome · (jointExcl g)))) + CapitalX.annuityOnce g }
 def capF : Family :=
-  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
+  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", id := some UsGlobal.FamilyIds.capitalGains, covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
       if CapitalX.isExtended g then CapitalX.charges (pitOf args) g (CapitalX.xAdd 2025 g) "Income tax on additional capital income and gains (1.x model, stacked)" else

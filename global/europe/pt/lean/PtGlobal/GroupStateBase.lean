@@ -2,6 +2,7 @@ import PtGlobal.CxeConcepts
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PtGlobal.ChargeIds
 
 /-!
 # Portugal: individual state-surcharge base within a tax group
@@ -21,7 +22,7 @@ namespace PtGlobal.GroupStateBase
 open Lean TaxKernel TaxKernel.Global
 
 def stateCharge (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.tax == "Derrama estadual"
+  c.oecd == .cit && c.bearer == .entity && c.isId PtGlobal.ChargeIds.DerramaEstadual
 
 def individual (g : CanonGlobal) : CanonGlobal :=
   let co := TaxKernel.K.«groupLossClaimed».setInt (CxeConcepts.coJ g) 0

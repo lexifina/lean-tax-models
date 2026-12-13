@@ -145,10 +145,15 @@ def claimant (h : Household) (k : Nat) : Nat :=
   | some i => i
   | none => 0
 
-/-- § 35c: the zvýhodnění claimed by adult `i`: each child counts by its order in the household. -/
+/-- § 35c: the zvýhodnění claimed by adult `i`: each dependent child counts by its order among the household's
+dependent children. LAW_FIX (reviewer B6 2026-12-12): ZDP § 35c odst. 1 ("15 204 Kč ročně na jedno dítě, 22 320 Kč ročně
+na druhé dítě a 27 840 Kč ročně na třetí a každé další dítě"; "více vyživovaných dětí ... se posuzují ... dohromady")
+and odst. 6 b) (dependent "až do dovršení věku 26 let"): a child aged 26 or more is not a dependent child and takes no
+place in the order; was the child's position in the whole children list, so an adult child listed first moved the
+others to the 22 320 / 27 840 amounts. -/
 def childCreditsFor (h : Household) (i : Nat) : Int :=
-  ((List.range h.children.length).filter (fun k => claimant h k = i ∧ (h.children.getD k default).age < 26)).foldl
-    (fun s k => s + childCredit k) 0
+  ((((List.range h.children.length).filter (fun k => (h.children.getD k default).age < 26)).zipIdx).filter
+    (fun (k, _) => claimant h k = i)).foldl (fun s (_, r) => s + childCredit r) 0
 
 def hasChildUnder3 (h : Household) : Bool := h.children.any (fun c => c.age < 3)
 
@@ -543,3 +548,16 @@ def compute (h : Household) : Result :=
     familyNetMonthly := netM, zmFamily := zm, notes := notes }
 
 end CzTax26
+
+-- B6 statute tests: begin (Kč, 2026; expected values by arithmetic from the anchored amounts (CzGlobal/Anchors.lean) and ZDP § 35c; not the model's output)
+/- ZDP § 35c odst. 1 (e-Sbírka 586/1992 Sb. as of 1.1.2026): 15 204 Kč on one dependent child, 22 320 on the second,
+   27 840 on the third and each further; the dependent children of a household are taken together; odst. 6: a child is
+   dependent (vyživované) until 26 at most. One adult claiming everything:
+   children 5, 8: 15 204 + 22 320 = 37 524; children 5, 8, 12: 65 364; children 5, 8, 12, 26: 65 364 (the 26-year-old is not
+   a dependent child); children 30, 5, 8: 37 524 (the adult child takes no place in the order). -/
+-- provenance: statute (ZDP § 35c odst. 1, 6, via anchor anchor_A11_CzTax26_childCredit)
+#guard CzTax26.childCreditsFor { adults := [{}], children := [{ age := 5 }, { age := 8 }] } 0 == 37524
+#guard CzTax26.childCreditsFor { adults := [{}], children := [{ age := 5 }, { age := 8 }, { age := 12 }] } 0 == 65364
+#guard CzTax26.childCreditsFor { adults := [{}], children := [{ age := 5 }, { age := 8 }, { age := 12 }, { age := 26 }] } 0 == 65364
+#guard CzTax26.childCreditsFor { adults := [{}], children := [{ age := 30 }, { age := 5 }, { age := 8 }] } 0 == 37524
+-- B6 statute tests: end

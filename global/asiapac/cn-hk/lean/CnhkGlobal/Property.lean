@@ -143,4 +143,23 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard avdOn (some 20250225) 3500000 == some 50100
 #guard avdOn (some 20250226) 3500000 == some 100
 
+-- O3C literal pins: begin
+-- provenance: statute (Cap. 117 Sch. 1 head 1 Scale 2 (a)-(k), law/hk_cap-117_sch-1_gl_20261213.md, in force from 26.2.2025 and through 2026; IRD AVD FAQ capture 6.1.2025 for the scale before 26.2.2025 ($3,000,001 to $3,528,240: $100 + 10 % of the excess over $3,000,000); RVD progressive rating page: first $550,000 5 %, next $250,000 8 %, remainder 12 %, Rating (Amendment) Ordinance 2024, from 1.1.2025; expected values by hand)
+-- avd: 4,000,001 -> 100 + up(1/5) = 101; 4,500,001 -> 67,500 + up(0.1) = 67,501; 6,000,001 -> 135,001; 6,642,861 -> up(3 % = 199,285.83) = 199,286
+-- 9,000,001 -> 270,001; 20,000,001 -> 750,001. Band ends (b),(c),(e),(g),(i),(j) upper cut-offs meet the next band (marginal relief): a one-dollar shift there gives the same duty.
+#guard avd 4000001 == 101
+#guard avd 4500001 == 67501
+#guard avd 6000001 == 135001
+#guard avd 6642861 == 199286
+#guard avd 9000001 == 270001
+#guard avd 20000001 == 750001
+-- avd24: 3,000,001 -> 101; 3,528,241 -> up(1.5 % = 52,923.6) = 52,924
+#guard avd24 3000001 == 101
+#guard avd24 3528241 == 52924
+-- rates (home, 2025 and later), per quarter rounded half up: 550,025: 6,875 + round(8 % x 25 / 4 = 0.5) = 6,876, a year 27,504
+-- 800,017: 6,875 + 5,000 + round(12 % x 17 / 4 = 0.51) = 11,876, a year 47,504
+#guard ratesAnnualGross 2025 { kind := .home, value := 550025, annualValue := 550025 } == 27504
+#guard ratesAnnualGross 2026 { kind := .home, value := 800017, annualValue := 800017 } == 47504
+-- O3C literal pins: end
+
 end CnhkGlobal.Property

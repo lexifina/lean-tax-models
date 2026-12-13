@@ -55,3 +55,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .food, amount := 1150 } == 0
 
 end DmGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/vat_act7-2005.txt: "iable. rates of - (a) except as provided in subsection (1)(c), 15 per- cent of the value of every taxable supply by a taxable person in Dominica; (b) 15 percent of the value of every import", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard DmGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard DmGlobal.Consumption.vat.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

@@ -85,7 +85,7 @@ private def npfPayroll (value : Lean.Json) : Except String Int := do
       total := total + npfCentsPerDollar * wages
   return total
 
-private def npfHousehold (c : Canon) : Int × List (String × Lean.Json) × List String :=
+private def npfHousehold (c : HouseholdLine) : Int × List (String × Lean.Json) × List String :=
   if let some override := c.int? "sbNpfEmployee" then
     (override, [], [])
   else
@@ -237,7 +237,7 @@ private def retirementPaymentReported (adult : Lean.Json) : Bool :=
   | .ok (.num amount) => amount.mantissa != 0
   | _ => false
 
-private def persons (slab : Bool) (c : Canon) (exemptions : List Int) (terminations : List (Option TerminationPay))
+private def persons (slab : Bool) (c : HouseholdLine) (exemptions : List Int) (terminations : List (Option TerminationPay))
     (costs : List (Except String Int)) : List Person :=
   let adults := TaxKernel.K.«adults».arr c.raw
   let forcesPension := fun index => TaxKernel.K.«sbForcesDisabilityPension».int (adults[index]?.getD Lean.Json.null)
@@ -355,7 +355,7 @@ private def assessedResidentLease (year : Nat) (facts : Lean.Json) : Except Stri
     return { base with certifiedNonfinal := tax, taxChargedOnRent := attributable }
   | .error _ => return { base with creditNote := "documented ordinary tax charged on this rent is required for set-off" }
 
-private def residentLeaseSettlement (c : Canon) : ResidentLeaseSettlement :=
+private def residentLeaseSettlement (c : HouseholdLine) : ResidentLeaseSettlement :=
   match c.raw.getObjVal? TaxKernel.K.«sbResidentLeaseReceived».name with
   | .error _ => {}
   | .ok (.arr properties) =>
@@ -431,7 +431,7 @@ private def assessedNonresidentLease (year : Nat) (allReceipts : List Lean.Json)
   if total != gross then throw "receipt gross must reconcile to full property-year gross"
   return { rentExcluded := gross - expense, finalGross := gross, finalTax := tax }
 
-private def nonresidentLeaseSettlement (c : Canon) : NonresidentLeaseSettlement :=
+private def nonresidentLeaseSettlement (c : HouseholdLine) : NonresidentLeaseSettlement :=
   match c.raw.getObjVal? TaxKernel.K.«sbNonresidentLeaseReceived».name with
   | .error _ => {}
   | .ok (.arr properties) =>
@@ -475,7 +475,7 @@ private def domesticTradeLossAmount (year : Nat) (record : Lean.Json) : Except S
   if unused < 0 then throw "remaining loss cannot be negative"
   return unused
 
-private def domesticTradeLosses (c : Canon) : List (Except String Int) :=
+private def domesticTradeLosses (c : HouseholdLine) : List (Except String Int) :=
   (TaxKernel.K.«adults».arr c.raw).toList.zipIdx.flatMap fun (adult, personIndex) =>
     match adult.getObjVal? TaxKernel.K.«sbDomesticTradeLossCarryForward».name with
     | .error _ => []
@@ -498,7 +498,7 @@ private def domesticTradeLosses (c : Canon) : List (Except String Int) :=
       result.mapError fun why => s!"adult {personIndex + 1}, loss {index + 1}: {why}"
     | .ok _ => [.error s!"adult {personIndex + 1}: sbDomesticTradeLossCarryForward must be an array"]
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let slab := (c.str? "sbReading").getD "graduated" == "slab"
   let adults := TaxKernel.K.«adults».arr c.raw
   let exemptions := adults.toList.map fun adult => match adult.getObjVal? TaxKernel.K.«sbPartYearPresence».name with

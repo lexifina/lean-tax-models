@@ -21,7 +21,7 @@ namespace BdGlobal.Customs
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "BD", vatBp := 0,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.BD), vatBp := 0,
     lines := [
       { hs := "090121", adValoremBp := 2500, statute := "0901.21 (national lines 09012110, 09012190): 25.0%" },
       { hs := "100630", adValoremBp := 2500, statute := "1006.30 (national lines 10063011, 10063019, 10063091, 10063099): 25.0%" },
@@ -113,8 +113,8 @@ def tariff : TariffRule :=
       { hs := "87032363", adValoremBp := 500, statute := "87032363: 5.0%" }],
     otherBp := -1,
     preferences := [
-      { name := "South Asian Preferential Trade Arrangement (SAPTA)", partners := ["AF", "BT", "IN", "LK", "MV", "NP", "PK"], rateBp := 0, byHs := [("090121", 500), ("271121", 0), ("271600", 0), ("490210", 0), ("847130", 0)], hsOnly := ["090121", "271121", "271600", "490210", "847130"], statute := "WTO IDB preference row(s): South Asian Preferential Trade Arrangement (SAPTA)" },
-      { name := "Asia Pacific Trade Agreement (APTA) - Accession of China", partners := ["CN", "KR", "LA"], rateBp := 300, hsOnly := ["271600"], statute := "WTO IDB preference row(s): Asia Pacific Trade Agreement (APTA) - Accession of China" }],
+      { name := "South Asian Preferential Trade Arrangement (SAPTA)", partners := [TaxKernel.Global.Iso3166.AF, TaxKernel.Global.Iso3166.BT, TaxKernel.Global.Iso3166.IN, TaxKernel.Global.Iso3166.LK, TaxKernel.Global.Iso3166.MV, TaxKernel.Global.Iso3166.NP, TaxKernel.Global.Iso3166.PK], rateBp := 0, byHs := [("090121", 500), ("271121", 0), ("271600", 0), ("490210", 0), ("847130", 0)], hsOnly := ["090121", "271121", "271600", "490210", "847130"], statute := "WTO IDB preference row(s): South Asian Preferential Trade Arrangement (SAPTA)" },
+      { name := "Asia Pacific Trade Agreement (APTA) - Accession of China", partners := [TaxKernel.Global.Iso3166.CN, TaxKernel.Global.Iso3166.KR, TaxKernel.Global.Iso3166.LA], rateBp := 300, hsOnly := ["271600"], statute := "WTO IDB preference row(s): Asia Pacific Trade Agreement (APTA) - Accession of China" }],
     mfnIfOriginUnknown := true,
     statute := "customs tariff of Bangladesh as notified to the WTO IDB for 2025; WTO Integrated Database (IDB), applied tariff notified by Bangladesh for 2025 (HS 2022), read on the WTO Tariff & Trade Data browse pages (ttd.wto.org/en/data/idb/applied-duties?member=C050&product=<line>&year=2025, retrieved 2026-11-21; customs/packs/bd.json)" }
 

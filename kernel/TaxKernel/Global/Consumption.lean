@@ -77,6 +77,10 @@ structure Vat where
   not deductible is at most this and at most `deMinimisShareBp` of all input VAT, all of it is deductible; 0: none -/
   deMinimis : Int := 0
   deMinimisShareBp : Int := 5000
+  /-- L057 (reviewer D17 2026-12-12): the typed id of the charges this regime makes (`basketCharge`, `businessCharge` set
+  it); a rule that later picks them tests `isId`, never the `name` text, which stays the printed tax. `none`: no rule
+  picks them. Not printed. -/
+  chargeId : Option ChargeId := none
 
 namespace Vat
 def rate (v : Vat) : RateClass → Int
@@ -93,8 +97,8 @@ def embedded (v : Vat) (s : Spend) : Int :=
 def basket (v : Vat) (xs : List Spend) : Int := isum (xs.map v.embedded)
 
 def basketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
-  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => v.basket xs) (event := "basket") (bearer := .consumer)
-    (statute := statute)
+  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => v.basket xs) (eventTag := some .basket) (bearer := .consumer)
+    (statute := statute) (chargeId := v.chargeId)
 
 def outputTax (v : Vat) (sales : List Supply) : Int :=
   isum (sales.map fun s => if s.exported then 0 else divR .down (v.rateOf s.good * s.net) BP)
@@ -140,8 +144,8 @@ def net (v : Vat) (co : Company) : Int :=
   else v.outputTax co.sales - v.deductible co
 
 def businessCharge (v : Vat) (co : Company) (statute : String) : Charge :=
-  charge .vat v.name (isum (co.sales.map (·.net))) id (fun _ => v.net co) (event := "supplies") (bearer := .consumer)
-    (statute := statute)
+  charge .vat v.name (isum (co.sales.map (·.net))) id (fun _ => v.net co) (eventTag := some .supplies) (bearer := .consumer)
+    (statute := statute) (chargeId := v.chargeId)
 end Vat
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
@@ -215,6 +219,9 @@ structure ExciseRate where
   minNum : Int := 0
   minDen : Int := 1
   statute : String := ""
+  /-- L057 (reviewer D13 2026-12-12): the typed id of the charges this rate makes (`Excise.charges` sets it); a rule that later
+  picks them tests `isId`, never the `name` text, which stays the printed tax. `none`: no rule picks them. Not printed. -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 namespace ExciseRate
@@ -235,8 +242,8 @@ def Excise.duty (x : Excise) (s : Spend) : Int := match x.rateFor s.good with | 
 def Excise.charges (x : Excise) (xs : List Spend) : List Charge :=
   (xs.filter fun s => (x.rateFor s.good).isSome).map fun s =>
     let e := (x.rateFor s.good).getD { good := s.good }
-    charge .excise e.name s.quantity id (fun _ => e.duty s) (event := s.good.name) (bearer := .consumer)
-      (statute := e.statute)
+    charge .excise e.name s.quantity id (fun _ => e.duty s) (eventTag := some (.goods s.good)) (bearer := .consumer)
+      (statute := e.statute) (chargeId := e.chargeId)
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem ExciseRate.duty_ge_min (e : ExciseRate) (s : Spend) : e.minimum s ≤ e.duty s := by

@@ -12,7 +12,7 @@ namespace DeGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine26 args c.raw)
 
 def gainsCharges26 (args : List String) (g : CanonGlobal) : List Charge :=
   let ds := g.disposals

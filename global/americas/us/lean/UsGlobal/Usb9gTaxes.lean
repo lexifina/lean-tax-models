@@ -1,6 +1,7 @@
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # Shared pool states: rules added by snippet writer slot usb9g (30 Nov 2026)
@@ -138,7 +139,7 @@ def r_324d7145 (g : CanonGlobal) : List Charge :=
   match input g TaxKernel.K.«orVehiclePrivilege» with
   | none => []
   | some o =>
-    if !yearOk g || TaxKernel.K.«miles».int o > 7500 || TaxKernel.K.«gvwr».int o >= 26000 then [] else
+    if !yearOk g || TaxKernel.K.«miles».int o > 7500 || TaxKernel.K.«gvwr».int o > 26000 then [] else
     [charge .excise s!"Oregon vehicle privilege tax" (pos (TaxKernel.K.«retailPrice».int o)) id (fun x => bpOf x 50)
        (level := .state) (statute := s!"ORS 320.405: 0.5% vehicle privilege tax; {g.year}")]
 
@@ -309,8 +310,12 @@ def r_75293e85 (g : CanonGlobal) : List Charge :=
     if !yearOk g || !TaxKernel.K.«withinOneYearOfLandTransfer».bool o then [] else
     let price := pos (TaxKernel.K.«price».int o)
     if price <= 10000 then [] else
-    [charge .transactions s!"Delaware construction contract realty transfer tax" price id (fun x => bpOf x 200)
-       (level := .state) (statute := s!"30 Del. C. §§ 5401(9), 5402(f): 2% RTT on construction contracts over $10,000 within 1 year; {g.year}")]
+    -- 30 Del. C. § 5402 (f): "the rate of tax on documents described in § 5401(9) of this title shall be 2% on
+    -- amounts exceeding $10,000" (Delaware Code Online, current); Division of Revenue Form RTT-BPA line 3 (a)
+    -- "Subtract $10,000 from the amount entered in Line 2", (c) "Multiply the amount entered in Line 3(a) by 2%":
+    -- the tax is on the part of the contract price above $10,000, not on the whole price.
+    [charge .transactions s!"Delaware construction contract realty transfer tax" price id (fun x => bpOf (x - 10000) 200)
+       (level := .state) (statute := s!"30 Del. C. §§ 5401(9), 5402(f): 2% RTT on the construction contract amount exceeding $10,000, within 1 year of the land transfer; {g.year}")]
 
 -- snippet 7e0de1c5
 -- USC-NM-7e0de1c5 | NMSA 1978 § 7-42-3(B)-(C)
@@ -729,7 +734,7 @@ private def mtSource (g : CanonGlobal) (wrapper : String) : Option (Json × Bool
       if isMtObj c then some (c, false) else none
 
 private def prevMtPit (prev : List Charge) : Int :=
-  prev.foldl (fun acc c => if c.tax == "Montana income tax" then acc + c.due else acc) 0
+  prev.foldl (fun acc c => if c.isId (UsGlobal.ChargeIds.statePit .MT) then acc + c.due else acc) 0
 
 /-- USC-MT-2391750f: Montana uniform tax penalties (TY2026).
     Source: Mont. Code Ann. § 15-1-216(1)-(6), (8) (MCA 2025, in force 2026;
@@ -1287,6 +1292,11 @@ private def strField (o : Json) (k : String) : String :=
 
 private def ilSlice (x lo hi : Int) : Int := max 0 (min x hi - lo)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D16 2026-12-12): reading the household / company state with the declared key's typed reader is the
+former read by its name text (`strField o "usState"`), for every record. -/
+theorem usStateRead_eq (o : Json) : TaxKernel.K.«usState».str o = strField o TaxKernel.K.«usState».name := rfl
+
 /-!
 ### Illinois Estate Tax (35 ILCS 405/2(b), 405/2(b-1), 405/3(b)-(c))
 Rows: USC-IL-a3174d8b, USC-IL-4d40fc66, USC-IL-7353e6a1, USC-IL-fb2fc9b6.
@@ -1586,15 +1596,15 @@ def r_il_rut50 (g : CanonGlobal) : List Charge :=
 
 private def ilRecObj (g : CanonGlobal) : Json :=
   let h := g.household.raw
-  if strField h TaxKernel.K.«usState».name != "" then h
+  if TaxKernel.K.«usState».str h != "" then h
   else
     let c := g.raw.getObjValD TaxKernel.K.«company».name
-    if strField c TaxKernel.K.«usState».name != "" then c else g.raw
+    if TaxKernel.K.«usState».str c != "" then c else g.raw
 
 def r_il_fiduciary (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let src := match input g TaxKernel.K.«ilFiduciary» with | some o => o | none => ilRecObj g
-  let st := strField src TaxKernel.K.«usState».name
+  let st := TaxKernel.K.«usState».str src
   let isIl := st == "IL" || (input g TaxKernel.K.«ilFiduciary»).isSome
   let ent := (strField src TaxKernel.K.«entityType».name).toLower
   if !isIl || (ent != "trust" && ent != "estate") then [] else
@@ -1619,7 +1629,7 @@ def r_il_withholding (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := ilRecObj g
   let src := match input g TaxKernel.K.«ilWithholding» with | some x => x | none => o
-  let isIl := strField src TaxKernel.K.«usState».name == "IL" || strField o TaxKernel.K.«usState».name == "IL" || (input g TaxKernel.K.«ilWithholding»).isSome
+  let isIl := TaxKernel.K.«usState».str src == "IL" || TaxKernel.K.«usState».str o == "IL" || (input g TaxKernel.K.«ilWithholding»).isSome
   let triggered := (input g TaxKernel.K.«ilWithholding»).isSome || TaxKernel.K.«employer».bool o
   let wages := pos (TaxKernel.K.«wages».int src)
   if !isIl || !triggered || wages == 0 then [] else
@@ -1638,7 +1648,7 @@ def r_il_ui_employer (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
   let o := ilRecObj g
   let src := match input g TaxKernel.K.«ilUiEmployer» with | some x => x | none => o
-  let isIl := strField src TaxKernel.K.«usState».name == "IL" || strField o TaxKernel.K.«usState».name == "IL" || (input g TaxKernel.K.«ilUiEmployer»).isSome
+  let isIl := TaxKernel.K.«usState».str src == "IL" || TaxKernel.K.«usState».str o == "IL" || (input g TaxKernel.K.«ilUiEmployer»).isSome
   let triggered := (input g TaxKernel.K.«ilUiEmployer»).isSome
     || TaxKernel.K.«employerType».has src
     || TaxKernel.K.«quarterlyPayroll».has src

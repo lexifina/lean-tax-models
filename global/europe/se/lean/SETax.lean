@@ -7,3 +7,4 @@ import SETax.Table
 import SETax.Tests
 import SETax.Theorems
 import SETax.Loopholes
+import SETax.Anchors

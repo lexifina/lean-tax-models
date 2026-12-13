@@ -98,8 +98,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -139,6 +139,8 @@ def interesesSocios26 : Family :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard boInteresNoDeducible 198000 0 == 198000
 #guard boInteresNoDeducible 198000 400000 == 78000
+-- provenance: statute (Ley 843 text SIN al 31.10.2026, law/bo_ley843_to_sin_al2026-10-31_20261127.txt line 13106: "Los intereses deducibles no podrán superar el treinta por ciento (30%) del total de intereses pagados por la empresa a terceros"; 98765*30/100 = 29629.5 -> 29629; 123457 - 29629 = 93828)
+#guard boInteresNoDeducible 123457 98765 == 93828
 
 def model : GlobalModel :=
   { modelBase26 with
@@ -146,7 +148,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BoGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end BoGlobal.Y2026
 

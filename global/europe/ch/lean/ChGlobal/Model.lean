@@ -1,3 +1,4 @@
+import ChGlobal.Place
 import ChGlobal.Pit
 import ChGlobal.Consumption
 import ChGlobal.Corporate
@@ -17,6 +18,7 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
+    inputNotes := ChGlobal.placeNotes,  -- L057 (reviewer D10): regions outside ChGlobal Place, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families ++ [ChGlobal.K3Records17.family25],
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent ++ [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax in the canton and city of Zürich (the model's reference): StG ZH (Nachtrag 127) § 1 lists the state taxes (income and wealth, profit and capital, withholding) and § 205 gives the municipalities only the Grundstückgewinnsteuer; real estate enters the wealth tax (reviewer R19, A) (reviewer G1)" }],
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -27,7 +29,7 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (ChTax.country.computeWith args c).toJson :=
   conservative_pit model0 ChTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

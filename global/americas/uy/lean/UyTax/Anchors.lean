@@ -64,3 +64,26 @@ theorem anchor_UyTax_fonasaSpouse : UyTax.fonasaSpouse = 2 * 100 := by decide
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/bps_tasas_fonasa_10314.txt (sha256 d8a9b2c4a01ef6f8, offset 6058), in force: Banco de Previsión Social, Tasas Fonasa (bps.gub.uy page 10314, Ley 18.211 arts. 61 and 66): personal 3 % up to 2,5 BPC (+2 % spouse), above 2,5 BPC 4,5 % without and 6 % with children (+2 % spouse: 6,5 / 8 %); employer 5 % (limit 2,5 BPC in tenths): "Remuneración hasta 2,5 BPC Aporte personal segun situación familiar para remuneraciones hasta 2,5 BPC Situación familiar Aporte básico Aporte adicional Total Sin cónyuge o concubino sin hijos 3 % 0 % 3 % Sin cónyuge o concubino con hijos 3 % 0 % 3 % Con cónyuge o concubino* sin hijos 3 % 2 % 5 % Con cónyuge o concubino* con hijos 3 % 2 % 5 % Remuneración mayor a 2,5 BPC Aporte personal segun situa". Reviewed. -/
 theorem anchor_UyTax_fonasaLimitTenthsBPC : UyTax.fonasaLimitTenthsBPC = 25 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/uy_dgi_bfc2026_gubuy_20261127.txt (sha256 de3581224a93e79c, offset 1436), in force: DGI, Base ficta de contribución (BFC) 2026 (gub.uy, guía of 10.9.2026, fetched 27.11.2026; copied by A25 from exchange/law/UY + ARCHIVE_INDEX): BFC from January 2026 $ 1.847,96, from January 2025 $ 1.744,40 (cents): "Vigencia Valor $ Enero/2026 1.847,96 Enero/2025 1.744,40". Reviewed. -/
+theorem anchor_UyTax_bfcCents_a25 : UyTax.bfcCents 2026 = 184796 ∧ UyTax.bfcCents 2025 = 174440 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/uy_impo_dec317-2025_20261128.txt (sha256 a0673ad990d3787f, offset 13548), in force: Decreto 317/025 art. 18 (IMPO, fetched 28.11.2026; copied by A25 from exchange/law/UY + ARCHIVE_INDEX): CPE (cuota promedio equivalente, Ley 18.211 art. 55 inc. 3) $ 6.693 from 1 January 2026 (the first component; the July 2026 value 6 858 is in a later decree not in the exchange and is not anchored): "se establece en $ 6.693 (pesos uruguayos seis mil seiscientos noventa y tres". Reviewed. -/
+theorem anchor_UyTax_serviceHealthMonthlyCpe_jan2026_a25 : (UyTax.serviceHealthMonthlyCpe 2026).1 = 6693 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bps_valores_hist_id12_tope_c.html (sha256 de0e2caf51c7a0b1, offset 3025), in force: BPS Valores históricos, Tope de aportación jubilatoria (Ley 16.713 arts. 7 C and 181), held bps_valores_hist_id12_tope_c.html: $ 288.836 from February 2026, $ 272.564 from February 2025 (applies January 2026). Conditions: monthly cap on employee pension base: modelled; January/February split: modelled.: "<td align="left">Febrero/2026</td><td class="celda-numero">$ 288.836,00</td></tr><tr><td align="left">Febrero/2025</td><td class="celda-numero">$ 272.564,00</td>". Reviewed. -/
+-- provenance: statute (BPS tope 'Febrero/2026 $ 288.836,00')
+theorem anchor_UyTax_montepioMonthlyCap26_o6 : UyTax.montepioMonthlyCap26 = 288836 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bps_valores_hist_id12_tope_c.html (sha256 de0e2caf51c7a0b1, offset 3025), in force: BPS Valores históricos, Tope de aportación jubilatoria (Ley 16.713 arts. 7 C and 181), held bps_valores_hist_id12_tope_c.html: $ 288.836 from February 2026, $ 272.564 from February 2025 (applies January 2026). Conditions: monthly cap on employee pension base: modelled; January/February split: modelled.: "<td align="left">Febrero/2026</td><td class="celda-numero">$ 288.836,00</td></tr><tr><td align="left">Febrero/2025</td><td class="celda-numero">$ 272.564,00</td>". Reviewed. -/
+-- provenance: statute (January at Febrero/2025 cap $ 272.564 + 11 months at Febrero/2026 cap $ 288.836: 272 564 + 11 x 288 836 = 272 564 + 3 177 196 = 3 449 760)
+theorem anchor_UyTax_montepioAnnualCap26_o6 : UyTax.montepioAnnualCap26 = 3449760 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/todgi_t7_2024.txt (sha256 6cc8b1b1ef27d54b, offset 99750), in force: T.O. 2023 Título 7 (IMPO integrated text, incl. Ley 20.446) art. 48 A) scale for individuals, in force 2025 and 2026. Conditions: annual BPC-band scale: modelled; family-unit scales B/C: not used by this definition.: "Hasta el Mínimo No Imponible General (MNIG) de 84 Bases de Prestaciones y Contribuciones (BPC) Exento Más del MNIG y hasta 120 BPC 10% Más de 120 BPC y hasta 180 BPC 15% Más de 180 BPC y hasta 360 BPC 24% Más de 360 BPC y hasta 600 BPC 25% Más de 600 BPC y hasta 900 BPC 27% Más de 900 BPC y hasta 1.380 BPC 31% Más de 1.380 BPC 36%". Reviewed. -/
+-- provenance: statute (Título 7 scale: 84 BPC exento; 120 10%; 180 15%; 360 24%; 600 25%; 900 27%; 1.380 31%; above 36%, rates x100 bp)
+theorem anchor_UyTax_art37AUnits_o6 : UyTax.art37AUnits = [(0, 0), (84, 1000), (120, 1500), (180, 2400), (360, 2500), (600, 2700), (900, 3100), (1380, 3600)] := by decide

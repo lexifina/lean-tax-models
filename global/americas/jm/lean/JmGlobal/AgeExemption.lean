@@ -39,7 +39,7 @@ person's positive income is exempted. No new confirmation input is introduced.
 namespace JmGlobal.AgeExemption
 open TaxKernel TaxKernel.Global Lean
 
-def eligible (c : Canon) : Bool :=
+def eligible (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
   c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
   c.adults.any (fun a => a.age >= 65 && a.pension == 0) &&
@@ -48,7 +48,7 @@ def eligible (c : Canon) : Bool :=
     | _ => true)
 
 /-- Income-tax delta and exemption used, from the year's existing per-person SI. -/
-def correction (c : Canon) : Int × Int :=
+def correction (c : HouseholdLine) : Int × Int :=
   (c.adults.zipIdx.map fun (a, i) =>
     if a.age < 65 || a.pension != 0 then (0, 0) else
     let pc := if i == 0 then c.pensionContributions else 0
@@ -76,7 +76,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
-def legacyCompute (args : List String) (c : Canon) : Out :=
+def legacyCompute (args : List String) (c : HouseholdLine) : Out :=
   if !eligible c || !(c.adults.all (fun a => a.pension == 0)) then
     NisDeduction.legacyCompute args c else
   let c' := NisDeduction.adjusted c
@@ -91,5 +91,15 @@ def legacyCountry : Country :=
   { JmTax.country with compute := legacyCompute [], computeWith := legacyCompute }
 
 def legacyMain (args : List String) : IO UInt32 := worldMain legacyCountry args
+
+/- Exemption from age 65 (Income Tax (Amendment) Act 2025 s. 3(b): "attained the age of sixty-five years", held
+exchange/law/JM/jm_income_amendment_2025.pdf). Age 65, wages 3,000,000, no pension, 2026: statutory income
+2,910,000; exemption used min(2,910,000, 250,040) = 250,040; the 2026 PIT already gives the age relief, so the tax
+delta is 0.25 x (2,659,960 - 1,876,614) = 195,836 (floor) minus 195,836 = 0. Age 64: not eligible, (0, 0). -/
+-- provenance: statute (Income Tax (Amendment) Act 2025 s. 3(b); TAJ age relief 250,040)
+#guard eligible { id := "o9", year := 2026, adults := [{ age := 65, wages := 3000000 }] } == true
+#guard eligible { id := "o9", year := 2026, adults := [{ age := 64, wages := 3000000 }] } == false
+#guard correction { id := "o9", year := 2026, adults := [{ age := 65, wages := 3000000 }] } == (0, 250040)
+#guard correction { id := "o9", year := 2026, adults := [{ age := 64, wages := 3000000 }] } == (0, 0)
 
 end JmGlobal.AgeExemption

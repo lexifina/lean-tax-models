@@ -58,7 +58,7 @@ def businessTax (net : Int) : Int :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 626719 = 188015 ∧ businessTax 1662500 = 498750 ∧ businessTax 21875 = 2187
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   -- 2026-11-30: Decreto 975 art. 11(2) as reformed by Decreto 06-2019 (held `ni/law/decreto_06_2019_leybook22702.txt`):
@@ -124,3 +124,24 @@ end NiTax
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NiTax.person (130000 - 130000 / 13) 0 0).tax = 3000 ∧ (NiTax.person 130000 0 0).tax = 4500
 
+
+/- O6b (2026-12-13), exact-value pins of the 2026 household line, expected values by hand from Ley 822 (Normaweb text,
+law/ni_ley822_normaweb.html) and Ley 987 (law/ni_ley987_normaweb.html):
+* art. 52: gross income > C$ 12 000 000 -> 30 % on the whole net income: 450,000 x 30 % = 135,000; gross exactly
+  12,000,000 -> table: 450,000 x 25 % = 112,500 against PMD 1 % x 12,000,000 = 120,000 -> 120,000 (arts. 61-62, max).
+* arts. 61-62 (Ley 987, « Del tres por ciento (3%), para los grandes contribuyentes »; 2 % principales; 1 % others):
+  net 10,000 (tax 1,000), gross 3,456,789: principal 69,135.78 -> 69,135; other 34,567.89 -> 34,567; large 103,703.67 -> 103,703.
+* INSS worker share 4.75 % + 2.25 % = 7 % (INSS Resolución 1/325, scan in exchange/law/NI): 1,234,567 x 7 %
+  = 86,419.69 -> 86,419.
+* art. 19 num. 2 (décimo tercer mes exempt; wages = 13 equal salaries): 1,300,000 - 1,300,000/13 = 1,200,000;
+  art. 23: 82,500 + 30 % x 700,000 = 292,500.
+* art. 87 num. 2 (15 %): capitalGains 1,234,567 x 15 % = 185,185.05 -> 185,185. -/
+-- provenance: statute (Ley 822 arts. 19, 23, 52, 61-62, 87 as reformed by Ley 987; arithmetic above)
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 0, selfEmployment := 450000 }], raw := Lean.Json.mkObj [("niBusinessGrossIncome", 12000001)] }).incomeTax == 135000
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 0, selfEmployment := 450000 }], raw := Lean.Json.mkObj [("niBusinessGrossIncome", 12000000)] }).incomeTax == 120000
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 0, selfEmployment := 10000 }], raw := Lean.Json.mkObj [("niBusinessGrossIncome", 3456789), ("niTaxpayerClass", "principal")] }).incomeTax == 69135
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 0, selfEmployment := 10000 }], raw := Lean.Json.mkObj [("niBusinessGrossIncome", 3456789)] }).incomeTax == 34567
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 0, selfEmployment := 10000 }], raw := Lean.Json.mkObj [("niBusinessGrossIncome", 3456789), ("niTaxpayerClass", "large")] }).incomeTax == 103703
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 1234567 }] }).employeeSocial == 86419
+#guard (NiTax.out { id := "x", year := 2026, adults := [{ wages := 1300000 }], raw := Lean.Json.mkObj [("niThirteenthMonth", true), ("niInss", 0)] }).incomeTax == 292500
+#guard (NiTax.out { id := "x", year := 2026, capitalGains := 1234567, raw := Lean.Json.mkObj [("niInss", 0)] }).incomeTax == 185185

@@ -68,7 +68,7 @@ def giftFactsMissing (global : CanonGlobal) : Bool :=
     !declaredCashGift global transfer ((TaxKernel.K.«transfers».arr global.raw)[idx]?.getD Json.null)
 
 /-- The explicit adult annual amount takes precedence over event amounts for that adult. -/
-def routeCashGifts0 (global : CanonGlobal) : Canon :=
+def routeCashGifts0 (global : CanonGlobal) : HouseholdLine :=
   if global.transfers.isEmpty then global.household else
   let declared := (global.transfers.zip (TaxKernel.K.«transfers».arr global.raw).toList).filterMap
     fun (transfer, raw) => if declaredCashGift global transfer raw then some transfer else none
@@ -86,7 +86,7 @@ speculation asset, and «Fortjeneste ved salg af aktiver, som er anskaffet med s
 som personlig indkomst»; no labour-market contribution falls on it. The gain on `disposals[]` records of kind
 "crypto" joins the personal income of the adult the record names (through the same route as an income-taxed gift).
 A loss is a ligningsmæssigt fradrag and is not applied here: each gain counts, losses are left out. -/
-def routeCashGifts (global : CanonGlobal) : Canon :=
+def routeCashGifts (global : CanonGlobal) : HouseholdLine :=
   let h := routeCashGifts0 global
   if global.entity == .company then h else
   let raws := (TaxKernel.K.«disposals».arr global.raw).toList

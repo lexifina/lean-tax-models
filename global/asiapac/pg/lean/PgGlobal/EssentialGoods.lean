@@ -41,9 +41,9 @@ def basket (vat : Vat) (g : CanonGlobal) (statute : String) : Charge :=
   let items := consumptionX g
   if !(items.any fun (item, extra) => listed item.good extra.sub) then vat.basketCharge g.consumption statute else
     let due := isum (items.map fun (item, extra) => vat.embedded (if listed item.good extra.sub then
-      { item with amount := taxablePart g.year extra.date item.amount } else item))
+      { item with amount := taxablePart g.year extra.date.text item.amount } else item))
     charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-      (event := "basket") (bearer := .consumer) (statute := statute ++ "; " ++ citation)
+      (eventTag := some .basket) (bearer := .consumer) (statute := statute ++ "; " ++ citation)
 
 def supplyLines (g : CanonGlobal) (key : String) (supplies : List Supply) : List (Supply × String × String) :=
   let raw := arrField ((g.raw.getObjVal? TaxKernel.K.«company».name).toOption.getD Json.null) key
@@ -61,10 +61,10 @@ def supplies (vat : Vat) (g : CanonGlobal) (statute : String) : Charge :=
     let due := if g.company.turnover <= vat.threshold then 0 else
       vat.outputTax (adjusted sales) - divR .down (vat.inputTax (adjusted inputs) * vat.proRataBp g.company.sales) BP
     charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-      (event := "supplies") (bearer := .consumer) (statute := statute ++ "; " ++ citation)
+      (eventTag := some .supplies) (bearer := .consumer) (statute := statute ++ "; " ++ citation)
 
 def notes (g : CanonGlobal) : List String :=
-  let items := (consumptionX g).map fun (item, extra) => (item.good, extra.sub, extra.date)
+  let items := (consumptionX g).map fun (item, extra) => (item.good, extra.sub, extra.date.text)
   let items := items ++ ((supplyLines g "sales" g.company.sales ++ supplyLines g "inputs" g.company.inputs).map
     fun (item, sub, date) => (item.good, sub, date))
   (if items.any (fun (good, sub, date) => good == .food && sub.isEmpty && taxablePart g.year date 365 < 365) then

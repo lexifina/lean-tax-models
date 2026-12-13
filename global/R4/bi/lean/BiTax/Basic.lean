@@ -47,15 +47,20 @@ def ire (taxable : Int) : Int := sched.tax Rule.unitDown (toMultiple .halfUp 100
 `w - a` when `a` of the gross `w` is paid as allowances. -/
 def allowedAllowances (w a : Int) : Int := min (pos a) (pct 7500 (pos (w - pos a)))
 
+/-- INSS, Calcul des cotisations: « La cotisation de la branche des pensions est répartie entre le travailleur (4 %) ». -/
+def inssEmployeeBp : Int := 400
+/-- INSS, Calcul des cotisations: « un plafond de 450.000 FBU dans le régime des pensions ... (par mois et par travailleur) »: 12 months. -/
+def inssCapYear : Int := 12 * 450000
+
 def person (w soc allow : Int) : Int := ire (pos w - soc - allowedAllowances w allow)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   /- Loi n° 1/011 du 29 novembre 2002 arts. 7-9 and INSS, Calcul des cotisations (inss.gov.bi, page of 13.4.2026, held
   owners/BI/sources/inss_calcul_metadata.json): « La cotisation de la branche des pensions est répartie entre le
   travailleur (4 %) et son employeur (6 %) », « dans les limites d'un plafond de 450.000 FBU ... (par mois et par
   travailleur) »: 4 % of the wages up to 5 400 000 a year, unless `inssEmployee` states the amount withheld. -/
   let socGiven := c.int? "inssEmployee"
-  let ownSoc (a : Adult) : Int := pct 400 (min (pos a.wages) 5400000)
+  let ownSoc (a : Adult) : Int := pct inssEmployeeBp (min (pos a.wages) inssCapYear)
   let soc := match socGiven with | some x => x | none => sumInts (c.adults.map ownSoc)
   /- art. 33 last paragraph: contributions to qualified pension funds and complementary bodies (`pensionContributions`)
   « ne sont déductibles qu'à hauteur de vingt pour cent (20%) du revenu d'emploi brut de l'employé ». -/

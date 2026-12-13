@@ -556,25 +556,28 @@ def ohSalesUseCharges (g : CanonGlobal) : List Charge :=
         (TaxKernel.K.«county5739_021Bp».has o)
         (boolVal o "charterCounty" false)
     let stateCharge :=
-      charge .vat "Ohio state sales and use tax" taxableBase id (fun x => divR .halfUp (x * 575) 10000)
+      charge .salesTax "Ohio state sales and use tax" taxableBase id (fun x => divR .halfUp (x * 575) 10000)
         (level := .state)
         (statute := s!"R.C. 5739.02(A)(1) (5.75% state sales/use tax on taxable base {taxableBase}; exemptions per R.C. 5739.02(B)(18)-(19),(42),(48),(55),(56),(60)-(62)); 2026")
     let countyCharges :=
       if effCountyBp > 0 then
-        [charge .vat "Ohio county permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effCountyBp) 10000)
+        [charge .salesTax "Ohio county permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effCountyBp) 10000)
           (level := .local)
           (statute := s!"R.C. 5739.021, 5739.026 (county permissive sales/use tax {effCountyBp} bp, 0.05% increments); 2026")]
       else []
     let transitCharges :=
       if effTransitBp > 0 then
-        [charge .vat "Ohio transit authority permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effTransitBp) 10000)
+        [charge .salesTax "Ohio transit authority permissive sales and use tax" taxableBase id (fun x => divR .halfUp (x * effTransitBp) 10000)
           (level := .local)
           (statute := s!"R.C. 5739.023 (transit authority permissive sales/use tax {effTransitBp} bp, capped at 1.50% minus county § 5739.021 excess over 1.00%); 2026")]
       else []
     stateCharge :: countyCharges ++ transitCharges
 
 def ohSalesUseFamily : Family :=
-  { name := "1323 US Ohio sales and use tax (permissive rates and exemptions)", covers := [.vat],
+  -- L033 (reviewer D4 2026-12-12): Ohio's sales and use tax (R.C. 5739.02, 5741.02, permissive 5739.021/.023) is a
+  -- general sales tax on retail sales: OECD 5112, not 5111 (value added taxes, which the US cites absent); was [.vat]
+  -- and its charges were booked under 5111.
+  { name := "1323 US Ohio sales and use tax (permissive rates and exemptions)", covers := [.salesTax],
     run := fun _ g _ => ohSalesUseCharges g }
 
 -- Unit checks (#guard) for 2026 Ohio SDIT employer withholding and sales/use tax rules

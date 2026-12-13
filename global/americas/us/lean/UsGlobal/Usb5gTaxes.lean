@@ -149,18 +149,19 @@ def r_0db3672c (g : CanonGlobal) : List Charge :=
   | none => []
   | some o =>
     if !yearOk g then [] else
+    -- fee in cents (ODOT DMV vehicle fees page: registered vehicle trip permit $7.50)
     let fee :=
-      if TaxKernel.K.«heavyVehicleTrip».bool o then 43
-      else if TaxKernel.K.«heavyTrailerTrip».bool o then 10
-      else if TaxKernel.K.«rvTrip».bool o then 35
-      else if TaxKernel.K.«registeredVehicleTrip».bool o then 7
-      else if TaxKernel.K.«regWeightTrip».bool o then 5
-      else if TaxKernel.K.«snowmobileTrip».bool o then 7
-      else if TaxKernel.K.«snoParkDaily».bool o then 4
-      else if TaxKernel.K.«snoPark3Day».bool o then 9
-      else if TaxKernel.K.«snoParkAnnual».bool o then 25
-      else 35
-    [charge .other s!"Oregon vehicle trip and Sno-Park permit fee" (pos (TaxKernel.K.«permits».int o)) id (fun x => x * fee)
+      if TaxKernel.K.«heavyVehicleTrip».bool o then 4300
+      else if TaxKernel.K.«heavyTrailerTrip».bool o then 1000
+      else if TaxKernel.K.«rvTrip».bool o then 3500
+      else if TaxKernel.K.«registeredVehicleTrip».bool o then 750
+      else if TaxKernel.K.«regWeightTrip».bool o then 500
+      else if TaxKernel.K.«snowmobileTrip».bool o then 700
+      else if TaxKernel.K.«snoParkDaily».bool o then 400
+      else if TaxKernel.K.«snoPark3Day».bool o then 900
+      else if TaxKernel.K.«snoParkAnnual».bool o then 2500
+      else 3500
+    [charge .other s!"Oregon vehicle trip and Sno-Park permit fee" (pos (TaxKernel.K.«permits».int o)) id (fun x => divR .halfUp (x * fee) 100)
        (level := .state) (statute := s!"ORS 803.645; {g.year}")]
 
 -- snippet 0eef9cfe
@@ -1487,12 +1488,24 @@ def r_6459bf80 (g : CanonGlobal) : List Charge :=
        (level := .state) (statute := s!"Ohio Rev. Code § 5739.01(B)(2)-(3), § 5739.02; {g.year}")]
 
 -- snippet 7e50d723
--- USC-IL-7e50d723 | 230 ILCS 45/25-90 (P.A. 103-0592)
+-- USC-IL-7e50d723 | 230 ILCS 45/25-90 (P.A. 103-0592; (d-7) added by P.A. 104-6, eff. 6-16-25)
+/-- 230 ILCS 45/25-90 (d-7) (text saved as law/il_ilcs230-45_s25-90_gl_20261212.txt): "Beginning on July 1, 2025, and each
+month thereafter, ... this State shall impose a wager tax on each master sports licensee for each individual wager placed
+with the master sports licensee for sports wagering over the Internet or through a mobile application. ... The tax shall be
+$0.25 per wager for the first 20,000,000 annual combined Tier 1 and Tier 2 wagers. The tax shall be $0.50 per wager for each
+wager in excess of 20,000,000 annual combined Tier 1 and Tier 2 wagers." ("annual combined Tier 1 and Tier 2 wagers" = all
+individual wagers placed with the licensee in a given fiscal year.) Input `transactions` in the `ilSportsWagering` object:
+the number of Internet / mobile wagers of one fiscal year (for 2025, those placed from July 1, 2025); dollars, rounded half
+up to the dollar (reviewer MQ4). -/
+def ilWagerTax (n : Int) : Int :=
+  divR .halfUp (min n 20000000 * 25 + max (n - 20000000) 0 * 50) 100
+
 def r_7e50d723 (g : CanonGlobal) : List Charge :=
   match input g TaxKernel.K.«ilSportsWagering» with
   | none => []
   | some o =>
     if !yearOk g then [] else
+    let wagers := pos (TaxKernel.K.«transactions».int o)
     [charge .excise s!"Illinois sports wagering privilege tax" (pos (TaxKernel.K.«sportsbookAGR».int o)) id
        (fun x =>
          bpOf (min x 30000000) 2000
@@ -1501,6 +1514,9 @@ def r_7e50d723 (g : CanonGlobal) : List Charge :=
          + bpOf (min (max (x - 100000000) 0) 100000000) 3500
          + bpOf (max (x - 200000000) 0) 4000)
        (level := .state) (statute := s!"230 ILCS 45/25-90 (P.A. 103-0592); {g.year}")]
+    ++ (if wagers == 0 then [] else
+      [charge .excise s!"Illinois sports wagering per-wager tax" wagers id ilWagerTax
+         (level := .state) (statute := s!"230 ILCS 45/25-90(d-7) (P.A. 104-6, from July 1, 2025): $0.25 per Internet / mobile wager to 20,000,000 wagers a fiscal year, $0.50 above; {g.year}")])
 
 -- snippet 93cc9d47
 -- USC-OH-93cc9d47 | Ohio Rev. Code § 5739.17
@@ -2560,3 +2576,22 @@ def family : Family :=
 def families : List Family := [family]
 
 end UsGlobal.Usb5gTaxes
+
+-- MQ4 statute tests: begin (230 ILCS 45/25-90 (d), (d-7) as in law/il_ilcs230-45_s25-90_gl_20261212.txt; expected values by
+-- arithmetic from the statute, not the model's output)
+section MQ4Il
+private def mq4il (agr wagers : Int) : TaxKernel.Global.CanonGlobal :=
+  { id := "", year := 2026, household := default,
+    raw := Lean.Json.mkObj [("ilSportsWagering", Lean.Json.mkObj [("sportsbookAGR", Lean.toJson agr), ("transactions", Lean.toJson wagers)])] }
+/- (d-7): 1,000,000 wagers x $0.25 = $250,000; 20,000,000 x $0.25 = $5,000,000; 25,000,000 wagers: 20,000,000 x $0.25 +
+   5,000,000 x $0.50 = $7,500,000; 3 wagers = $0.75 -> $1; (d) 20 % of $10,000,000 AGR = $2,000,000 alongside. -/
+-- provenance: statute (230 ILCS 45/25-90 (d), (d-7), via anchor anchor_UsGlobal_Usb5gTaxes_ilWagerTax_mq4)
+#guard ((UsGlobal.Usb5gTaxes.r_7e50d723 (mq4il 10000000 1000000)).map (·.due)) == [2000000, 250000]
+#guard ((UsGlobal.Usb5gTaxes.r_7e50d723 (mq4il 10000000 20000000)).map (·.due)) == [2000000, 5000000]
+#guard ((UsGlobal.Usb5gTaxes.r_7e50d723 (mq4il 10000000 25000000)).map (·.due)) == [2000000, 7500000]
+#guard ((UsGlobal.Usb5gTaxes.r_7e50d723 (mq4il 0 3)).map (·.due)) == [0, 1]
+-- no wager count stated: only the (d) privilege tax (as before)
+#guard ((UsGlobal.Usb5gTaxes.r_7e50d723 (mq4il 10000000 0)).map (·.due)) == [2000000]
+end MQ4Il
+-- MQ4 statute tests: end
+

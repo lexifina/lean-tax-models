@@ -10,7 +10,7 @@ open TaxKernel TaxKernel.Global
 
 /-- Preserve the existing global profile location when routing a nested household
 into PIT. An explicit global profile takes precedence over a household profile. -/
-def QaGlobal.employeeProfileRoute (g : CanonGlobal) (c : Canon) : Canon :=
+def QaGlobal.employeeProfileRoute (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let profile := (g.str? "qaSocialProfile").getD ""
   if g.entity != .household || profile == "" then c else
   let raw := c.raw.setObjVal! TaxKernel.K.«qaSocialProfile».name (.str profile)

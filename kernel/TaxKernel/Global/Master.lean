@@ -23,8 +23,8 @@ of the equation's terms (`total_eq_master`).
 ## The model
 
     structure GlobalModel where
-      pit      : List String → Canon → Json         -- the 1.x model, unchanged (its output line, verbatim)
-      route    : CanonGlobal → Canon                -- what the PIT model sees (default: the 1.x household)
+      pit      : List String → HouseholdLine → Json         -- the 1.x model, unchanged (its output line, verbatim)
+      route    : CanonGlobal → HouseholdLine                -- what the PIT model sees (default: the 1.x household)
       families : List Family                        -- each: List String → CanonGlobal → List Charge → List Charge
       absent   : List Absent                        -- headings the jurisdiction does not levy, with the citation
     GlobalModel.computeGlobal : GlobalModel → List String → CanonGlobal → OutGlobal
@@ -88,6 +88,53 @@ inductive Bearer where
 def Bearer.name : Bearer → String
   | .entity => "entity" | .employer => "employer" | .consumer => "consumer" | .withheld => "withheld"
 
+/-- L057 (reviewer D9 2026-12-12): a charge's typed identity. A rule that later selects or changes charges (a year patch, a
+wrapper, a refund step) selects them by this id, never by the text of their `tax` or `statute`, which stay provenance and
+output text. A model declares one constant per rule it needs to select (`def royaltyWht : ChargeId := ⟨"cd.royaltyWht"⟩`,
+compared as a value: a misspelt id does not compile); the rule that makes the charge sets it (`Charge.withId`, or the
+`chargeId` of a kernel rule record: `WhtRule`, `SectorRule`, `SectorCorp`). The name is never printed. -/
+structure ChargeId where
+  name : String
+  deriving Repr, DecidableEq, Inhabited, BEq, Hashable
+
+/-- L057 (reviewer D11 2026-12-12): the typed kind of the charges later rules pick by what was charged: `basket`, the VAT
+inside a household's consumption basket (`Vat.basketCharge`); `supplies`, a business's VAT on its supplies less input tax
+(`Vat.businessCharge`). The making rule sets it (`charge ... (eventTag := some .basket)`) and the printed event text is
+derived from it (`ChargeEvent.label`), so a rule selects such a charge by the tag, never by comparing the text. -/
+inductive ChargeEvent where
+  | basket
+  | supplies
+  /-- an excise charge on one good of the basket (`Excise.charges`; reviewer D11 K3) -/
+  | goods (g : Good)
+  /-- a household's rental income charged as such (reviewer D11 K4) -/
+  | householdRent
+  deriving Repr, DecidableEq, Inhabited, BEq
+
+/-- The event text a tagged charge prints (unchanged from the text the making rules wrote before the tag). -/
+def ChargeEvent.label : ChargeEvent → String
+  | .basket => "basket"
+  | .supplies => "supplies"
+  | .goods g => g.name
+  | .householdRent => "household rent"
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): a good's name reads back as the good (`Good.ofString` is the inverse of `Good.name`). -/
+theorem Good.ofString_name (g : Good) : Good.ofString g.name = g := by
+  cases g <;> simp [Good.ofString, Good.all, Good.name, List.find?]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Good.name_injective (a b : Good) (h : a.name = b.name) : a = b := by
+  rw [← Good.ofString_name a, h, Good.ofString_name]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Good.name_ne_basket (g : Good) : g.name ≠ "basket" := by cases g <;> simp [Good.name]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Good.name_ne_supplies (g : Good) : g.name ≠ "supplies" := by cases g <;> simp [Good.name]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Good.name_ne_householdRent (g : Good) : g.name ≠ "household rent" := by cases g <;> simp [Good.name]
+
 /-- One application of one tax to one base. -/
 structure Charge where
   oecd : Oecd
@@ -108,7 +155,42 @@ structure Charge where
   due : Int
   /-- the provision(s) the charge follows -/
   statute : String := ""
+  /-- L057 (reviewer D9): the typed identity later rules select the charge by (`none`: no rule selects it); not printed -/
+  chargeId : Option ChargeId := none
+  /-- L057 (reviewer D10 2026-12-12): the `incomes` record (its index) the charge is for, set by the making rule
+  (`charge ... (record := some i)`); `none`: not tagged. Later rules select a record's charges by it, not by the event
+  text; not printed -/
+  record : Option Nat := none
+  /-- L057 (reviewer D10 2026-12-12): the property transfer (index in the line's `"property"."transfers"`) the charge is for,
+  set by `TransferLevy.chargeAt`; `none`: not a transfer charge. Later rules split a property's charges by it, not by the
+  event text; not printed -/
+  transfer : Option Nat := none
+  /-- L057 (reviewer D11 2026-12-12): the typed kind of what was charged, for the charges later rules pick by it (`none`:
+  not such a charge); the making rule sets it and `event` is then its label. Not printed -/
+  eventTag : Option ChargeEvent := none
+  /-- L057 (reviewer D11 2026-12-12): the `disposals` record (its index) the charge is for, set by the making rules whose
+  event is "disposal N" (`charge ... (disposal := some i)`); `none`: not tagged. Later rules pick a disposal's charges by
+  it, not by the event text; not printed -/
+  disposal : Option Nat := none
+  /-- L057 (reviewer D19 2026-12-13): the charge is on the entity's disposals (one record or several): set by the making rule
+  (`charge ... (onDisposal := true)`, or `disposal := some i`). Kernel rules that treat disposal charges apart (byEvent,
+  annual gain families) read this flag, not the event text; not printed -/
+  onDisposal : Bool := false
   deriving Repr, Inhabited
+
+/-- L057 (reviewer D9): the charge tagged with `i`. -/
+def Charge.withId (c : Charge) (i : ChargeId) : Charge := { c with chargeId := some i }
+
+/-- L057 (reviewer D9): the charge tagged with the id, if any (`none`: unchanged). -/
+def Charge.withIdOpt (c : Charge) : Option ChargeId → Charge
+  | none => c
+  | some i => c.withId i
+
+/-- L057 (reviewer D11): the charge was made as a `k` charge (a typed test; the event text is not read). -/
+def Charge.isEvent (c : Charge) (k : ChargeEvent) : Bool := decide (c.eventTag = some k)
+
+/-- L057 (reviewer D9): the charge carries id `i` (a typed test; the charge's text is not read). -/
+def Charge.isId (c : Charge) (i : ChargeId) : Bool := decide (c.chargeId = some i)
 
 /-- The master equation holds for the charge. -/
 def Charge.WF (c : Charge) : Prop := c.due = c.gross - c.credit
@@ -120,26 +202,36 @@ def appliedCredit (refundable : Bool) (credit gross : Int) : Int :=
 /-- **The constructor every model uses**: `due = schedule(relief(base)) − credit`. -/
 def charge (oecd : Oecd) (tax : String) (base : Int) (relief : Int → Int) (schedule : Int → Int)
     (credit : Int := 0) (refundable : Bool := false) (event : String := "year") (level : Level := .central)
-    (bearer : Bearer := .entity) (statute : String := "") : Charge :=
+    (bearer : Bearer := .entity) (statute : String := "") (record : Option Nat := none)
+    (eventTag : Option ChargeEvent := none) (disposal : Option Nat := none)
+    (chargeId : Option ChargeId := none) (onDisposal : Bool := false) : Charge :=
   let relieved := relief base
   let gross := schedule relieved
   let cr := appliedCredit refundable credit gross
-  { oecd, tax, event, level, bearer, base, relieved, gross, credit := cr, due := gross - cr, statute }
+  { oecd, tax, event := (eventTag.map ChargeEvent.label).getD event, level, bearer, base, relieved, gross, credit := cr,
+    due := gross - cr, statute, record, eventTag, disposal, chargeId, onDisposal := onDisposal || disposal.isSome }
 
 /-- A charge whose amount is computed elsewhere (a 1.x line, a figure taken from another part): base = relieved =
 gross = due, no credit. -/
 def flatCharge (oecd : Oecd) (tax : String) (amount : Int) (event : String := "year") (level : Level := .central)
-    (bearer : Bearer := .entity) (statute : String := "") (base : Int := amount) : Charge :=
-  { oecd, tax, event, level, bearer, base, relieved := base, gross := amount, credit := 0, due := amount, statute }
+    (bearer : Bearer := .entity) (statute : String := "") (base : Int := amount) (record : Option Nat := none)
+    (eventTag : Option ChargeEvent := none) (disposal : Option Nat := none)
+    (chargeId : Option ChargeId := none) (onDisposal : Bool := false) : Charge :=
+  { oecd, tax, event := (eventTag.map ChargeEvent.label).getD event, level, bearer, base, relieved := base, gross := amount,
+    credit := 0, due := amount, statute, record, eventTag, disposal, chargeId, onDisposal := onDisposal || disposal.isSome }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem charge_wf (oecd tax base relief schedule credit refundable event level bearer statute) :
-    (charge oecd tax base relief schedule credit refundable event level bearer statute).WF := by
+theorem charge_wf (oecd tax base relief schedule credit refundable event level bearer statute)
+    {record eventTag disposal chargeId onDisposal} :
+    (charge oecd tax base relief schedule credit refundable event level bearer statute (record := record)
+      (eventTag := eventTag) (disposal := disposal) (chargeId := chargeId) (onDisposal := onDisposal)).WF := by
   simp [charge, Charge.WF]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem flatCharge_wf (oecd tax amount event level bearer statute base) :
-    (flatCharge oecd tax amount event level bearer statute base).WF := by
+theorem flatCharge_wf (oecd tax amount event level bearer statute base)
+    {record eventTag disposal chargeId onDisposal} :
+    (flatCharge oecd tax amount event level bearer statute base (record := record) (eventTag := eventTag)
+      (disposal := disposal) (chargeId := chargeId) (onDisposal := onDisposal)).WF := by
   simp [flatCharge, Charge.WF]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -157,11 +249,34 @@ theorem charge_nonneg (oecd tax base relief schedule credit event level bearer s
   simp only [Bool.false_eq_true, ↓reduceIte, pos]
   omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D13): the making rule's `chargeId` argument is the charge's typed id (`isId` reads it, never `tax`). -/
+theorem charge_chargeId (oecd tax base relief schedule credit refundable event level bearer statute record eventTag
+    disposal) (i : ChargeId) :
+    (charge oecd tax base relief schedule credit refundable event level bearer statute record eventTag disposal
+      (some i)).isId i = true := by
+  simp [charge, Charge.isId]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem flatCharge_chargeId (oecd tax amount event level bearer statute base record eventTag disposal) (i : ChargeId) :
+    (flatCharge oecd tax amount event level bearer statute base record eventTag disposal (some i)).isId i = true := by
+  simp [flatCharge, Charge.isId]
+
 /-- A heading the jurisdiction does not levy, with the provision that shows it (absence is cited, not assumed). -/
 structure Absent where
   oecd : Oecd
+  /-- the provision that shows the heading is not levied: provenance text, printed in `"notLevied"` (L057, reviewer D4
+  2026-12-12: no rule reads it; a model's own `#guard`s may check that it cites its source) -/
   why : String
   deriving Repr, Inhabited
+
+/-- L057 (reviewer D12 2026-12-12): a family's typed identity. A rule that later picks one family of a model's list (a
+patch wrapper: "rewrite the corporate family") picks it by this id (`Family.isFamily`), never by comparing the text of
+its `name`, which stays the printed label. The family's definition sets it (`Family.withFamilyId`); a rewrite
+`{ f with run := … }` keeps it. Never printed. -/
+structure FamilyId where
+  name : String
+  deriving Repr, DecidableEq, Inhabited, BEq, Hashable
 
 /-- One tax family of a model (e.g. the corporate income tax with its trade tax): the headings it books under, and
 its charges given the entity and every charge computed before it. -/
@@ -169,9 +284,47 @@ structure Family where
   name : String
   covers : List Oecd
   run : List String → CanonGlobal → List Charge → List Charge
+  /-- L057 (reviewer D12): the typed identity later rules pick the family by (`none`: no rule picks it); not printed -/
+  id : Option FamilyId := none
+
+/-- L057 (reviewer D12): the family tagged with `i` (its definition's identity). -/
+def Family.withFamilyId (f : Family) (i : FamilyId) : Family := { f with id := some i }
+
+/-- L057 (reviewer D12): `f` is family `g` or a rewrite of it (`{ g with run := … }`): `f` carries `g`'s id. Never true when
+`g` has no id, so an untagged family is never picked by accident. A typed test; no name is read. -/
+def Family.isFamily (f g : Family) : Bool :=
+  match g.id with
+  | some i => decide (f.id = some i)
+  | none => false
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Family.isFamily_self (g : Family) (i : FamilyId) : (g.withFamilyId i).isFamily (g.withFamilyId i) = true := by
+  simp [Family.isFamily, Family.withFamilyId]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A rewrite of a family's run keeps its identity. -/
+theorem Family.isFamily_run (f g : Family) (r : List String → CanonGlobal → List Charge → List Charge) :
+    ({ f with run := r }).isFamily g = f.isFamily g := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Family.isFamily_untagged (f g : Family) (h : g.id = none) : f.isFamily g = false := by
+  simp [Family.isFamily, h]
 
 /-- Read a JSON number as whole units (half up), 0 when absent. -/
 def jInt (j : Json) (k : String) : Int := intField j k
+
+/-- L057 (reviewer D13 2026-12-12): the typed identities of the three fixed lines of a 1.x output (`legacyCharges`). A rule
+that later picks the 1.x income tax, local income tax or employee contributions picks them by these ids
+(`c.isId legacyIncomeTaxId`), never by comparing the charge's `tax` text ("incomeTax", …), which stays the printed label. -/
+def legacyIncomeTaxId : ChargeId := ⟨"kernel.legacy.incomeTax"⟩
+def legacyLocalIncomeTaxId : ChargeId := ⟨"kernel.legacy.localIncomeTax"⟩
+def legacyEmployeeSocialId : ChargeId := ⟨"kernel.legacy.employeeSocial"⟩
+
+/-- L057 (reviewer D16 2026-12-12, K10): the typed identity of a surtax line of a 1.x output (`legacyCharges`), one per
+surtax key of the 1.x model ("CEHR", "OntarioHealthPremium", …). The key is the 1.x output's own field name; a model that
+later picks a surtax line declares the id once (`def cehrId : ChargeId := legacySurtaxId "CEHR"`) and tests `c.isId`,
+never the charge's `tax` text, which stays the printed label. -/
+def legacySurtaxId (key : String) : ChargeId := ⟨"kernel.legacy.surtax." ++ key⟩
 
 /-- The charges the 1.x output line already holds: income tax, each surtax and the local income tax under 1100,
 employee contributions under 2100. -/
@@ -179,17 +332,22 @@ def legacyCharges (j : Json) : List Charge :=
   let surt : List (String × Int) := match j.getObjVal? TaxKernel.K.«surtaxes».name with
     | .ok (.obj kvs) => kvs.toList.map fun (k, v) => (k, match v with | .num n => numToInt n | _ => 0)
     | _ => []
-  [flatCharge .pit "incomeTax" (jInt j TaxKernel.K.«incomeTax».name) (statute := "1.x model")]
-  ++ surt.map (fun (k, v) => flatCharge .pit k v (statute := "1.x model"))
-  ++ [flatCharge .pit "localIncomeTax" (jInt j TaxKernel.K.«localIncomeTax».name) (level := .local) (statute := "1.x model"),
-      flatCharge .sscEmployee "employeeSocial" (jInt j TaxKernel.K.«employeeSocial».name) (level := .social) (statute := "1.x model")]
+  [(flatCharge .pit "incomeTax" (jInt j TaxKernel.K.«incomeTax».name) (statute := "1.x model")).withId legacyIncomeTaxId]
+  ++ surt.map (fun (k, v) => flatCharge .pit k v (statute := "1.x model") (chargeId := some (legacySurtaxId k)))
+  ++ [(flatCharge .pit "localIncomeTax" (jInt j TaxKernel.K.«localIncomeTax».name) (level := .local) (statute := "1.x model")).withId legacyLocalIncomeTaxId,
+      (flatCharge .sscEmployee "employeeSocial" (jInt j TaxKernel.K.«employeeSocial».name) (level := .social) (statute := "1.x model")).withId legacyEmployeeSocialId]
+-- provenance: property (L057 reviewer D13: the three fixed 1.x lines carry their typed ids; reviewer D16 (K10): a surtax line the id of its key)
+#guard (legacyCharges (Json.mkObj [("incomeTax", (5 : Int)), ("localIncomeTax", (3 : Int)), ("employeeSocial", (2 : Int)),
+    ("surtaxes", Json.mkObj [("CEHR", (1 : Int))])])).map (·.chargeId) ==
+  [some legacyIncomeTaxId, some (legacySurtaxId "CEHR"), some legacyLocalIncomeTaxId, some legacyEmployeeSocialId]
+
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem legacyCharges_wf (j : Json) : ∀ c ∈ legacyCharges j, c.WF := by
   intro c hc
   simp only [legacyCharges, List.mem_append, List.mem_cons, List.mem_map, List.not_mem_nil] at hc
   rcases hc with ((h | h) | ⟨⟨k, v⟩, _, h⟩) | (h | h | h) <;> (try subst h) <;> (try (rw [← h])) <;>
-    first | exact flatCharge_wf .. | (simp at h)
+    first | exact flatCharge_wf .. | (simp at h) | simp [Charge.withId, flatCharge, Charge.WF]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem legacyCharges_bearer (j : Json) : ∀ c ∈ legacyCharges j, c.bearer = .entity := by
@@ -200,14 +358,22 @@ theorem legacyCharges_bearer (j : Json) : ∀ c ∈ legacyCharges j, c.bearer = 
 
 /-- A jurisdiction model of kernel 2.0. -/
 structure GlobalModel where
+  /-- the country code: an output label and the jurisdiction the loops print (L057, reviewer D4 2026-12-12: read only to
+  label output and usage text) -/
   code : String
   name : String := ""
   currency : String
-  year : String := "2025"
+  /-- the tax year, the key `DatedModel.forLine` matches a line's year against (`m.year == y`). L057 (reviewer D5
+  2026-12-12): a `Nat` (was its text; every year model's is its plan's year, `GlobalModel.forYear_year`; the base's is
+  its 1.x `Country.year` read as a number, or 0 when that is a label such as "2025-26" (`yearLabel`): as its text did,
+  it then equals no calendar year) -/
+  year : Nat := 2025
+  /-- the year as the 1.x model names it, when that is not the number (`"2025-26"`): printed by `--version` only -/
+  yearLabel : Option String := none
   /-- the 1.x model (its output line), unchanged -/
-  pit : List String → Canon → Json
+  pit : List String → HouseholdLine → Json
   /-- the household the PIT model sees; must return `g.household` for a 1.x entity (`RouteConservative`) -/
-  route : CanonGlobal → Canon := fun g => g.household
+  route : CanonGlobal → HouseholdLine := fun g => g.household
   /-- how the PIT output is booked as charges -/
   pitCharges : Json → List Charge := legacyCharges
   families : List Family := []
@@ -215,6 +381,10 @@ structure GlobalModel where
   notes : List String := []
   /-- what this entity holds that the model does not compute (listed, never silently dropped) -/
   unsupported : List String → CanonGlobal → List String := fun _ _ => []
+  /-- L057 (reviewer D10 2026-12-12): the line's input values that fall outside one of the model's declared vocabularies
+  (a place, a kind, a sub-category the model reads into a closed type with an `other` text constructor), each named:
+  printed in `"assumedInputs"` (`OutGlobal.toJson`, `LineGuard.withAssumedInputs` keeps them), never matched silently -/
+  inputNotes : CanonGlobal → List String := fun _ => []
 
 /-- Gross resources of an entity for the net position: a household's 1.x gross income plus its extra income items,
 realised gains and the inheritances and gifts it receives; a company's profit before tax. -/
@@ -236,6 +406,8 @@ structure OutGlobal where
   absent : List Absent
   notes : List String := []
   unsupported : List String := []
+  /-- L057 (reviewer D10): the model's `inputNotes` for the line (printed under `"assumedInputs"` when not empty) -/
+  assumed : List String := []
   /-- gross resources of the entity (household: 1.x gross + extra incomes + realised gains; company: profit) -/
   gross : Int := 0
 
@@ -281,7 +453,7 @@ def CanonGlobal.companyOnly (g : CanonGlobal) : Bool :=
   g.entity == .company && (match g.raw.getObjVal? TaxKernel.K.«household».name with | .ok _ => false | .error _ => true)
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem CanonGlobal.ofCanon_companyOnly (c : Canon) : (CanonGlobal.ofCanon c).companyOnly = false := rfl
+theorem CanonGlobal.ofCanon_companyOnly (c : HouseholdLine) : (CanonGlobal.ofCanon c).companyOnly = false := rfl
 
 /-! ## Unread withholding (kernel 2.3.0, R-FT2-1)
 
@@ -305,8 +477,12 @@ payments abroad are untouched (`WhtRead.kept_household`, `WhtRead.unread_househo
 /-- The statute `Wht.charges` gives a payment that no rule matches: a placeholder, not a computed 0. -/
 def noWhtRule : String := "no withholding rule"
 
-/-- A withholding placeholder: bearer withheld, statute `noWhtRule`, due 0. -/
-def Charge.unreadWht (c : Charge) : Bool := c.bearer == .withheld && c.statute == noWhtRule && c.due == 0
+/-- L057 (reviewer D9 2026-12-12): the typed id of a withholding placeholder (`Wht.chargeOf` / `StateWht.chargeOf` for a
+payment no rule matches). The placeholder was told by its statute text `noWhtRule`; the text stays as provenance. -/
+def noWhtRuleId : ChargeId := ⟨"kernel.wht.noRule"⟩
+
+/-- A withholding placeholder: bearer withheld, the placeholder id, due 0 (L057, reviewer D9: was `statute == noWhtRule`). -/
+def Charge.unreadWht (c : Charge) : Bool := c.bearer == .withheld && c.isId noWhtRuleId && c.due == 0
 
 namespace WhtRead
 
@@ -422,6 +598,19 @@ theorem legacyCharges_unreadWht (j : Json) (c : Charge) (hc : c ∈ legacyCharge
   rw [legacyCharges_bearer j c hc]
   rfl
 
+/-- The headings every model reports covered without a family: 1100 (the PIT line) and 2100 (its employee
+contributions), unless the model cites the heading as not levied (L033, reviewer D3 2026-12-12: Monaco cited 1100 and
+Hong Kong SAR 2100 as not levied while both were still reported covered). A family's own `covers` is not filtered:
+a heading a family computes and a cited absence of it are a contradiction the model itself must resolve. -/
+def defaultCovered (absent : List Absent) : List Oecd :=
+  [Oecd.pit, .sscEmployee].filter fun k => !absent.any (·.oecd == k)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- A default heading the model cites as not levied is not reported covered. -/
+theorem defaultCovered_absent (absent : List Absent) (k : Oecd) (h : absent.any (·.oecd == k) = true) :
+    k ∉ defaultCovered absent := by
+  simp [defaultCovered, h]
+
 namespace GlobalModel
 
 def runFamilies (fs : List Family) (args : List String) (g : CanonGlobal) (init : List Charge) : List Charge :=
@@ -445,9 +634,9 @@ def computeGlobal (m : GlobalModel) (args : List String) (g : CanonGlobal) : Out
   { id := g.id, country := m.code, currency := m.currency, pit := pj,
     charges := WhtRead.kept g cs,
     benefits := if g.companyOnly then 0 else jInt pj TaxKernel.K.«benefits».name,
-    covered := [.pit, .sscEmployee] ++ m.families.flatMap (·.covers),
+    covered := defaultCovered m.absent ++ m.families.flatMap (·.covers),
     absent := m.absent, notes := m.notes, gross := g.grossResources,
-    unsupported := m.unsupported args g ++ WhtRead.unread g cs }
+    unsupported := m.unsupported args g ++ WhtRead.unread g cs, assumed := m.inputNotes g }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem computeGlobal_charges (m : GlobalModel) (args : List String) (g : CanonGlobal) :
@@ -459,21 +648,21 @@ theorem computeGlobal_unsupported (m : GlobalModel) (args : List String) (g : Ca
 
 /-- Wrap a 1.x country: its model as the PIT, nothing else modelled yet. -/
 def ofCountry (k : Country) : GlobalModel :=
-  { code := k.code, name := k.name, currency := k.currency, year := k.year,
+  { code := k.code, name := k.name, currency := k.currency, year := k.year.toNat?.getD 0, yearLabel := if k.year.toNat?.isSome then none else some k.year,
     pit := fun args c => (k.computeWith args c).toJson }
 
 /-- Wrap a 1.x model by the exe's own per-line function (input line → output line), for models whose `main` does
 more than `countryMain` (IT PT BG CY GR print cents as decimal units; AU ES NL CZ PL SE run their own loop; the five
-models not built on the kernel). The PIT re-reads the household's own input line (`Canon.raw`), so the 1.x line is
+models not built on the kernel). The PIT re-reads the household's own input line (`HouseholdLine.raw`), so the 1.x line is
 reproduced exactly (`ofLine_unchanged`). A route that changes the household must also change `raw` (`addToRaw`). -/
-def ofLine (code name currency year : String) (line : List String → Json → Json) : GlobalModel :=
+def ofLine (code name currency : String) (year : Nat) (line : List String → Json → Json) : GlobalModel :=
   { code, name, currency, year, pit := fun args c => line args c.raw }
 
 /-- Add a family at the end. -/
 def withFamily (m : GlobalModel) (f : Family) : GlobalModel := { m with families := m.families ++ [f] }
 
 /-- The model's route returns the 1.x household for every 1.x entity. -/
-def RouteConservative (m : GlobalModel) : Prop := ∀ c : Canon, m.route (CanonGlobal.ofCanon c) = c
+def RouteConservative (m : GlobalModel) : Prop := ∀ c : HouseholdLine, m.route (CanonGlobal.ofCanon c) = c
 
 /-- The model's PIT is the 1.x country's model. -/
 def PitIs (m : GlobalModel) (k : Country) : Prop := ∀ args c, m.pit args c = (k.computeWith args c).toJson
@@ -490,7 +679,7 @@ theorem ofCountry_pit (k : Country) (args : List String) (g : CanonGlobal) :
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Every 1.x output is unchanged by the adapter**: on a 1.x household the global model's PIT line is the line the
 1.x model prints. -/
-theorem adapter_unchanged (k : Country) (args : List String) (c : Canon) :
+theorem adapter_unchanged (k : Country) (args : List String) (c : HouseholdLine) :
     ((ofCountry k).computeGlobal args (CanonGlobal.ofCanon c)).pit = (k.computeWith args c).toJson := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -547,15 +736,15 @@ theorem computeGlobal_companyOnly (m : GlobalModel) (args : List String) (g : Ca
   · simp [computeGlobal, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem ofCanon_charges (m : GlobalModel) (args : List String) (c : Canon) :
+theorem ofCanon_charges (m : GlobalModel) (args : List String) (c : HouseholdLine) :
     (m.computeGlobal args (CanonGlobal.ofCanon c)).charges
       = runFamilies m.families args (CanonGlobal.ofCanon c) (m.pitCharges (m.pit args (m.route (CanonGlobal.ofCanon c)))) :=
   computeGlobal_household_charges m args _ rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The line adapter reproduces the 1.x exe's line for every 1.x household. -/
-theorem ofLine_unchanged (code name currency year : String) (line : List String → Json → Json) (args : List String)
-    (c : Canon) : ((ofLine code name currency year line).computeGlobal args (CanonGlobal.ofCanon c)).pit
+theorem ofLine_unchanged (code name currency : String) (year : Nat) (line : List String → Json → Json) (args : List String)
+    (c : HouseholdLine) : ((ofLine code name currency year line).computeGlobal args (CanonGlobal.ofCanon c)).pit
       = line args c.raw := rfl
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
@@ -565,7 +754,7 @@ theorem ofCountry_pitIs (k : Country) : (ofCountry k).PitIs k := fun _ _ => rfl
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Any model that keeps the 1.x PIT and a conservative route leaves every 1.x output unchanged. -/
 theorem conservative_pit (m : GlobalModel) (k : Country) (hp : m.PitIs k) (hr : m.RouteConservative)
-    (args : List String) (c : Canon) :
+    (args : List String) (c : HouseholdLine) :
     (m.computeGlobal args (CanonGlobal.ofCanon c)).pit = (k.computeWith args c).toJson := by
   simp [computeGlobal, hr c, hp args c]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -624,17 +813,17 @@ structure HouseholdAdd where
   rentalIncome : Int := 0
   deriving Repr, Inhabited
 
-def addToHousehold (c : Canon) (a : HouseholdAdd) : Canon :=
+def addToHousehold (c : HouseholdLine) (a : HouseholdAdd) : HouseholdLine :=
   { c with interest := c.interest + a.interest, dividends := c.dividends + a.dividends,
            capitalGains := c.capitalGains + a.capitalGains, rentalIncome := c.rentalIncome + a.rentalIncome }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem route_add_zero (c : Canon) : addToHousehold c {} = c := by
+theorem route_add_zero (c : HouseholdLine) : addToHousehold c {} = c := by
   cases c; simp [addToHousehold]
 
 /-- `addToHousehold`, also written into the input line (`raw`) for models that re-read it (`ofLine`); a field is
 rewritten only when something is added to it. -/
-def addToRaw (c : Canon) (a : HouseholdAdd) : Canon :=
+def addToRaw (c : HouseholdLine) (a : HouseholdAdd) : HouseholdLine :=
   let set (j : Json) (k : String) (v d : Int) : Json := if d = 0 then j else j.setObjVal! k (Lean.toJson (v + d))
   let r1 := set c.raw "interest" c.interest a.interest
   let r2 := set r1 "dividends" c.dividends a.dividends
@@ -643,7 +832,7 @@ def addToRaw (c : Canon) (a : HouseholdAdd) : Canon :=
   { addToHousehold c a with raw := r4 }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem addToRaw_zero (c : Canon) : addToRaw c {} = c := by
+theorem addToRaw_zero (c : HouseholdLine) : addToRaw c {} = c := by
   cases c; simp [addToRaw, addToHousehold]
 
 /-- Income tax of a 1.x output line (income tax + surtaxes + local income tax, half up to units). -/
@@ -651,10 +840,10 @@ def jsonIncomeTax (j : Json) : Int := isum (((legacyCharges j).filter (·.oecd =
 
 /-- **Stacking a detail item on the 1.x PIT**: the tax on amounts routed into the household (a gain taxed at the
 scale, an election's alternative) is the 1.x income tax with them less the 1.x income tax without them. -/
-def stackedTax (pit : Canon → Int) (c : Canon) (add : HouseholdAdd) : Int := pit (addToRaw c add) - pit c
+def stackedTax (pit : HouseholdLine → Int) (c : HouseholdLine) (add : HouseholdAdd) : Int := pit (addToRaw c add) - pit c
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem stackedTax_zero (pit : Canon → Int) (c : Canon) : stackedTax pit c {} = 0 := by
+theorem stackedTax_zero (pit : HouseholdLine → Int) (c : HouseholdLine) : stackedTax pit c {} = 0 := by
   simp [stackedTax, addToRaw_zero]
 
 /-! ## Output line -/
@@ -665,9 +854,60 @@ def Charge.toJson (c : Charge) : Json :=
     ("relieved", Lean.toJson c.relieved), ("gross", Lean.toJson c.gross), ("credit", Lean.toJson c.credit),
     ("due", Lean.toJson c.due), ("statute", Json.str c.statute)]
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D9): a charge's id is never printed: tagging leaves the output line unchanged. -/
+theorem Charge.toJson_withIdOpt (c : Charge) (i : Option ChargeId) : (c.withIdOpt i).toJson = c.toJson := by
+  cases i <;> rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D10): a charge's record index is never printed: tagging leaves the output line unchanged. -/
+theorem Charge.toJson_record (c : Charge) (r : Option Nat) : ({ c with record := r }).toJson = c.toJson := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D10): a charge's transfer index is never printed. -/
+theorem Charge.toJson_transfer (c : Charge) (t : Option Nat) : ({ c with transfer := t }).toJson = c.toJson := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): a charge's event tag is never printed. -/
+theorem Charge.toJson_eventTag (c : Charge) (k : Option ChargeEvent) : ({ c with eventTag := k }).toJson = c.toJson := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): a charge's disposal index is never printed. -/
+theorem Charge.toJson_disposal (c : Charge) (d : Option Nat) : ({ c with disposal := d }).toJson = c.toJson := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): a tagged charge prints its tag's label as its event, and the typed test agrees with the tag:
+producer and selector share the constructor, so no text is compared. -/
+theorem charge_eventTag (oecd tax base relief schedule credit refundable event level bearer statute record) (k : ChargeEvent) :
+    (charge oecd tax base relief schedule credit refundable event level bearer statute record (some k)).event = k.label
+    ∧ (charge oecd tax base relief schedule credit refundable event level bearer statute record (some k)).isEvent k = true := by
+  simp [charge, Charge.isEvent]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): as `charge_eventTag`, for `flatCharge`. -/
+theorem flatCharge_eventTag (oecd tax amount event level bearer statute base record) (k : ChargeEvent) :
+    (flatCharge oecd tax amount event level bearer statute base record (some k)).event = k.label
+    ∧ (flatCharge oecd tax amount event level bearer statute base record (some k)).isEvent k = true := by
+  simp [flatCharge, Charge.isEvent]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D11): the two kinds print different texts (a selector by tag and the former one by text agree). -/
+theorem ChargeEvent.label_injective (a b : ChargeEvent) (h : a.label = b.label) : a = b := by
+  cases a <;> cases b <;> simp only [ChargeEvent.label] at h
+  all_goals first
+    | rfl
+    | exact absurd h (by decide)
+    | exact absurd h.symm (Good.name_ne_basket _)
+    | exact absurd h (Good.name_ne_basket _)
+    | exact absurd h.symm (Good.name_ne_supplies _)
+    | exact absurd h (Good.name_ne_supplies _)
+    | exact absurd h.symm (Good.name_ne_householdRent _)
+    | exact absurd h (Good.name_ne_householdRent _)
+    | exact congrArg ChargeEvent.goods (Good.name_injective _ _ h)
+
 def OutGlobal.toJson (o : OutGlobal) : Json :=
   let codes := Oecd.all.filter fun k => o.charges.any (·.oecd == k)
-  Json.mkObj [("id", Json.str o.id), ("country", Json.str o.country), ("currency", Json.str o.currency),
+  Json.mkObj ([("id", Json.str o.id), ("country", Json.str o.country), ("currency", Json.str o.currency),
     ("schema", Json.str "global/2.0"), ("pit", o.pit),
     ("taxes", Json.arr (o.charges.map Charge.toJson).toArray),
     ("byOecd", Json.mkObj (codes.map fun k => (k.code, Lean.toJson (o.totalOf k)))),
@@ -680,5 +920,6 @@ def OutGlobal.toJson (o : OutGlobal) : Json :=
     ("notModelled", Json.arr (o.notModelled.map (Json.str ·.code)).toArray),
     ("notes", Json.arr (o.notes.map Json.str).toArray),
     ("unsupported", Json.arr (o.unsupported.map Json.str).toArray)]
+    ++ (if o.assumed.isEmpty then [] else [("assumedInputs", Json.arr (o.assumed.map Json.str).toArray)]))
 
 end TaxKernel.Global

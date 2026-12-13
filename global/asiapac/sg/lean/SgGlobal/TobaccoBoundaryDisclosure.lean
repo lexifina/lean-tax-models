@@ -12,14 +12,14 @@ def affected (g : CanonGlobal) : Bool :=
   (consumptionX g).zipIdx.any fun ((s, x), i) =>
     let j := js.getD i Json.null
     let tag := TaxKernel.K.«exciseGood».str j
-    x.date == "2026-02-12" &&
+    x.date == (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 2 12)) &&
       (s.good == .cigarettes || s.good == .tobaccoOther ||
        tag == "cigarettes" || tag == "tobaccoOther")
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with unsupported := fun args g =>
       m.unsupported args g ++
-      (if m.year == "2026" && affected g then
+      (if m.year == 2026 && affected g then
         ["Tobacco duty on 12 February 2026: rate changes at 5 p.m.; taxable event time is not represented"]
        else []) }
 

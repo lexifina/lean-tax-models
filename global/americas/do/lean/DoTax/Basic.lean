@@ -114,7 +114,7 @@ def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) (d
   let taxable := (w - social) + pos a.selfEmployment - donDed + taxablePension a.pension smn y + pos gain
   { sfs := sfs, afp := afp, socialScaled := socialScaled, taxable := taxable, tax := printedTax taxable }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let smn := c.int? "doSmn"
   -- CT arts. 283(3), 284, 289, 296: aggregate ordinary realised gains are already net of adjusted fiscal cost.
   -- Household totals follow the canonical split: half each for a couple, otherwise all to the sole adult.

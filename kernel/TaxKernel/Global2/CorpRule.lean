@@ -40,14 +40,20 @@ def MinimumTax.amount (m : MinimumTax) (co : Company) : Int :=
   let x := max (m.fixed + divR .down (m.bp * pos (if m.onAssets then co.assets else co.turnover)) BP) m.floor
   if m.cap < 0 then x else min x m.cap
 
+/-- Share fields of the Gulf corporate rules (bp of profit), declared here: not in the input registry
+(`registered := false`). SA: the Saudi/GCC share liable to zakat; the share liable to income tax. -/
+def zakatShareBpKey : InputKey := ⟨"zakatShareBp", .rate, "basis points of profit", .zero, false⟩
+def taxableShareBpKey : InputKey := ⟨"taxableShareBp", .rate, "basis points of profit", .zero, false⟩
+
 structure CorpRule where
   regime : CorpRegime
   /-- `none`: the regime's own `minimumTax`; `some m`: this minimum instead -/
   minTax : Option MinimumTax := none
   /-- taxable profit rounded down to a multiple of `step` (≤ 1: no rounding) -/
   step : Int := 1
-  /-- the entity's field giving the taxable share of the profit, bp (`""`: all of it) -/
-  shareKey : String := ""
+  /-- the entity's field giving the taxable share of the profit, bp (`none`: all of it); L057 (reviewer D5 2026-12-12): a
+  declared key, was the field name as a String -/
+  shareKey : Option InputKey := none
   /-- the field gives the share that is not taxable -/
   shareComplement : Bool := false
   deriving Repr, Inhabited
@@ -61,9 +67,10 @@ def ofRegime (r : CorpRegime) : CorpRule := { regime := r }
 
 /-- The taxable share of the entity's profit, bp. -/
 def shareOf (c : CorpRule) (g : CanonGlobal) : Int :=
-  if c.shareKey == "" then BP
-  else if c.shareComplement then BP - max 0 (min BP (intField g.raw c.shareKey 0))
-  else max 0 (min BP (intField g.raw c.shareKey BP))
+  match c.shareKey with
+  | none => BP
+  | some k => if c.shareComplement then BP - max 0 (min BP (intField g.raw k.name 0))
+    else max 0 (min BP (intField g.raw k.name BP))
 
 /-- Taxable profit for a share (bp) of the profit, rounded to the step. -/
 def taxable (c : CorpRule) (share : Int) (co : Company) : Int :=
@@ -85,7 +92,7 @@ def citCharge (c : CorpRule) (g : CanonGlobal) (statute : String) (credit : Int 
   let co := g.company
   let sh := c.shareOf g
   charge .cit c.regime.name (c.regime.beforeLosses co) (fun _ => c.taxable sh co) (fun _ => c.tax sh co) credit
-    (statute := statute)
+    (statute := statute) (chargeId := c.regime.chargeId)
 
 /-- 1200 family: the CIT, the statutory withholding on payments abroad, and any extra company charges. -/
 def family (c : CorpRule) (name statute : String) (w : Wht) (extra : Company → List Charge := fun _ => []) : Family :=
@@ -135,14 +142,16 @@ theorem CorpRule.tax_ge_regular (c : CorpRule) (sh : Int) (co : Company) : c.reg
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.shareOf_le (c : CorpRule) (g : CanonGlobal) : c.shareOf g ≤ BP := by
-  unfold CorpRule.shareOf; simp only [BP]; split
-  · omega
-  · split <;> omega
+  unfold CorpRule.shareOf
+  cases c.shareKey with
+  | none => simp [BP]
+  | some k => simp only [BP]; split <;> omega
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem CorpRule.shareOf_nonneg (c : CorpRule) (g : CanonGlobal) : 0 ≤ c.shareOf g := by
-  unfold CorpRule.shareOf; simp only [BP]; split
-  · omega
-  · split <;> omega
+  unfold CorpRule.shareOf
+  cases c.shareKey with
+  | none => simp [BP]
+  | some k => simp only [BP]; split <;> omega
 
 end TaxKernel.Global

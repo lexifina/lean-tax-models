@@ -10,6 +10,10 @@ from `y2026/build/b1/gn_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C324) read with research_m/idb5.py --year 2026 (cache customs/ |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): the customs arm's tax-prefix drop is gone: every customs charge carries its rule's name (kernel TariffRule.charges_tax) and no rule name starts with a dropped prefix (#guard below), so it kept every charge (customsFamily_filter_vacuous).
 -/
 
 namespace GnGlobal.Y2026
@@ -25,8 +29,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5123 customs import duties" => .replace ((GnGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impôt sur les plus-values immobilières non professionnelles (15 % final levy)", "Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %)", "Impôt sur les revenus de capitaux mobiliers, interest (15 %)", "Retenues à la source (non-résidents)", "Impôt sur les sociétés", "CNSS employer contributions (18 % up to 2 500 000 GNF a month)", "Versement forfaitaire sur les salaires (6 %)", "Contribution foncière unique, let property (15 % of annual rental value)", "Contribution foncière unique, owner-occupied housing (5 % of annual rental value)", "Droit d'enregistrement, mutation à titre onéreux d'immeubles (5 %)", "Taxe sur la valeur ajoutée", "Contribution des patentes (fixed duty by turnover class + 15 % of rental value)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C324) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C324_2026, 73 requests) for the 22 HS6 of customs/packs/gn.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C324): 50 ... (Reviewer R6; builder B7, B)" } })
+  | "5123 customs import duties" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C324) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C324_2026, 73 requests) for the 22 HS6 of customs/packs/gn.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C324): 50 ... (Reviewer R6; builder B7, B)" } })
   | "1200 Impôt sur les sociétés" =>
     .same "DGI Guinee Precis fiscal 2026 (version du 10.4.2026, \"mise a jour des dispositions fiscales de la loi de finances pour 2026\"; official DGI doctrine stating every CGI tax and ra ...; DGI Guinee Precis fiscal 2026 (version du 10.4.2026, \"mise a jour des dispositions fiscales de la loi de finances pour 2026\"; official DGI doctrine stating every CGI tax and ra ... (Reviewer R8; builder B9, B)"
   | "1100 Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %)" =>
@@ -68,7 +72,7 @@ def familyYear (n : String) : FamilyYear :=
         >= 18 days / 120 hours per month — not modelled, assumed met for positive annual wages.)
       - Art. 94 al. 5: CNSS old-age/invalidity/survivor pensioners retain allocations familiales only "pour les enfants
         qui étaient pris en charge au titre des allocations familiales avant la date d'effet de la pension ou de la
-        rente" (prior pre-pension coverage and CNSS pension origin are not observable in `Canon` — not modelled;
+        rente" (prior pre-pension coverage and CNSS pension origin are not observable in `HouseholdLine` — not modelled;
         pension-only households with `wages == 0` receive 0).
       - Art. 94 al. 6 & Art. 103: "aucun cumul n'étant admis"; "Les allocations familiales sont versées à la personne
         qui assure la charge effective et permanente de l'enfant." (Modelled: single household-level benefit, not
@@ -85,7 +89,7 @@ def familyYear (n : String) : FamilyYear :=
       SHA-256 `9340168d3218f91de0d6ec2eaea5274484e7a324fa892cd563bc7f6a54ba16cd`):
       - Art. 155–156, 168: >= 6 consecutive months, >= 18 days or 120 hours/month, and monthly pay >= SMIG (not
         modelled; consistent with `GnTax/Basic.lean` not applying the 550,000 GNF monthly plancher because annual wage
-        in `Canon` need not represent 12 full months).
+        in `HouseholdLine` need not represent 12 full months).
       - Art. 167: "les allocations familiales sont attribuées au travailleur pour chacun de ses enfants à charge, dans
         la limite de 10 enfants, âgé de moins de 16 ans ou de moins de 18 ans pour l'enfant placé en apprentissage ou
         de moins de 20 ans pour l'enfant qui poursuit ses études ou qui est infirme ou atteint d'une maladie incurable."
@@ -109,13 +113,13 @@ def cnssAllocFamYear : Int := 12 * cnssAllocFamMonth
 def cnssAllocFamMaxChildren : Nat := 10
 def cnssAllocFamAgeLimit : Nat := 16
 
-def cnssAllocFam2026 (c : Canon) : Int :=
+def cnssAllocFam2026 (c : HouseholdLine) : Int :=
   if !(c.adults.any fun a => a.wages > 0) then 0
   else
     let eligible := (c.children.filter fun ch => ch.age < cnssAllocFamAgeLimit).length
     Int.ofNat (min eligible cnssAllocFamMaxChildren) * cnssAllocFamYear
 
-def out2026 (c : Canon) : Out :=
+def out2026 (c : HouseholdLine) : Out :=
   let o := GnTax.out c
   let af := cnssAllocFam2026 c
   if af == 0 then o
@@ -149,8 +153,12 @@ def model : GlobalModel := GnGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5123 customs import duties"].all fun n => (GnGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D12: no customs rule's name starts with a prefix the plan dropped, so the drop kept every customs charge: kernel customsFamily_filter_vacuous)
+#guard [GnGlobal.tariff].all fun t => !(["Impôt sur les plus-values immobilières non professionnelles (15 % final levy)", "Impôt sur les revenus de capitaux mobiliers, dividends to resident individuals (15 %)", "Impôt sur les revenus de capitaux mobiliers, interest (15 %)", "Retenues à la source (non-résidents)", "Impôt sur les sociétés", "CNSS employer contributions (18 % up to 2 500 000 GNF a month)", "Versement forfaitaire sur les salaires (6 %)", "Contribution foncière unique, let property (15 % of annual rental value)", "Contribution foncière unique, owner-occupied housing (5 % of annual rental value)", "Droit d'enregistrement, mutation à titre onéreux d'immeubles (5 %)", "Taxe sur la valeur ajoutée", "Contribution des patentes (fixed duty by turnover class + 15 % of rental value)"].any fun d => t.name.startsWith d)
 end GnGlobal.Y2026
 
 namespace GnGlobal

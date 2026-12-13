@@ -2,6 +2,7 @@ import PeGlobal.Pit
 import PeGlobal.Shared.LegalFacts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PeGlobal.FamilyIds
 
 /-!
 # PE 2025: capital income and gains of households (1100), stacked on the 1.x model
@@ -167,7 +168,7 @@ def capitalNetOf (ds : List Disposal) : Int :=
     pos (netaOf (securitiesGrossOf ds) - losses) + netaOf (immovableGrossOf ds)
 
 def cgF : Family :=
-  { name := "1100 rentas de segunda categoría: ganancias de capital (LIR arts. 2, 36, 52-A)", covers := [.pit],
+  { name := "1100 rentas de segunda categoría: ganancias de capital (LIR arts. 2, 36, 52-A)", id := some PeGlobal.FamilyIds.fam1100RentasDeSegundaCategoriaGanancias, covers := [.pit],
     run := fun _ g _ =>
       let g := { g with disposals := acquisitionDisposals g }
       let g := { g with disposals := domesticDisposals g }
@@ -223,7 +224,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 500,000 - 300,000 = 200,000; less 20 % = 160,000; x 6.25 % = 10,000 (5 % of the gain)

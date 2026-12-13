@@ -1,9 +1,14 @@
+import CzGlobal.Capital
 import CzGlobal.Consumption
 import CzGlobal.Corporate
+import CzGlobal.CxeConcepts
+import CzGlobal.Y2026.Capital
 import CzGlobal.Y2026.Consumption
+import CzGlobal.Y2026.Pit.Household
 import CzGlobal.Y2026.Pit.Params
 import CzGlobal.Y2026.Pit.Social
 import CzGlobal.Y2026.Pit.Tax
+import CzGlobal.Y2026.SelfSocial
 import CzGlobal.Y2026.Social
 
 /-!
@@ -250,3 +255,91 @@ theorem anchor_MQ_CzTax26_minHourlyWage2026Hal : CzTax26.minHourlyWage2026Hal = 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/sdp151-2025_gl_20251001.txt (sha256 4f71f1d62d494543, offset 20445), in force: zákon 151/2025 Sb. § 14 odst. 1 písm. a), in force 2025-10-01, at the 2026 minimum hourly wage 134,40 Kč (sdělení 356/2025 Sb. bod 1): "a) v základním pracovněprávním vztahu, služebním poměru nebo jiném obdobném vztahu alespoň v rozsahu 30 hodin měsíčně,". Reviewed.Q. -/
 theorem anchor_MQ_CzTax26_sdpActiveMonthlyPay2026 : CzTax26.sdpActiveMonthlyPay2026 = 30 * 13440 / 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/spd_gl_20260101.txt (sha256 6253519441eb61cf, offset 332326), in force: Global law czechia-law@e264a93 (e-Sbírka consolidated zákon 353/2003 Sb. o spotřebních daních, version from 1.1.2026; saved by A11 as cz/law/spd_gl_20260101.txt): § 104 (1) cigarettes 30 % of the price + 2,39 Kč a stick, at least 4,66 Kč a stick in total (the tax is rounded up to whole Kč, daňový řád § 146, not part of this text): "| cigarety | | 30 % | 2,39 Kč/kus | celkem nejméně však 4,66 Kč/kus |". Reviewed. -/
+theorem anchor_CzGlobal_Y2026_Consumption_cigaretteDue2026_a21 : CzGlobal.Y2026.Consumption.cigaretteDue2026 { good := .cigarettes, amount := 200, quantity := 20000 } = (20 * 239 + 200 * 30 + 99) / 100 ∧ CzGlobal.Y2026.Consumption.cigaretteDue2026 { good := .cigarettes, amount := 150, quantity := 20000 } = max ((20 * 239 + 150 * 30 + 99) / 100) ((20 * 466 + 99) / 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/spd_gl_20260101.txt (sha256 6253519441eb61cf, offset 275196), in force: Global law czechia-law@e264a93 (e-Sbírka consolidated zákon 353/2003 Sb. o spotřebních daních, version from 1.1.2026; saved by A11 as cz/law/spd_gl_20260101.txt): § 70 (1) spirits 41 050 Kč per hl of ethanol (§ 68: quantities below 0,005 hl rounded to 3 decimals; tax rounded up to whole Kč): "| 2207 | líh obsažený ve výrobcích uvedených pod kódem nomenklatury 2207 | 41 050 Kč/hl etanolu |". Reviewed. -/
+theorem anchor_CzGlobal_Y2026_Consumption_spiritsCharges_a21 : ((CzGlobal.Y2026.Consumption.spiritsCharges { id := "", year := 2026, household := default, raw := Lean.Json.null, consumption := [{ good := .spirits, amount := 0, quantity := 10000, abvBp := 4000 }] }).map (·.due)) = [(10 * 40 * 41050 + 9999) / 10000] ∧ ((CzGlobal.Y2026.Consumption.spiritsCharges { id := "", year := 2026, household := default, raw := Lean.Json.null, consumption := [{ good := .spirits, amount := 0, quantity := 700, abvBp := 4000 }] }).map (·.due)) = [(3 * 41050 + 999) / 1000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/spd_gl_20260101.txt (sha256 6253519441eb61cf, offset 332396), in force: zákon 353/2003 Sb. § 104 (1) as in force from 1.1.2026 (zákon 349/2023 Sb.; e-Sbírka via Global law czechia-law@e264a93; the 2026-01-01 commit changes 2,65 -> 2,78 Kč/kus, 3 470 -> 3 650 and 623 -> 654 Kč/kg): doutníky, cigarillos 2,78 Kč/kus (per thousandth of a piece 278/100000), tabák ke kouření 3 650 Kč/kg and tabák do vodní dýmky 654 Kč/kg (per gram 3650/1000, 654/1000): "| doutníky, cigarillos | | | 2,78 Kč/kus | | | tabák ke kouření | základní sazba | | 3 650 Kč/kg | | | snížená sazba pro tabák do vodní dýmky | | 654 Kč/kg". Reviewed.Q4. -/
+theorem anchor_CzGlobal_Y2026_Consumption_tobaccoOtherRate2026_mq4 : CzGlobal.Y2026.Consumption.tobaccoOtherRate2026? "cigar" = some (278, 100 * 1000) ∧ CzGlobal.Y2026.Consumption.tobaccoOtherRate2026? "cigarillo" = some (278, 100 * 1000) ∧ CzGlobal.Y2026.Consumption.tobaccoOtherRate2026? "smokingTobacco" = some (3650, 1000) ∧ CzGlobal.Y2026.Consumption.tobaccoOtherRate2026? "waterPipeTobacco" = some (654, 1000) ∧ CzGlobal.Y2026.Consumption.tobaccoOtherDue2026 "cigar" 10000 = (10 * 278 + 99) / 100 ∧ CzGlobal.Y2026.Consumption.tobaccoOtherDue2026 "smokingTobacco" 1000 = 3650 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/spd_gl_20260101.txt (sha256 6253519441eb61cf, offset 366414), in force: zákon 353/2003 Sb. § 130c (1) as in force from 1.1.2026 (zákon 349/2023 Sb.; 3,97 -> 4,57 Kč/g in the czechia-law 2026-01-01 commit), base § 130b (1) grams of filling: heatedTobacco 457/100 Kč per gram: "(1) Sazba daně ze zahřívaných tabákových výrobků se stanoví ve výši 4,57 Kč/g.". Reviewed.Q4. -/
+theorem anchor_CzGlobal_Y2026_Consumption_tobaccoOtherRate2026_heated_mq4 : CzGlobal.Y2026.Consumption.tobaccoOtherRate2026? "heatedTobacco" = some (457, 100) ∧ CzGlobal.Y2026.Consumption.tobaccoOtherDue2026 "heatedTobacco" 6 = (6 * 457 + 99) / 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cz_zdp_586-1992_v2026-08-01_esbirka_p2_20261128.txt (sha256 e6c993d637f54fec, offset 50661), in force: zákon č. 586/1992 Sb., o daních z příjmů, znění od 1. 8. 2026 (e-Sbírka fragmenty page 2, decompressed by A24 from exchange/law/CZ + ARCHIVE_INDEX): § 36 odst. 1 písm. c): 35 % on the income of a) and b) for recipients not resident in an EU / EEA state or a state with an implemented treaty or information-exchange agreement (dividends, interest, royalties): "[§ 36 odst. 1 písm. c) zákona České národní rady č. 586/1992 Sb., o daních z příjmů] c) 35 % z příjmů uvedených v písmenech a) a b), a to pro poplatníky, kteří nejsou daňovými rezidenty [§ 36 odst. 1 písm. c) bod 1 zákona České národní rady č. 586/1992 Sb., o daních z příjmů] 1. jiného členského státu Evropské unie nebo dalšího státu tvořícího Evropský hospodářský prostor, nebo [§ 36 odst. 1 písm.". Reviewed. -/
+theorem anchor_CzGlobal_Corporate_p10czSw_a24 : (CzGlobal.Corporate.p10czSw.rules.take 3).map (·.rule.rateBp) = [35 * 100, 35 * 100, 35 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cz_zdp_586-1992_v2026-08-01_esbirka_p2_20261128.txt (sha256 e6c993d637f54fec, offset 50661), in force: zákon č. 586/1992 Sb., o daních z příjmů, znění od 1. 8. 2026 (e-Sbírka fragmenty page 2, decompressed by A24 from exchange/law/CZ + ARCHIVE_INDEX): § 36 odst. 1 písm. c): 35 % on the income of a) and b) for recipients not resident in an EU / EEA state or a state with an implemented treaty or information-exchange agreement (services): "[§ 36 odst. 1 písm. c) zákona České národní rady č. 586/1992 Sb., o daních z příjmů] c) 35 % z příjmů uvedených v písmenech a) a b), a to pro poplatníky, kteří nejsou daňovými rezidenty [§ 36 odst. 1 písm. c) bod 1 zákona České národní rady č. 586/1992 Sb., o daních z příjmů] 1. jiného členského státu Evropské unie nebo dalšího státu tvořícího Evropský hospodářský prostor, nebo [§ 36 odst. 1 písm.". Reviewed. -/
+theorem anchor_CzGlobal_Corporate_p10czSw2_a24 : (CzGlobal.Corporate.p10czSw2.rules.take 1).map (·.rule.rateBp) = [35 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cz_zdp_586-1992_v2026-01-01_esbirka_p2_20261126.txt (sha256 9fac29e3bfbd3193, offset 60419), in force: Zákon č. 586/1992 Sb., znění k 1. 1. 2026 (e-Sbírka fragmenty strana 2, fetched 26.11.2026; copied by A25 from exchange/law/CZ + ARCHIVE_INDEX), § 35c odst. 1: 15 204 Kč na jedno dítě, 22 320 Kč na druhé, 27 840 Kč na třetí a každé další; odst. 6 b): a dependent child at most until 26 (one claimant: three children 15 204 + 22 320 + 27 840; a child of 30 listed first takes no place): "(1) Poplatník uvedený v § 2 má nárok na daňové zvýhodnění na vyživované dítě žijící s ním ve společně hospodařící domácnosti na území členského státu Evropské unie nebo státu tvořícího Evropský hospodářský prostor (dále jen „daňové zvýhodnění“) ve výši 15 204 Kč ročně na jedno dítě, 22 320 Kč ročně na druhé dítě a 27 840 Kč ročně na třetí a každé další dítě". Reviewed. -/
+theorem anchor_CzTax26_childCreditsFor_a25 : CzTax26.childCreditsFor { year := 2026, adults := [default], children := [{ age := 5 }, { age := 7 }, { age := 9 }] } 0 = 15204 + 22320 + 27840 ∧ CzTax26.childCreditsFor { year := 2026, adults := [default], children := [{ age := 30 }, { age := 5 }, { age := 7 }] } 0 = 15204 + 22320 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nv361-2025_gl_20251001.txt (sha256 22b2064d51785ee0, offset 457), in force: NV 361/2025 Sb. § 1, in force 2025-10-01 (applies throughout 2026 until 2026-09-30): "Částka životního minima jednotlivce činí měsíčně 4 860 Kč." -- text 4860 x 1 = 4860. Reviewed. -/
+theorem anchor_CzTax26_zmSingle : CzTax26.zmSingle = 4860 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nv361-2025_gl_20251001.txt (sha256 22b2064d51785ee0, offset 524), in force: NV 361/2025 Sb. § 2 odst. 1, in force 2025-10-01: "(1) Částka životního minima osoby, která je posuzována jako první v pořadí, činí měsíčně 4 470 Kč." -- text 4470 x 1 = 4470. Reviewed. -/
+theorem anchor_CzTax26_zmFirst : CzTax26.zmFirst = 4470 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nv361-2025_gl_20251001.txt (sha256 22b2064d51785ee0, offset 723), in force: NV 361/2025 Sb. § 2 odst. 2 písm. a), in force 2025-10-01: "a) 4 040 Kč u osoby od 15 let věku, která není nezaopatřeným dítětem," -- text 4040 x 1 = 4040. Reviewed. -/
+theorem anchor_CzTax26_zmAdult : CzTax26.zmAdult = 4040 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dpsz427_gl_20260801.txt (sha256 6194c0baf42682fe, offset 16451), in force: zákon 427/2011 Sb. § 14 odst. 2 písm. b), unchanged by 176/2025 and 324/2025 (in force 2026-01-01); ZDP § 15 odst. 6 refers to this amount: "b) 1 700 a více Kč, činí výše měsíčního státního příspěvku částku 340 Kč." -- text 1700 x 1 = 1700. Reviewed. -/
+theorem anchor_CzTax26_dpsMonthlyFloor : CzTax26.dpsMonthlyFloor = 1700 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zssp117_gl_20250701.txt (sha256 4090b0af322b7a4f, offset 39590), in force: zákon 117/1995 Sb. § 17 (version to 2025-09-30), applied in 2026 by zákon 152/2025 Sb. čl. XIV bod 1 (transitional payment in the same amount until 2026-06-30); model stores 3,40 x 100: "Nárok na přídavek na dítě má nezaopatřené dítě, jestliže rozhodný příjem v rodině nepřevyšuje součin částky životního minima rodiny a koeficientu 3,40.". Reviewed. -/
+theorem anchor_pridavekCoefPct : CzTax26.pridavekCoefPct = 340 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 36515), in force: ZDP § 4 odst. 3 version in force 2026-01-01 (cap on § 4 odst. 1 písm. zk) crypto-asset exemption; model applies the cap only for years other than 2026): "přesahuje 40 000 000 Kč ve zdaňovacím období" -- text 40000000 x 1 = 40000000. Reviewed. -/
+theorem anchor_CzTax26_shareExemptCap : CzTax26.shareExemptCap = 40000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zpvzp_gl_20260101.txt (sha256 095e0cb332ba2471, offset 8476), in force: ZPVZP 592/1992 Sb. § 3a odst. 2, version in force 2026-01-01; průměrná mzda 2026 = 46 278 x 1,0581 rounded up = 48 967 Kč (NV 365/2025 Sb.): "Minimálním vyměřovacím základem se rozumí dvanáctinásobek 50 % průměrné mzdy". Reviewed. -/
+theorem anchor_O7_CzTax26_seHealthMinAnnualY_2026 : CzTax26.seHealthMinAnnualY 2026 = 12 * (50 * ((46278 * 10581 + 9999) / 10000)) / 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 34441), in force: ZDP 586/1992 Sb. § 4 odst. 1 písm. zj), version in force 2026-01-01: "pokud jejich úhrn u poplatníka nepřesáhne ve zdaňovacím období částku 100 000 Kč; osvobození se nevztahuje na příjmy z kapitálového majetku a na příjmy z úplatného převodu kryptoaktiva" -- text 100000 x 1 = 100000. Reviewed. -/
+theorem anchor_CzGlobal_Y2026_Capital_cryptoProceedsCap : CzGlobal.Y2026.Capital.cryptoProceedsCap = 100000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 34760), in force: ZDP § 4 odst. 1 písm. zk), version in force 2026-01-01 (exempt when held more than 3 years = from month 37): "zk) příjem z úplatného převodu kryptoaktiva, přesáhne-li doba mezi nabytím a úplatným převodem tohoto kryptoaktiva při jeho úplatném převodu dobu 3 let". Reviewed. -/
+theorem anchor_O7_CzGlobal_Y2026_Capital_crypto26 : CzGlobal.Y2026.Capital.crypto26.gainRule.exemptAfterMonths = 3 * 12 + 1 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 27751), in force: ZDP § 4 odst. 1 písm. u), version in force 2026-01-01 (more than 3 years = from month 37): "přesáhne-li doba mezi nabytím a úplatným převodem tohoto cenného papíru při jeho úplatném převodu dobu 3 let". Reviewed. -/
+theorem anchor_O7_CzGlobal_Capital_p10czSec : CzGlobal.Capital.p10czSec.gainRule.exemptAfterMonths = 3 * 12 + 1 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 14522), in force: ZDP § 4 odst. 1 písm. b), version in force 2026-01-01 (more than 10 years = from month 121): "neosvobozený podle písmene a), přesáhne-li doba mezi nabytím vlastnického práva k těmto nemovitým věcem a jejich prodejem nebo vypořádáním spoluvlastnictví k nim dobu 10 let". Reviewed. -/
+theorem anchor_O7_CzGlobal_Capital_p10czRe : CzGlobal.Capital.p10czRe.gainRule.exemptAfterMonths = 10 * 12 + 1 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zdp_gl_20260101.txt (sha256 c3e0eaac5ffea8cc, offset 23649), in force: ZDP § 4 odst. 1 písm. q)/r), version in force 2026-01-01 (more than 5 years = from month 61): "příjem z úplatného převodu podílu v obchodní korporaci s výjimkou příjmu z úplatného převodu cenného papíru, přesahuje-li doba mezi jeho nabytím a úplatným převodem dobu 5 let". Reviewed. -/
+theorem anchor_O7_CzGlobal_Capital_p10czShare : CzGlobal.Capital.p10czShare.gainRule.exemptAfterMonths = 5 * 12 + 1 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zpsz_gl_20260101.txt (sha256 70b010c7c35c4dbd, offset 54993), in force: ZPSZ 589/1992 Sb. § 14 odst. 5, version in force 2026-01-01: "35 % průměrné mzdy v roce 2025 a 40 % průměrné mzdy od roku 2026" -- text 40 x 1 = 40. Reviewed. -/
+theorem anchor_CzGlobal_Y2026_SelfSocial_minBaseMainPct2026 : CzGlobal.Y2026.SelfSocial.minBaseMainPct2026 = 40 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zpsz_gl_20260101.txt (sha256 70b010c7c35c4dbd, offset 15286), in force: ZPSZ 589/1992 Sb. § 5b odst. 1, version in force 2026-01-01 (number check by theorem: the text '2024 55 %' joins two numbers for the number scanner): "před rokem 2024 a od roku 2024 55 % daňového základu". Reviewed. -/
+theorem anchor_O7_CzGlobal_Y2026_SelfSocial_taxBaseSharePct : CzGlobal.Y2026.SelfSocial.taxBaseSharePct = 55 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zak360-2025_esbirka_p0.txt (sha256 97881690a28a20eb, offset 61850), in force: zákon 360/2025 Sb. (amending ZDP § 34a), účinnost 2026-01-01; § 34a odst. 1 písm. a) '150 % části výdajů vynaložených v období na výzkum a vývoj': "Limit pro použití zvýšené sazby odpočtu podle odstavce 1 písm. a) činí 50 000 000 Kč.". Reviewed. -/
+theorem anchor_O7_CzGlobal_CxeConcepts_params26_rd : (CzGlobal.CxeConcepts.params26.rd.map (·.extra)) = some [(50000000, 150 * 100), ((-1), 100 * 100)] := by decide

@@ -3,6 +3,7 @@ import R4Common.K21
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import MgGlobal.ChargeIds
 
 /-!
 # Madagascar 2025: impôt sur les revenus of companies (1200) and withholding
@@ -26,7 +27,7 @@ Source: CGI suivant la LFI 2025 (`world/B08-central-africa-fr/mg/law/cdi_lfi2025
 namespace MgGlobal
 open TaxKernel TaxKernel.Global
 
-def ir : CorpRegime := { name := "Impôt sur les revenus (personnes morales)", sched := Schedule.flat 2000 }
+def ir : CorpRegime := { name := "Impôt sur les revenus (personnes morales)", chargeId := some MgGlobal.ChargeIds.ImpotSurLesRevenusPersonnesMorales, sched := Schedule.flat 2000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem ir_valid : TaxKernel.Global.CorpRegime.wf ir = true := by decide
@@ -75,13 +76,13 @@ def withholdingCharges (g : CanonGlobal) : List Charge :=
         else payment
       retenues.chargeOf taxablePayment index
 
-def corporate : Family :=
+def corporate : Family := Family.withFamilyId (
   { name := "1200 impôt sur les revenus", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       [(R4.corpRule ir (minimumOf g.company) 1000).citCharge g
         "CGI art. 01.01.14 I A (20 %, base rounded down to Ar 1 000; minimum Ar 1 000 000 / 500 000 + 1 % of turnover)"]
-      ++ withholdingCharges g }
+      ++ withholdingCharges g }) ⟨"MgGlobal.corporate"⟩
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -98,5 +99,24 @@ def corporateNotes (g : CanonGlobal) : List String :=
 -- kernel 2.1 `CorpRule` gives the R4 figures (each minimum regime)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [([], 100000999, 500000000), ([], 0, 500000000), (["agriIndustryTourism"], 0, 500000000), (["petroleum"], 0, 900000000), (["fuelRetail"], 5000, 900000000)].all fun (f, p, t) => (R4.corpRule ir (minimumOf { flags := f }) 1000).tax 10000 { profit := p, turnover := t, flags := f } == R4.corpTax ir (minimumOf { flags := f }) { profit := p, turnover := t, flags := f } 1000
+
+/-! Exact-value pins (law: DGI CDI-LFI2026 art. 01.01.14, held as `law/mg_cdi_lfi2025_dgi_20261127.txt`; the LFI 2026
+`law/mg_lfi2026_loi2025-021_mef_20261127.txt` does not change these figures). -/
+-- provenance: statute (art. 01.01.14 I A «Ar 1 000 000, majoré de 7p.1000» for petroleum: 1 000 000 + 987 654 321 × 0,7 % = 1 000 000 + 6 913 580,2 = 7 913 580)
+#guard R4.corpTax ir (minimumOf { flags := ["petroleum"] }) { profit := 0, turnover := 987654321 } 1000 == 7913580
+-- provenance: statute (art. 01.01.14 I A «1p.1000» for fuel retail, no fixed part: 987 654 321 × 0,1 % = 987 654,3 -> 987 654)
+#guard R4.corpTax ir (minimumOf { flags := ["fuelRetail"] }) { profit := 0, turnover := 987654321 } 1000 == 987654
+def coT (pays : List Payment) (profit : Int := 0) : CanonGlobal :=
+  { id := "c", entity := .company, household := { id := "c" }, company := { profit := profit, turnover := 98765432, paymentsAbroad := pays } }
+-- provenance: statute (art. 01.01.14 I A «20p.100», base rounded down to Ar 1 000: 12 345 678 -> 12 345 000 × 20 % = 2 469 000 > minimum 1 000 000 + 1 % × 98 765 432 = 1 987 654)
+#guard (corporate.run [] (coT [] 12345678) []).map (·.due) == [2469000]
+-- provenance: statute (art. 01.01.14 II B «taux de 10p.100 … sur les dividendes versés aux personnes non résidentes»: 1 234 567 × 10 % = 123 456,7 -> 123 456)
+#guard (withholdingCharges (coT [{ kind := .dividend, amount := 1234567 }])).map (·.due) == [123456]
+-- provenance: statute (art. 01.01.14 II C «sur les redevances de toute nature»: 1 234 567 × 10 % -> 123 456)
+#guard (withholdingCharges (coT [{ kind := .royalty, amount := 1234567 }])).map (·.due) == [123456]
+-- provenance: statute (art. 01.01.14 II A «prestations de services de toute nature»: 1 234 567 × 10 % -> 123 456)
+#guard (withholdingCharges (coT [{ kind := .services, amount := 1234567 }])).map (·.due) == [123456]
+-- provenance: statute (arts. 01.04.02, 01.04.08 IRCM 20 %, interest rounded down to Ar 1 000: 1 234 567 -> 1 234 000 × 20 % = 246 800)
+#guard (withholdingCharges (coT [{ kind := .interest, amount := 1234567 }])).map (·.due) == [246800]
 
 end MgGlobal

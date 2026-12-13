@@ -70,7 +70,7 @@ def participant (age : Nat) : Bool := participantFor 2025 age
 
 def taxOn (x : Int) : Int := sched.tax Rule.unitHalfUp (pos x)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let y := if c.year ≥ 2019 then c.year else 2025
   let rows := c.adults.map fun a =>
     let part := participantFor y a.age

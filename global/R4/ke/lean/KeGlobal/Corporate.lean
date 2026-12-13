@@ -46,8 +46,12 @@ under section 12C." Applied in place of corporation tax to a resident company wh
 not above 25 million shillings, unless `company.flags` holds "turnoverTaxOptOut" (the s. 12C (2) election). Not
 distinguished: the s. 12C (3) exclusions (rental income, management, professional or training fees, income under a
 final withholding tax) and the monthly tax periods (the year's turnover is taken). -/
+/-- ITA Cap. 470 s. 12C(1): turnover "more than one million shillings but does not exceed ... twenty-five million shillings". -/
+def totTurnoverLower : Int := 1000000
+def totTurnoverUpper : Int := 25000000
+
 def totApplies (g : CanonGlobal) : Bool :=
-  decide (1000000 < g.company.turnover) && decide (g.company.turnover ≤ 25000000)
+  decide (totTurnoverLower < g.company.turnover) && decide (g.company.turnover ≤ totTurnoverUpper)
     && !g.company.flags.contains "turnoverTaxOptOut"
     && !(g.raw.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
@@ -77,3 +81,11 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard nonResident.amount { kind := .dividend, amount := 1000000 } == 150000
 
 end KeGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in this module's docstring; not the model's output)
+-- provenance: statute (ITA s. 12C (1): turnover tax on a resident "whose turnover from business is more than one million shillings but does not exceed ... twenty-five million shillings"; Third Schedule Head B para 9 "one point five percent of the gross receipts"; para 2 (a) corporation tax "6.00 in each twenty shillings" (30 %), quoted): profit 100,000 with turnover 1,000,000 / 1,000,001 / 25,000,000 / 25,000,001
+#guard ((KeGlobal.corporate.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { turnover := 1000000, profit := 100000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [30000]
+#guard ((KeGlobal.corporate.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { turnover := 1000001, profit := 100000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [15000]
+#guard ((KeGlobal.corporate.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { turnover := 25000000, profit := 100000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [375000]
+#guard ((KeGlobal.corporate.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { turnover := 25000001, profit := 100000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [30000]
+-- B2 statute tests: end

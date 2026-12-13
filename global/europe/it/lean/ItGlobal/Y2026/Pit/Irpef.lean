@@ -199,3 +199,28 @@ def Person.irpef (p : Person) : Irpef :=
     d12, ulteriore := ul, dCharity := dc, netta, ti, cuneo := cs }
 
 end ITTax26
+
+-- B5 statute tests: begin (cents; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted TUIR provisions; not the model's output)
+-- provenance: statute (TUIR art. 16-ter (L. 207/2024 art. 1 c. 10): oneri detraibili limited, for reddito complessivo over 75.000 euro, to 14.000 euro (up to 100.000) or 8.000 euro (above), times 0,50 / 0,70 / 0,85 / 1 for no / one / two / more than two figli a carico or a disabled child, via anchors anchor_ITTax26_capBase_bounds, anchor_ITTax26_capCoeff)
+#guard ITTax26.oneriCeiling 7500000 0 == -1
+#guard ITTax26.oneriCeiling 7500001 0 == 700000
+#guard ITTax26.oneriCeiling 10000000 1 == 980000
+#guard ITTax26.oneriCeiling 10000001 2 == 680000
+#guard ITTax26.oneriCeiling 10000001 3 == 800000
+#guard ITTax26.oneriCeiling 10000001 0 true == 800000
+-- provenance: statute (TUIR art. 12 c. 1 a) n. 2: detrazione for the spouse "690 euro, se il reddito complessivo è superiore a 15.000 euro ma non a 40.000 euro"; c. 1 a), last part: increased by 10 / 20 / 30 / 20 / 10 euro for reddito over 29.000 to 29.200 / 34.700 / 35.000 / 35.100 / 35.200 euro, via anchor anchor_ITTax26_conSupp_2026): reddito 29.000 / 29.100 / 30.000 / 34.800 / 35.050 / 35.200 / 35.201 euro
+#guard ITTax26.detrConiuge 2900000 == 69000
+#guard ITTax26.detrConiuge 2910000 == 70000
+#guard ITTax26.detrConiuge 3000000 == 71000
+#guard ITTax26.detrConiuge 3480000 == 72000
+#guard ITTax26.detrConiuge 3505000 == 71000
+#guard ITTax26.detrConiuge 3520000 == 70000
+#guard ITTax26.detrConiuge 3520100 == 69000
+-- provenance: statute (TUIR art. 13 c. 3: pension detrazione 1.955 euro up to 8.500 euro; 700 + 1.255 x (28.000 - r) / 19.500 to 28.000; 700 x (50.000 - r) / 22.000 to 50.000; c. 3-bis +50 euro for r over 25.000 to 29.000; c. 5: lavoro autonomo 1.265 euro up to 5.500, 500 + 765 x (28.000 - r) / 22.500 to 28.000, 500 x (50.000 - r) / 22.000 to 50.000, via anchors anchor_ITTax26_detrPen_2026, anchor_ITTax26_detrAut_2026): d13 of a pensioner with 8.500 / 28.000 / 39.000 / 50.000 euro and of a self-employed person with 5.500 / 28.000 euro, 2026
+#guard (ITTax26.Person.irpef { pension := 850000, year := 2026 }).d13 == 195500
+#guard (ITTax26.Person.irpef { pension := 2800000, year := 2026 }).d13 == 75000
+#guard (ITTax26.Person.irpef { pension := 3900000, year := 2026 }).d13 == 35000
+#guard (ITTax26.Person.irpef { pension := 5000000, year := 2026 }).d13 == 0
+#guard (ITTax26.Person.irpef { selfEmp := 550000, year := 2026 }).d13 == 126500
+#guard (ITTax26.Person.irpef { selfEmp := 2800000, year := 2026 }).d13 == 50000
+-- B5 statute tests: end

@@ -275,7 +275,7 @@ def jointUnit (o : Opts) (pa pb : Person) (k : Capital) : UnitResult :=
     creditLapsed := left - min left (ceilDiv (cc * capCreditDen) capCreditNum), bandShift := shift }
 
 /-- Read the options from the command line and the household line. -/
-def optsOf (args : List String) (c : Canon) : Opts :=
+def optsOf (args : List String) (c : HouseholdLine) : Opts :=
   let avg := args.contains "--average-utsvar" || c.str? "region" == some "average"
   let a25 := args.contains "--levies-assessment-2025" || c.str? "levies" == some "assessment2025"
   let q := yearP c.year
@@ -311,7 +311,7 @@ def unsupportedList : List String :=
    "joint taxation chosen by cohabitants is assumed whenever `cohabiting` is set (it never costs: Theorems)"]
 
 /-- The household. -/
-def compute (args : List String) (c : Canon) : Out :=
+def compute (args : List String) (c : HouseholdLine) : Out :=
   if c.str? "mode" == some "stadgreidsla" then
     let (base, tax, w) := withholdMonth ((c.int? "monthlyWage").getD 0) ((c.int? "sereignBp").getD 0)
       ((c.int? "creditPct").getD 100) ((c.int? "spouseCreditPct").getD 0)
@@ -409,3 +409,12 @@ def country : Country :=
     compute := compute [], computeWith := compute }
 
 end IsTax26
+
+-- B6 statute tests: begin (krónur, income year 2026, one adult without wages; expected values by arithmetic from the anchored values (IsGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- Lög 90/2003 66. gr. 3. mgr. (L. 103/2025, 2. gr.): from 2026 tax is not computed on 25 % of residential rent (50 %
+   before); capital income tax 22 % (lög 94/1996). Rent 1 000 000: base 750 000, tax 165 000; rent 2 000 000: 330 000. -/
+-- provenance: statute (lög 90/2003 66. gr. 3. mgr. as amended by L. 103/2025, via anchor anchor_IsTax26_capBaseY)
+#guard (IsTax26.compute [] { id := "i", year := 2026, rentalIncome := 1000000 }).incomeTax - (IsTax26.compute [] { id := "i", year := 2026 }).incomeTax == 165000
+#guard (IsTax26.compute [] { id := "i", year := 2026, rentalIncome := 2000000 }).incomeTax - (IsTax26.compute [] { id := "i", year := 2026 }).incomeTax == 330000
+#guard IsTax26.capBaseY IsTax26.yp2026 { rent := 2000000 } 0 == 1500000
+-- B6 statute tests: end

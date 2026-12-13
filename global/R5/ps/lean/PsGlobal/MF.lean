@@ -6,6 +6,7 @@ import PsGlobal.CxeConcepts
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PsGlobal.FamilyIds
 
 /-!
 # PS: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
@@ -22,13 +23,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -37,7 +38,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -72,8 +73,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -166,7 +167,7 @@ def incomePersonNotes (g : CanonGlobal) : List String :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then
     isum ((g.incomes.zipIdx.filter (fun (r, i) => r.kind == k &&
       (g.companyOnly || foldedIncomeIssue g r i == ""))).map (fun (r, _) => r.amount)) else 0
@@ -237,7 +238,7 @@ def wageRecordIssue (g : CanonGlobal) (r : Income) (i : Nat) : String :=
         | _, _, _ => "date is invalid or outside the selected annual period"
       | _ => "date is invalid or outside the selected annual period"
 
-def foldWageRecords (g : CanonGlobal) (c : Canon) : Canon :=
+def foldWageRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.companyOnly then c else
   g.incomes.zipIdx.foldl (fun acc (r, i) =>
     if r.kind == .wages && r.amount != 0 && wageRecordIssue g r i == "" then
@@ -268,7 +269,7 @@ def selfEmploymentRecordIssue (g : CanonGlobal) (r : Income) (i : Nat) : String 
   else if PsTax.explicitNonresident g.household r.person then "nonresident self-employment assessment is not modelled"
   else ""
 
-def foldSelfEmploymentRecords (g : CanonGlobal) (c : Canon) : Canon :=
+def foldSelfEmploymentRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.companyOnly then c else
   g.incomes.zipIdx.foldl (fun acc (r, i) =>
     if r.kind == .selfEmployment && r.amount != 0 && selfEmploymentRecordIssue g r i == "" then
@@ -329,9 +330,9 @@ def investmentGainScopeNotes (g : CanonGlobal) : List String :=
     else none
 
 def withoutUnverifiedInvestmentZeros (f : Family) : Family :=
-  if f.name != PsGlobal.F2Gains0.name then f else
+  if (f.id != some PsGlobal.FamilyIds.fam1100IncomeTaxOnGainsAgentF2) then f else
   { f with run := fun args g prev => (f.run args g prev).filter fun c =>
-      c.tax != "Income tax on gains (investments exempt)" || c.due != 0 }
+      !c.isId PsGlobal.ChargeIds.GainsInvestmentsExempt || c.due != 0 }
 
 /-- Annual net rental records belong to their existing, validated adult index.
     No change to source, credits, periods, amounts or the legacy aggregate convention.
@@ -343,13 +344,13 @@ def assignedRent (g : CanonGlobal) : List Int :=
       r.kind == .rent && r.person == person && foldedIncomeIssue g r i == "").map fun (r, _) => r.amount)
 
 /-- Internal route data, recomputed from incomes[]; no public input flag. -/
-def withRentAllocation (g : CanonGlobal) (c : Canon) : Canon :=
+def withRentAllocation (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.companyOnly || c.adults.isEmpty then c else
   { c with raw := c.raw.setObjVal! TaxKernel.K.«__psAssignedRentalIncome».name (toJson (assignedRent g)) }
 
 /-- Both current PS year plans use the same native PIT; their pitCharges retain
     the plan's year citations. No assigned rent delegates to the original PIT. -/
-def pitWithRentAllocation (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+def pitWithRentAllocation (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   match c.raw.getObjValAs? (List Int) "__psAssignedRentalIncome" with
   | .ok assigned => if assigned.all (· == 0) then m.pit args c
                    else (PsTax.outWithRentAllocation c assigned).toJson

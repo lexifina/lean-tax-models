@@ -3,6 +3,7 @@ import TaxKernel.Global2.Benefits
 import SrGlobal.Model
 import SrGlobal.Y2026.Social
 import TaxKernel.Keys
+import SrGlobal.FamilyIds
 
 /-!
 # SR: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -13,6 +14,8 @@ from `y2026/build/b1/sr_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | Belasting over de Toegevoegde Waarde (BTW) | same (B): BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget to |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
 -/
 
 namespace SrGlobal.Y2026
@@ -28,8 +31,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Belasting over de Toegevoegde Waarde (BTW)" => .replace ((SrGlobal.model.families.filter (·.name == "Belasting over de Toegevoegde Waarde (BTW)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Inkomstenbelasting van lichamen", "Withholding tax (non-residents)", "Algemeen Pensioen premie (werkgeversaandeel)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget toelichting describes the BTW line (SRD 10.54 bn) by compliance and refunds only; no BTW act or bijlage change in the SRIS 2025-26 uploads; no BTW bill at DNA. (builder B15, B)" } })
+  | "Belasting over de Toegevoegde Waarde (BTW)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: BTW 10 % / 5 % (bijlage 4) / 25 % (bijlage 3), exempt bijlage 2, threshold SRD 1,000,000 as modelled: the 2026 budget toelichting describes the BTW line (SRD 10.54 bn) by compliance and refunds only; no BTW act or bijlage change in the SRIS 2025-26 uploads; no BTW bill at DNA. (builder B15, B)" } })
   | "2200 Algemeen Pensioen (werkgever)" =>
     .replace SrGlobal.Y2026.Social.families
   | "1100 household capital receipts" =>
@@ -90,8 +93,8 @@ def modelPreBenefits : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -139,9 +142,9 @@ Conditions:
 4. Maximum 4 children per household (Art. 10 lid 3; S.B. 2026 no. 47): modelled (`Nat.min 4`).
 5. Single benefit per child (Art. 9 lid 1): modelled (household-level benefit).
 6. Child unmarried and not in salaried employment / no own income (Art. 2 lid 1(b)–(c), Art. 11 lid 1): not modelled
-   (no child employment, marital-status, or income fields in `Canon`).
+   (no child employment, marital-status, or income fields in `HouseholdLine`).
 7. Civil-servant / employer-allowance exclusion (Art. 15 lid 1–2): not modelled (no civil-servant or employer
-   child-allowance input field in `Canon`; civil servants receive the same SRD 250/child/month rate in 2026).
+   child-allowance input field in `HouseholdLine`; civil servants receive the same SRD 250/child/month rate in 2026).
 8. Exclusion of high-ranking state officials (12 March 2026 announcement): not modelled (no office-title field).
 9. Company-only entity: excluded (`g.companyOnly`).
 10. PIT/AOV treatment: booked in `benefits`, does not alter IB 1922 PIT or Wet AOV contributions. -/
@@ -199,14 +202,14 @@ def model : GlobalModel := modelPreBenefits.withBenefits [akbRule26]
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (SrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((SrGlobal.model.families.filter (·.name == "1100 household capital receipts")).map (·.name)) == [SrGlobal.Capital.capF.name]
 
 -- 2026 AKB checks: 0 vs 3 children (lead), 4/5 cap, age 18 boundary, residence, nationality, spouse swap, company, 2025 unchanged
 private def mkAkbTest (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) (entity : EntityKind := .household) : CanonGlobal :=
-  let h : Canon := { id := "akb", year := 2026, adults := [{ wages := 180000 }], children := ages.map (fun a => { age := a }), raw := raw }
+  let h : HouseholdLine := { id := "akb", year := 2026, adults := [{ wages := 180000 }], children := ages.map (fun a => { age := a }), raw := raw }
   { id := "akb", entity := entity, household := h, raw := raw }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -233,6 +236,128 @@ private def mkAkbTest (ages : List Nat) (raw : Lean.Json := Lean.Json.mkObj []) 
 #guard (model.computeGlobal [] (mkAkbTest [5] (Lean.Json.mkObj []) .company)).benefits == 0
 #guard (SrGlobal.model.computeGlobal [] (mkAkbTest [5, 10, 15])).benefits == 0
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["Belasting over de Toegevoegde Waarde (BTW)"].all fun n => (SrGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard SrGlobal.model.families.all fun f => (f.name == "4100 Huurwaardebelasting (reviewer F1)") == (f.id == some SrGlobal.FamilyIds.fam4100HuurwaardebelastingAgentF1)
+#guard model.families.all fun f => (f.name == "4100 Huurwaardebelasting (reviewer F1)") == (f.id == some SrGlobal.FamilyIds.fam4100HuurwaardebelastingAgentF1)
+end SrGlobal.Y2026
+
+/-! ## L057 (reviewer D17 2026-12-12): the BTW family's charges all carry the BTW name
+The arm "Belasting over de Toegevoegde Waarde (BTW)" used to drop charges whose tax began with a CIT, non-resident
+withholding or employer pension text. `dropVacuousD17` proves that drop kept every charge for all inputs, so it is
+removed; the `#guard`s check that the one base family of that name is `SrGlobal.Consumption.craftFamily`. -/
+namespace SrGlobal.Consumption
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem vatF_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ vatF.run a g p, c.tax = vat.name := by
+  intro c hc
+  simp only [vatF, AmerCommon.vatFamily, List.mem_append] at hc
+  rcases hc with h | h <;> (split at h <;> simp at h) <;> (subst h; rfl)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem importReturnCharges_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ importReturnCharges a g p, c.tax = vat.name := by
+  intro c hc
+  unfold importReturnCharges at hc
+  dsimp only at hc
+  split at hc
+  · simp only [List.mem_append, List.mem_singleton] at hc
+    rcases hc with h | h
+    · exact vatF_tax a g p c h
+    · subst h; rfl
+  · exact vatF_tax a g p c hc
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem craftBasket_tax (i : CanonGlobal) (x c : Charge) (h : craftBasket i x = some c) : c.tax = x.tax := by
+  unfold craftBasket at h
+  dsimp only at h
+  repeat' (split at h)
+  all_goals (first | (cases h; done) | (cases h; rfl))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem craftSupplies_tax (i : CanonGlobal) (x c : Charge) (h : craftSupplies i x = some c) : c.tax = x.tax := by
+  unfold craftSupplies at h
+  dsimp only at h
+  repeat' (split at h)
+  all_goals (first | (cases h; done) | (cases h; rfl))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem ratedFamily_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ ratedFamily.run a g p, c.tax = vat.name := by
+  intro c hc
+  simp only [ratedFamily, List.mem_filterMap] at hc
+  obtain ⟨x, hx, h⟩ := hc
+  have hxt := importReturnCharges_tax a g p x hx
+  split at h
+  · rw [craftBasket_tax g x c h, hxt]
+  · split at h
+    · rw [craftSupplies_tax g x c h, hxt]
+    · cases h; exact hxt
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem riceRun_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ riceRun a g p, c.tax = vat.name := by
+  intro c hc
+  unfold riceRun at hc
+  dsimp only at hc
+  split at hc
+  · exact ratedFamily_tax a g p c hc
+  · simp only [List.mem_filterMap] at hc
+    obtain ⟨x, hx, h⟩ := hc
+    have hxt := ratedFamily_tax _ _ p x hx
+    repeat' (split at h)
+    all_goals (first | (cases h; done) | (cases h; exact hxt))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem purchaserRun_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ purchaserRun a g p, c.tax = vat.name := by
+  intro c hc
+  unfold purchaserRun at hc
+  dsimp only at hc
+  repeat' (split at hc)
+  all_goals (first | exact riceRun_tax a g p c hc | (simp only [List.mem_append, List.mem_singleton] at hc; rcases hc with h | h; exact riceRun_tax a g p c h; subst h; rfl))
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem invoiceRun_tax (a : List String) (g : CanonGlobal) (p : List Charge) : ∀ c ∈ invoiceRun a g p, c.tax = vat.name := by
+  intro c hc
+  have hp := purchaserRun_tax a g p
+  unfold invoiceRun at hc
+  dsimp only at hc
+  repeat' (split at hc)
+  all_goals first
+    | exact hp c hc
+    | exact hp c (List.mem_filter.mp hc).1
+    | (simp only [List.mem_append, List.mem_singleton] at hc; rcases hc with h | h; exact hp c h; subst h; rfl)
+    | (simp only [List.mem_map] at hc
+       obtain ⟨x, hx, h⟩ := hc
+       have hxt : x.tax = vat.name := by
+         first
+           | exact hp x hx
+           | (simp only [List.mem_append, List.mem_singleton] at hx; rcases hx with h' | h'
+              · exact hp x h'
+              · subst h'; rfl)
+       subst h
+       split <;> exact hxt)
+
+end SrGlobal.Consumption
+
+namespace SrGlobal.Y2026
+section L057D17
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D17): the prefix drop the BTW arm made is vacuous for all inputs. -/
+theorem dropVacuousD17 : ∀ f ∈ SrGlobal.Consumption.families,
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["Inkomstenbelasting van lichamen", "Withholding tax (non-residents)", "Algemeen Pensioen premie (werkgeversaandeel)"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [SrGlobal.Consumption.families, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  intro a g p
+  apply List.filter_taxPrefix_vacuous
+  intro c hc
+  rw [SrGlobal.Consumption.invoiceRun_tax a g p c hc]
+  simp [SrGlobal.Consumption.vat]
+
+-- provenance: property (L057 reviewer D17: the family the BTW arm rewrites is the one of SrGlobal.Consumption.families, so dropVacuousD17 covers it)
+#guard SrGlobal.Consumption.families.map (·.name) == ["Belasting over de Toegevoegde Waarde (BTW)"] && (SrGlobal.model.families.filter (·.name == "Belasting over de Toegevoegde Waarde (BTW)")).length == 1 && SrGlobal.model.families.head?.map (·.name) == some "Belasting over de Toegevoegde Waarde (BTW)"
+
+end L057D17
 end SrGlobal.Y2026
 
 namespace SrGlobal

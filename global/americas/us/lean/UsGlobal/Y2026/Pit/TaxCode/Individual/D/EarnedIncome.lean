@@ -177,3 +177,10 @@ def cliffFamily (interest : Int) : Household :=
     taxableInterest := interest }
 
 end TaxCode26.Individual.D
+
+-- B5 statute tests: begin (expected values from the anchored rule (Anchors.lean) and the quoted provision; not the model's output)
+-- provenance: statute (26 U.S.C. § 32 (c) (3) with § 152 (c) (3): qualifying child under 19, or a full-time student under 24, living with the taxpayer more than half the year, with an SSN (§ 32 (c) (3) (D)); at most three children count (§ 32 (b) (1)), via anchor anchor_TaxCode26_Individual_D_isEicChild): children aged 18 / 19 / 23 student / 24 student; four qualifying children
+#guard TaxCode26.Individual.D.eicChildren { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 18 }, { age := 19 }, { age := 23, student := true }, { age := 24, student := true }] } == 2
+#guard TaxCode26.Individual.D.eicChildren { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 1 }, { age := 5 }, { age := 9 }, { age := 12 }] } == 3
+#guard TaxCode26.Individual.D.eicChildren { filing := .single, head := ⟨40, false⟩, dependents := [{ age := 5, ssn := false }, { age := 9, monthsWithTaxpayer := 6 }] } == 0
+-- B5 statute tests: end

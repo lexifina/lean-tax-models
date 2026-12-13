@@ -175,7 +175,7 @@ def franchiseResult (person : CanonGlobal) : Except String (Option Charge) := do
   if remainder > 0 && taxable.any (fun sale => (vat.rateOf sale.good * sale.net) % 10000 != 0) then
     throw "unitemised turnover and VAT filing periods not classified"
   let due ← ordinaryDue taxable
-  return some (charge .vat vat.name itemised id (fun _ => due) (event := "supplies") (bearer := .consumer)
+  return some (charge .vat vat.name itemised id (fun _ => due) (eventTag := some .supplies) (bearer := .consumer)
     (statute := "Code des taxes sur le chiffre d'affaires, arts. 41, 51 et 87–91"))
 
 def franchiseCharges (person : CanonGlobal) : List Charge :=
@@ -396,3 +396,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard !exceedsCurrent 93500 41250 && exceedsCurrent 93501 0 && exceedsCurrent 50000 41251
 
 end McGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/code_taxes_ca_v20250101_wb20250513.txt: "exigible avant cette date : article 5, II, B de l'ordonnance n° 4.199 du 20 février 2013 . Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 %. B. - Taux réduit 🔗 Copier le texte", quoted): standard rate 20 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 200,000, and a tax-inclusive price of 1,200,000 holds 200,000
+#guard McGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 200000
+#guard McGlobal.Consumption.vat.embedded { good := .other, amount := 1200000 } == 200000
+-- B3 statute tests: end

@@ -2,6 +2,7 @@ import UaGlobal.Consumption
 import UaGlobal.Corporate
 import UaGlobal.Social
 import UaGlobal.Y2026.Other
+import UaGlobal.Y2026.Pit.Basic
 
 /-!
 # UaGlobal: parameters anchored in the in-force text
@@ -43,3 +44,11 @@ theorem anchor_UaGlobal_Social_monthlyCeiling : UaGlobal.Social.monthlyCeiling 2
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/ua_esv2464_20261211.txt (sha256 cbb73e6816e51852, offset 55928), in force: Закон 2464-VI ст. 8 ч. 5 (Rada edition 26.01.2026, zakon.rada.gov.ua/laws/show/2464-17, fetched from the laptop): 22 відсотки; ceiling 12 x monthlyCeiling (anchored): "5. Єдиний внесок для платників, зазначених у статті 4 цього Закону, встановлюється у розмірі 22 відсотки". Reviewed. -/
 theorem anchor_UaGlobal_Social_c0 : ((UaGlobal.Social.c0 2026).sched) = TaxKernel.Schedule.flat (22 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ua_zakon_4695-ix_derzhbiudzhet_2026_rada_20261012.txt (sha256 ead36874bbbf91b5, offset 11372), in force: Закон України № 4695-IX "Про Державний бюджет України на 2026 рік" (zakon.rada.gov.ua, edition of 24.06.2026, copy held 12.10.2026; copied by A25 from exchange/law/UA + ARCHIVE_INDEX) ст. 7: прожитковий мінімум для працездатних осіб 3328 грн: "Стаття 7. Установити з 1 січня 2026 року прожитковий мінімум на одну особу в розрахунку на місяць у розмірі 3209 гривень, а для основних соціальних і демографічних груп населення: дітей віком до 6 років - 2817 гривень; дітей віком від 6 до 18 років - 3512 гривень; працездатних осіб - 3328 гривень". Reviewed. -/
+theorem anchor_UaTax26_pmAble_a25 : UaTax26.pmAble = 3328 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ua_zakon_4695-ix_derzhbiudzhet_2026_rada_20261012.txt (sha256 ead36874bbbf91b5, offset 62591), in force: Закон України № 4695-IX "Про Державний бюджет України на 2026 рік" (zakon.rada.gov.ua, edition of 24.06.2026, copy held 12.10.2026; copied by A25 from exchange/law/UA + ARCHIVE_INDEX) ст. 32 (twenty minimum wages) with ст. 8 (мінімальна заробітна плата у місячному розмірі 8647 гривень): "Стаття 32. Установити, що у 2026 році розмір максимальної величини бази нарахування єдиного внеску на загальнообов’язкове державне соціальне страхування (максимальної суми доходу застрахованої особи на місяць, на яку нараховується єдиний внесок на загальнообов’язкове державне соціальне страхування, визначеної Законом України "Про збір та облік єдиного внеску на загальнообов’язкове державне соціаль". Reviewed. -/
+theorem anchor_UaTax26_esvMonthlyMax_a25 : UaTax26.esvMonthlyMax = 20 * 8647 := by decide

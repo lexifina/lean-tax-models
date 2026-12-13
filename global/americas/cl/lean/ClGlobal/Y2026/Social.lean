@@ -24,9 +24,9 @@ open TaxKernel TaxKernel.Global AmerCommon ClGlobal ClGlobal.Social
 def afpCap26 (i : Nat) : Int := ClTax26.ufCap (ClTax26.topeUFTenthsOfMonth i) (ClTax26.at! ClTax26.ufPrev i)
 def afcCap26 (i : Nat) : Int := ClTax26.ufCap (ClTax26.topeAFCOfMonth i) (ClTax26.at! ClTax26.ufPrev i)
 def contribs26 : List EmpContrib :=
-  [{ name := afcName, cap := afcCap26, rates := [(0, 240)],
+  [{ name := afcName, key := .afc, cap := afcCap26, rates := [(0, 240)],
      statute := "Ley 19.728 art. 5 b), 6; 2026 official SP notices 16885/16921 set the month-specific AFC cap" },
-   { name := sisName, cap := afpCap26, rates := [(0, 154), (7, 0)], -- Ley 21.735 art. octavo transitorio
+   { name := sisName, key := .sis, cap := afpCap26, rates := [(0, 154), (7, 0)], -- Ley 21.735 art. octavo transitorio
      statute := "DL 3.500 art. 16, 59; 2026 pension cap from SP notices 16885/16921; separate SIS replaced from August under Ley 21.735 art. octavo transitorio" },
    { name := l21735Name, cap := afpCap26, rates := [(0, 100), (7, 350)],
      statute := "Ley 21.735 art. cuarto transitorio b); DL 3.500 art. 16; 2026 monthly cap from official SP notices 16885/16921" }]
@@ -160,4 +160,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard divR .halfUp (independentHealthBaseCents26 6258780 true * 10) 10000 == 450632
 #guard independentHealthBaseCents26 60000000 false == 4482209500
 
+-- provenance: property (L057 reviewer D13: on the 2025 and 2026 employer-contribution records, the typed key picks exactly the records the names did)
+#guard ClGlobal.Social.contribs25.all fun c => (c.name == "Seguro de cesantia (aporte del empleador)") == (c.key == .afc) && (c.name == "Seguro de invalidez y sobrevivencia (SIS, empleador)") == (c.key == .sis)
+#guard contribs26.all fun c => (c.name == "Seguro de cesantia (aporte del empleador)") == (c.key == .afc) && (c.name == "Seguro de invalidez y sobrevivencia (SIS, empleador)") == (c.key == .sis)
 end ClGlobal.Y2026.Social

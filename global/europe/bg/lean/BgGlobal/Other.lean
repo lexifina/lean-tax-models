@@ -44,12 +44,22 @@ def ageTenths (years : Int) : Int :=
 -- Q49-BG-MRRB-local-taxes.pdf, чл. 55(1) т. 2: „без екологична категория, с екологични категории
 -- «Евро 1» и «Евро 2» 1,10 - 1,40 ... «Евро 3» 1,00 - 1,10 ... «Евро 4» 0,80 - 1,00 ...
 -- «Евро 5» 0,60 - 0,80 ... «Евро 6» и «ЕЕV» 0,40 - 0,60“. Absent input is not evidence of absence in the register.
+/-- ЗМДТ чл. 55(1) т. 2 eco-component bounds (hundredths) by Euro grade (0 = none, 1..6); 6 also covers „ЕЕV“. -/
+def ecoBoundsGrade (grade : Int) : Int × Int :=
+  if grade ≤ 2 then (110,140) else if grade == 3 then (100,110) else if grade == 4 then (80,100)
+    else if grade == 5 then (60,80) else (40,60)
+
 def ecoBounds (record : Lean.Json) : Option (Int × Int) := do
-  if TaxKernel.K.«euroClass».str record == "EEV" then return (40,60)
+  if TaxKernel.K.«euroClass».str record == "EEV" then return ecoBoundsGrade 6
   let grade := (euroOfJson record).1
   guard (0 ≤ grade && grade ≤ 6)
-  return if grade ≤ 2 then (110,140) else if grade == 3 then (100,110) else if grade == 4 then (80,100)
-    else if grade == 5 then (60,80) else (40,60)
+  return ecoBoundsGrade grade
+
+/-- ЗМДТ чл. 55(1) „технически допустима максимална маса не повече от 3,5 т“ (kg). -/
+def carMaxMassKg : Int := 3500
+
+/-- ЗМДТ чл. 60(1) „На предплатилите до 30 април за цялата година се прави отстъпка 5 на сто“: percent payable. -/
+def carEarlyPayPct : Int := 95
 
 def carDue (year : Nat) (record : Lean.Json) : Option Int := do
   -- Q49-BG-MRRB-local-taxes.pdf, чл. 52 т. 1 „регистрирани ... в Република България“; чл. 53 „от собствениците“.
@@ -66,7 +76,7 @@ def carDue (year : Nat) (record : Lean.Json) : Option Int := do
   let mass ← integer "maxAuthorisedMassKg"
   -- Чл. 55(1) „технически допустима максимална маса не повече от 3,5 т“; 61 „общината по постоянния адрес,
   -- съответно седалището на собственика“; чл. 1(2) „Общинският съвет определя с наредба размера“ (same PDF).
-  guard (0 < mass && mass ≤ 3500 && !(TaxKernel.K.«region».str record).isEmpty &&
+  guard (0 < mass && mass ≤ carMaxMassKg && !(TaxKernel.K.«region».str record).isEmpty &&
     ["petrol", "gasoline", "diesel", "hybrid", "pluginHybrid", "lpg", "cng"].contains fuel)
   let kw ← integer "engineKw"
   let made ← integer "manufactureYear"
@@ -82,7 +92,7 @@ def carDue (year : Nat) (record : Lean.Json) : Option Int := do
   let early := TaxKernel.K.«fullYearPrepaidByApril30».bool record
   guard (!early || months == 12)
   let den := 100 * 10 * 100 * 12 * 100
-  let num := kw * rate * ageTenths ((year : Int) - made + 1) * eco * months * (if early then 95 else 100)
+  let num := kw * rate * ageTenths ((year : Int) - made + 1) * eco * months * (if early then carEarlyPayPct else 100)
   return (num + den / 2) / den
 
 def carFamily : Family :=

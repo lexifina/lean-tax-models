@@ -109,11 +109,11 @@ def PersonResult.total (r : PersonResult) : Int :=
   r.municipalNet + r.stateNet + r.social + r.publicServiceFee + r.burialFee
 
 /-- IL 2 kap. 8, 14 and 23 §§: an explicit declaration identifies passive business property. -/
-def rentalBusinessDeclared (c : Canon) : Bool :=
+def rentalBusinessDeclared (c : HouseholdLine) : Bool :=
   (c.raw.getObjValAs? Bool "seRentalBusinessProperty").toOption == some true
 
 /-- IL 42 kap. 30–32 §§: the private-property deduction applies only when its conditions hold. -/
-def capitalSurplus (c : Canon) : Int :=
+def capitalSurplus (c : HouseholdLine) : Int :=
   let r := pos c.rentalIncome
   let business := rentalBusinessDeclared c
   let rentNet := if business then 0 else pos (r - min r (40000 + 20 * r / 100))
@@ -126,7 +126,7 @@ def capitalSurplus (c : Canon) : Int :=
   c.interest + c.dividends + (if c.capitalGains < 0 then -((-c.capitalGains) * 70 / 100) else c.capitalGains) + rentNet - (paid - businessInterest)
 
 /-- IL 13 kap. 1 §: supplied net taxable profit after business deductions, by owner. -/
-def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
+def passiveRentalProfitAt (c : HouseholdLine) (i : Nat) : Int :=
   if !rentalBusinessDeclared c then 0 else
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
@@ -135,7 +135,7 @@ def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
   | _ => 0
 
 /-- Lag (2023:748) 3 §: this adult declares all reduction eligibility conditions for the active business base. -/
-def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
+def selfEmploymentReductionAt (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
     | some j => (j.getObjValAs? Bool "seSelfEmploymentReductionEligible").toOption == some true
@@ -143,7 +143,7 @@ def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
   | _ => false
 
 /-- IL 16 kap. 29–30 §§ and 40 kap. 2 §: annual contribution timing and business losses need further facts. -/
-def selfEmploymentNotes (c : Canon) : List String :=
+def selfEmploymentNotes (c : HouseholdLine) : List String :=
   (if c.adults.any (fun a => decide (a.selfEmployment > 0)) then [
     "2100: self-employment contributions use a steady-state approximation; actual annual base and relief conditions remain incomplete (grade C).",
     "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (grade C)."] else []) ++
@@ -152,7 +152,7 @@ def selfEmploymentNotes (c : Canon) : List String :=
     "2100: self-employment contribution bases with business losses are incomplete; the result is provisional (grade C)."] else [])
 
 /-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
-def rentalNotes (c : Canon) : List String :=
+def rentalNotes (c : HouseholdLine) : List String :=
   if c.rentalIncome < 0 then [
     "1100: negative rental income or a business loss is not modelled; the result is provisional (grade C).",
     "3000: the passive-business tax base may require loss adjustments; the result is provisional (grade C)."]
@@ -178,7 +178,7 @@ structure HouseResult where
 
 /-- Optional per-adult extension arrays (`"seKapital": [k1, k2]` overrides the equal split of the capital surplus;
 `"seGifts": [g1, g2]` the split of gifts): used by the planning searches (who holds the loan, who gives). -/
-def perAdult (c : Canon) (k : String) (i : Nat) : Option Int :=
+def perAdult (c : HouseholdLine) (k : String) (i : Nat) : Option Int :=
   match c.raw.getObjVal? k with
   | .ok (.arr a) => match a[i]? with
     | some (.num n) => some (numToInt n)
@@ -186,7 +186,7 @@ def perAdult (c : Canon) (k : String) (i : Nat) : Option Int :=
   | _ => none
 
 /-- Internal covered-employment base used by the foreign-work layer; absent means the ordinary wage. -/
-def employeePensionWagesAt (c : Canon) (i : Nat) : Option Int :=
+def employeePensionWagesAt (c : HouseholdLine) (i : Nat) : Option Int :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => match a[i]? with
     | some j => (j.getObjValAs? Int "__seEmployeePensionWages").toOption
@@ -196,7 +196,7 @@ def employeePensionWagesAt (c : Canon) (i : Nat) : Option Int :=
 /-- Per-adult receipt of full general pension under SFB for the entire income year.
 The explicit boolean fact is separate from the amount/type of generic pension income.
 See owners/SE/sources/FULL_YEAR_PENSION.md for SAL 3:16 and both year pages. -/
-def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
+def fullYearGeneralPensionAt (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«seFullYearGeneralPension».name with
   | .ok (.arr a) => match a[i]? with
     | some (.bool b) => b
@@ -206,14 +206,14 @@ def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
 /-- SAL 3:16 second sentence: full sickness or activity compensation under SFB
 during any part of the current income year. Partial awards do not establish it.
 This status does not classify the benefit amount as pension income. -/
-def fullSicknessOrActivityCompensationAt (c : Canon) (i : Nat) : Bool :=
+def fullSicknessOrActivityCompensationAt (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«seFullSicknessOrActivityCompensation».name with
   | .ok (.arr a) => match a[i]? with
     | some (.bool b) => b
     | _ => false
   | _ => false
 
-def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
+def household (p : Params) (stateFirst : Bool) (c : HouseholdLine) : HouseResult :=
   let kap := capitalSurplus c
   let gifts := pos c.charitable
   let n := c.adults.length
@@ -237,25 +237,25 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
 
 /-- IL 65 kap. 3 § and Begravningslagen 9 kap. 3–4 §§: an explicitly named place without a mapped rate
 must not receive another municipality's rate. A named Stockholm municipality is the known default. -/
-def unmappedNamedPlace (c : Canon) : Bool :=
+def unmappedNamedPlace (c : HouseholdLine) : Bool :=
   let municipality := (c.str? "municipality").getD ""
   let region := (c.str? "region").getD ""
   let stockholm := municipality == "Stockholm" || municipality == "stockholm"
   let matchingRegion := region == "" || region == "Stockholm" || region == "stockholm"
   if municipality == "" then region != "" else !stockholm || !matchingRegion
 
-def missingMunicipalRate (c : Canon) : Bool :=
+def missingMunicipalRate (c : HouseholdLine) : Bool :=
   unmappedNamedPlace c && (c.int? "seKommunBp").isNone
 
-def missingBurialRate (c : Canon) : Bool :=
+def missingBurialRate (c : HouseholdLine) : Bool :=
   unmappedNamedPlace c && (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone
 
-def localityNotes (c : Canon) : List String :=
+def localityNotes (c : HouseholdLine) : List String :=
   (if missingMunicipalRate c then ["1100: named municipality or region is unmapped; local income tax and associated state credit allocation are incomplete (grade C)."] else []) ++
   (if missingBurialRate c then ["1100: named municipality or region has no mapped burial rate; burial fee is unread (grade C)."] else [])
 
 /-- Explicit local and burial rate inputs override the selected default. -/
-def paramsFor (base : Params) (c : Canon) : Params :=
+def paramsFor (base : Params) (c : HouseholdLine) : Params :=
   let q := yearParams base c.year
   { q with kommun := (c.int? "seKommunBp").getD (if missingMunicipalRate c then 0 else q.kommun),
            begravning := (c.int? "seBegravningBp").getD (if missingBurialRate c then 0 else q.begravning),

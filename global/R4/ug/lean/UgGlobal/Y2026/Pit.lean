@@ -44,7 +44,7 @@ theorem schedNR_valid : TaxKernel.Schedule.wf schedNR = true := by decide
 def adultNonResident (j : Lean.Json) : Bool :=
   match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let o := relabel label26 (UgTax.out c)
   let js := TaxKernel.K.«adults».arr c.raw
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
@@ -81,7 +81,7 @@ theorem sched27_valid : TaxKernel.Schedule.wf sched27 = true := by decide
 
 def tax27 (a : Adult) : Int := sched27.tax Rule.unitDown (pos a.wages)
 
-def out27 (c : Canon) : Out :=
+def out27 (c : HouseholdLine) : Out :=
   let o := relabel label27 (UgTax.out c)
   let t := sumInts (c.adults.zipIdx.map fun (a, i) => sched27.tax Rule.unitDown (pos a.wages + UgTax.interestShare c i)) -- ITA ss. 17, 20, 139: same income inclusion; 2027 scale.
   Out.make c "UG" "UGX" t (employeeSocial := o.employeeSocial) (detail := o.detail) (unsupported := o.unsupported)
@@ -92,30 +92,30 @@ def evidence27 : String :=
   "year of income 2026/27: Schedule 4 Part I resident rates and 1 July 2026 start confirmed by official URA PAYE notice 2026-09-07, https://ura.go.ug/en/changes-to-paye-return-form-following-the-income-tax-amendment-act-2026/, SHA256 4e8d7705639b08c600511d26b84ec93aa17dbbdc00bd27bc151722cc731f4b43; assent and commencement confirmed by official URA notice 2026-09-23, https://ura.go.ug/en/effective-date-of-the-income-tax-amendment-act-2026-and-the-excise-duty-amendment-act-2026/, SHA256 91ac0686e3945c919f086620f41d7004a0f7be31ae91cf0a862b2161f9df29fc. Held archived official pages read; full Act text not held. NSSF standing 5% source read in Act version 2022-01-07; later year-specific amendments not independently verified."
 
 -- 600,000 a month: 2024/25 and 2025/26: 10,000 + 75,000 x 20 % + 190,000 x 30 % = 25,000 + 57,000 = 82,000 a month
-def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 7200000 }] }
+def h1 : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 7200000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax == 12 * 82000
 #guard (k26.computeWith [] h1).incomeTax == (UgTax.country.computeWith [] h1).incomeTax
 -- non-resident, 7,200,000 a year: 582,000 + 30 % x 2,280,000 = 1,266,000 (resident 984,000: 282,000 less)
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
-def h1NR : Canon := { id := "a", adults := [{ age := 40, wages := 7200000 }], raw := rawNR }
+def h1NR : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 7200000 }], raw := rawNR }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1NR).incomeTax == 1266000
 -- 2026/27: 33,750 + 115,000 x 30 % = 68,250 a month
 #guard (k27.computeWith [] h1).incomeTax == 12 * 68250
 #guard (k27.computeWith [] h1).employeeSocial == (UgTax.country.computeWith [] h1).employeeSocial
 -- the threshold moved: 335,000 a month pays 10,000 a month to 2025/26 and nothing in 2026/27
-def h2 : Canon := { id := "b", adults := [{ age := 40, wages := 4020000 }] }
+def h2 : HouseholdLine := { id := "b", adults := [{ age := 40, wages := 4020000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h2).incomeTax == 120000
 #guard (k27.computeWith [] h2).incomeTax == 0
 -- 485,000 a month: 33,750 a month in 2026/27 (2025/26: 25,000 + 75,000 x 30 % = 47,500)
-def h3 : Canon := { id := "c", adults := [{ age := 40, wages := 5820000 }] }
+def h3 : HouseholdLine := { id := "c", adults := [{ age := 40, wages := 5820000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k27.computeWith [] h3).incomeTax == 12 * 33750
 #guard (k26.computeWith [] h3).incomeTax == 12 * 47500
 -- the 10 % addition above 10,000,000 a month kept: 11,000,000 a month
-def h4 : Canon := { id := "d", adults := [{ age := 40, wages := 132000000 }] }
+def h4 : HouseholdLine := { id := "d", adults := [{ age := 40, wages := 132000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k27.computeWith [] h4).incomeTax - (k26.computeWith [] h4).incomeTax == 12 * (68250 - 82000)
 #guard ((k27.computeWith [] h1).detail.lookup "year") == some (Lean.Json.str label27)

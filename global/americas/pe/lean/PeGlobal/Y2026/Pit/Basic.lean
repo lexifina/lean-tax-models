@@ -80,7 +80,7 @@ def person (wage pension se rent divs extraClaim : Int) : Person :=
   let snp := divR .halfUp (pos wage * snpRate) BP
   { quinta, cuartaNet, fixedDed, extraDed, netWork, workTax, capitalBase := rentNet, capitalTax, dividendTax, snp }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let extra := (c.int? "peDeductibleExpenses").getD 0
@@ -123,3 +123,20 @@ def country : Country :=
 #guard (person 100000 0 0 0 0 0).netWork == 100000 - 38500
 
 end PeTax26
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/lir_capvii.txt: "LIR art. 53 (Ley 30296, desde 2015): Hasta 5 UIT 8% Más de 5 UIT hasta 20 UIT 14% Más de 20 UIT hasta 35 UIT 17% Más de 35 UIT hasta 45 UIT 20% Más de 45 UIT 30%", quoted; unit value law/elperuano_ds301-2025-ef.txt: "D.S. 301-2025-EF art. 1: Durante el año 2026, el valor de la Unidad Impositiva Tributaria (UIT) ... será de S/ 5 500,00", quoted): renta de trabajo y de fuente extranjera 2026; band starts x 5,500; expected ticks (rate bp x amount) = band arithmetic at each start - 1 / = / + 1 and 10 % above the top start
+#guard PeTax26.art53.ticks 27499 == 21999200
+#guard PeTax26.art53.ticks 27500 == 22000000
+#guard PeTax26.art53.ticks 27501 == 22001400
+#guard PeTax26.art53.ticks 109999 == 137498600
+#guard PeTax26.art53.ticks 110000 == 137500000
+#guard PeTax26.art53.ticks 110001 == 137501700
+#guard PeTax26.art53.ticks 192499 == 277748300
+#guard PeTax26.art53.ticks 192500 == 277750000
+#guard PeTax26.art53.ticks 192501 == 277752000
+#guard PeTax26.art53.ticks 247499 == 387748000
+#guard PeTax26.art53.ticks 247500 == 387750000
+#guard PeTax26.art53.ticks 247501 == 387753000
+#guard PeTax26.art53.ticks 272250 == 462000000
+-- B4 unit-scaled statute tests: end

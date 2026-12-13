@@ -15,7 +15,7 @@ namespace NgGlobal
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "NG", vatOf := some NgGlobal.vatX,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.NG), vatOf := some NgGlobal.vatX,
     lines := [
       { hs := "090121", adValoremBp := 2000, statute := "0901.21 (national lines 0901211000, 0901212000): 20.0%" },
       { hs := "100630", adValoremBp := 1000, statute := "1006.30 (national lines 1006301000, 1006309000): 10.0%" },
@@ -62,7 +62,7 @@ def tariff : TariffRule :=
       { hs := "8703232000", adValoremBp := 2000, statute := "8703232000: 20.0%" }],
     otherBp := -1,
     preferences := [
-      { name := "Economic Community of West African States (ECOWAS)", partners := ["BJ", "CI", "CV", "GH", "GM", "GN", "GW", "LR", "SL", "SN", "TG"], rateBp := 0, hsOnly := ["090121", "100630", "170199", "220210", "220300", "220421", "220830", "240220", "240319", "2710122100", "2710122900", "2710123000", "2710124000", "2710125000", "2710129000", "2710191100", "2710191200", "2710191900", "2710192100", "2710192200", "2710192300", "2710192400", "2710192500", "2710193100", "2710193200", "2710193300", "2710193910", "2710193990", "271121", "271600", "610910", "620342", "847130", "851713", "8528721000", "8528729000", "8703231100", "8703231900", "8703232000"], statute := "WTO IDB preference row(s): Economic Community of West African States (ECOWAS)" }],
+      { name := "Economic Community of West African States (ECOWAS)", partners := [TaxKernel.Global.Iso3166.BJ, TaxKernel.Global.Iso3166.CI, TaxKernel.Global.Iso3166.CV, TaxKernel.Global.Iso3166.GH, TaxKernel.Global.Iso3166.GM, TaxKernel.Global.Iso3166.GN, TaxKernel.Global.Iso3166.GW, TaxKernel.Global.Iso3166.LR, TaxKernel.Global.Iso3166.SL, TaxKernel.Global.Iso3166.SN, TaxKernel.Global.Iso3166.TG], rateBp := 0, hsOnly := ["090121", "100630", "170199", "220210", "220300", "220421", "220830", "240220", "240319", "2710122100", "2710122900", "2710123000", "2710124000", "2710125000", "2710129000", "2710191100", "2710191200", "2710191900", "2710192100", "2710192200", "2710192300", "2710192400", "2710192500", "2710193100", "2710193200", "2710193300", "2710193910", "2710193990", "271121", "271600", "610910", "620342", "847130", "851713", "8528721000", "8528729000", "8703231100", "8703231900", "8703232000"], statute := "WTO IDB preference row(s): Economic Community of West African States (ECOWAS)" }],
     mfnIfOriginUnknown := true,
     statute := "customs tariff of Nigeria as notified to the WTO IDB for 2025; WTO Integrated Database (IDB), applied tariff notified by Nigeria for 2025 (HS 2022), read on the WTO Tariff & Trade Data browse pages (ttd.wto.org/en/data/idb/applied-duties?member=C566&product=<line>&year=2025, retrieved 2026-11-21; customs/packs/ng.json)" }
 

@@ -35,7 +35,7 @@ private def hasAcquisitionCost (g : CanonGlobal) (index : Nat) : Bool :=
 def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax : Disposal → Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.disposals.zipIdx.filter fun (sale, index) => taxable sale && hasAcquisitionCost g index).map fun (d, i) =>
-    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (statute := statute)
+    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := statute)
 
 def other3 (d : Disposal) : Bool := d.kind == .deposits || d.kind == .pensionFund
 
@@ -47,8 +47,8 @@ def prizeNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   match readRecs g.raw .gambling with
   | .list records => records.zipIdx.filterMap fun (award, index) =>
-      match RecCond.eval .gambling award index (.textOr "role" ["player"] "player"),
-            RecCond.eval .gambling award index (.above "winnings" 0) with
+      match RecCond.eval .gambling award index (.textOr TaxKernel.K.«role» ["player"] "player"),
+            RecCond.eval .gambling award index (.above TaxKernel.K.«winnings» 0) with
       | .holds, .holds => some s!"gambling[{index}]: IR on player prize receipts is not computed; source, applicable exemption and final tax treatment have not been determined (Ley 822 arts. 15, 16 and 79)."
       | _, _ => none
   | _ => []
@@ -82,7 +82,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := prizeNotes 
   ++ when (g.entity != .company && (g.disposals.any isLongListed || g.incomes.any fun i => i.kind == .interest || i.kind == .dividend || i.kind == .rent)) "additional capital income is routed into the 1.x household totals and taxed as the 1.x model taxes them (its conventions: split between adults, long-held listed shares)"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard taxOf { kind := .unlistedShares, proceeds := 100000, cost := 50000, indexBp := 11000 } == 6750

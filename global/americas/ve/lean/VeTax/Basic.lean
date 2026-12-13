@@ -50,7 +50,7 @@ def person (wage se rent ut : Int) (cargas : Int) : Person :=
   let tm := taxMilliUT netMilli cargas
   { netMilliUT := netMilli, taxMilliUT := tm, taxBs := if ut > 0 then divR .halfUp (tm * ut) 1000 else 0 }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let ut := (c.int? "veUT").getD 0
@@ -99,7 +99,7 @@ def country : Country :=
 /- Up to 774 + 166,67 U.T. the rebate cancels the tax (10 U.T. / 6 %). -/
 #guard taxMilliUT (774000 + 166666) 0 == 0
 /- Art. 59 Paragrafo Primero: single-claimant family-charge rebate is symmetric under spouse order. -/
-private def qaCouple (w0 w1 : Int) : Canon :=
+private def qaCouple (w0 w1 : Int) : HouseholdLine :=
   { id := "qa", married := true,
     adults := [{ age := 45, wages := w0 }, { age := 45, wages := w1 }],
     children := [{ age := 10 }],
@@ -110,5 +110,23 @@ private def qaCouple (w0 w1 : Int) : Canon :=
 #guard (out (qaCouple 100000 50000)).incomeTax == 4494
 #guard (out (qaCouple 50000 100000)).incomeTax == 4494
 #guard (out (qaCouple 45000 50000)).incomeTax == (out (qaCouple 50000 45000)).incomeTax
+
+/- Hand arithmetic, art. 50 Tarifa No. 1 and art. 59: net income 7 774 U.T., base 7 774 - 774 = 7 000 U.T.:
+   1 000 x 6 % = 60; 500 x 9 % = 45; 500 x 12 % = 60; 500 x 16 % = 80; 500 x 20 % = 100; 1 000 x 24 % = 240;
+   2 000 x 29 % = 580; 1 000 x 34 % = 340; total 1 505 U.T.; less 10 U.T. personal rebate = 1 495 U.T.;
+   with one descendant (cargas 1) 1 505 - 20 = 1 485 U.T. Base 2 750 U.T. (net 3 524): 60 + 45 + 60 + 80 + 250 x 20 % = 295,
+   less 10 = 285 U.T. -/
+-- provenance: statute (Decreto-Ley ISLR G.O. 6.210 Ext. 2015 arts. 50, 58, 59; hand arithmetic)
+#guard taxMilliUT 7774000 0 == 1495000
+#guard taxMilliUT 7774000 1 == 1485000
+#guard taxMilliUT 3524000 0 == 285000
+/- Hand arithmetic, art. 59 num. 2 (descendants who are minors): U.T. Bs 43, wages 7 774 x 43 = Bs 334 282, net 7 774 U.T.;
+   child aged 17 counts: 1 485 U.T. x 43 = Bs 63 855; child aged 18 does not: 1 495 x 43 = Bs 64 285. -/
+private def pinKid (age : Nat) : HouseholdLine :=
+  { id := "pk", adults := [{ age := 40, wages := 334282 }], children := [{ age := age }],
+    raw := Lean.Json.mkObj [("veUT", Lean.toJson (43 : Int))] }
+-- provenance: statute (Decreto-Ley ISLR 2015 art. 59 num. 2, descendants under majority age 18; hand arithmetic)
+#guard (out (pinKid 17)).incomeTax == 63855
+#guard (out (pinKid 18)).incomeTax == 64285
 
 end VeTax

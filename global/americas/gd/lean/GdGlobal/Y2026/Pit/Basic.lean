@@ -76,7 +76,7 @@ nonresident's nonbusiness income from ordinary assessable income; s. 8(b) requir
 a source in Grenada; s. 10(1)(a) identifies employment exercised in Grenada.
 An explicit adult.resident=false is an input fact, not a finding of source or WHT class.
 No statutory deduction, rate or nonresident withholding amount is entered here. -/
-def hasExplicitNonresidentIncome (c : Canon) : Bool :=
+def hasExplicitNonresidentIncome (c : HouseholdLine) : Bool :=
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.any fun (a, i) =>
     (a.wages > 0 || a.selfEmployment > 0) &&
@@ -93,7 +93,7 @@ s. 26(2) concerns wages of “every insured person employed by him or her”.
 Persons Abroad Regulations S.R.O. 9/1983 reg. 3 requires a Grenada business-place
 employer and ordinary Grenada residence for a continuation of employment abroad.
 Tax residence alone proves neither insurance nor exemption; the charge is uncomputed. -/
-def hasExplicitUnknownEmployedNI (c : Canon) : Bool :=
+def hasExplicitUnknownEmployedNI (c : HouseholdLine) : Bool :=
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.any fun (a, i) =>
     a.wages > 0 && !(TaxKernel.K.«resident».bool (rawAdults.getD i Lean.Json.null) true)
@@ -106,10 +106,10 @@ def personForResidence (a : Adult) (isResident : Bool) : Person :=
 person shall include the gains or profits from or by way of ... (c) rentals and royalties»; s. 34 (a): «the rental
 payable by the lessee, tenant or occupier of any property»; s. 36: expenses of producing the income are deducted.
 The household's `rentalIncome` (net rent) is assessed on the first adult, as the owner, with the other income. -/
-def rentToOwner (c : Canon) : List Adult :=
+def rentToOwner (c : HouseholdLine) : List Adult :=
   c.adults.zipIdx.map fun (a, i) => if i == 0 then { a with selfEmployment := pos a.selfEmployment + pos c.rentalIncome } else a
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   let ps := (rentToOwner c).zipIdx.map fun (a, i) =>
     -- 2026-11-30: Income Tax Act Cap. 149 s. 7(5): a non-resident's income from a source other than a business "shall not

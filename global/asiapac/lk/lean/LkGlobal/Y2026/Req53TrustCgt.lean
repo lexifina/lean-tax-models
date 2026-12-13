@@ -1,3 +1,4 @@
+import LkGlobal.ChargeIds
 import LkGlobal.Y2026.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -108,6 +109,11 @@ open TaxKernel TaxKernel.Global
 
 /-- Commencement date of IRA (Amendment) Act, No. 11 of 2026 s. 36 (certified 3 June 2026, s. 1 (2)). -/
 def commencementDate : String := "2026-06-03"
+
+/-- L057 (reviewer D16 2026-12-12): the 1.x PIT's capital-gains surtax line (`gainsInvestmentAssets10`; kernel K10
+`legacySurtaxId`, set by `legacyCharges`, the only maker of that text in this model); `aggregateGainCharges` picks it
+by this id, not by its tax text (`#guard`s in Main.lean). -/
+def gainsSurtaxId : ChargeId := legacySurtaxId "gainsInvestmentAssets10"
 
 /-- Third Schedule (f) thresholds for resident individuals / incapacitated-individual trusts (LKR). -/
 def deMinimisSingleGain : Int := 50000
@@ -323,20 +329,20 @@ def disposalCharges (g : CanonGlobal) (sched : TrustSchedule) : List Charge :=
     let baseGain := pos d.gain
     if isListedExempt d item then
       charge .pit "Capital gains tax, trust (exempt CSE-listed shares)" baseGain (fun _ => 0) (fun _ => 0)
-        (event := s!"disposal {k + 1}") (level := .central)
+        (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)
         (statute := "IRA 2017 Third Schedule (h): gain from realisation of shares quoted on an official list of a stock exchange licensed by the SEC Sri Lanka is exempt")
     else if isPrincipalResExempt sched res d item then
       charge .pit "Capital gains tax, trust (exempt principal place of residence)" baseGain (fun _ => 0) (fun _ => 0)
-        (event := s!"disposal {k + 1}") (level := .central)
+        (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)
         (statute := "IRA 2017 s. 57 (1) (a)/(b), Third Schedule (g): principal place of residence owned >= 3 years and lived in >= 2 years is exempt")
     else if isDeMinimisExempt sched res baseGain annualTotal then
       charge .pit "Capital gains tax, trust (Third Schedule (f) de minimis exempt)" baseGain (fun _ => 0) (fun _ => 0)
-        (event := s!"disposal {k + 1}") (level := .central)
+        (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)
         (statute := "IRA 2017 s. 57 (1) (a)/(b), Third Schedule (f): resident individual gain <= Rs 50,000 and annual total <= Rs 600,000 is exempt")
     else
       let r := rateBp sched dt
       charge .pit (chargeName sched r) d.gain pos (fun b => divR .down (r * b) BP)
-        (event := s!"disposal {k + 1}") (level := .central)
+        (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central)
         (statute := statuteCite sched dt)
 
 /-- Compute aggregate trust CGT charge (from `trustCgt.gain`, `adults[].capitalGains`, or `household.capitalGains`). -/
@@ -379,13 +385,13 @@ def aggregateGainCharges (g : CanonGlobal) (sched : TrustSchedule) (prev : List 
   -- credit that amount so total 1100 tax equals the exact trust schedule figure without double-counting.
   let alreadyBooked :=
     if fromHouseholdField then
-      isum ((prev.filter fun c => c.tax == "gainsInvestmentAssets10").map (·.due))
+      isum ((prev.filter fun c => c.isId gainsSurtaxId).map (·.due))
     else 0
   let grossTax := divR .down (r * relieved) BP
   let useRefundable := alreadyBooked > grossTax
   [charge .pit name gain (fun _ => relieved) (fun b => divR .down (r * b) BP)
     (credit := alreadyBooked) (refundable := useRefundable)
-    (event := "trustCapitalGains") (level := .central) (statute := cite)]
+    (event := "trustCapitalGains") (level := .central) (statute := cite) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)]
 
 /-- Optional trust ordinary taxable income charge under First Schedule para 3 (1) (d) (30 %). -/
 def ordinaryIncomeCharges (g : CanonGlobal) (sched : TrustSchedule) : List Charge :=
@@ -520,3 +526,15 @@ private def mkDeMinimis (tp : String) : CanonGlobal :=
 #guard (family.run [] (mkDeMinimis "trust") []).map (·.due) == [15000]
 
 end LkGlobal.Y2026.Req53TrustCgt
+
+-- B6 statute tests: begin (rupees; expected values from the anchored limits (LkGlobal/Anchors.lean) and the quoted provision; not the model's output)
+/- Inland Revenue Act Third Schedule (f): a resident individual's gain on an investment asset is exempt when the single
+   gain is at most Rs 50 000 and the year's total of such gains at most Rs 600 000 (bare trust for an individual).
+   (50 000, 600 000) exempt; (50 001, 600 000) not; (50 000, 600 001) not; non-resident not; entity trust (para 3 (2)) not. -/
+-- provenance: statute (IRA Third Schedule (f) Rs 50 000 / Rs 600 000, via anchors anchor_LkGlobal_Y2026_Req53TrustCgt_deMinimisSingleGain / _deMinimisAnnualTotal)
+#guard LkGlobal.Y2026.Req53TrustCgt.isDeMinimisExempt .bareIndividual true 50000 600000 == true
+#guard LkGlobal.Y2026.Req53TrustCgt.isDeMinimisExempt .bareIndividual true 50001 600000 == false
+#guard LkGlobal.Y2026.Req53TrustCgt.isDeMinimisExempt .bareIndividual true 50000 600001 == false
+#guard LkGlobal.Y2026.Req53TrustCgt.isDeMinimisExempt .bareIndividual false 50000 600000 == false
+#guard LkGlobal.Y2026.Req53TrustCgt.isDeMinimisExempt .para3_2 true 50000 600000 == false
+-- B6 statute tests: end

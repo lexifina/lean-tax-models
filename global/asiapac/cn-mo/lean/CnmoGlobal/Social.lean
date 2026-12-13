@@ -89,4 +89,32 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ipTaxFor true 565784 == 15329
 #guard ipTaxFor true 1200000 == 54908
 
+/- Lei n.º 2/78/M art. 7.º n.º 1 (DSAJ consolidated text, fetched 13 Dec 2026): «Até 20 000,00 patacas 7% De 20 001,00
+a 40 000,00 patacas 8% De 40 001,00 a 80 000,00 patacas 9% De 80 001,00 a 160 000,00 patacas 10% De 160 001,00 a
+280 000,00 patacas 11% Acima de 280 000,00 patacas 12%»; art. 4.º al. o) 25 %; Lei n.º 13/2025 art. 18.º n.º 2
+"$144 000,00", n.º 5 "$198 000,00" (over 65); n.º 1 30 % reduction; art. 8.º n.º 2 rounded up to the pataca (O9).
+- 200,001: taxable 150,000.75; excess 6,000.75 x 7 % = 420.0525; x 70 % = 294.03675 -> 295
+- 245,024: taxable 183,768; 1,400 + 19,768 x 8 % = 2,981.44; x 70 % = 2,087.008 -> 2,088
+- 245,354: taxable 184,015.50; 1,400 + 1,600 + 15.50 x 9 % = 3,001.395; x 70 % = 2,100.9765 -> 2,101
+- 245,397: taxable 184,047.75; 1,400 + 1,600 + 47.75 x 9 % = 3,004.2975; x 70 % = 2,103.00825 -> 2,104
+- 298,667: taxable 224,000.25; 1,400 + 1,600 + 3,600 + 0.25 x 10 % = 6,600.025; x 70 % = 4,620.0175 -> 4,621
+- 405,368: taxable 304,026; 14,600 + 26 x 11 % = 14,602.86; x 70 % = 10,222.002 -> 10,223
+- 565,349: taxable 424,011.75; 27,800 + 11.75 x 12 % = 27,801.41; x 70 % = 19,460.987 -> 19,461
+- 565,381: taxable 424,035.75; 27,800 + 35.75 x 12 % = 27,804.29; x 70 % = 19,463.003 -> 19,464
+- over 65, 264,001: taxable 198,000.75; excess 0.75 x 7 % = 0.0525; x 70 % = 0.03675 -> 1
+- 286,313: taxable 214,734.75; 1,400 + 1,600 + 30,734.75 x 9 % = 5,766.1275; x 70 % = 4,036.28925 -> 4,037;
+  over 65: 16,734.75 x 7 % = 1,171.4325; x 70 % = 820.00275 -> 821 ("com mais de 65 anos": age 66 yes, 65 no) -/
+-- provenance: statute (Lei n.º 2/78/M art. 7.º n.º 1 and art. 8.º n.º 2; Lei n.º 13/2025 art. 18.º n.ºs 1, 2, 5)
+#guard ipTaxFor false 200001 == 295
+#guard ipTaxFor false 245024 == 2088
+#guard ipTaxFor false 245354 == 2101
+#guard ipTaxFor false 245397 == 2104
+#guard ipTaxFor false 298667 == 4621
+#guard ipTaxFor false 405368 == 10223
+#guard ipTaxFor false 565349 == 19461
+#guard ipTaxFor false 565381 == 19464
+#guard ipTaxFor true 264001 == 1
+#guard (ipF.run [] { id := "t", household := { id := "t", adults := [{ age := 66, wages := 286313 }] } } []).map (·.due) == [821]
+#guard (ipF.run [] { id := "t", household := { id := "t", adults := [{ age := 65, wages := 286313 }] } } []).map (·.due) == [4037]
+
 end CnmoGlobal.Social

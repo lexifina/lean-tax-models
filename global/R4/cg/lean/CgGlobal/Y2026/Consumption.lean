@@ -33,4 +33,21 @@ def consumptionNotes26 (g : CanonGlobal) : List String :=
 #guard (R4.exciseCharges accises26 [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }]).map (·.due) == [1682]
 #guard accises26.length == CgGlobal.accises.length
 
+/- Exact-value pins of the 2026 excise rates (O8b). Source: law/cg_lf2026_loi42-2025_jo-es3-2026_20261126.txt
+(sha256 prefix 73c97ffedfd8381a) l.11516-11546, Loi n° 42-2025 (LF 2026), new art. 8 1): "b) boissons sucrées,
+boissons énergisantes, soda ... 10%"; "c) boissons alcoolisées ... 25%"; "e) tabac, pipe et accessoires 30%".
+In force 1 Jan 2026. Paid 1 234 567 (hand): net of VAT 1 234 567 * 10000 / 11890 = 1 038 323 (floor);
+beer 1 038 323 / 1,25 = 830 658, 25 % = 207 664; sugary 1 038 323 / 1,10 = 943 930, 10 % = 94 393;
+cigarettes 1 038 323 / 1,30 = 798 710, 30 % = 239 613. -/
+-- provenance: statute (LF 2026 new art. 8 1) c) boissons alcoolisées 25 %)
+#guard (R4.exciseCharges accises26 [{ good := .beer, amount := 1234567, quantity := 1000, abvBp := 500 }]).map (·.due) == [207664]
+-- provenance: statute (LF 2026 new art. 8 1) c) boissons alcoolisées 25 %: wine)
+#guard (R4.exciseCharges accises26 [{ good := .wine, amount := 1234567, quantity := 1000, abvBp := 1200 }]).map (·.due) == [207664]
+-- provenance: statute (LF 2026 new art. 8 1) c) boissons alcoolisées 25 %: spirits)
+#guard (R4.exciseCharges accises26 [{ good := .spirits, amount := 1234567, quantity := 1000, abvBp := 4000 }]).map (·.due) == [207664]
+-- provenance: statute (LF 2026 new art. 8 1) b) boissons sucrées 10 %)
+#guard (R4.exciseCharges accises26 [{ good := .nonAlcoholic, amount := 1234567, quantity := 1000 }]).map (·.due) == [94393]
+-- provenance: statute (LF 2026 new art. 8 1) e) tabac 30 %)
+#guard (R4.exciseCharges accises26 [{ good := .cigarettes, amount := 1234567, quantity := 1000 }]).map (·.due) == [239613]
+
 end CgGlobal.Y2026

@@ -12,11 +12,12 @@ event of 2026 (grade B). Preferential rates as in 2025. -/
 namespace LkGlobal.Y2026
 open TaxKernel TaxKernel.Global LkGlobal.Customs
 
-def idb26 : List (String × Int) :=
+def idb26 : List (HsCode × Int) :=
   [("27101290", 3000), ("27101930", 3000), ("27101990", 3000), ("30049015", 1000), ("30049019", 1000)]
 
-def rate26 (hs : String) : Option Int :=
-  if hs.startsWith "870323" && hs != "87032310" && hs != "87032320" then some 3000 else (idb26.find? (·.1 == hs)).map (·.2)
+def rate26 (hs : HsCode) : Option Int :=
+  if (HsCode.ofText "870323").covers hs && !(hs == HsCode.ofText "87032310") && !(hs == HsCode.ofText "87032320") then some 3000
+  else (idb26.find? (·.1 == hs)).map (·.2)
 
 def tariff26 : TariffRule :=
   { tariff with
@@ -47,15 +48,15 @@ def customs26base : Family := customsFamily [tariff26] "5123 customs import duty
 def customs26 : Family := { customs26base with run := fun a g p => customs26base.run a (relieved g) p }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (tariff26.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 3000
-#guard (tariff.lines.find? (·.hs == "27101290")).map (·.adValoremBp) == some 2000
-#guard (tariff26.lines.find? (·.hs == "30049015")).map (·.adValoremBp) == some 1000
-#guard (tariff.lines.find? (·.hs == "30049015")).map (·.adValoremBp) == some 1500
-#guard (tariff26.lines.find? (·.hs == "87032352")).map (·.adValoremBp) == some 3000
-#guard (tariff.lines.find? (·.hs == "87032352")).map (·.adValoremBp) == some 2000
+#guard (tariff26.lines.find? (·.hs == HsCode.ofText "27101290")).map (·.adValoremBp) == some 3000
+#guard (tariff.lines.find? (·.hs == HsCode.ofText "27101290")).map (·.adValoremBp) == some 2000
+#guard (tariff26.lines.find? (·.hs == HsCode.ofText "30049015")).map (·.adValoremBp) == some 1000
+#guard (tariff.lines.find? (·.hs == HsCode.ofText "30049015")).map (·.adValoremBp) == some 1500
+#guard (tariff26.lines.find? (·.hs == HsCode.ofText "87032352")).map (·.adValoremBp) == some 3000
+#guard (tariff.lines.find? (·.hs == HsCode.ofText "87032352")).map (·.adValoremBp) == some 2000
 -- unchanged lines keep their 2025 rate (0901.21 20 %), and exactly 19 lines change
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (tariff26.lines.find? (·.hs == "090121")).map (·.adValoremBp) == some 2000
+#guard (tariff26.lines.find? (·.hs == HsCode.ofText "090121")).map (·.adValoremBp) == some 2000
 #guard ((tariff.lines.zip tariff26.lines).filter (fun (a, b) => a.adValoremBp != b.adValoremBp)).length == 19
 
 end LkGlobal.Y2026

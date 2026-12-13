@@ -1,6 +1,7 @@
 import NaGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NaGlobal.FamilyIds
 
 /-!
 # Namibia 2026: additional corporate deduction for intern training costs — Income Tax Act 24 of 1981 s. 17E (inserted by s. 2 of Act 4 of 2024)
@@ -153,14 +154,14 @@ def note (g : CanonGlobal) (a : Int) : String :=
     s!"; ITA s. 17E (Act 4 of 2024): internship allowance {a} under purposive reading of (A/B) x C - C with A = 50 % and B = corporate tax rate per cent (C capped at N$50 000, prorated by months, max 36 months); enacted text defines A as 50 % of C (use formulaMode='literal' for enacted quadratic formula)"
 
 /-- The 2026 corporate family (`1200 Normal tax on companies`) incorporating ITA s. 17E internship allowance. -/
-def family : Family :=
+def family : Family := Family.withFamilyId (
   { name := NaGlobal.corporate.name, covers := NaGlobal.corporate.covers,
     run := fun a g p =>
       let x := allowance g
       if x == 0 then NaGlobal.corporate.run a g p else
       let g' := { g with company := { g.company with exemptIncome := g.company.exemptIncome + x } }
       (NaGlobal.corporate.run a g' p).map fun ch =>
-        if ch.tax == NaGlobal.citR.name then { ch with statute := ch.statute ++ note g x } else ch }
+        if ch.tax == NaGlobal.citR.name then { ch with statute := ch.statute ++ note g x } else ch }) NaGlobal.FamilyIds.fam1200NormalTaxOnCompanies
 
 /-- Diagnostic notes emitted only when intern inputs (`naInterns` or `naIntern17E`) are supplied on a company. -/
 def unsupported (g : CanonGlobal) : List String :=

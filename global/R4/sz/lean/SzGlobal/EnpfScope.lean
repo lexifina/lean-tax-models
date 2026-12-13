@@ -5,21 +5,21 @@ import TaxKernel.KeyRead
 namespace SzGlobal.EnpfScope
 open Lean TaxKernel TaxKernel.Global
 
-def covered (household : Canon) : Bool := household.bool? "w5Contrib" != some false
+def covered (household : HouseholdLine) : Bool := household.bool? "w5Contrib" != some false
 
-def nonCitizen (household : Canon) (index : Nat) : Bool :=
+def nonCitizen (household : HouseholdLine) (index : Nat) : Bool :=
   let record := (TaxKernel.K.«adults».arr household.raw).toList.getD index Json.null
   jsonBool? record "national" == some false
 
-def hasIneligibleWages (household : Canon) : Bool :=
+def hasIneligibleWages (household : HouseholdLine) : Bool :=
   household.adults.zipIdx.any fun (adult, index) => adult.wages > 0 && nonCitizen household index
 
-def employerHousehold (household : Canon) : Canon :=
+def employerHousehold (household : HouseholdLine) : HouseholdLine :=
   { household with adults := household.adults.zipIdx.map fun (adult, index) =>
       if nonCitizen household index then { adult with wages := 0 } else adult }
 
-def pitWithEligibility (pit : List String → Canon → Json) (annual monthly : Int → Int)
-    (args : List String) (household : Canon) : Json :=
+def pitWithEligibility (pit : List String → HouseholdLine → Json) (annual monthly : Int → Int)
+    (args : List String) (household : HouseholdLine) : Json :=
   if !covered household || !hasIneligibleWages household then pit args household else
     let fund := if household.bool? "szEnpfAnnualCap" == some true then annual else monthly
     let deductions := household.adults.zipIdx.map fun (adult, index) =>
@@ -42,7 +42,7 @@ private def companyNotes (entity : CanonGlobal) : List String :=
   else []
 
 def withEligibility (family : Family) : Family :=
-  if family.name != SzGlobal.enpf.name && family.name != SzGlobal.Y2026.Social.enpf26.name then family else
+  if !family.isFamily SzGlobal.enpf && !family.isFamily SzGlobal.Y2026.Social.enpf26 then family else
     { family with run := fun args entity previous =>
         if missingCompanyHeadcount entity then []
         else if entity.entity != .household then family.run args entity previous
@@ -61,6 +61,6 @@ def dated (model : DatedModel) : DatedModel :=
   { model with
     base := scope SzTax.enpf.amount SzTax.enpfMonthly model.base
     years := model.years.map fun year =>
-      if year.year == "2026" then scope SzTax26.enpf.amount SzTax26.enpfMonthly year else year }
+      if (toString year.year) == "2026" then scope SzTax26.enpf.amount SzTax26.enpfMonthly year else year }
 
 end SzGlobal.EnpfScope

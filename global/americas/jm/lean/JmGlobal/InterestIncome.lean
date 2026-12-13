@@ -66,7 +66,7 @@ def ordinaryPayer (j : Json) : Bool :=
   -- «discounts, interests» included. Foreign tax paid is relieved by the cross-border layer, not here.
   !TaxKernel.K.«exempt».bool j
 
-def eligible (c : Canon) : Bool :=
+def eligible (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && 1 <= c.adults.length && c.adults.length <= 2 &&
   -- 2 Dec 2026:
   -- Income Tax Act s. 5(1)(a)(i), (b)(i), (b)(ii): "rents, royalties, premiums and any other profits arising from
@@ -85,13 +85,13 @@ def eligible (c : Canon) : Bool :=
   (TaxKernel.K.«adults».arr c.raw).all (fun a => !explicitlyFalse a "taxResident") &&
   (c.interest == 0 || ordinaryPayer ((c.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name))
 
-def aggregateFor (c : Canon) (i : Nat) : Int :=
+def aggregateFor (c : HouseholdLine) (i : Nat) : Int :=
   if c.adults.length == 2 then
     if i == 0 then half1 (c.interest + c.rentalIncome) else half2 (c.interest + c.rentalIncome)
   else if i == 0 then c.interest + c.rentalIncome else 0
 
 /-- Annual income tax and statutory income, with ordinary interest per person. -/
-def annual (c : Canon) (extra : List (Nat × Int)) : Int × Int :=
+def annual (c : HouseholdLine) (extra : List (Nat × Int)) : Int × Int :=
   let c := NisDeduction.adjusted c
   (c.adults.zipIdx.map fun (a, i) =>
     let interest := aggregateFor c i + isum ((extra.filter (fun (p : Nat × Int) => p.1 == i)).map (fun (p : Nat × Int) => p.2))
@@ -104,19 +104,19 @@ def annual (c : Canon) (extra : List (Nat × Int)) : Int × Int :=
 def cleanUnsupported (ss : List String) : List String :=
   ss.filter (· != "interest, dividends, rents and gains not modelled")
 
-def jsonAnnual (j : Json) (c : Canon) : Json :=
+def jsonAnnual (j : Json) (c : HouseholdLine) : Json :=
   let a := annual c []
   let j := j.setObjVal! TaxKernel.K.«incomeTax».name (toJson a.1)
   let j := j.setObjVal! TaxKernel.K.«detail».name ((j.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«taxableIncome».name (toJson a.2))
   j.setObjVal! TaxKernel.K.«unsupported».name (Json.arr ((TaxKernel.K.«unsupported».arr j).filter (fun s => s != Json.str "interest, dividends, rents and gains not modelled")))
 
-def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def routed (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   match g.raw.getObjVal? TaxKernel.K.«incomePayers».name with
   | .ok p => { c with raw := c.raw.setObjVal! TaxKernel.K.«incomePayers».name p }
   | _ => c
 
-def recordsEligible (c : Canon) (g : CanonGlobal) : Bool :=
+def recordsEligible (c : HouseholdLine) (g : CanonGlobal) : Bool :=
   g.entity != .company && eligible c && g.incomes.all (fun i => i.kind == .interest) &&
   (g.incomes.zipIdx).all (fun (i, n) => i.amount >= 0 && i.person < c.adults.length &&
     !i.foreign && i.withheld == 0 && ordinaryPayer ((TaxKernel.K.«incomes».arr g.raw)[n]!))
@@ -150,7 +150,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
-def legacyCompute (args : List String) (c : Canon) : Out :=
+def legacyCompute (args : List String) (c : HouseholdLine) : Out :=
   if c.interest <= 0 || !eligible c then AgeExemption.legacyCompute args c else
   let out := (if c.year == 2026 then JmTax26.country else JmTax.country).computeWith args (NisDeduction.adjusted c)
   let a := annual c []

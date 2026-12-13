@@ -1,5 +1,6 @@
 import NlGlobal.Property
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-!
 # NL 2026: overdrachtsbelasting (4400) (builder 2, y2026 S3)
@@ -31,7 +32,7 @@ def starterPurchases (g : CanonGlobal) : List Purchase :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4400 transfer duties", covers := [.transactions],
+  [{ name := "4400 transfer duties", id := some NlGlobal.FamilyIds.fam4400TransferDuties, covers := [.transactions],
      run := fun args g prev =>
        d0_26.charges (starterPurchases g) "WBR art. 14 lid 2 (8 %, 2026 text), lid 3 (2 % own dwelling); art. 15 lid 1 onderdeel p (starters aged 18-34, ≤ € 555.000, 2026 text)"
        ++ d1.charges g.purchases "WBR art. 14 lid 1 (10,4 %; 2026 text unchanged)" }]

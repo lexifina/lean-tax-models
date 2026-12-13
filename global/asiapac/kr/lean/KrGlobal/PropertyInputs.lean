@@ -1,3 +1,4 @@
+import KrGlobal.Place
 import KrGlobal.Property
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
@@ -36,7 +37,7 @@ def records (g : CanonGlobal) : List (Asset × Json) :=
   g.assets.zip ((TaxKernel.K.«assets».arr g.raw).toList)
 
 def aggregateLand (p : Asset × Json) : Bool :=
-  p.1.kind == .land && !p.1.region.isEmpty && TaxKernel.K.«krLandAggregate».bool p.2
+  p.1.kind == .land && KrGlobal.KrPlace.ofText p.1.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krLandAggregate».bool p.2
 
 def landBase (a : Asset) : Int := divR .down (pos a.statutoryValue * 70) 100
 
@@ -48,7 +49,7 @@ def landCharges (g : CanonGlobal) : List Charge := Id.run do
     let owner := (a.person, a.region)
     if !seen.contains owner then
       seen := owner :: seen
-      let base := isum ((lands.filter fun p => p.1.person == a.person && p.1.region == a.region).map fun p => landBase p.1)
+      let base := isum ((lands.filter fun p => p.1.person == a.person && KrGlobal.KrPlace.ofText p.1.region == KrGlobal.KrPlace.ofText a.region).map fun p => landBase p.1)
       let due := (Schedule.ofList [(0, 20), (50000000, 30), (100000000, 50)]).tax {} base
       let ev := s!"land owner {a.person + 1}, {a.region}"
       result := result ++
@@ -67,7 +68,7 @@ def urbanBase (g : CanonGlobal) (a : Asset) : Int :=
   else landBase a
 
 def urbanEligible (p : Asset × Json) : Bool :=
-  p.1.kind.isRealEstate && !p.1.region.isEmpty && TaxKernel.K.«krUrbanTaxable».bool p.2
+  p.1.kind.isRealEstate && KrGlobal.KrPlace.ofText p.1.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krUrbanTaxable».bool p.2
     && 0 < TaxKernel.K.«krUrbanRateBp».int p.2 && TaxKernel.K.«krUrbanRateBp».int p.2 ≤ 23
 
 def urbanCharges (g : CanonGlobal) : List Charge :=
@@ -86,7 +87,7 @@ def fireBase (g : CanonGlobal) (p : Asset × Json) : Int :=
 
 def fireCharges (g : CanonGlobal) : List Charge :=
   ((records g).zipIdx.filter fun (p, _) =>
-    !p.1.region.isEmpty && TaxKernel.K.«krFireTaxable».bool p.2 && 0 < fireBase g p &&
+    KrGlobal.KrPlace.ofText p.1.region != KrGlobal.KrPlace.unstated && TaxKernel.K.«krFireTaxable».bool p.2 && 0 < fireBase g p &&
       [1, 2, 3].contains (TaxKernel.K.«krFireMultiplier».int p.2)).map fun (p, i) =>
     charge .propertyRecurrent "지역자원시설세 (소방분)" (fireBase g p) id
       (fun b => (Schedule.ofList [(0, 4), (6000000, 5), (13000000, 6), (26000000, 8),

@@ -1,6 +1,7 @@
 import FrGlobal.Social
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.FamilyIds
 
 /-!
 # FR 2026: employer social contributions (2200) and payroll taxes (3000) (y2026 S3, builder 2)
@@ -292,7 +293,7 @@ def microSocialF26 : Family :=
         (statute := if acre then microAcrePeriodStatute g.year else "CSSL613-7,D613-4version2026-01-01(decret2025-943):12.3/21.2/25.6/23.2%; ordinary metropolitan micro-social, noACRE; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate")] }
 
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some FrGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.payroll, .sscEmployer],
      run := fun args g prev => householdCharges26 g ++ companyCharges26 g ++ salaryF26.run args g prev }]
 
 set_option linter.unusedVariables false in
@@ -333,3 +334,208 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard chomage26 500000 == 7689 && t2_26 500000 == (384480 - 48060) * 1457 / 10000
 
 end FrGlobal.Y2026.Social
+
+-- B6 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored rates (FrGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B6Social
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- CSS L. 613-7, D. 613-4 (décret 2025-943, 2026): micro-social 12,3 % (sales), 21,2 % (BIC services), 25,6 % (BNC),
+   23,2 % (BNC CIPAV) of turnover. Turnover 50 000: 6 150; 10 600; 12 800; 11 600. -/
+-- provenance: statute (CSS D. 613-4 (2026), via anchor anchor_FrGlobal_Y2026_Social_microSocialRate26)
+#guard (FrGlobal.Y2026.Social.microSocialF26.run [] (b6g "{\"id\":\"f\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frMicroEligible\":true,\"frMicroActivity\":\"sales\",\"frMicroTurnover\":50000}") []).map (·.due) == [6150]
+#guard (FrGlobal.Y2026.Social.microSocialF26.run [] (b6g "{\"id\":\"f\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frMicroEligible\":true,\"frMicroActivity\":\"bic_services\",\"frMicroTurnover\":50000}") []).map (·.due) == [10600]
+#guard (FrGlobal.Y2026.Social.microSocialF26.run [] (b6g "{\"id\":\"f\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frMicroEligible\":true,\"frMicroActivity\":\"bnc_general\",\"frMicroTurnover\":50000}") []).map (·.due) == [12800]
+#guard (FrGlobal.Y2026.Social.microSocialF26.run [] (b6g "{\"id\":\"f\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frMicroEligible\":true,\"frMicroActivity\":\"bnc_cipav\",\"frMicroTurnover\":50000}") []).map (·.due) == [11600]
+/- CGI art. 231 (2026 bands): 4,25 % of pay; +4,25 % on the part between 9 229 and 18 423 a salaried person; +9,35 % above;
+   art. 1679: nothing to 1 200, décote of three quarters of (2 040 - tax) to 2 040. One employee:
+   pay 100 000: 4 250 + 390,745 (391) + 7 627,4495 (7 627) = 12 268; pay 20 000: 850 + 391 + 147,4495 (147) = 1 388,
+   less 3/4 x 652 = 489: 899; pay 10 000: 425 + 32,77 (33) = 458: nothing due. -/
+-- provenance: statute (CGI art. 231, 1679, via anchor anchor_FrGlobal_Y2026_Social_salaryTax26)
+#guard (FrGlobal.Y2026.Social.salaryF26.run [] { id := "f", year := 2026, entity := .company, household := default, company := { payroll := 100000, employees := 1, flags := ["salaryTaxFullyLiable"] } } []).map (·.due) == [12268]
+#guard (FrGlobal.Y2026.Social.salaryF26.run [] { id := "f", year := 2026, entity := .company, household := default, company := { payroll := 20000, employees := 1, flags := ["salaryTaxFullyLiable"] } } []).map (·.due) == [899]
+#guard (FrGlobal.Y2026.Social.salaryF26.run [] { id := "f", year := 2026, entity := .company, household := default, company := { payroll := 10000, employees := 1, flags := ["salaryTaxFullyLiable"] } } []).map (·.due) == [0]
+end B6Social
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored rates (FrGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Employer
+private def b7fnal (n w : Int) : Option Int :=
+  ((FrGlobal.Y2026.Social.sized26 n).find? (fun e => e.1 == "FNAL (contribution au Fonds national d'aide au logement)")).map (fun e => e.2.1 w)
+/- CCH art. L. 813-5: FNAL 0,1 % of pay within the plafond (PASS 2026 48 060 euros) under 50 employees, 0,5 % of all pay
+   from 50: 10 employees, pay 30 000 -> 30; pay 100 000 -> 0,1 % x 48 060 = 48,06 -> 48; 50 employees, pay 100 000 -> 500. -/
+-- provenance: statute (CCH art. L. 813-5, via anchor anchor_FrGlobal_Y2026_Social_fnal26)
+#guard ([(10, 30000), (10, 100000), (50, 100000)].map fun ((n, w) : Int × Int) => ((FrGlobal.Y2026.Social.sized26 n).find? (fun e => e.1 == "FNAL (contribution au Fonds national d'aide au logement)")).map (fun e => e.2.1 w)) == [some 30, some 48, some 500]
+/- Employer rates 2026 with CSS L. 133-10 rounding to the nearest euro (0,50 up) on the declared annual total: assurance
+   maladie 13 % (D. 242-3), allocations familiales 5,25 % (D. 241-3-1), CSA 0,3 % (L. 137-40), vieillesse plafonnée 8,55 %
+   within the PASS, déplafonnée 2,11 %. One employee on 30 000: 3 900, 1 575, 90; on 100 000: 4 109,13 -> 4 109 and
+   2 110. Two employees on 60 001 together: 13 % = 7 800,13 -> 7 800. -/
+-- provenance: statute (CSS L. 133-10, D. 242-3, D. 241-3-1, L. 137-40, via anchor anchor_FrGlobal_Y2026_Social_socialNumerator26)
+#guard [FrGlobal.Y2026.Social.socialDeclaration26 "Assurance maladie, maternité, invalidité, décès (part patronale)" 1 30000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Allocations familiales (part patronale)" 1 30000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Contribution solidarité autonomie" 1 30000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Assurance vieillesse plafonnée (part patronale)" 1 100000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Assurance vieillesse déplafonnée (part patronale)" 1 100000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Assurance maladie, maternité, invalidité, décès (part patronale)" 2 60001 0] == [3900, 1575, 90, 4109, 2110, 7800]
+end B7Employer
+-- B7 statute tests: end
+
+-- O2C statute pins: begin (euros, 2026; expected values worked by hand from the quoted provisions, Decimal arithmetic half-up; not the model's output)
+section O2CSocialPins
+private def o2g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def o2rgdu (adult : String) : List Int :=
+  ((FrGlobal.Y2026.Social.householdCharges26 (o2g s!"\{\"id\":\"p\",\"year\":2026,\"household\":\{\"adults\":[{adult}]}}")).filter
+    (fun c => c.tax == "Réduction générale dégressive unique des cotisations patronales (RGDU)")).map (·.due)
+/- CSS D. 241-7 II-III (2026, LEGIARTI000055077174): coefficient « Tmin + (Tdelta × [(1/2) × (3 × SMIC calculé pour un an /
+   rémunération annuelle brute − 1)]^P) », Tmin 0,0200, Tdelta « 0,3781 » (« 0,3821 » for CCH L. 813-5 2° employers),
+   P 1,75, « arrondi à la quatrième décimale »; SMIC an = 1 820 × 12,02 = 21 876,40. CSS L. 133-10: nearest euro.
+   Pay 25 001: u = (65 629,20 / 25 001 − 1)/2 = 0,81253..., u^1,75 = 0,69515...; 0,02 + 0,3781 u^1,75 = 0,28284 -> 0,2829,
+   × 25 001 = 7 072,78 -> 7 073; Tdelta 0,3821: 0,28562 -> 0,2857 -> 7 142,79 -> 7 143.
+   Pay 25 720 (Tdelta 0,3781): coefficient 0,2625, × 25 720 = 6 751,5 -> 6 752 (half up). -/
+-- provenance: statute (CSS D. 241-7 II-III 2026, L. 241-13 III, L. 133-10; law/legi/css_D241-7_LEGIARTI000055077174.txt)
+#guard [FrGlobal.Y2026.Social.rgduCoef 3781 25001, FrGlobal.Y2026.Social.rgdu 3781 25001,
+  FrGlobal.Y2026.Social.rgduCoef 3821 25001, FrGlobal.Y2026.Social.rgdu 3821 25001,
+  FrGlobal.Y2026.Social.rgduCoef 3781 25720, FrGlobal.Y2026.Social.rgdu 3781 25720] == [2829, 7073, 2857, 7143, 2625, 6752]
+/- CSS D. 241-7 III: Tdelta by headcount (L. 130-1: 50 or more -> 0,3821): sized26 at 49 and 50 employees, pay 25 001:
+   −7 073 and −7 143 (above). -/
+-- provenance: statute (CSS D. 241-7 III 2026)
+#guard [49, 50].map (fun (n : Int) => ((FrGlobal.Y2026.Social.sized26 n).find? (fun e => e.1 == "Réduction générale dégressive unique des cotisations patronales (RGDU)")).map (fun e => e.2.1 25001)) == [some (-7073), some (-7143)]
+/- CSS D. 241-7 IV (2026): SMIC « corrigé à proportion de la durée de travail ... rapportée à celle correspondant à la
+   durée légale »; CT L. 3121-27: 35 h. 28 h: SMIC 17 501,12; pay 25 001: u = (52 503,36/25 001 − 1)/2 = 0,55001...,
+   0,02 + 0,3781 u^1,75 = 0,15276 -> 0,1528 -> 3 820,15 -> 3 820; Tdelta 0,3821: 0,1542 -> 3 855,15 -> 3 855.
+   Pay 20 954 at 28 h: coefficient 0,2500 -> 5 238,5 -> 5 239 (half up).
+   28,1 h (SMIC 17 563,62): pay 25 006: 0,1543 -> 3 858,43 -> 3 858; Tdelta 0,3821: 0,1557 -> 3 893,43 -> 3 893;
+   pay 20 725: 0,2600 -> 5 388,5 -> 5 389. -/
+-- provenance: statute (CSS D. 241-7 IV 2026; Code du travail L. 3121-27)
+#guard [FrGlobal.Y2026.Social.rgduCoefPartTime 3781 25001 28, FrGlobal.Y2026.Social.rgduPartTime 3781 25001 28,
+  FrGlobal.Y2026.Social.rgduPartTime 3821 25001 28, FrGlobal.Y2026.Social.rgduPartTime 3781 20954 28,
+  FrGlobal.Y2026.Social.rgduCoefPartTimeRatio 3781 25006 281 10, FrGlobal.Y2026.Social.rgduPartTimeRatio 3781 25006 281 10,
+  FrGlobal.Y2026.Social.rgduPartTimeRatio 3821 25006 281 10, FrGlobal.Y2026.Social.rgduPartTimeRatio 3781 20725 281 10] ==
+  [1528, 3820, 3855, 5239, 1543, 3858, 3893, 5389]
+/- Household lines, CSS D. 241-7 III-IV: 28 h at 49 / 50 employees (pay 25 001): −3 820 / −3 855; 28,1 h at 49 / 50 employees
+   (pay 25 006): −3 858 / −3 893; 35,5 h (above the legal duration: D. 241-7 IV corrects only a duration below it): the
+   full-time −7 073; a services employer with 50 employees at 35 h (CCH L. 813-5 2°, Tdelta 0,3821): −7 143. -/
+-- provenance: statute (CSS D. 241-7 III-IV 2026; CCH L. 813-5)
+#guard [o2rgdu "{\"age\":40,\"wages\":25001,\"hoursPerWeek\":28,\"employerEmployees\":49}",
+  o2rgdu "{\"age\":40,\"wages\":25001,\"hoursPerWeek\":28,\"employerEmployees\":50}",
+  o2rgdu "{\"age\":40,\"wages\":25006,\"hoursPerWeek\":28.1,\"employerEmployees\":49}",
+  o2rgdu "{\"age\":40,\"wages\":25006,\"hoursPerWeek\":28.1,\"employerEmployees\":50}",
+  o2rgdu "{\"age\":40,\"wages\":25001,\"hoursPerWeek\":35.5,\"employerEmployees\":10}",
+  o2rgdu "{\"age\":40,\"wages\":25001,\"employerEmployees\":60,\"employerSector\":\"services\"}"] ==
+  [[-3820], [-3855], [-3858], [-3893], [-7073], [-7143]]
+/- AT/MP at the declared national average 2,08 % (arrêté du 30 décembre 2025, art. 2; text not held, Légifrance 403):
+   100 000 -> 2 080. -/
+-- provenance: independent (declared convention stated in the model; arrêté text not held, anchor entry no_text)
+#guard FrGlobal.Y2026.Social.frAtmp26 100000 == 2080
+/- CT L. 6331-1 (fewer than eleven employees 0,55 %) / L. 6331-3 (1 %): pay 100 000 at 10 and 11 employees: 550, 1 000. -/
+-- provenance: statute (Code du travail L. 6331-1, L. 6331-3)
+#guard [10, 11].map (fun (n : Int) => ((FrGlobal.Y2026.Social.sized26 n).find? (fun e => e.1 == "Contribution à la formation professionnelle")).map (fun e => e.2.1 100000)) == [some 550, some 1000]
+/- CLEISS 2026 (exchange/law/FR/adj42_cleiss_2026.html): chômage 4 %, AGS 0,25 % within 4 PASS (192 240), T1 4,72 % + CEG
+   1,29 % = 6,01 % within one PASS (48 060). Pay 250 000: chômage 7 689,6 (7 689 truncated; 7 690 declared, L. 133-10),
+   AGS 480,6 (480; declared 481); pay 30 000: T1 1 803. -/
+-- provenance: statute (CT L. 5422-9, L. 3253-18; CLEISS table 1.1.2026; CSS L. 133-10)
+#guard [FrGlobal.Y2026.Social.chomage26 250000, FrGlobal.Y2026.Social.ags26 250000, FrGlobal.Y2026.Social.t1_26 30000,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Assurance chômage" 1 250000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "AGS (garantie des salaires)" 1 250000 0] == [7689, 480, 1803, 7690, 481]
+/- CT D. 2135-34 « 0,016 % », L. 133-10 nearest euro: pay 128 125 -> 20,5 -> 21; 123 457 -> 19,75 -> 20.
+   CCH L. 813-5: FNAL 0,1 % within the PASS × headcount under 50, 0,5 % from 50: 10 employees, 600 000 -> 480,6 -> 481;
+   49 employees -> 600; 50 employees -> 3 000. -/
+-- provenance: statute (Code du travail D. 2135-34; CCH L. 813-5; CSS L. 133-10)
+#guard [FrGlobal.Y2026.Social.socialDeclaration26 "Contribution au dialogue social" 1 128125 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "Contribution au dialogue social" 1 123457 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "FNAL (contribution au Fonds national d'aide au logement)" 10 600000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "FNAL (contribution au Fonds national d'aide au logement)" 49 600000 0,
+  FrGlobal.Y2026.Social.socialDeclaration26 "FNAL (contribution au Fonds national d'aide au logement)" 50 600000 0] == [21, 20, 481, 600, 3000]
+/- CGI art. 231 (2026 bands 9 229 / 18 423 per employee, rates 4,25 % + 4,25 % + 9,35 %), art. 1679 (nothing to 1 200,
+   décote 3/4 × (2 040 − tax) to 2 040), 1679 A abattement 24 256; 2502-SD 2026 II.B.2 rounded lines.
+   250 000, 2 employees: 10 625 + 0,0425 × 18 388 = 781,49 -> 781 + 0,0935 × 213 154 = 19 929,899 -> 19 930: 31 336.
+   23 364, 2 employees: 992,97 -> 993 + 0,0425 × 4 906 = 208,505 -> 209 = 1 202; décote 3/4 × 838 = 628,5 -> 629: 573.
+   18 621, 1 employee: 791,39 -> 791 + 390,745 -> 391 + 0,0935 × 198 = 18,513 -> 19 = 1 201; décote 3/4 × 839 = 629,25 -> 629: 572.
+   18 620, 1: 791 + 391 + 18 = 1 200: nothing. 250 000, 1, abattement: 10 625 + 391 + 21 652,4495 -> 21 652 = 32 668 − 24 256 = 8 412. -/
+-- provenance: statute (CGI art. 231, 1679, 1679 A; law/legi/cgi_231_LEGIARTI000054370158.txt; 2502-SD 2026)
+#guard [FrGlobal.Y2026.Social.salaryTax26 250000 2 "" false, FrGlobal.Y2026.Social.salaryTax26 23364 2 "" false,
+  FrGlobal.Y2026.Social.salaryTax26 18621 1 "" false, FrGlobal.Y2026.Social.salaryTax26 18620 1 "" false,
+  FrGlobal.Y2026.Social.salaryTax26 250000 1 "" true] == [31336, 573, 572, 0, 8412]
+/- CGI art. 1679 « ... décote égale aux trois quarts de la différence entre 2 040 € et le montant de la taxe »: at a tax of
+   2 041 no décote. Pay 24 792, 1 employee: 0,0425 × 24 792 = 1 053,66 -> 1 054; 0,0425 × 9 194 = 390,745 -> 391;
+   0,0935 × 6 369 = 595,5015 -> 596; total 2 041, due 2 041. -/
+-- provenance: statute (CGI art. 1679; 2502-SD 2026)
+#guard FrGlobal.Y2026.Social.salaryTax26 24792 1 "" false == 2041
+end O2CSocialPins
+-- O2C statute pins: end
+
+-- O2D statute pins (2026 path through FrGlobal.Social helpers): begin
+section O2DSocialPins
+private def o2dg (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def o2dj (s : String) : Lean.Json := (Lean.Json.parse s).toOption.getD Lean.Json.null
+/- CT L. 6331-1 « moins de onze salariés ... 0,55 % », « rémunérations versées aux apprentis sont exonérées »; L. 6331-3
+   « au moins onze salariés ... 1 % »; CSS L. 133-10 nearest euro (0,50 up). Pay 123 457: 10 employees 679,0135 -> 679;
+   11 employees 1 234,57 -> 1 235; apprentice pay at 10 employees -> 0, at 11 -> 1 235 (the exemption is for under eleven). -/
+-- provenance: statute (Code du travail L. 6331-1, L. 6331-3 (LEGI 2022-01-01 to 2999-01-01); CSS L. 133-10)
+#guard [FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]}}") 10 "Contribution à la formation professionnelle" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]}}") 11 "Contribution à la formation professionnelle" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frEmployerApprenticePay\":true}") 10 "Contribution à la formation professionnelle" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frEmployerApprenticePay\":true}") 11 "Contribution à la formation professionnelle" 123457 (-1)] == [679, 1235, 0, 1235]
+/- CT L. 6241-1-1 II « 0,68 % », « 0,44 % ... Bas-Rhin, du Haut-Rhin et de la Moselle »; CSS L. 133-10. Pay 123 457:
+   839,5076 -> 840; Alsace-Moselle 543,2108 -> 543; declared exempt -> 0; apprentice pay at 10 employees -> 0, at 11 -> 840;
+   any other contribution keeps its fallback (-1). -/
+-- provenance: statute (Code du travail L. 6241-1-1 II, LEGIARTI000051227941 from 2025-02-16; CSS L. 133-10)
+#guard [FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]}}") 11 "Taxe d'apprentissage" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frEmployerAlsaceMoselle\":true}") 11 "Taxe d'apprentissage" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frApprenticeshipTaxExempt\":true}") 11 "Taxe d'apprentissage" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frEmployerApprenticePay\":true}") 10 "Taxe d'apprentissage" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"frEmployerApprenticePay\":true}") 11 "Taxe d'apprentissage" 123457 (-1),
+  FrGlobal.Y2026.Social.trainingLevy26 (o2dg "{\"id\":\"t\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]}}") 11 "Contribution solidarité autonomie" 123457 (-1)] == [840, 543, 0, 0, 840, -1]
+/- D. 131-6-3 I, version from 2026-07-01: « une fraction égale à 75 % » for creations « à compter de cette date »; 50 %
+   before. D. 131-6-1 III: affiliation days within the year. Creation 2026-07-01 leaves 365 − 181 = 184 days:
+   184 accepted (75 %), 185 refused; creation 2026-06-30 -> 50 %. -/
+-- provenance: statute (CSS D. 131-6-3 versions 2020-05-25 and 2026-07-01, D. 131-6-1 III; owners/FR/ACRE_PERIOD_SOURCES.md)
+#guard [FrGlobal.Social.microAcrePeriodFacts 2026 (o2dj "{\"frMicroActivity\":\"sales\",\"frMicroCreationDate\":\"2026-07-01\",\"frMicroTurnover\":80000,\"frMicroAcreTurnover\":60000,\"frMicroAffiliationDays\":184}"),
+  FrGlobal.Social.microAcrePeriodFacts 2026 (o2dj "{\"frMicroActivity\":\"sales\",\"frMicroCreationDate\":\"2026-07-01\",\"frMicroTurnover\":80000,\"frMicroAcreTurnover\":60000,\"frMicroAffiliationDays\":185}"),
+  FrGlobal.Social.microAcrePeriodFacts 2026 (o2dj "{\"frMicroActivity\":\"sales\",\"frMicroCreationDate\":\"2026-06-30\",\"frMicroTurnover\":80000,\"frMicroAcreTurnover\":60000,\"frMicroAffiliationDays\":184}")] ==
+  [some (60000, 184, 75), none, some (60000, 184, 50)]
+/- 2026 micro-social with ACRE: D. 613-4 (2026) rates 12,3 / 21,2 / 25,6 / 23,2 %; D. 613-6 (2026) retained shares a/d
+   19,75 + 23,60 = 43,35 %, e 21,00 + 25,20 = 46,2 %, b 30,70 + 27,00 = 57,7 % of the rate, rounded « au dixième de pourcent
+   supérieur »; D. 131-6-3 II cap: receipts whose income (L. 613-7 II abatements 71/50/34 % -> 29/50/66 %) equals the PASS
+   48 060 × days / 365. Due = CA × rate − (rate − reduced) × min(eligible CA, cap), nearest euro (L. 133-10).
+   sales 80 000, eligible 60 000, 200 days, 50 %: floor 12,3 × 0,4335 = 5,33 -> 5,4; half 6,15 -> 6,2; cap 90 807,7;
+     9 840 − 6,1 % × 60 000 = 6 180.
+   bnc_general 90 000, 70 000, 300 days, 50 %: floor 11,8272 -> 11,9; 12,8; cap 59 850,56; 23 040 − 12,8 % × 59 850,56 =
+     15 379,13 -> 15 379.
+   bnc_cipav 40 000, 30 000, 100 days, 75 %: floor 13,3864 -> 13,4; 17,4; cap 19 950,19; 9 280 − 5,8 % × 19 950,19 =
+     8 122,89 -> 8 123.
+   bic_services 50 000, 45 000, 90 days, 75 %: floor 9,1902 -> 9,2; 15,9; cap 23 700,82; 10 600 − 5,3 % × 23 700,82 =
+     9 343,86 -> 9 344.
+   bnc_cipav 61 237, 52 311, 250 days, 50 %: half 11,6 < floor 13,4; cap 49 875,47; 14 206,98 − 9,8 % × 49 875,47 =
+     9 319,19 -> 9 319. -/
+-- provenance: statute (CSS L. 613-7, D. 613-4, D. 613-6, D. 131-6-3, D. 131-6-1 III, L. 133-10; ACRE_PERIOD_SOURCES.md)
+#guard [FrGlobal.Social.microSocialPeriod 2026 80000 "sales" (60000, 200, 50),
+  FrGlobal.Social.microSocialPeriod 2026 90000 "bnc_general" (70000, 300, 50),
+  FrGlobal.Social.microSocialPeriod 2026 40000 "bnc_cipav" (30000, 100, 75),
+  FrGlobal.Social.microSocialPeriod 2026 50000 "bic_services" (45000, 90, 75),
+  FrGlobal.Social.microSocialPeriod 2026 61237 "bnc_cipav" (52311, 250, 50)] == [6180, 15379, 8123, 9344, 9319]
+/- CSS D. 241-7 IV (2026): SMIC an 1 820 × 12,02 € = 21 876,40 €, « corrigé à proportion de la durée de travail »;
+   CT L. 3121-27 « trente-cinq heures par semaine ». Diagnostic when pay < SMIC an × hours / 35: 35 h (default):
+   21 876 flagged, 21 877 not; 17,5 h: 10 938,2 -> 10 938 flagged, 10 939 not; 28,1 h: 17 563,6 -> 17 563 flagged,
+   17 564 not. 17,5 is read as 35/2 and 28,1 as 281/10. -/
+-- provenance: statute (CSS D. 241-7 IV, CT L. 3121-27)
+#guard [21876, 21877].map (fun (w : Int) => (FrGlobal.Social.payrollReferenceIssues FrGlobal.Y2026.Social.smicAn26Cents
+  (o2dg s!"\{\"id\":\"p\",\"year\":2026,\"household\":\{\"adults\":[\{\"age\":40,\"wages\":{w}}]}}")).length) == [1, 0]
+#guard [10938, 10939, 17563, 17564].map (fun (w : Int) => (FrGlobal.Social.payrollReferenceIssues FrGlobal.Y2026.Social.smicAn26Cents
+  (o2dg s!"\{\"id\":\"p\",\"year\":2026,\"household\":\{\"adults\":[\{\"age\":40,\"wages\":{w},\"hoursPerWeek\":{if w < 11000 then "17.5" else "28.1"}}]}}")).length) == [1, 0, 1, 0]
+#guard [FrGlobal.Social.contractHoursRatio (o2dj "{\"hoursPerWeek\":17.5}"), FrGlobal.Social.contractHoursRatio (o2dj "{\"hoursPerWeek\":28.1}"),
+  FrGlobal.Social.contractHoursRatio (o2dj "{}")] == [(35, 2), (281, 10), (35, 1)]
+/- CCH L. 813-5 2° « Pour les autres employeurs, par application d'un taux de 0,5 % »: the ordinary service-sector route
+   from 50 employees: 49 -> no, 50 -> yes. -/
+-- provenance: statute (CCH L. 813-5)
+#guard [49, 50].map (fun (n : Int) => FrGlobal.Social.ordinaryServiceFnal
+  (o2dg s!"\{\"id\":\"p\",\"year\":2026,\"household\":\{\"adults\":[\{\"age\":40,\"wages\":30000,\"employerEmployees\":{n},\"employerSector\":\"services\"}]}}") 0) == [false, true]
+end O2DSocialPins
+-- O2D statute pins: end

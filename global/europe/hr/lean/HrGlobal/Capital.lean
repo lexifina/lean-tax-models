@@ -28,7 +28,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 1200).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Porez na dohodak od kapitalnih dobitaka (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Zakon o porezu na dohodak čl. 2 st. 1, čl. 67 st. 1-3, 8, čl. 70 st. 4, čl. 94 st. 3 (NN 115/2016, NN 114/2023 čl. 28: 12 %; oslobođeno nakon 2 godine)")]
+  [charge .pit "Porez na dohodak od kapitalnih dobitaka (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "Zakon o porezu na dohodak čl. 2 st. 1, čl. 67 st. 1-3, 8, čl. 70 st. 4, čl. 94 st. 3 (NN 115/2016, NN 114/2023 čl. 28: 12 %; oslobođeno nakon 2 godine)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

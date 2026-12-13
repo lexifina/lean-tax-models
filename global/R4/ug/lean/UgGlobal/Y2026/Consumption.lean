@@ -30,7 +30,7 @@ def carriedJan26 : List R4.Exc :=
 
 def exciseJul26 : Family := R4.exciseFamily "Excise duty" (accises26 ++ carriedOther26)
 
-def exciseDated26 : Dated Family := versions [("2026-01-01", R4.exciseFamily "Excise duty" carriedJan26), ("2026-07-01", exciseJul26)]
+def exciseDated26 : Dated Family := versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), R4.exciseFamily "Excise duty" carriedJan26), ((TaxKernel.Global.CalDay.ymd 2026 7 1), exciseJul26)]
 
 def exciseFamilies26 : List Family := [Family.dated "5121 Excise duty" [.excise] exciseDated26]
 

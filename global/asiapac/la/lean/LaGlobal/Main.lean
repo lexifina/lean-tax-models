@@ -35,11 +35,11 @@ def scopeNotices (d : DatedModel) : DatedModel :=
   { d with
     base := socialNoticeModel { d.base with unsupported := fun args g => d.base.unsupported args g ++ pensionScopeNote g ++ salaryScopeNote g },
     years := d.years.map fun m => socialNoticeModel (
-      if m.year == "2026" then
+      if (toString m.year) == "2026" then
         { m with unsupported := fun args g => m.unsupported args g ++ Consumption.foodScopeNote g ++ Consumption.financialScopeNote g ++ pensionScopeNote g ++ salaryScopeNote g }
       else { m with unsupported := fun args g => m.unsupported args g ++ pensionScopeNote g ++ salaryScopeNote g }) }
 /-- Disclose the undated legacy route when it receives a 2026 household. -/
-def legacyYearNotice (c : TaxKernel.Canon) (o : TaxKernel.Out) : TaxKernel.Out :=
+def legacyYearNotice (c : TaxKernel.HouseholdLine) (o : TaxKernel.Out) : TaxKernel.Out :=
   if c.year == 2026 then
     { o with unsupported := o.unsupported ++ ["2026: income tax and social contributions use the 2025 model in this output"] }
   else o

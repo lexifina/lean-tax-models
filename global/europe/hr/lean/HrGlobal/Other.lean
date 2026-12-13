@@ -37,7 +37,7 @@ def p11hrPcmv : String := "Porez na cestovna motorna vozila"
 def p11hrRow (k : String) (lo hi : Int) (t : QtyTable) (st : String) : VehicleTax :=
   { name := p11hrPcmv, kinds := [k], «when» := [(.age, lo, hi)], parts := [(.engineKw, t)], level := .local, statute := st }
 def p11hrVeh : List VehicleTax :=
-  [{ name := p11hrPcmv, kinds := ["car", "motorcycle"], «when» := [(.age, 10, VehicleTax.noBound)], level := .local,    statute := "Zakon o lokalnim porezima čl. 11 st. 3: the tables stop at 10 years of age: older cars and motorcycles pay none" },  p11hrRow "car" (-1) 2 (p11hrCar 40 53 80 119 199) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili up to 2 years of age, EUR by kW",  p11hrRow "car" 2 5 (p11hrCar 33 46 66 93 159) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili 2 to 5 years of age, EUR by kW",  p11hrRow "car" 5 10 (p11hrCar 27 33 53 80 133) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili 5 to 10 years of age, EUR by kW",  p11hrRow "motorcycle" (-1) 2 (p11hrMoto 13 27 66 159) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli up to 2 years of age",  p11hrRow "motorcycle" 2 5 (p11hrMoto 11 20 53 133) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli 2 to 5 years of age",  p11hrRow "motorcycle" 5 10 (p11hrMoto 7 13 40 106) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli 5 to 10 years of age"]
+  [{ name := p11hrPcmv, kinds := [.car, .motorcycle], «when» := [(.age, 10, VehicleTax.noBound)], level := .local,    statute := "Zakon o lokalnim porezima čl. 11 st. 3: the tables stop at 10 years of age: older cars and motorcycles pay none" },  p11hrRow "car" (-1) 2 (p11hrCar 40 53 80 119 199) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili up to 2 years of age, EUR by kW",  p11hrRow "car" 2 5 (p11hrCar 33 46 66 93 159) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili 2 to 5 years of age, EUR by kW",  p11hrRow "car" 5 10 (p11hrCar 27 33 53 80 133) "Zakon o lokalnim porezima čl. 11 st. 3 t. 1: osobni automobili 5 to 10 years of age, EUR by kW",  p11hrRow "motorcycle" (-1) 2 (p11hrMoto 13 27 66 159) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli up to 2 years of age",  p11hrRow "motorcycle" 2 5 (p11hrMoto 11 20 53 133) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli 2 to 5 years of age",  p11hrRow "motorcycle" 5 10 (p11hrMoto 7 13 40 106) "Zakon o lokalnim porezima čl. 11 st. 3 t. 2: motocikli 5 to 10 years of age"]
 
 /-! 2025 fix (builder 5, research c2025/hr.json entry 7, B): posebni porez na motorna vozila (Zakon o posebnom porezu
 na motorna vozila, NN 15/13 ... 121/19; croatia-law zakon/2013/241 HEAD, version date not stated), new cars (kind "car",
@@ -65,7 +65,7 @@ def ppmvPrice : List (Int × Int × Int) :=
   (ppmvBands ppmvT1).map fun (lo, hi, r) => (if lo < 0 then lo else ppmvKn lo, if hi < 0 then hi else ppmvKn hi, r)
 def ppmvPct (r : Int) : String := s!"{r / 10},{r % 10}"
 def ppmvRule (fuels : List VehicleFuel) (eu : List (VehicleAttr × Int × Int)) (tab : String) (p c : Int × Int × Int) : VehicleTax :=
-  { name := ppmvName, occasion := .registration, kinds := ["car"], fuels := fuels, proRata := false,
+  { name := ppmvName, occasion := .registration, kinds := [.car], fuels := fuels, proRata := false,
     «when» := [(.age, -1, 0), (.listPrice, p.1, p.2.1), (.co2GKm, c.1, c.2.1)] ++ eu,
     parts := [(.listPrice, { steps := [(0, p.2.2 + c.2.2)], den := 1000 })],
     statute := s!"Zakon o posebnom porezu na motorna vozila čl. 12 st. 1: Tablica 1 {ppmvPct p.2.2} % + {tab} {ppmvPct c.2.2} % of the selling price (čl. 10 st. 2; kuna bands at 7,53450)" }
@@ -91,12 +91,12 @@ def ppmvCo2T5 : QtyTable :=
 def ppmvCo2T6 : QtyTable :=
   { steps := [(94, 332), (95, 597), (125, 1858), (155, 7366), (175, 9622), (200, 12940), (240, 21899)], den := 100 }
 def ppmvRule2 (fuels : List VehicleFuel) (tab : String) (co2 : QtyTable) : VehicleTax :=
-  { name := ppmvName, occasion := .registration, kinds := ["car"], fuels := fuels, proRata := false,
+  { name := ppmvName, occasion := .registration, kinds := [.car], fuels := fuels, proRata := false,
     «when» := [(.age, -1, 0)],
     parts := [(.listPrice, ppmvPriceT4), (.co2GKm, co2)],
     statute := s!"Zakon o posebnom porezu na motorna vozila čl. 12; Uredba NN 156/2022 čl. 2 st. 3: PP = (VN + PC) + (ON + EN), Tablica 4 by the selling price and {tab} by CO2 g/km" }
 def ppmvVeh : List VehicleTax :=
-  [{ name := ppmvName, occasion := .registration, kinds := ["car"], fuels := [.electric], proRata := false, «when» := [(.age, -1, 0)],
+  [{ name := ppmvName, occasion := .registration, kinds := [.car], fuels := [.electric], proRata := false, «when» := [(.age, -1, 0)],
      statute := "Zakon o posebnom porezu na motorna vozila čl. 5 st. 2: vehicles driven only by electricity are not taxed" }]
   ++ [ppmvRule2 [.petrol, .lpg, .cng, .hybrid] "Tablica 6 (benzin, UNP, prirodni plin i druga goriva osim dizelskog)" ppmvCo2T6,
       ppmvRule2 [.diesel] "Tablica 5 (dizelsko gorivo)" ppmvCo2T5]
@@ -104,7 +104,7 @@ def ppmvFamily : Family :=
   { name := "5200 Posebni porez na motorna vozila", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges ppmvVeh g (firstOnly := true) }
 def ppmvNotes (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown ppmvName ppmvVeh g).isEmpty then ["5200 posebni porez na motorna vozila: a new car lacks the price, CO2 or (diesel) Euro class (grade C)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && (v.firstRegYear != g.year || v.kind != "car" || v.fuel == .pluginHybrid)) then ["5200 posebni porez na motorna vozila: used vehicles (market value), plug-in hybrids, campers and motorcycles not modelled (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && (v.firstRegYear != g.year || v.kind != .car || v.fuel == .pluginHybrid)) then ["5200 posebni porez na motorna vozila: used vehicles (market value), plug-in hybrids, campers and motorcycles not modelled (grade C)"] else [])
 
 set_option linter.unusedVariables false in
 def families : List Family :=

@@ -25,9 +25,9 @@ def gl (s : String) : CanonGlobal :=
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 def levies25 : List RecordLevy :=
-  [{ list := .purchases, oecd := .useOfGoods, tax := "Impuesto a la compra de vehiculos usados (1 %)", kinds := ["vehicle"], conds := [.flag "used" true], base := .maxOf ["price", "assessed"], rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Ley Sustitutiva de la Ley del Fondo de Vialidad de Loja (FONDVIAL), R.O. 335 de 9.6.1998: 1 % del valor del contrato de compraventa, no inferior al avalúo del SRI (SRI, Impuestos vehiculares)" }]
+  [{ list := .purchases, oecd := .useOfGoods, tax := "Impuesto a la compra de vehiculos usados (1 %)", kinds := ["vehicle"], conds := [.flag TaxKernel.K.«used» true], base := .maxOf ["price", "assessed"], rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Ley Sustitutiva de la Ley del Fondo de Vialidad de Loja (FONDVIAL), R.O. 335 de 9.6.1998: 1 % del valor del contrato de compraventa, no inferior al avalúo del SRI (SRI, Impuestos vehiculares)" }]
 def levies26 : List RecordLevy :=
-  [{ list := .purchases, oecd := .useOfGoods, tax := "Impuesto a la compra de vehiculos usados (1 %)", kinds := ["vehicle"], conds := [.flag "used" true], base := .maxOf ["price", "assessed"], rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Ley Sustitutiva de la Ley del Fondo de Vialidad de Loja (FONDVIAL), R.O. 335 de 9.6.1998: 1 % del valor del contrato de compraventa, no inferior al avalúo del SRI (SRI, Impuestos vehiculares)" }]
+  [{ list := .purchases, oecd := .useOfGoods, tax := "Impuesto a la compra de vehiculos usados (1 %)", kinds := ["vehicle"], conds := [.flag TaxKernel.K.«used» true], base := .maxOf ["price", "assessed"], rate := { bands := [{ rateNum := 1 }], rateDen := 100 }, statute := "Ley Sustitutiva de la Ley del Fondo de Vialidad de Loja (FONDVIAL), R.O. 335 de 9.6.1998: 1 % del valor del contrato de compraventa, no inferior al avalúo del SRI (SRI, Impuestos vehiculares)" }]
 
 def family25 : Family := recordLevyFamily name levies25
 def family26 : Family := recordLevyFamily name levies26

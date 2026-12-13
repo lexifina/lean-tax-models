@@ -119,3 +119,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 410
 
 end GrGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/fek_n5144_2024_20261211.raw.txt: "κόστος τήρησης των αποθεμάτων ασφαλείας. Άρθρο 26 Συντελεστές - Υπολογισμός του φόρου 1. Ο συντελεστής του ΦΠΑ ορίζεται σε είκοσι τέσσερα τοις εκατό (24%) στη φορολογητέα αξία. Για τα αγαθά", quoted): standard rate 24 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 240,000, and a tax-inclusive price of 1,240,000 holds 240,000
+#guard GrGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 240000
+#guard GrGlobal.Consumption.vat.embedded { good := .other, amount := 1240000 } == 240000
+-- B3 statute tests: end

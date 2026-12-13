@@ -1,3 +1,4 @@
+import NeGlobal.Sub
 import NeTax.Legacy
 import NeGlobal.Consumption
 import NeGlobal.Corporate
@@ -20,12 +21,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry NeTax.country) with
+    inputNotes := NeGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside NeSub, reported
     families := [vat, excise, corporate, isbIndividual, regImm, irbh, irvmDiv, ircInt, pvTitres, pvImm, mutGratuit, taxePro, vignette, ta, cnss], unsupported, absent := absentList,
     notes := ["Niger 2025 (R4): CGI MAJ LF 2022 + LF 2025"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (NeTax.country.computeWith args c).toJson :=
   conservative_pit model NeTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

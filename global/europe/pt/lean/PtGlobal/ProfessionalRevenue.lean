@@ -42,7 +42,7 @@ def active (g : CanonGlobal) : Bool :=
       TaxKernel.K.«businessRevenue».int adult > 0
 
 def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
-  rs.flatMap fun r => if r.key != "businessRevenue" then [r] else
+  rs.flatMap fun r => if r.key.name != TaxKernel.K.«businessRevenue».name then [r] else
     let simplifiedBase (a h : Json) : Int :=
       if accounting a || otherService a || finalServiceBase a > 0 then 0
       else if professional a then pos (TaxKernel.K.«businessRevenue».int a)
@@ -51,13 +51,13 @@ def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :
     let otherServiceBase (adult : Json) (_household : Json) : Int :=
       if otherService adult && finalServiceBase adult == 0 then pos (TaxKernel.K.«businessRevenue».int adult) else 0
     let simplifiedPart := { r with taxable := simplifiedBase }
-    let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
-    let otherServicePart := { r with taxable := otherServiceBase, acts := [.add "pt_otherServiceReceipts" .pit] }
+    let accountingPart := { r with taxable := accountingBase, acts := [.add TaxKernel.K.«pt_accountingProfit» .pit] }
+    let otherServicePart := { r with taxable := otherServiceBase, acts := [.add TaxKernel.K.«pt_otherServiceReceipts» .pit] }
     [simplifiedPart, accountingPart, otherServicePart]
 
 def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rules.map fun rule =>
-    if rule.key != "businessRevenue" then rule else
+    if rule.key.name != TaxKernel.K.«businessRevenue».name then rule else
       { rule with taxable := fun adult household =>
           if simplifiedService adult then pos (TaxKernel.K.«businessRevenue».int adult) -- CRC art. 162(1)(a).
           else rule.taxable adult household }
@@ -83,23 +83,23 @@ def carValue (adult : Json) (social : Bool) : Int :=
         (((adult.getObjValAs? Int "companyCarMarketValueOnJanuary1").toOption.map pos).getD listPrice) (75 * months)
 
 def carRules (rules : List HouseholdConcepts.Rule) (social : Bool) : List HouseholdConcepts.Rule :=
-  rules.flatMap fun rule => if rule.key != "companyCarListPrice" then [rule] else
+  rules.flatMap fun rule => if rule.key.name != TaxKernel.K.«companyCarListPrice».name then [rule] else
     let revised := { rule with
       name := if social then "Contribuições: viatura atribuída ao trabalhador" else rule.name,
       statute := if social then "CRC art. 46.º n.º 2 s) e art. 46.º-A n.os 1 a 4: 0,75 % do custo de aquisição"
         else "CIRS art. 2.º n.º 3 b) 9), art. 24.º n.os 5 e 7 e Portaria n.º 383/2003: 0,75 % do valor de mercado a 1 de janeiro por mês",
       taxable := fun adult _ => carValue adult social }
-    let variants (key : String) : List HouseholdConcepts.Rule :=
+    let variants (key : TaxKernel.InputKey) : List HouseholdConcepts.Rule :=
       let useKey (adult : Json) := (VehicleUse.incomeCents? adult).isNone &&
-        (key == rule.key || !HouseholdConcepts.has adult rule.key)
+        (key == rule.key || !HouseholdConcepts.has adult rule.key.name)
       let ordinaryBase (adult _household : Json) : Int :=
         if useKey adult && (ActivePension.rates adult).isNone then carValue adult social else 0
       let pensionBase (adult _household : Json) : Int :=
         if useKey adult && (ActivePension.rates adult).isSome then carValue adult false else 0
       let ordinary := { revised with key, taxable := ordinaryBase }
-      let pensionPit := { revised with key, acts := [.add "pt_taxableCarBenefit" .pit], taxable := pensionBase }
+      let pensionPit := { revised with key, acts := [.add TaxKernel.K.«pt_taxableCarBenefit» .pit], taxable := pensionBase }
       if social then [ordinary] else [ordinary, pensionPit]
-    variants rule.key ++ variants "companyCarAcquisitionCost"
+    variants rule.key ++ variants TaxKernel.K.«companyCarAcquisitionCost»
 
 def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) : Family :=
   let original := HouseholdConcepts.family m rs ds
@@ -130,7 +130,10 @@ def wrap (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRul
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap HouseholdConcepts.rules25 HouseholdConcepts.disp25 d.base,
     years := d.years.map fun m =>
-      if m.year.toNat?.getD 2026 >= 2026 then wrap HouseholdConcepts.rules26 HouseholdConcepts.disp26 m
+      if m.year >= 2026 then wrap HouseholdConcepts.rules26 HouseholdConcepts.disp26 m
       else wrap HouseholdConcepts.rules25 HouseholdConcepts.disp25 m }
 
 end PtGlobal.ProfessionalRevenue
+
+-- provenance: property (L057 reviewer D14: `variants` is called with the rule's own key and with companyCarAcquisitionCost on rules keyed companyCarListPrice: the key test agrees with the name test it replaced)
+#guard (TaxKernel.K.«companyCarAcquisitionCost» == TaxKernel.K.«companyCarListPrice») == (TaxKernel.K.«companyCarAcquisitionCost».name == TaxKernel.K.«companyCarListPrice».name)

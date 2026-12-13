@@ -355,7 +355,7 @@ def parseOpts (args : List String) : Opts :=
 def cents (x : Int) : Int := 100 * x
 def euros (c : Int) : Int := hu c 100
 
-def compute (o : Opts) (c : Canon) : Out :=
+def compute (o : Opts) (c : HouseholdLine) : Out :=
   let P0 := yearP c.year
   let P0' := if o.euromod then P0.atJune else P0
   let P1 := if o.eurostat then P0'.startOfYear else P0'
@@ -829,7 +829,7 @@ def compute (o : Opts) (c : Canon) : Out :=
           "; resident of the City of Brussels")])
     (unsupported := unsupported)
 
-def out (c : Canon) : Out := compute {} c
+def out (c : HouseholdLine) : Out := compute {} c
 
 def country : Country :=
   { code := "BE", name := "Belgium (federal + Brussels-Capital Region + City of Brussels), income year 2025 (AI 2026)",

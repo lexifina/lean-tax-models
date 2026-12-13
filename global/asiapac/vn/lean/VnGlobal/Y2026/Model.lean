@@ -4,6 +4,7 @@ import VnGlobal.Y2026.Social
 import VnGlobal.Y2026.Corporate
 import VnGlobal.Y2026.Capital
 import VnGlobal.Y2026.Consumption
+import VnGlobal.FamilyIds
 
 /-!
 # Viet Nam: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -69,8 +70,13 @@ def model : GlobalModel := VnGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (VnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard VnGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some VnGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some VnGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard VnGlobal.model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some VnGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
+#guard model.families.all fun f => (f.name == "statutory corrections (household heads)") == (f.id == some VnGlobal.FamilyIds.statutoryCorrectionsHouseholdHeads)
 end VnGlobal.Y2026
 
 namespace VnGlobal

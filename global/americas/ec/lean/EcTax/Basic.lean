@@ -68,7 +68,7 @@ def person (wage se rent interest iess expenses canasta : Int) (age : Nat) : Per
   let rebate := if canasta > 0 then min tax (divR .halfUp (min (pos expenses) (canastasNoDependants * canasta) * rebateRate) BP) else 0
   { base, tax, rebate, net := tax - rebate }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in

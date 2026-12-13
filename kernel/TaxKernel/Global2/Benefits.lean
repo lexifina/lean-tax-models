@@ -53,13 +53,13 @@ def benefitTotal (items : List (String × Int × String)) : Int := isum (items.m
 def benefitNotes (rs : List BenefitRule) (g : CanonGlobal) : List String := rs.flatMap (·.notes g)
 
 /-- Does the household carry items? -/
-def hasBenefitCarrier (c : Canon) : Bool :=
+def hasBenefitCarrier (c : HouseholdLine) : Bool :=
   match c.raw.getObjVal? benefitKey with
   | .ok _ => true
   | .error _ => false
 
 /-- The household without the carrier key (the object minus that key; other JSON unchanged). -/
-def stripBenefitCarrier (c : Canon) : Canon :=
+def stripBenefitCarrier (c : HouseholdLine) : HouseholdLine :=
   match c.raw with
   | .obj kvs => { c with raw := .obj (kvs.erase benefitKey) }
   | _ => c
@@ -92,7 +92,7 @@ theorem withBenefits_route_none (m : GlobalModel) (rs : List BenefitRule) (g : C
   simp [withBenefits, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem withBenefits_pit_plain (m : GlobalModel) (rs : List BenefitRule) (args : List String) (c : Canon)
+theorem withBenefits_pit_plain (m : GlobalModel) (rs : List BenefitRule) (args : List String) (c : HouseholdLine)
     (h : hasBenefitCarrier c = false) : (m.withBenefits rs).pit args c = m.pit args c := by
   simp [withBenefits, h]
 
@@ -124,7 +124,7 @@ end GlobalModel
 
 /-! ## Toy calls -/
 
-private def toyPit : List String → Canon → Json := fun _ c =>
+private def toyPit : List String → HouseholdLine → Json := fun _ c =>
   Json.mkObj [("id", Json.str c.id), ("incomeTax", Lean.toJson (10 : Int)), ("benefits", Lean.toJson (100 : Int)),
     ("sawKey", Lean.toJson (hasBenefitCarrier c))]
 
@@ -136,7 +136,7 @@ private def assetsTest : BenefitRule :=
     amount := fun g => if g.assets.isEmpty then none
                        else if isum (g.assets.map (·.value)) ≤ 1000 then some 50 else some 0 }
 
-private def hh (id : String) : Canon := { id, raw := Json.mkObj [("id", Json.str id)] }
+private def hh (id : String) : HouseholdLine := { id, raw := Json.mkObj [("id", Json.str id)] }
 private def gNone : CanonGlobal := { id := "n", household := hh "n" }
 private def gLow : CanonGlobal := { id := "l", household := hh "l", assets := [{ kind := .deposits, value := 800 }] }
 private def gHigh : CanonGlobal := { id := "h", household := hh "h", assets := [{ kind := .deposits, value := 5000 }] }

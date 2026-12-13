@@ -51,7 +51,7 @@ def personalTenths : Int := 65
 /-- Tariffs Law art. 2-2(2)(a)-(b): pensioner status is a fact, not an age proxy.
 The homeowners-association pensioner tariff starts in 2026 (Law 243 art. 11(1), art. 17).
 Both flags are stated on the adult; missing flags mean the ordinary employee category. -/
-def employeeRate (c : Canon) (i : Nat) : Int :=
+def employeeRate (c : HouseholdLine) (i : Nat) : Int :=
   let adult := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   if TaxKernel.K.«statePensioner».bool adult then
     if c.year ≥ 2026 && TaxKernel.K.«homeownersAssociationEmployee».bool adult then 200 else socPensionerRate
@@ -59,11 +59,11 @@ def employeeRate (c : Canon) (i : Nat) : Int :=
 
 /-- Adult indices whose positive under-16 wages lack the art. 11(3) hiring qualification.
 This records an uncomputed class; it is not an additional input or a zero-rate exemption. -/
-def uncomputedEmployeeAdults (c : Canon) : List Nat :=
+def uncomputedEmployeeAdults (c : HouseholdLine) : List Nat :=
   (c.adults.zipIdx.filter fun (a, i) => a.age < 16 && a.wages > 0 &&
     !(boolField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null) "employmentUnderLabourCode")).map (·.2)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let uncomputed := uncomputedEmployeeAdults c
   let rp? := some (c.int? "rp" |>.getD 100)  -- расчетный показатель: 100 KGS (Law No. 6 of 24.01.2004 ст. 1; unchanged; Cabinet KR gov.kg 2022: "в 1-кратном размере расчетного показателя (100 сомов)", SHA256 48b206d664b61033a695b147aabcc110621454f3a87773f93e77c5cac4e4dedd)
   let avg? := c.int? "avgMonthlyWage"
@@ -162,5 +162,29 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "k", year := 2025, adults := [{ wages := 0 }, { wages := 10000 }], married := true, children := [{ age := 10 }] }).incomeTax = 0
 #guard (out { id := "k", year := 2025, adults := [{ wages := 10000000 }] }).employeeSocial = 1000000  -- 2025: no art. 13(4) cap
 #guard (out { id := "k", year := 2026, adults := [{ wages := 10000000 }] }).employeeSocial = 865128   -- 2026: art. 13(4) cap 240 * 36047 = 8651280
+
+private def hl (s : String) : HouseholdLine :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseCanon j with | .ok c => c | .error _ => default)
+  | .error _ => default
+-- provenance: statute (Tax Code art. 197(1) 10 %, art. 194(1) 6.5 RP/month, art. 194(2) 1 RP/month per dependant under 18, art. 191(2)(4) under 16, art. 187(2) average-wage base; Tariffs Law art. 2-2(2) 10 %, 8 % pensioners, 2 % HOA pensioners from 2026; RP 100 som)
+-- wages 1234567: soc halfUp(123456.7) = 123457; personal 12*6.5*100 = 7800; children 10 and 18: one dependant 1200;
+-- base 1234567-123457-7800-1200 = 1102110 -> 110211. Age 16, no children: base 1103310 -> 110331 (no under-16 note: 5 notes)
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 40, \"wages\": 1234567}], \"children\": [{\"age\": 10}, {\"age\": 18}]}")).incomeTax = 110211
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 16, \"wages\": 1234567}]}")).incomeTax = 110331
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 16, \"wages\": 1234567}]}")).unsupported.length = 5
+-- pensioner 8 %: halfUp(98765.36) = 98765; 2026 HOA pensioner 2 %: halfUp(24691.34) = 24691
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 70, \"wages\": 1234567, \"statePensioner\": true}]}")).employeeSocial = 98765
+#guard (out (hl "{\"id\": \"k\", \"year\": 2026, \"adults\": [{\"age\": 70, \"wages\": 1234567, \"statePensioner\": true, \"homeownersAssociationEmployee\": true}]}")).employeeSocial = 24691
+-- avgMonthlyWage 123457: 12*123457 = 1481484 >= wages -> base 1481484 -> 148148;
+-- avgMonthlyWage 100000: 1200000 < 1234567 -> ordinary base 1103310 -> 110331
+#guard (out (hl "{\"id\": \"k\", \"avgMonthlyWage\": 123457, \"adults\": [{\"age\": 40, \"wages\": 1234567}]}")).incomeTax = 148148
+#guard (out (hl "{\"id\": \"k\", \"avgMonthlyWage\": 100000, \"adults\": [{\"age\": 40, \"wages\": 1234567}]}")).incomeTax = 110331
+-- provenance: statute (Tax Code arts. 414(1), 416(1)-(2), 417(2) ed45757 as cited above: patent in lieu of PIT up to 8 000 000 som, 15 % reduction; figures as cited by the model, not re-read in this job)
+-- patent 1234/month: 12*1234 = 14808; reduced halfUp(0.85*14808 = 12586.8) = 12587; self-employment 8000001 over the cap:
+-- 8000001-7800 = 7992201 -> halfUp(799220.1) = 799220
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 40, \"wages\": 0, \"selfEmployment\": 8000000, \"kgPatentMonthlyTax\": 1234}]}")).incomeTax = 14808
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 40, \"wages\": 0, \"selfEmployment\": 8000000, \"kgPatentMonthlyTax\": 1234, \"kgPatentAnnualDiscount\": true}]}")).incomeTax = 12587
+#guard (out (hl "{\"id\": \"k\", \"adults\": [{\"age\": 40, \"wages\": 0, \"selfEmployment\": 8000001, \"kgPatentMonthlyTax\": 1234}]}")).incomeTax = 799220
 
 end KgTax

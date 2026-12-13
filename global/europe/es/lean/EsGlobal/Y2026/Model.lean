@@ -31,7 +31,7 @@ namespace EsGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 private def savingsModel26 : GlobalModel :=
-  { EsGlobal.base with year := "2026", pit := fun args household => pitLine26 args household.raw }
+  { EsGlobal.base with year := 2026, pit := fun args household => pitLine26 args household.raw }
 
 private def listedShareRules26 : List StackRule :=
   EsGlobal.F3Stack0.rules26.map fun rule =>
@@ -125,7 +125,7 @@ def model : GlobalModel := EsGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (EsGlobal.model.families.filter plan.isUnknown).map (·.name) == ["1100/1200 optional inputs (impatriates, collective investment)"]
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end EsGlobal.Y2026
 

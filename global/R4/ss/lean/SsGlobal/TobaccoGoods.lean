@@ -4,6 +4,7 @@ import TaxKernel.Global2.Records
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SsGlobal.FamilyIds
 
 namespace SsGlobal.TobaccoGoods
 open Lean TaxKernel TaxKernel.Global
@@ -64,7 +65,7 @@ private def family : Family :=
 private def withTobaccoGoods (model : GlobalModel) : GlobalModel :=
   { model with
     families := (model.families.map fun prior =>
-      if prior.name != SsGlobal.excise.name then prior else
+      if (prior.id != some SsGlobal.FamilyIds.fam5121ExciseDuty) then prior else
         { prior with run := fun args g prev => prior.run args (legacyBasket g) prev }) ++ [family],
     unsupported := fun args g => model.unsupported args g ++ (assessments g).filterMap fun (index, result) =>
       match result with

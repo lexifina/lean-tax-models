@@ -68,26 +68,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -96,7 +101,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -275,7 +280,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -328,36 +333,36 @@ def idFinal (a : Json) : Bool :=
     (if TaxKernel.K.«previousBusinessRevenue».has a then TaxKernel.K.«previousBusinessRevenue».int a else TaxKernel.K.«businessRevenue».int a) ≤ 4800000000
 
 def rules25 : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "PPh final atas uang pesangon",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "PPh final atas uang pesangon",
     statute := "PP 68/2009 Pasal 2, 3 (0 % sampai Rp 50 juta, 5 % sampai Rp 100 juta, 15 % sampai Rp 500 juta, 25 % di atasnya)",
     taxable := fun a _ => TaxKernel.K.«terminationPayment».int a,
     acts := [.scale "PPh final pesangon" [(0, 0), (50000000, 500), (100000000, 1500), (500000000, 2500)] 10000] },
-  { key := "retirementLumpSum", who := .adult, name := "PPh final atas manfaat pensiun dan jaminan hari tua sekaligus",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "PPh final atas manfaat pensiun dan jaminan hari tua sekaligus",
     statute := "PP 68/2009 Pasal 4 (0 % sampai Rp 50 juta, 5 % di atasnya)",
     taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.scale "PPh final manfaat pensiun" [(0, 0), (50000000, 500)] 10000] },
-  { key := "employerHousingValue", who := .adult, name := "Natura berupa tempat tinggal",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Natura berupa tempat tinggal",
     statute := "UU PPh Pasal 4 (1) a (penggantian atau imbalan dalam bentuk natura dan kenikmatan); PMK 66/2023 Pasal 9",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.alias "benefitsInKind"] },
-  { key := "businessRevenue", who := .adult, name := "Penghasilan usaha (tarif Pasal 17)",
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.alias TaxKernel.K.«benefitsInKind»] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Penghasilan usaha (tarif Pasal 17)",
     statute := "UU PPh Pasal 4 (1), Pasal 6, Pasal 17",
     taxable := fun a _ => if idFinal a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "PPh final 0,5 % atas peredaran bruto",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "PPh final 0,5 % atas peredaran bruto",
     statute := "PP 55/2022 Pasal 56-60 (0,5 % dari peredaran bruto sampai Rp 4,8 miliar; orang pribadi: peredaran bruto sampai Rp 500 juta setahun tidak dikenai)",
     taxable := fun a _ => if idFinal a then pos (TaxKernel.K.«businessRevenue».int a - 500000000) else 0,
     acts := [.flat "PPh final UMKM" 50] },
-  { key := "childInvestmentIncome", who := .child, name := "Bunga deposito anak belum dewasa digabung dengan penghasilan orang tua",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Bunga deposito anak belum dewasa digabung dengan penghasilan orang tua",
     statute := "UU PPh Pasal 8 ayat (4) (penghasilan anak yang belum dewasa digabung dengan penghasilan orang tuanya), Pasal 4 (2) a; PP 131/2000 (20 % final)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "Penghasilan anak belum dewasa digabung dengan penghasilan orang tua",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Penghasilan anak belum dewasa digabung dengan penghasilan orang tua",
     statute := "UU PPh Pasal 8 ayat (4) (penghasilan anak yang belum dewasa, di bawah 18 tahun dan belum pernah menikah, digabung dengan penghasilan orang tuanya), Pasal 4 (1) a",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add "wages" .income] },
-  { key := "childInvestmentIncome", who := .child, name := "PPh final atas bunga deposito anak dewasa",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childEarnings».int c else 0, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "PPh final atas bunga deposito anak dewasa",
     statute := "UU PPh Pasal 2, Pasal 4 (2) a; PP 131/2000 (20 % final)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "PPh Pasal 21 anak dewasa",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "PPh Pasal 21 anak dewasa",
     statute := "UU PPh Pasal 2 (subjek pajak orang pribadi), Pasal 4 (1) a",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

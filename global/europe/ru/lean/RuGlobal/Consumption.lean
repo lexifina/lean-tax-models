@@ -1,3 +1,4 @@
+import RuGlobal.Sub
 import RuGlobal.PrintedMatterVat
 import RuGlobal.CigarCount
 import RuGlobal.PetrolMass
@@ -7,6 +8,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import RuGlobal.FamilyIds
 
 /-!
 # RU 2025: Налог на добавленную стоимость (5111); excises not modelled in this pass
@@ -56,7 +58,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   let bp := if vatMode g == "exemptSimplified" then 0 else if vatMode g == "simplified5" then 500 else 700
   let due := isum (g.company.sales.map fun s => divR .down (s.net * bp) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := "TaxCode145,164(8)-(9),170(2)(8); FZ1762024art2/8:2025 valid exemption/5%/7%, separate statutory income, no input deduction; http://kremlin.ru/acts/bank/50837")]
 
 /-- 2025 fix (builder 5, research reviewer I c2025/ru.json entry 2): акцизы on alcohol and cigarettes. НК РФ ст. 193 п. 1
@@ -78,7 +80,7 @@ Official sources, versions, hashes and conditions: owners/RU/SPARKLING_WINE_SOUR
 The subcategory supplies the legal product class, not merely carbonation. -/
 def sparklingRule : ExciseRule :=
   { (exciseRules[1]!) with
-    name := "Акциз (игристые вина)", sub := "sparkling",
+    name := "Акциз (игристые вина)", sub := RuGlobal.RuSub.«sparkling».text,
     perUnitNum := 125,
     statute := "НК РФ ст.193(1)(16): 125 RUB/litre (2025); 176-ФЗ2(14)(а),8(2); gross consumer component with existing per-record presentation" }
 
@@ -88,7 +90,7 @@ Sources, versions, hashes and conditions: owners/RU/FORTIFIED_WINE_SOURCE.md.
 Explicit fortified-wine product class; beverage volume, not pure-alcohol volume. -/
 def fortifiedRule : ExciseRule :=
   { (exciseRules[1]!) with
-    name := "Акциз (крепленые вина)", sub := "fortified",
+    name := "Акциз (крепленые вина)", sub := RuGlobal.RuSub.«fortified».text,
     perUnitNum := 148,
     statute := "НК РФ ст.193(1)(14.1): 148 RUB/litre (2025); 176-ФЗ2(14)(а),8(2); gross consumer component with existing per-record presentation" }
 
@@ -98,7 +100,7 @@ def exciseF : Family :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 Налог на добавленную стоимость", covers := [.vat],
+  [{ name := "5111 Налог на добавленную стоимость", id := some RuGlobal.FamilyIds.fam5111, covers := [.vat],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [RuGlobal.PrintedMatterVat.basketCharge vat g vatStatute])
        ++ businessCharges g },
@@ -110,11 +112,11 @@ def absent : List Absent :=
 def notes : List String := ["RU 5111: PwC 2021 review (rates of п. 2-3 unchanged in 2025 per 176-ФЗ)", "RU 5111 Налог на добавленную стоимость: back to A (pass 17, 2025 text read)"]
 
 def sparklingNotes (g : CanonGlobal) : List String :=
-  if (consumptionX g).any (fun sx => sx.1.good == .wine && sx.2.sub == "sparkling") then
+  if (consumptionX g).any (fun sx => sx.1.good == .wine && RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«sparkling») then
     ["5121 sparkling wine: sub=sparkling states the statutory product class and quantity is millilitres of beverage. A separate specific rate replaces the ordinary wine component. Existing per-record whole-RUB truncation remains; this is not producer/importer monthly settlement, relief, deduction or monitoring-adjustment computation."] else []
 
 def fortifiedNotes (g : CanonGlobal) : List String :=
-  if (consumptionX g).any (fun sx => sx.1.good == .wine && sx.2.sub == "fortified") then
+  if (consumptionX g).any (fun sx => sx.1.good == .wine && RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«fortified») then
     ["5121 fortified wine: sub=fortified supplies the legal fortified (liqueur) wine class; quantity is beverage millilitres. Its specific rate replaces the generic wine component. Existing per-record whole-RUB truncation is retained; producer/importer events, monthly settlement, relief, deductions and monitoring adjustments are not computed."] else []
 
 set_option linter.unusedVariables false in
@@ -126,7 +128,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && vatMode g == "" then ["exemption of ст. 145 (revenue thresholds) and the 5 % / 7 % simplified-regime rates of п. 8 not modelled: every company line taxed at 20 %"] else [])
   ++ (if !g.consumption.isEmpty && RuGlobal.PrintedMatterVat.delta vat g == 0 then ["ст. 164 itself not read (consultant.ru is script-built); rates from PwC"] else [])
   ++ (if g.consumption.any (fun s => (s.good == .petrol && decide (RuGlobal.PetrolMass.mass g <= 0)) || (s.good == .diesel && decide (RuGlobal.DieselMass.mass g <= 0)) || (s.good == .tobaccoOther && decide (RuGlobal.CigarCount.count g <= 0))) then [if RuGlobal.CigarCount.count g > 0 then "5121 motor fuels lacking priced physical facts and unclassified tobacco remain unpriced" else if RuGlobal.PetrolMass.mass g > 0 then "5121 unclassified or unmeasured motor fuel and tobacco other than cigarettes remain unpriced" else if RuGlobal.DieselMass.mass g > 0 then "5121 petrol and tobacco other than cigarettes not charged; diesel records without measured mass remain unpriced" else "5121 акцизы on fuels (per tonne, НК ст. 193 пп. 36-37; no statutory density) and tobacco other than cigarettes not charged"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then [(if (consumptionX g).any (fun sx => sx.1.good == .wine && sx.2.sub == "fortified") then "5121 alcohol: explicit fortified/sparkling wine classes are separated; spirits up to18percent and cider remain outside the represented categories; cigarette purchase price still stands for maximum retail price" else if (consumptionX g).any (fun sx => sx.1.good == .wine && sx.2.sub == "sparkling") then "5121 акцизы from НК ст. 193 as a secondary copy (B): spirits up to 18 %, fortified wine and cider not separated; explicit sparkling class uses193(1)(16); the purchase price stands for the cigarettes' maximum retail price" else "5121 акцизы from НК ст. 193 as a secondary copy (B): spirits up to 18 %, sparkling and fortified wine, cider not separated; the purchase price stands for the cigarettes' maximum retail price")] else [])
+  ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then [(if (consumptionX g).any (fun sx => sx.1.good == .wine && RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«fortified») then "5121 alcohol: explicit fortified/sparkling wine classes are separated; spirits up to18percent and cider remain outside the represented categories; cigarette purchase price still stands for maximum retail price" else if (consumptionX g).any (fun sx => sx.1.good == .wine && RuGlobal.RuSub.ofText sx.2.sub == RuGlobal.RuSub.«sparkling») then "5121 акцизы from НК ст. 193 as a secondary copy (B): spirits up to 18 %, fortified wine and cider not separated; explicit sparkling class uses193(1)(16); the purchase price stands for the cigarettes' maximum retail price" else "5121 акцизы from НК ст. 193 as a secondary copy (B): spirits up to 18 %, sparkling and fortified wine, cider not separated; the purchase price stands for the cigarettes' maximum retail price")] else [])
   ++ RuGlobal.DieselMass.notes g
   ++ RuGlobal.PetrolMass.notes g
   ++ RuGlobal.CigarCount.notes g

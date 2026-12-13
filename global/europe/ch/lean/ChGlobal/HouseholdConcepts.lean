@@ -73,31 +73,39 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the private debt interest the CH 1.x model reads (written by the act); declared here (`registered := false`) -/
+def chPrivateDebtInterestKey : TaxKernel.InputKey := ⟨"chPrivateDebtInterest", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +123,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +412,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -529,51 +537,51 @@ def companyCarValuationIssues (g : CanonGlobal) : List Json :=
     else none
 
 def rules25 : List Rule := [
-  { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligungen",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Mitarbeiterbeteiligungen",
     statute := "DBG Art. 17 (1), Art. 17b (geldwerter Vorteil aus Mitarbeiteraktien bei Erwerb, aus gesperrten Optionen bei Ausübung); AHVV Art. 7 Bst. c bis",
-    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add "wages" .income] },
-  { key := "companyCarListPrice", who := .adult, name := "Privatanteil Geschäftsfahrzeug",
+    taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; x, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Privatanteil Geschäftsfahrzeug",
     statute := "DBG17(1); BerufskostenVO5a; ESTV/SSK2025/2026 Rz21-23: confirmed full-year employer-owned flat valuation0.9percent monthly excluding VAT, minimumCHF150 monthly; incomplete valuation facts conditional; BSV WML2079 same payroll valuation",
-    taxable := fun a _ => companyCarAnnualBenefit a, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: steuerpflichtige Vergütung",
+    taxable := fun a _ => companyCarAnnualBenefit a, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Arbeitgeberleistung zur Vorsorge: steuerpflichtige Vergütung",
     statute := "BVG Art. 1 Abs. 2 (2025/2026), BVV 2 Art. 1 Abs. 2, DBG Art. 17 Abs. 1, AHVG Art. 5 Abs. 2 / AHVV Art. 7: employer pension contribution with zero AHV-liable employment earnings (absent employerPensionSpecialEligible) or confirmed current remuneration is assessed as taxable and AHV-liable employment income",
-    taxable := fun a _ => employerPensionNonExempt a, acts := [.add "wages" .income] },
+    taxable := fun a _ => employerPensionNonExempt a, acts := [.add TaxKernel.K.«wages» .income] },
   -- DBG25/33(1)(a), StGZH31(1)(a),2025/2026: "Von den Einkünften"
   -- and "steuerbaren Vermögenserträge und weiterer 50 000 Franken".
   -- Keep employment facts intact; joint/layer-specific cap belongs to Ret.
-  { key := "homeLoanInterest", who := .household, name := "Abzug privater Schuldzinsen",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Abzug privater Schuldzinsen",
     statute := "DBG Arts25,33(1)(a); StGZH31(1)(a),official2025/2026: combined qualifying private-interest deduction after earned-income expenses/contributions; taxable property-income plusCHF50000 ceiling; actual ordinary private debt interest input",
     taxable := fun h _ => if TaxKernel.K.«chPrivateDebtInterestNonOrdinaryConnectedLoan».bool h then 0 else pos (TaxKernel.K.«homeLoanInterest».int h),
-    acts := [.add "chPrivateDebtInterest" .pit] },
-  { key := "investmentLoanInterest", who := .household, name := "Abzug privater Schuldzinsen",
+    acts := [.add chPrivateDebtInterestKey .pit] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Abzug privater Schuldzinsen",
     statute := "DBG Arts25,33(1)(a); StGZH31(1)(a),official2025/2026: same joint private-interest ceiling; do not reduce wages",
     taxable := fun h _ => if TaxKernel.K.«chPrivateDebtInterestNonOrdinaryConnectedLoan».bool h then 0 else pos (TaxKernel.K.«investmentLoanInterest».int h),
-    acts := [.add "chPrivateDebtInterest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Einkommen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    acts := [.add chPrivateDebtInterestKey .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Einkommen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«childInvestmentIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   -- model review (2 Dec 2026): DBG Art. 9 Abs. 2, StHG Art. 3 Abs. 3: the same attribution when the minor's investment income
   -- is stated under the ordinary income keys on the child (before: not read, so the income left the tax base).
-  { key := "interest", who := .child, name := "Zinsen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+  { key := TaxKernel.K.«interest», who := .child, name := "Zinsen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«interest».int c else 0, acts := [.add "interest" .pit] },
-  { key := "dividends", who := .child, name := "Dividenden minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«interest».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«dividends», who := .child, name := "Dividenden minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«dividends».int c else 0, acts := [.add "dividends" .pit] },
-  { key := "unearnedIncome", who := .child, name := "Vermögensertrag minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«dividends».int c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
+  { key := TaxKernel.K.«unearnedIncome», who := .child, name := "Vermögensertrag minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2); StHG Art. 3 (3) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«unearnedIncome».int c else 0, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "Erwerbseinkommen des Kindes (selbständig besteuert)",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then TaxKernel.K.«unearnedIncome».int c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Erwerbseinkommen des Kindes (selbständig besteuert)",
     statute := "DBG Art. 9 (2) (für Erwerbseinkommen werden Minderjährige selbständig besteuert); AHVG Art. 3 (2) Bst. a",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Naturallohn Unterkunft",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Naturallohn Unterkunft",
     statute := "DBG Art. 16 (2), Art. 17 (1) (Naturalleistungen zum Marktwert); AHVV Art. 11",
-    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add "wages" .income] } ]
+    taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a, acts := [.add TaxKernel.K.«wages» .income] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "donatedToCharity", name := "Zuwendung an eine steuerbefreite Institution",
+  { key := TaxKernel.K.«donatedToCharity», name := "Zuwendung an eine steuerbefreite Institution",
     statute := "DBG Art. 33a (Geld und übrige Vermögenswerte bis 20 % des Reineinkommens), Art. 16 (3) (private Kapitalgewinne steuerfrei)",
     rw := charityRw2 true 2 } ]
 

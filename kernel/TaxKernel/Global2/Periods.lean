@@ -116,6 +116,7 @@ def Periods.keyBy (ps : Periods) (annual : Bool) (d? : Option String) (y : Nat) 
 
 theorem Periods.keyBy_none (ps : Periods) (annual : Bool) (y : Nat) : ps.keyBy annual none y = some y := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem Periods.keyBy_nil (annual : Bool) (d? : Option String) (y : Nat) : Periods.keyBy [] annual d? y = some y := by
   cases d? with
   | none => rfl
@@ -136,6 +137,7 @@ def keyWhen (ps : Periods) (lawDate : Option String) (g : CanonGlobal) : KeyWhen
 
 theorem keyWhen_w (ps : Periods) (l : Option String) (g : CanonGlobal) : (keyWhen ps l g).w = lineWhen l g := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem keyWhen_nil_annual (l : Option String) (g : CanonGlobal) :
     (keyWhen [] l g).annual = some (lineWhen l g).year := Periods.keyBy_nil _ _ _
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
@@ -183,7 +185,8 @@ def datedOutK (base : GlobalModel) (ms : YearModels) (args : List String) (g : C
   let oa := (keyModel ms k.annual).map (·.computeGlobal args g)
   let none0 : OutGlobal :=
     { id := g.id, country := base.code, currency := base.currency, pit := Json.null, charges := [], benefits := 0,
-      covered := [], absent := [], notes := [], unsupported := [], gross := g.grossResources }
+      covered := [], absent := [], notes := [], unsupported := [], gross := g.grossResources,
+      assumed := base.inputNotes g }
   -- 2.13.0: one run only when the key is also the event date's calendar year; else the event taxes are run on the entity
   -- of the event year (`LineWhen.applyEvent`), as event families read their dates within `g.year`
   if k.annual == k.event && k.annual == some k.w.eventYear then
@@ -198,7 +201,9 @@ def datedOutK (base : GlobalModel) (ms : YearModels) (args : List String) (g : C
       match o with | some o => o.covered.filter (·.byEvent == ev) | none => []
     let uns (o : Option OutGlobal) : List String := match o with | some o => o.unsupported | none => []
     let nts (o : Option OutGlobal) : List String := match o with | some o => o.notes | none => []
+    let asm (o : Option OutGlobal) : List String := match o with | some o => o.assumed | none => base.inputNotes g
     { none0 with
+      assumed := (asm oa ++ asm oe).eraseDups,
       pit := match oa with | some o => o.pit | none => Json.null,
       charges := part oa false ++ part oe true,
       benefits := match oa with | some o => o.benefits | none => 0,
@@ -320,7 +325,7 @@ def periodsRun (base : GlobalModel) (ms : YearModels) (ps : Periods) (args : Lis
   let (lawDate, rest) := dateArg (args.filter (· != "--global"))
   if rest.contains "--version" then
     IO.println (Json.compress (Json.mkObj [("country", Json.str base.code), ("name", Json.str base.name),
-      ("currency", Json.str base.currency), ("year", Json.str base.year), ("kernel", Json.str kernelVersionGlobal),
+      ("currency", Json.str base.currency), ("year", Json.str (base.yearLabel.getD (toString base.year))), ("kernel", Json.str kernelVersionGlobal),
       ("schema", Json.str "global/2.0")]))
     return 0
   if rest.contains "--years" then

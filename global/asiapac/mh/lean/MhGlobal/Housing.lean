@@ -24,10 +24,10 @@ def wageChange (record : Json) (worker : Adult) : Except String Int := do
   if excluded then return -counted
   return max 0 (rent - 9000) - counted
 
-def wageLine (model : GlobalModel) (args : List String) (household : Canon) : Json := Id.run do
+def wageLine (model : GlobalModel) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let prior := model.pit args household
   let common := (household.bool? "mhUSContractor").getD false
-  let later := model.year == "2026"
+  let later := model.year == 2026
   let workers := household.adults.zip (TaxKernel.K.«adults».arr household.raw).toList
   let changes := workers.foldl (fun (acc : Int × Int) (worker, record) =>
     let change := (wageChange record worker).toOption.getD 0

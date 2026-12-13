@@ -88,10 +88,14 @@ def opcionalCharge (co : Company) : Charge :=
   charge .cit "Impuesto sobre la renta (régimen opcional simplificado sobre ingresos)" gross (fun _ => base)
     (fun _ => opcionalTax co) (statute := opcionalStatute)
 
+/-- L057 (reviewer D12 2026-12-12): the typed identity of the year's income-tax charge (either regime), set here at its making
+rule; `G2Company15.isrOf` selects it by this id, not by its event ("year") and tax texts. Not printed. -/
+def isrId : ChargeId := ⟨"gt.isr"⟩
+
 def citCharges (g : CanonGlobal) : List Charge :=
   let r := electedRegime g
-  if isUtilidades r then [regime.citCharge g.company citStatute]
-  else if isOpcional r then [opcionalCharge g.company]
+  if isUtilidades r then [(regime.citCharge g.company citStatute).withId isrId]
+  else if isOpcional r then [(opcionalCharge g.company).withId isrId]
   else []
 
 def wht : Wht :=
@@ -138,5 +142,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .interest, amount := 1000000 } == 100000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
+
+/- hand arithmetic (art. 24 cap read as 3 x equity): equity 1 234 567 -> allowed debt 3 703 701; debt 9 876 543, excess
+6 172 842; disallowed interest 1 234 567 x 6172842 / 9876543 = 771 604.3 -> 771 604; profit 1 000 000 + 771 604 =
+1 771 604 x 25 % = 442 901 (floor) -/
+-- provenance: statute (Decreto 10-2012 art. 24 "tres veces el activo neto total" (3 x proxy), art. 36 25 %)
+#guard regime.citTax { profit := 1000000, interestExpense := 1234567, debt := 9876543, equity := 1234567 } == 442901
 
 end GtGlobal.Corporate

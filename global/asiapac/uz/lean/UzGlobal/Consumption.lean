@@ -1,3 +1,4 @@
+import UzGlobal.Sub
 import UzGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Global2.Basket
@@ -87,7 +88,7 @@ def uzDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def uzScopedStatute : String := "Uzbekistan TaxCode237/243-245/258/461/462; effective1January2025, explicit registration and licensed qualified categories; https://lex.uz/docs/4674893?ONDATE=01.01.2025"
 
 def uzBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "uz"
+  (consumptionX g).any fun (_,x) => UzGlobal.UzScope.ofText x.sub == .scoped
 
 def uzBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -107,7 +108,7 @@ def uzBasket (g : CanonGlobal) : List Charge :=
   else if !uzBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((uzBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := uzScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := uzScopedStatute)]
 
 def uzVatRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def uzBusinessActive (g : CanonGlobal) : Bool := (uzVatRegime g).startsWith "uz"
@@ -129,7 +130,7 @@ def uzBusiness (g : CanonGlobal) : List Charge :=
   if !uzBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((uzBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := uzScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := uzScopedStatute)]
 
 def families : List Family :=
   [{ name := "5111 НДС, 5121 акцизный налог", covers := [.vat, .excise],
@@ -159,5 +160,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (excise false).duty { good := .spirits, amount := 50000, quantity := 500, abvBp := 4000 } == 8800
 #guard (excise true).duty { good := .cigarettes, amount := 20000, quantity := 20000 } == 6600
 #guard (excise false).duty { good := .cigarettes, amount := 20000, quantity := 20000 } == 6000
+
+/- VAT registration threshold, Tax Code art. 461 part 1 (1), text in force 2026
+(law/uz_taxcode_lex_4674902_ru_20261211.txt, sha256 bbc5cf87…784c1): legal entities whose
+«солиқ даврида жами даромади бир миллиард сўмдан ошмаган» are outside VAT (threshold 1 000 000 000 sum).
+Turnover 1 000 000 000 (not above the threshold): VAT 0.
+Turnover 1 000 000 001: art. 258 12 % of 1 234 567 891 = 148 148 146.92, rounded down 148 148 146. -/
+-- provenance: statute (Tax Code art. 461 part 1 (1) threshold; art. 258 rate 12 %)
+#guard vat.net { turnover := 1000000000, sales := [{ good := .clothing, net := 1234567891 }] } == 0
+#guard vat.net { turnover := 1000000001, sales := [{ good := .clothing, net := 1234567891 }] } == 148148146
 
 end UzGlobal.Consumption

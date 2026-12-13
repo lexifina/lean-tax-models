@@ -1,6 +1,7 @@
 import TaxKernel.Global2.Customs
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.TableKey
 
 /-!
 # TaxKernel.Global2.GoodsValue (2.9.0, 2026-11-21): container size and the manufacturer's value on basket lines
@@ -96,6 +97,7 @@ def bandNum : List (Int × Int) → Int → Int → Int → Int
 
 theorem bandNum_nil (lo x q : Int) : bandNum [] lo x q = 0 := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem bandNum_flat (r x q : Int) : bandNum [(-1, r)] 0 x q = r * pos x := by simp [bandNum]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
@@ -171,8 +173,8 @@ structure GoodsValueTax where
   maxContainerMl : Int := -1
   /-- VAT on the tax-inclusive price, bp (`.netOfVat`, `.beforeTax`) -/
   vatBp : Int := 0
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   oecd : Oecd := .excise
   level : Level := .central
   statute : String := ""
@@ -190,11 +192,11 @@ namespace GoodsValueTax
 def schedule (t : GoodsValueTax) : List (Int × Int) := if t.bands.isEmpty then [(-1, t.rateBp)] else t.bands
 
 def selects (t : GoodsValueTax) (s : Spend) (x : SpendX) : Bool :=
-  (t.goods.isEmpty || t.goods.contains s.good) && !t.exceptGoods.contains s.good && (t.sub == "" || t.sub == x.sub)
+  (t.goods.isEmpty || t.goods.contains s.good) && !t.exceptGoods.contains s.good && (TableKey.ofDecl t.sub).admits x.sub
     && decide (t.minAbvBp < s.abvBp) && decide (s.abvBp ≤ t.maxAbvBp)
     && (match t.imported with | none => true | some b => b == x.imported)
 
-def dated (t : GoodsValueTax) : Bool := t.validFrom != "" || t.validTo != ""
+def dated (t : GoodsValueTax) : Bool := t.validFrom.isSome || t.validTo.isSome
 
 /-- The units: `(u, q, note)`: a container (or a litre above `maxContainerMl`) out of the quantity; `(1, 1)` the line. -/
 def units (t : GoodsValueTax) (s : Spend) (lv : LineValueX) : Except String (Int × Int × String) :=
@@ -247,10 +249,10 @@ def lineOutcome (t : GoodsValueTax) (year : Nat) (s : Spend) (x : SpendX) (c : C
   if !t.selects s x then .none else
   let inWindow : Except String Bool :=
     if !t.dated then .ok true else
-    match dayOfYear? year x.date with
+    match x.date.dayOfYear? year with
     | some d => .ok (inForceOn year t.validFrom t.validTo d)
-    | none => .error (if x.date == "" then "no \"date\" (the rule is in force for part of the year)"
-                      else s!"date \"{x.date}\" is not a date (YYYY-MM-DD)")
+    | none => .error (if x.date == .absent then "no \"date\" (the rule is in force for part of the year)"
+                      else s!"date \"{x.date.text}\" is not a date (YYYY-MM-DD)")
   match inWindow with
   | .error e => .unknown e
   | .ok false => .none
@@ -286,11 +288,11 @@ def family (t : GoodsValueTax) : Family :=
   { name := s!"{t.oecd.code} {t.name}", covers := [t.oecd], run := fun _ g _ => t.charges g }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem charges_ofCanon (t : GoodsValueTax) (c : Canon) : t.charges (CanonGlobal.ofCanon c) = [] := by
+theorem charges_ofCanon (t : GoodsValueTax) (c : HouseholdLine) : t.charges (CanonGlobal.ofCanon c) = [] := by
   simp [charges, consumptionV, consumptionC, consumptionX, CanonGlobal.ofCanon]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem unknown_ofCanon (t : GoodsValueTax) (c : Canon) : t.unknown (CanonGlobal.ofCanon c) = [] := by
+theorem unknown_ofCanon (t : GoodsValueTax) (c : HouseholdLine) : t.unknown (CanonGlobal.ofCanon c) = [] := by
   simp [unknown, consumptionV, consumptionC, consumptionX, CanonGlobal.ofCanon]
 
 end GoodsValueTax

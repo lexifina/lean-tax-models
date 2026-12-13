@@ -13,7 +13,7 @@ private def awardedAmount (dayRate childRate : Int) (raw : Json) : Int :=
     let childTotal : Nat := if childDays.all (· <= days) then childDays.foldl (· + ·) 0 else 0
     dayRate * Int.ofNat days + childRate * Int.ofNat childTotal
 
-def amount (c : Canon) : Int :=
+def amount (c : HouseholdLine) : Int :=
   let sumAwards := fun dayRate childRate =>
     (TaxKernel.K.«adults».arr c.raw).foldl (fun total raw => total + awardedAmount dayRate childRate raw) 0
   match c.year with

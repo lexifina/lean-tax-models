@@ -103,3 +103,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0.amount 200000 == 26000
 
 end HuGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/szocho.txt: "ik a társadalombiztosítási járulék alapjával (ide nem értve a felszolgálási díjat). 2. Az adó mértéke és fizetendő összege 2. § (1) * Az adó mértéke az adóalap 13 százaléka, az 1. § (4) bekezdésben fo", quoted; szocho 13 %): earnings 10,000 and 50,000, below any ceiling, bear 1,300 and 6,500
+#guard HuGlobal.Social.c0.amount 10000 == 1300
+#guard HuGlobal.Social.c0.amount 50000 == 6500
+-- B3 social statute tests: end

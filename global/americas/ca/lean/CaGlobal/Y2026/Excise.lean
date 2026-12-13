@@ -39,7 +39,7 @@ def famOf (xs : List ExLine) : Family :=
     run := fun _ g _ => exciseCharges xs g.consumption }
 
 def exciseF26 : Family :=
-  Family.dated "5121 excises" [.excise] (versions [("2026-01-01", famOf linesA), ("2026-04-20", famOf linesB)])
+  Family.dated "5121 excises" [.excise] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), famOf linesA), ((TaxKernel.Global.CalDay.ymd 2026 4 20), famOf linesB)])
 
 def families : List Family := [exciseF26]
 
@@ -67,8 +67,8 @@ def cig200 : Spend := { good := .cigarettes, amount := 150, quantity := 200000 }
 #guard duty CaGlobal.Consumption.lines cig200 == 22
 #guard duty linesA cig200 == 22 && duty linesB cig200 == 22
 -- the version boundary
-#guard ((versions [("2026-01-01", 1), ("2026-04-20", 2)] : Dated Nat).at "2026-04-19") == some 1
-#guard ((versions [("2026-01-01", 1), ("2026-04-20", 2)] : Dated Nat).at "2026-04-20") == some 2
+#guard ((versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), 1), ((TaxKernel.Global.CalDay.ymd 2026 4 20), 2)] : Dated Nat).at "2026-04-19") == some 1
+#guard ((versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), 1), ((TaxKernel.Global.CalDay.ymd 2026 4 20), 2)] : Dated Nat).at "2026-04-20") == some 2
 #guard linesA.length == 3 && linesB.length == 3
 
 end CaGlobal.Y2026.Excise

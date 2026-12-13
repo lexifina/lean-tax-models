@@ -125,3 +125,12 @@ def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 
 end GnGlobal.F2Gifts11
+
+-- O3b literal pins: begin (expected values by hand from the law; arithmetic in comments)
+-- provenance: statute (CGI art. 534 III: direct line and spouse: 0 % up to 100 000 000, 5 % to 1 000 000 000, 10 % to 10 000 000 000, 20 % above)
+-- child gift 12345678901: 900000000 x 5 % = 45000000; 9000000000 x 10 % = 900000000; 2345678901 x 20 % = 469135780.2; total 1414135780
+#guard GnGlobal.F2Gifts11.dues GnGlobal.F2Gifts11.family25 (GnGlobal.F2Gifts11.gl "{\"id\":\"p\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"p\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":12345678901,\"relation\":\"child\"}]}") == [1414135780]
+-- provenance: statute (CGI art. 534 III: direct line and spouse: 0 % up to 100 000 000, 5 % to 1 000 000 000, 10 % to 10 000 000 000, 20 % above)
+-- child gift 12345678901: 900000000 x 5 % = 45000000; 9000000000 x 10 % = 900000000; 2345678901 x 20 % = 469135780.2; total 1414135780
+#guard GnGlobal.F2Gifts11.dues GnGlobal.F2Gifts11.family26 (GnGlobal.F2Gifts11.gl "{\"id\":\"p\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"p\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":12345678901,\"relation\":\"child\"}]}") == [1414135780]
+-- O3b literal pins: end

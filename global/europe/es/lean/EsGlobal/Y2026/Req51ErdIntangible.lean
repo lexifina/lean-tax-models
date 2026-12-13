@@ -76,9 +76,24 @@ def ordinaryGoodwillDen : Int := 20
 /-- LIS art. 103.5 accelerated multiplier: 150 % (= 3 / 2 of the ordinary deduction). -/
 def erdMultiplierPct : Int := 150
 
+/-- The intangible's class for LIS art. 12.2 (L057, reviewer D4 2026-12-12: was a String compared with `"finiteLife"`; a
+value outside the list is `other`, amortised as before like `unreliableLife`, and its text is kept for the statute
+line). -/
+inductive ErdAssetKind where
+  | goodwill | unreliableLife | finiteLife | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def ErdAssetKind.ofString : String → ErdAssetKind
+  | "goodwill" => .goodwill | "unreliableLife" => .unreliableLife | "finiteLife" => .finiteLife | s => .other s
+
+def ErdAssetKind.name : ErdAssetKind → String
+  | .goodwill => "goodwill" | .unreliableLife => "unreliableLife" | .finiteLife => "finiteLife" | .other s => s
+
+instance : ToString ErdAssetKind := ⟨ErdAssetKind.name⟩
+
 structure Config where
   cost : Int
-  assetKind : String
+  assetKind : ErdAssetKind
   usefulLifeYears : Int
   normalRateBp : Int
   normalAmortAlreadyDeducted : Bool
@@ -106,7 +121,7 @@ def parseConfig? (g : CanonGlobal) : Option Config :=
     if cfg.isNull then none else
     let rawCost := TaxKernel.K.«cost».int cfg 0
     let cost := if rawCost > 0 then rawCost else max (TaxKernel.K.«acquiredIntangiblesCost».int co 0) 0
-    let kind := TaxKernel.K.«assetKind».str cfg "unreliableLife"
+    let kind := ErdAssetKind.ofString (TaxKernel.K.«assetKind».str cfg "unreliableLife")
     let life := TaxKernel.K.«usefulLifeYears».int cfg 0
     let rateBp := TaxKernel.K.«normalRateBp».int cfg 0
     let ownTurnover :=
@@ -115,7 +130,7 @@ def parseConfig? (g : CanonGlobal) : Option Config :=
       else max (TaxKernel.K.«revenue».int co 0) 0
     let grpTurnover := max (TaxKernel.K.«groupTurnover».int cfg 0) 0
     let patrimonial := g.company.flags.contains "entidadPatrimonial" || TaxKernel.K.«entidadPatrimonial».bool cfg false
-    let missingFinite := kind == "finiteLife" && life ≤ 0 && rateBp ≤ 0
+    let missingFinite := kind == .finiteLife && life ≤ 0 && rateBp ≤ 0
     some
       { cost := cost
         assetKind := kind
@@ -146,7 +161,7 @@ def isErdEligible (c : Config) : Bool :=
 def normalAnnualAmort (c : Config) : Int :=
   if c.cost ≤ 0 then 0
   else if c.normalRateBp > 0 then divR .down (c.cost * c.normalRateBp) BP
-  else if c.assetKind == "finiteLife" && c.usefulLifeYears > 0 then divR .down c.cost c.usefulLifeYears
+  else if c.assetKind == .finiteLife && c.usefulLifeYears > 0 then divR .down c.cost c.usefulLifeYears
   else divR .down c.cost ordinaryGoodwillDen
 
 /-- Incremental deductible base adjustment granted by LIS art. 103.5 (EUR).
@@ -314,3 +329,17 @@ private def fallbackCost : CanonGlobal :=
 #guard (charges [] fallbackCost []).map (·.due) == [-6900]
 
 end EsGlobal.Y2026.Req51ErdIntangible
+
+-- B6 statute tests: begin (euros; expected values by arithmetic from the anchored values (EsGlobal/Anchors.lean) and the quoted LIS articles; not the model's output)
+/- LIS art. 101.1: reduced-size company if the prior period's net turnover (of the group, art. 101.3) is below 10 000 000:
+   9 999 999 eligible; 10 000 000 not; group 10 000 000 not. LIS art. 12.2: goodwill deducted at one twentieth a year:
+   cost 1 000 000 -> 50 000; art. 103.5: 150 % of that for a reduced-size company: 75 000, of which 25 000 beyond the
+   ordinary deduction already taken. -/
+-- provenance: statute (LIS art. 101.1, via anchor anchor_A11_EsGlobal_Y2026_erdTurnoverLimit; art. 12.2 "la veinteava parte", via anchor anchor_A11_EsGlobal_Y2026_ordinaryGoodwillDen; art. 103.5 150 %, via anchor anchor_EsGlobal_Y2026_Req51ErdIntangible_erdMultiplierPct)
+#guard EsGlobal.Y2026.Req51ErdIntangible.isErdEligible { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with priorTurnover := 9999999 } == true
+#guard EsGlobal.Y2026.Req51ErdIntangible.isErdEligible { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with priorTurnover := 10000000 } == false
+#guard EsGlobal.Y2026.Req51ErdIntangible.isErdEligible { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with priorTurnover := 5000000, groupTurnover := 10000000 } == false
+#guard EsGlobal.Y2026.Req51ErdIntangible.normalAnnualAmort { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with cost := 1000000, assetKind := .goodwill } == 50000
+#guard EsGlobal.Y2026.Req51ErdIntangible.deductibleAdjustment { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with cost := 1000000, assetKind := .goodwill, priorTurnover := 5000000, acquiredInErdPeriod := true, usedInEconomicActivity := true } == 75000
+#guard EsGlobal.Y2026.Req51ErdIntangible.deductibleAdjustment { (default : EsGlobal.Y2026.Req51ErdIntangible.Config) with cost := 1000000, assetKind := .goodwill, priorTurnover := 5000000, acquiredInErdPeriod := true, usedInEconomicActivity := true, normalAmortAlreadyDeducted := true } == 25000
+-- B6 statute tests: end

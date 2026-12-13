@@ -1,5 +1,6 @@
 import HnGlobal.Pit
 import TaxKernel.WellFormed
+import HnGlobal.FamilyIds
 
 /-!
 # Honduras 2025: Impuesto Sobre Ventas (5111); excise (ISC, producción y consumo) grade C
@@ -35,7 +36,7 @@ theorem vat_valid : TaxKernel.Global.Vat.wf vat = true := by decide
 
 def vatStatute : String := "Ley del ISV (Decreto-Ley 24, consolidado al Decreto 59-2022) art. 6 (15 %; 18 % alcohol and cigarettes), art. 15 a)-d) (exempt)"
 
-def vatF : Family := vatFamily "Impuesto Sobre Ventas" vat vatStatute .vat .central
+def vatF : Family := Family.withFamilyId ( vatFamily "Impuesto Sobre Ventas" vat vatStatute .vat .central) HnGlobal.FamilyIds.ImpuestoSobreVentas
 
 def families : List Family := [vatF]
 

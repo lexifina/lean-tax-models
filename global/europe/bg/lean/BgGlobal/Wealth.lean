@@ -24,6 +24,12 @@ def transferRecords (g : CanonGlobal) (kind : String) : List (Lean.Json × Nat) 
 def directRelation (relation : String) : Bool :=
   ["spouse", "child", "grandchild", "parent", "grandparent", "lineal"].contains relation
 
+/-- ЗМДТ чл. 47(1) т. 1 „от 0,4 до 0,8 на сто“ (basis points). -/
+def giftRateNear : Int × Int := (40, 80)
+
+/-- ЗМДТ чл. 47(1) т. 2 „от 3,3 до 6,6 на сто“ (basis points). -/
+def giftRateOther : Int × Int := (330, 660)
+
 def rateFor (record : Lean.Json) : Option Int := do
   let relation := TaxKernel.K.«relation».str record
   let near := ["sibling", "nieceNephew"].contains relation
@@ -33,7 +39,7 @@ def rateFor (record : Lean.Json) : Option Int := do
   -- Q49-BG-MRRB-local-taxes.pdf, чл. 47(1): „в размер, определен от общинския съвет“;
   -- т. 1 „от 0,4 до 0,8 на сто - при дарение между братя и сестри и техните деца“;
   -- т. 2 „от 3,3 до 6,6 на сто - при дарение между лица извън посочените в т. 1“.
-  guard (if near then 40 ≤ rate && rate ≤ 80 else 330 ≤ rate && rate ≤ 660)
+  guard (if near then giftRateNear.1 ≤ rate && rate ≤ giftRateNear.2 else giftRateOther.1 ≤ rate && rate ≤ giftRateOther.2)
   pure rate
 
 def giftCharge (g : CanonGlobal) (record : Lean.Json) (index : Nat) : Option Charge := do
@@ -51,7 +57,7 @@ def giftCharge (g : CanonGlobal) (record : Lean.Json) (index : Nat) : Option Cha
   let kind := TaxKernel.K.«assetKind».str record
   guard (["cash", "securities", "realEstate", "movable"].contains kind)
   let rate ← rateFor record
-  guard (g.entity != .company || rate ≥ 330)
+  guard (g.entity != .company || rate ≥ giftRateOther.1)
   -- Чл. 46(1) „оценката на имуществото в евро към момента на прехвърлянето“ (MRRB, ДВ 70/2024 [*],
   -- euro introduction 1.1.2026); pre-euro “assessed value of the property in lev terms” (zmdt_en_minfin_wb20240912.pdf).
   -- 46(2) „ако тя е по-ниска от данъчната им оценка - по последната“; input art46Value is the statutory valuation,

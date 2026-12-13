@@ -49,7 +49,7 @@ def personTax (income : Int) : Int × Int :=
 /-- ITL 8/2011 arts. 1, 12(1), 31: resident allowance is not a nonresident assessment.
     Official WAFA 30354 SHA256 d1adb1879aba85401ffba44cc34c5661a8ac266b7857674d1a15388afe603480;
     current-year/source/withholding limits: owners/PS/NONRESIDENT_SCOPE_REVIEW.md. -/
-def adultFalseField (c : Canon) (i : Nat) (key : String) : Bool :=
+def adultFalseField (c : HouseholdLine) (i : Nat) (key : String) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr adults) =>
     match (adults.toList.getD i Lean.Json.null).getObjVal? key with
@@ -59,13 +59,13 @@ def adultFalseField (c : Canon) (i : Nat) (key : String) : Bool :=
 
 /-- Existing adult residence aliases share the excluded class; no alternative tariff.
     Source/contract: owners/PS/ADULT_TAX_RESIDENT_REVIEW.md. -/
-def explicitNonresident (c : Canon) (i : Nat) : Bool :=
+def explicitNonresident (c : HouseholdLine) (i : Nat) : Bool :=
   adultFalseField c i "resident" || adultFalseField c i "taxResident"
 
 /-- Assigned net rent stays with its recorded taxpayer (ITL 8/2011 arts. 3, 6, 14).
     The list is computed by the native global route; the legacy entry uses [].
     Sources/current-year limits: owners/PS/RENT_OWNERSHIP_REVIEW.md. -/
-def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
+def outWithRentAllocation (c : HouseholdLine) (assigned : List Int) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rent (i : Nat) : Int := share (c.rentalIncome - sumInts assigned) i + assigned.getD i 0
@@ -97,7 +97,7 @@ def outWithRentAllocation (c : Canon) (assigned : List Int) : Out :=
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions (art. 7 exemptions) not modelled"] else []) ++
       (if c.isCouple then ["optional joint assessment of spouses (art. 14(3)) not modelled"] else []) ++ nonresidentNotes)
 
-def out (c : Canon) : Out := outWithRentAllocation c []
+def out (c : HouseholdLine) : Out := outWithRentAllocation c []
 
 def country : Country := { code := "PS", name := "Palestine (PA, West Bank)", currency := "ILS", year := "2025", compute := out }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
@@ -105,3 +105,23 @@ def country : Country := { code := "PS", name := "Palestine (PA, West Bank)", cu
 theorem sched_progressive : sched.progressive = true := by decide
 
 end PsTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ps_maqam_itl_dl8_2011_141.txt: "أصلي، لتصبح على النحو الآتي: “ أ. إعفاء سنوي مقداره (36.000) شيكل ”. المادة (4) تعديل الفقرة (1) من المادة (16) تعدل الفقرة (1) من المادة (16) من القانون الأصلي، لتصبح على النحو الآتي: “ 1. تـُسـتـوفى الضريبة على الدخل الخاضع لأي شخص طبيعي حسب النسب والشرائح الآتية: ‌أ. من (1) حتى (75.000) شيكل بنسبة (5 %). ‌ب. من (75.001) حتى (150000) شيكل بنسبة (10 %). ‌ج. ما زاد عن ذلك بنسبة (15 %)”.", quoted; bands as printed: from 0: 5 %; from 75,000: 10 %; from 150,000: 15 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PsTax.sched.ticks 74999 == 37499500
+#guard PsTax.sched.ticks 75000 == 37500000
+#guard PsTax.sched.ticks 75001 == 37501000
+#guard PsTax.sched.ticks 149999 == 112499000
+#guard PsTax.sched.ticks 150000 == 112500000
+#guard PsTax.sched.ticks 150001 == 112501500
+#guard PsTax.sched.ticks 165000 == 135000000
+-- B3 band statute tests: end
+
+-- O3b literal pins: begin
+-- provenance: statute (law/ps_maqam_itl_dl8_2011_141.txt, DL 5/2015 replacing art. 12(1)(a): "إعفاء سنوي مقداره (36.000) شيكل"; art. 16(1) 5 % to 75,000 then 10 %): income 136,000 -> taxable 100,000 -> 5 % x 75,000 + 10 % x 25,000 = 3,750 + 2,500 = 6,250
+#guard PsTax.personTax 136000 == (6250, 100000)
+-- provenance: statute (law/ps_maqam_itl_dl8_2011_139.txt, art. 31(2): "خصم بنسبة (10%) من المبلغ كضريبة مقطوعة ونهائية"): non-resident adult, 2026, wages 123,450 -> 10 % = 12,345, no allowance
+#guard (PsTax.out { id := "o3b", year := 2026, adults := [{ wages := 123450 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])] }).incomeTax == 12345
+-- provenance: statute (DL 8/2011 art. 16(5) as replaced by DL 4/2014 art. 3, law/ps_maqam_itl_dl8_2011_140.txt: dividends 10 % at source): dividends 123,450 -> 12,345
+#guard (PsTax.out { id := "o3b", dividends := 123450 }).surtaxes.lookup "dividendTaxAtSource" == some 12345
+-- O3b literal pins: end

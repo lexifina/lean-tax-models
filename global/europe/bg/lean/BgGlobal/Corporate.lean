@@ -1,5 +1,6 @@
 import BgGlobal.Pit
 import TaxKernel.WellFormed
+import BgGlobal.FamilyIds
 
 /-!
 # BG 2025: Корпоративен данък (1200) and withholding on payments abroad
@@ -48,7 +49,7 @@ theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Корпоративен данък", covers := [.cit],
+  [{ name := "1200 Корпоративен данък", id := some BgGlobal.FamilyIds.fam1200, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
    { name := "1200 withholding on payments abroad (pass 6)", covers := [.cit],

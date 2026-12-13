@@ -1,5 +1,6 @@
 import AtGlobal.Pit
 import TaxKernel.WellFormed
+import AtGlobal.FamilyIds
 
 /-!
 # AT 2025: transfer duties on purchases (4400); Grundsteuer (4100), Wien
@@ -58,7 +59,7 @@ def grundsteuerCharges (as : List Asset) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4400 transfer duties", covers := [.transactions],
+  [{ name := "4400 transfer duties", id := some AtGlobal.FamilyIds.fam4400TransferDuties, covers := [.transactions],
      run := fun args g prev =>
        d0.charges g.purchases "GrEStG 1987 § 7 (1) Z 3 (3,5 %)" },
    { name := "4100 Grundsteuer (Wien)", covers := [.propertyRecurrent],

@@ -2,6 +2,7 @@ import R4Common
 import R4Common.K21
 import R4Common.Dated
 import TaxKernel.WellFormed
+import LsGlobal.FamilyIds
 
 /-!
 # Lesotho 2025: VAT (5111) and excises (5121) (generated from `R4/specs/ls.json` by `R4/tools/gen_country.py`)
@@ -27,7 +28,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := R4.vatFamily vatX "VAT Regulations 2003 reg. 6 (1) (c) as amended by LN 27 of 2018 reg. 2 (b) (14 % → 15 % from 1 April 2018); reg. 6 (1) (b) electricity 10 % (LN 27/2018, LN 18/2020, LN 30/2021); reg. 6 (1) (d) telecommunications 15 % (LN 27/2018, LN 34/2019, LN 18/2020); VAT Act 2001 s. 6 (2) exempt supplies"
+def vat : Family := Family.withFamilyId ( R4.vatFamily vatX "VAT Regulations 2003 reg. 6 (1) (c) as amended by LN 27 of 2018 reg. 2 (b) (14 % → 15 % from 1 April 2018); reg. 6 (1) (b) electricity 10 % (LN 27/2018, LN 18/2020, LN 30/2021); reg. 6 (1) (d) telecommunications 15 % (LN 27/2018, LN 34/2019, LN 18/2020); VAT Act 2001 s. 6 (2) exempt supplies") LsGlobal.FamilyIds.fam5111ValueAddedTax
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -44,7 +45,7 @@ def accises : List R4.Exc :=
     { good := .spirits, name := "Excise duty spirits (whisky)", perUnitNum := 292910, perUnitDen := 1000, vatBp := 1500, onPureAlcohol := true, statute := "Sch. 1 Part 2A 104.23.05 (2208.30.10) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): M292.91 per litre of absolute alcohol" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1089, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 45 of 2024 Part I (deemed in operation from 21 February 2024)): M10.89 per 10 cigarettes" },
     { good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1140, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (SACU Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): M11.40 per 10 cigarettes" } ]
-def exciseWin : List (String × String) := [("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", ""), ("", "2025-03-12"), ("2025-03-12", "")]
+def exciseWin : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay) := [(none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none), (none, (some (TaxKernel.Global.CalDay.ymd 2025 3 12))), (some (TaxKernel.Global.CalDay.ymd 2025 3 12), none)]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
 def excise : Family := exciseRuleFamily "Excise duties (SACU common excise tariff, Schedule 1 Part 2A)" accisesD

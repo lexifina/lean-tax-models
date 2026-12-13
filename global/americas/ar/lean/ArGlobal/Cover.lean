@@ -30,17 +30,17 @@ open TaxKernel TaxKernel.Global ArGlobal Lean
 def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
 def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
-def adultsOf (c : Canon) : List Json := arr (c.raw.getObjValD TaxKernel.K.«adults».name)
+def adultsOf (c : HouseholdLine) : List Json := arr (c.raw.getObjValD TaxKernel.K.«adults».name)
 
-/-- The household with adult `i`'s wages lowered by `x` (Canon and raw line). -/
-def lessWages (c : Canon) (i : Nat) (x : Int) : Canon :=
+/-- The household with adult `i`'s wages lowered by `x` (HouseholdLine and raw line). -/
+def lessWages (c : HouseholdLine) (i : Nat) (x : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages - x } else ad),
            raw := match c.raw.getObjValD TaxKernel.K.«adults».name with
              | .arr xs => c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
                  if k == i then aj.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int aj - x)) else aj)).toArray)
              | _ => c.raw }
 
-def exemptSalary (c : Canon) (i : Nat) : Int :=
+def exemptSalary (c : HouseholdLine) (i : Nat) : Int :=
   let a := (adultsOf c).getD i Json.null
   if !TaxKernel.K.«judgeAppointedYear».has a || TaxKernel.K.«judgeAppointedYear».int a ≥ 2017 then 0 else
   -- LIG art.82(a), Ley27.346 art.5: remove only judicial remuneration included in the wage base.
@@ -49,7 +49,7 @@ def exemptSalary (c : Canon) (i : Nat) : Int :=
 
 def keyed (g : CanonGlobal) : Bool := (adultsOf g.household).any (has · "judgeAppointedYear")
 
-def judgeF (pitOf : List String → Canon → Int) : Family :=
+def judgeF (pitOf : List String → HouseholdLine → Int) : Family :=
   { name := "1100 judicial salaries (optional input)", covers := [],
     run := fun args g _ =>
       if g.entity == .company || !keyed g then [] else
@@ -85,7 +85,7 @@ existing contribution-base convention. Existing non-pension wage contributions a
 Judicial health-regime differences, employer charges and PIT interaction remain unrepresented.
 Private capital gains, pensions and independent receipts are outside this contribution base.
 -/
-def judicialPensionSalary (c : Canon) (i : Nat) : Int :=
+def judicialPensionSalary (c : HouseholdLine) (i : Nat) : Int :=
   let a := (adultsOf c).getD i Json.null
   if !(a.getObjValAs? Bool "arLaw24018").toOption.getD false then 0 else
   let salary := pos (TaxKernel.K.«judicialSalary».int a)
@@ -213,7 +213,7 @@ def januaryAutonomosF : Family :=
           (event := s!"adult {i + 1}, enero") (level := .social)
           (statute := s!"Ley 24.241 arts. 2(b), 5, 8; ARCA Valores vigentes a partir de enero {g.year}, tabla A categorias I-V (menores de 21: tabla D = cat I); mensualidad de enero")) }
 
-def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
+def wrapModel (pitOf : List String → HouseholdLine → Int) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [judgeF pitOf, judicialEmployerPensionF, januaryAutonomosF],
            notes := m.notes ++ ["OECD2300: the January autonomous family computes the published January monthly autonomous contribution for concurrent wage+self-employment (defaulting to category I, or table D for ages 18-20, opt-out via arAutonomosOrdinary=false) or explicit arAutonomosJanuaryOrdinary; its coverage marker does not establish a complete annual contribution total."],
            unsupported := fun a g => m.unsupported a g ++

@@ -45,7 +45,7 @@ def taxOf (x : Int) : Int := divR .halfUp (schedule.ticks (pos x)) BP
 -- Y2026 (builder B9): the 2026 contributions are deducted (член 9)
 def wageBase (w : Int) : Int := if w ≤ 0 then 0 else pos (w - contrib26 w - taxReduction)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let wageT := sumInts (ws.map fun w => taxOf (wageBase w))
   let selfT := sumInts (c.adults.map fun a => taxOf a.selfEmployment)

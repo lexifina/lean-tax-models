@@ -11,8 +11,8 @@ CNAM health insurance, employer contribution (5 %, whole wage) (CLEISS 'Les coti
 namespace MrGlobal
 open TaxKernel TaxKernel.Global
 
-def ta : Family :=
-  R4.payrollFamily .payroll "Taxe d'apprentissage (0,60 % of wages)" 60 "CGI 2023 art. 152-153" (level := .central)
+def ta : Family := Family.withFamilyId (
+  R4.payrollFamily .payroll "Taxe d'apprentissage (0,60 % of wages)" 60 "CGI 2023 art. 152-153" (level := .central)) ⟨"MrGlobal.ta"⟩
 
 def taT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -36,3 +36,19 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end MrGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (CLEISS 'Les cotisations en Mauritanie' (1 Jan 2025); rate 5 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((MrGlobal.cnam.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [50000]
+#guard ((MrGlobal.cnam.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [5000000000]
+-- provenance: statute (CGI 2023 art. 152-153; rate 0,60 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((MrGlobal.ta.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [6000]
+#guard ((MrGlobal.ta.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [740740]
+-- B2 payroll tests: end
+
+-- B2 manual payroll tests: begin (expected values: arithmetic on the rates and ceiling quoted in this module's docstring; not the model's output)
+-- provenance: statute (Décret 2021-186 art. 1 « quinze mille (15.000) MRU par mois », art. 2 « calculée au taux de 14% » (13 % employeur, 1 % salarié); Décret 2020-039 arts. 1-2 ONMT « taux de 2% » on the CNSS base, quoted): employer 13 % + 2 % = 15 % up to 12 x 15,000 = 180,000 a year; 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1
+#guard ((MrGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1799990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [269998500]
+#guard ((MrGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1800000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [270000000]
+#guard ((MrGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1800010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [270000000]
+-- B2 manual payroll tests: end

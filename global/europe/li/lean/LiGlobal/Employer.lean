@@ -29,7 +29,7 @@ private def why (year : String) (entity : CanonGlobal) (adult : Adult) (index : 
   return Payroll.employmentReason year entity.household.raw adult raw
 
 private def family (year : String) : Family :=
-  { name := "AHV / IV / FAK / ALV Arbeitgeberbeiträge", covers := [], run := fun _ entity _ =>
+  { name := "AHV / IV / FAK / ALV Arbeitgeberbeiträge", covers := [.sscEmployer], run := fun _ entity _ =>  -- L033 (reviewer D3): it computes 2200
       entity.household.adults.zipIdx.flatMap fun (adult, index) =>
         if adult.wages <= 0 || (why year entity adult index).isSome then [] else
           let raw := ((TaxKernel.K.«adults».arr entity.household.raw)[index]?).getD .null
@@ -69,7 +69,7 @@ private def issues (year : String) (entity : CanonGlobal) : List String := Id.ru
   return reasons
 
 def wrap (model : GlobalModel) : GlobalModel :=
-  { model with families := model.families ++ [family model.year], unsupported := fun args entity =>
-      (model.unsupported args entity).filter (fun text => !text.startsWith "2200 Employer social contributions and payroll taxes: not modelled (grade C: not read in the P4 pass") ++ issues model.year entity }
+  { model with families := model.families ++ [family (toString model.year)], unsupported := fun args entity =>
+      (model.unsupported args entity).filter (fun text => !text.startsWith "2200 Employer social contributions and payroll taxes: not modelled (grade C: not read in the P4 pass") ++ issues (toString model.year) entity }
 
 end LiGlobal.Employer

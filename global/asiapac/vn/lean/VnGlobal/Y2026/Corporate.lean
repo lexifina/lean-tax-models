@@ -1,4 +1,5 @@
 import VnGlobal.Model
+import VnGlobal.FamilyIds
 
 /-! # Viet Nam 2026: corporate income tax (1200). Builder 3, sixth session.
 Nghị quyết 43/2026/QH16 and Nghị định 398/2026 (research D2, `vn.json` entry 5, A): CIT payable for the tax periods 2026
@@ -34,18 +35,18 @@ def whtEv : String :=
   "; 2026: Nghị định 320/2025/NĐ-CP art. 12 (3) keeps services 5 %, royalties 10 %, interest 5 % (from tax period 2025)"
 
 def whtCharges26 (co : Company) : List Charge :=
-  ((VnGlobal.Corporate.wht.charges co).filter fun ch => !ch.statute.startsWith "PIT Law").map fun ch =>
-    if ch.statute.startsWith "Circular 103" || ch.statute.startsWith "Luật Thuế TNDN" then { ch with statute := ch.statute ++ whtEv } else ch
+  ((VnGlobal.Corporate.wht.charges co).filter fun ch => !ch.isId VnGlobal.Corporate.pitLawWhtId).map fun ch =>
+    if ch.isId VnGlobal.Corporate.citLawWhtId then { ch with statute := ch.statute ++ whtEv } else ch
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard VnGlobal.Corporate.wht.amount { kind := .services, amount := 1000000 } == 50000
 
 def corporateFamilies26 : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some VnGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else [(cit26G g).citCharge g.company citStatute26] ++ whtCharges26 g.company }]
 
 def whtUnread (g : CanonGlobal) : List String :=
-  if g.entity == .company && (VnGlobal.Corporate.wht.charges g.company).any (fun ch => ch.statute.startsWith "PIT Law") then
+  if g.entity == .company && (VnGlobal.Corporate.wht.charges g.company).any (fun ch => ch.isId VnGlobal.Corporate.pitLawWhtId) then
     ["1200/1100 Withholding on payments to non-resident individuals (PIT Law art. 27, 30): 2026 not read (the 2025 PIT law applies from 1.7.2026): not charged (grade C)"]
   else []
 

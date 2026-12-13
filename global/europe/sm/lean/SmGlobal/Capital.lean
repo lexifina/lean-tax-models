@@ -103,7 +103,7 @@ def charges (rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
     else inScope sale).map Prod.fst
   if g.entity == .company || taxableSales.isEmpty then [] else
   [charge .pit name (isum (taxableSales.map (·.gain))) (fun _ => gainsInScope taxableSales) (tax rateBp)
-     (event := "disposals") (statute := statute)]
+     (event := "disposals") (onDisposal := true) (statute := statute)]
 
 def familyName : String := "1100 Plusvalenze patrimoniali (IGR art. 41; reviewer G1)"
 

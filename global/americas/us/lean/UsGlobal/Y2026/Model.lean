@@ -115,7 +115,10 @@ def plan : YearPlan :=
     families := familyYear,
     extra := [expatFamily],
     absent := [{ oecd := .vat, why := "no federal value added or general sales tax: none of the Title 26 amending acts of 2025-01-01..2026-11-22 creates one (united-states-law; general sales taxes are state taxes, 5112)" },
-               { oecd := .wealth, why := "no federal or California net wealth tax: none of the 2025-26 Title 26 amendments or California chaptered statutes creates one (y2026/research/us.json)" }],
+               -- L033 (reviewer D4 2026-12-12): the 4200 absence ("no federal or California net wealth tax: none of the 2025-26
+               -- Title 26 amendments or California chaptered statutes creates one (y2026/research/us.json)") removed: the
+               -- model covers 4200 (Tennessee franchise tax on net worth, Tenn. Code Ann. § 67-4-2105), so it was false at heading level
+               ],
     notes := ["US 2026: kernel 2.10.0 dated model; family statuses in UsGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g =>
@@ -129,7 +132,7 @@ def model : GlobalModel := UsGlobal.model.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (UsGlobal.model.families.filter plan.isUnknown).map (·.name)
   == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-! ## PIT 2026 guards (Rev. Proc. 2025-32 values and the year boundary) -/
 

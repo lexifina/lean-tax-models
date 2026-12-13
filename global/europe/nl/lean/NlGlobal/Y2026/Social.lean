@@ -1,5 +1,6 @@
 import NlGlobal.Social
 import TaxKernel.WellFormed
+import NlGlobal.FamilyIds
 
 /-! # Netherlands 2026: employer contributions (2200/3000), rewritten from `NlGlobal.Social` (2025)
 
@@ -12,15 +13,15 @@ Belastingdienst, tabellen 2026 (RESEARCH_ERRATA nl 14, 15, research reviewer E, 
 namespace NlGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { NlGlobal.Social.c0 with sched := Schedule.flat 610, ceiling := 79409 }
+def c0 : Contribution := Contribution.withContribId ( { NlGlobal.Social.c0 with sched := Schedule.flat 610, ceiling := 79409 }) ⟨"NlGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
-def c1 : Contribution := { NlGlobal.Social.c1 with ceiling := 79409 }
+def c1 : Contribution := Contribution.withContribId ( { NlGlobal.Social.c1 with ceiling := 79409 }) ⟨"NlGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
-def c2 : Contribution := { NlGlobal.Social.c2 with sched := Schedule.flat 763, ceiling := 79409 }
+def c2 : Contribution := Contribution.withContribId ( { NlGlobal.Social.c2 with sched := Schedule.flat 763, ceiling := 79409 }) ⟨"NlGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
@@ -34,6 +35,14 @@ def contribs : List (Contribution × Oecd × String) :=
    (c1, .sscEmployer, "Wfsv art. 27 (1), (3), art. 17 (1); 2026: 2,74 %, maximum premieloon € 79.409 (Belastingdienst tabellen 2026)"),
    (c2, .sscEmployer, "Wfsv art. 36 (1); 2026: 7,63 % (Belastingdienst tabellen 2026)"),
    (c3, .sscEmployer, "Wet kinderopvang art. 1.10 (1); 2026: 0,50 % (Belastingdienst tabellen 2026)")]
+
+/-- Stcrt. 2025, 42324 art. IV (2): "Het hoge premiepercentage, bedoeld in artikel 27, eerste lid, van de Wet
+financiering sociale verzekeringen, is voor het jaar 2026 7,74%." (bp) -/
+def awfHighBp : Int := 774
+
+/-- Stcrt. 2025, 42324 art. VI (2): "Het lage premiepercentage, bedoeld in artikel 36, eerste lid, van de Wet
+financiering sociale verzekeringen, is voor het jaar 2026 6,27%." (bp) -/
+def aofLowBp : Int := 627
 
 /-- National ordinary-employment profile, 2026. Wfsv arts. 27(1)-(3), 36(1)-(4);
 Besluit Wfsv arts. 2.2-2.4a, 2.19d, January and later-2026 consolidations.
@@ -55,11 +64,11 @@ def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String)
   let awfLow := (g.raw.getObjValAs? Bool "nlAwfLowEligible").toOption.getD true
   let aofSmall := (g.raw.getObjValAs? Bool "nlAofSmallEmployer").toOption.getD false
   contribs.map fun (c, o, st) =>
-    if c.name == c1.name && !awfLow then
-      ({ c1 with name := "Premie Algemeen Werkloosheidsfonds (hoog)", sched := Schedule.flat 774 }, o,
+    if c.isContrib c1 && !awfLow then
+      ({ c1 with name := "Premie Algemeen Werkloosheidsfonds (hoog)", sched := Schedule.flat awfHighBp }, o,
        "Wfsv art.27; Besluit Wfsv arts.2.2-2.4a; Stcrt.2025,42324 arts.III/IV:2026 AWf high7.74%, annual ceiling79409; final qualification declared for all workers and the full year; mixed/partial-year profiles, Whk assessment-rate derivation and Ufo not computed; supplied applicable Whk rates are priced")
-    else if c.name == c2.name && aofSmall then
-      ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat 627 }, o,
+    else if c.isContrib c2 && aofSmall then
+      ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat aofLowBp }, o,
        "Wfsv art.36; Besluit Wfsv art.2.19d; Stcrt.2025,42324 arts.III/VI:2026 Aof low6.27%, annual ceiling79409; statutory small-employer class declared for all ordinary employees and the full year; benefit/social-work wages, mixed/partial-year profiles, Whk assessment-rate derivation and Ufo not computed; supplied applicable Whk rates are priced")
     else (c, o, st)
 
@@ -69,7 +78,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     if NlGlobal.Social.controllingDirector g i then [] else
     (NlGlobal.Social.fullYearEmployeeInsuranceContribs g a.age (NlGlobal.Social.publicEmploymentContribs g i (classifiedContribs g))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+        (bearer := .employer) (statute := st) (chargeId := NlGlobal.Social.contribChargeId c)
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
@@ -77,11 +86,11 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let avg := g.company.payroll / n
   (classifiedContribs g).map fun (c, o, st) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+      (statute := st) (chargeId := NlGlobal.Social.contribChargeId c)
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some NlGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.sscEmployer],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g ++ NlGlobal.Social.whkCharges c1.ceiling g }]
 

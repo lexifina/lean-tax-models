@@ -43,7 +43,7 @@ def p17grEnfiaA (year : Nat) : ZoneTax :=
 def p17grIsRe (a : Asset) : Bool := a.kind == .home || a.kind == .realEstate || a.kind == .land
 /-- the objective values ("objectiveValue", ν. 3842/2010 άρθ. 32) of the household's real estate; none if one is missing -/
 def p17grOvs (g : CanonGlobal) : Option (List Int) :=
-  let xs := (g.assets.zipIdx.filter fun (a, _) => p17grIsRe a).map fun (_, i) => assetFact? g i (.field "objectiveValue")
+  let xs := (g.assets.zipIdx.filter fun (a, _) => p17grIsRe a).map fun (_, i) => assetFact? g i .objectiveValue
   if xs.all (·.isSome) then some (xs.map (·.getD 0)) else none
 /-- άρθ. 4 Γ (ν. 4916/2022 άρθ. 43 παρ. 4): tax on the total value per right, by bands, where the owner's total exceeds 300 000 -/
 def p17grGamma : Schedule := Schedule.ofList [(0, 0), (400000, 20), (500000, 30), (600000, 40), (700000, 50), (800000, 60), (900000, 70), (1000000, 90), (2000000, 100)]

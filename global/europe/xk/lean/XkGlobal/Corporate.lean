@@ -2,6 +2,7 @@ import XkGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import XkGlobal.FamilyIds
 
 /-!
 # XK 2025: Tatimi në të ardhurat e korporatave (1200) and withholding on payments abroad
@@ -72,7 +73,7 @@ theorem p8wht2_valid : TaxKernel.Global.Wht.wf p8wht2 = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Tatimi në të ardhurat e korporatave", covers := [.cit],
+  [{ name := "1200 Tatimi në të ardhurat e korporatave", id := some XkGlobal.FamilyIds.fam1200TatimiNeTeArdhuratEKorporatave, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [companyIncomeCharge g] else [])
        ++ (if g.entity == .company then wht.charges g.company else []) },

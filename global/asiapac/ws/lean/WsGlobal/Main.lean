@@ -9,4 +9,4 @@ import WsGlobal.ExciseConcepts
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain WsGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (WsGlobal.ExciseConcepts.dated (WsGlobal.SupplyTaxConcepts.dated (WsGlobal.ConsumptionTaxConcepts.dated 130000 true (WsGlobal.HouseholdConcepts.dated WsGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (WsGlobal.ExciseConcepts.dated (WsGlobal.SupplyTaxConcepts.dated (WsGlobal.ConsumptionTaxConcepts.dated WsGlobal.Consumption.vat.threshold true (WsGlobal.HouseholdConcepts.dated WsGlobal.MF.dated)))) args

@@ -23,7 +23,7 @@ def setIfAbsent (j : Json) (k : String) (v : Int) : Json :=
     | _ => Json.mkObj [(k, toJson v)]
 
 /-- The canon with the Nghị quyết 954/2020/UBTVQH14 deductions as the 1.x override inputs (unless given). -/
-def with954 (c : Canon) : Canon :=
+def with954 (c : HouseholdLine) : HouseholdLine :=
   { c with raw := setIfAbsent (setIfAbsent c.raw "vnSelfDeductionMonthly" 11000000) "vnDependantDeductionMonthly" 4400000 }
 
 /-- A final nonnegative applicable monthly UI ceiling. Household-specific facts
@@ -54,9 +54,9 @@ def country25 : Country :=
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 -- The underlying and global defaults agree; a dependant reduces tax; explicit overrides are kept.
-def g954a : Canon := { id := "g", adults := [{ age := 40, wages := 240000000 }] }
-def g954b : Canon := { id := "g", adults := [{ age := 40, wages := 240000000 }], children := [{ age := 5 }] }
-def g954c : Canon := { g954b with raw := Json.mkObj [("vnSelfDeductionMonthly", toJson (9000000 : Int)), ("vnDependantDeductionMonthly", toJson (3600000 : Int))] }
+def g954a : HouseholdLine := { id := "g", adults := [{ age := 40, wages := 240000000 }] }
+def g954b : HouseholdLine := { id := "g", adults := [{ age := 40, wages := 240000000 }], children := [{ age := 5 }] }
+def g954c : HouseholdLine := { g954b with raw := Json.mkObj [("vnSelfDeductionMonthly", toJson (9000000 : Int)), ("vnDependantDeductionMonthly", toJson (3600000 : Int))] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (country25.compute g954a).incomeTax == (VnTax.country.compute g954a).incomeTax
 #guard (country25.compute g954b).incomeTax == (VnTax.country.compute g954b).incomeTax
@@ -68,6 +68,6 @@ def g954c : Canon := { g954b with raw := Json.mkObj [("vnSelfDeductionMonthly", 
 #guard !(country25.compute g954a).unsupported.contains note954
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end VnGlobal

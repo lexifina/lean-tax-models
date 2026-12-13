@@ -1,4 +1,5 @@
 import BfGlobal.Corporate
+import BfGlobal.ChargeIds
 
 /-! # Burkina Faso: turnover base for the ordinary company minimum, 2025 and 2026
 
@@ -77,7 +78,7 @@ def corporateBaseFamily (f : Family) : Family :=
       if g.entity != .company then f.run args g prev else
       let co := { g.company with turnover := corporateTurnoverBase g.company.turnover }
       (f.run args { g with company := co } prev).map fun c =>
-        if c.tax == "Impôt sur les sociétés" && c.bearer == .entity then
+        if c.isId BfGlobal.ChargeIds.ImpotSurLesSocietes && c.bearer == .entity then
           if cmeCompany g then
             { c with tax := "Contribution des micro-entreprises (régime déclaratif)", due := cmeCompanyDue g,
                      statute := "CGI 2026 arts. 533, 533-1 (personnes morales, chiffre d'affaires inférieur à 15 000 000 F), 536 (tarif par classe et zone; zone A unless bfCmeZoneB/C/D); replaces the impôt sur les sociétés and its minimum; options of art. 535 and the art. 534 exceptions by flag" }
@@ -96,7 +97,7 @@ def corporateBaseFamily (f : Family) : Family :=
 def withCorporateBase (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name == corporate.name then corporateBaseFamily f else f)
+      if f.isFamily corporate then corporateBaseFamily f else f)
     unsupported := fun args g => (m.unsupported args g).map (fun note =>
       if (effectiveRsiOption g || ordinaryRsiRegime g) && note == "CGI art. 24: 300 000 F floor for the régime du réel simplifié not applied" then
         if effectiveRsiOption g then

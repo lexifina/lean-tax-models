@@ -28,6 +28,8 @@ import TaxKernel.Global2.Flows
 import TaxKernel.Global2.Property
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.Attributes
+import TaxKernel.Global2.InputVocab
+import TaxKernel.Global2.TaxShape
 
 /-!
 # TaxKernel.Global2 (2.9.0, 2026-11-21): parts asked for in global/KERNEL_REQUESTS.md

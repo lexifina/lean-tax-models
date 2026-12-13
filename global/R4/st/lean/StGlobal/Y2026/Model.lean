@@ -10,12 +10,15 @@ def baseline : GlobalModel := StGlobal.model
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
-    families := fun _ => .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
-    notes := ["ST: carried forward, 2026 unverified (Y26 y26b)"],
-    keepUnsupported := true }
+    families := fun n => match n with
+      | "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRC)" => .replace [StGlobal.corporate2026]
+      | _ => .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
+    notes := ["ST: carried forward, 2026 unverified (Y26 y26b); IRC minimum from Lei 3/2026 (OGE 2026) art. 8(10) (reviewer O6)"],
+    keepUnsupported := false,
+    unsupported := fun _ g => StGlobal.consumptionNotes g ++ StGlobal.corporateNotes2026 g ++ StGlobal.socialNotes g }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end StGlobal.Y2026
 

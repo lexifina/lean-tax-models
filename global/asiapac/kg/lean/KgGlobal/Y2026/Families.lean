@@ -2,6 +2,7 @@ import KgGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import KgGlobal.ChargeIds
 
 /-!
 # Kyrgyzstan 2026: dividends of individuals (1100), excise on cigarettes (5121)
@@ -33,7 +34,7 @@ def capital26 : Family :=
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         let recipient := adultNationality g i.person
-        let citizen := (recipient.national? "KG").getD true
+        let citizen := (recipient.national? (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.KG)).getD true
         let resident := recipient.resident.getD true
         let record := (TaxKernel.K.«incomes».arr g.raw)[k]?.getD Lean.Json.null
         let exemptProfit := TaxKernel.K.«profitTaxedUnderArticle423_6_1».bool record
@@ -62,7 +63,7 @@ theorem excise26_valid : TaxKernel.Global.Excise.wf excise26 = true := by decide
 /-- the 2025 family `f` with its VAT and sales-tax charges kept (cited for 2026) and its excise charges replaced -/
 def consumption26Of (f : Family) : Family :=
   { f with run := fun a g p =>
-      ((f.run a g p).filter fun ch => !ch.tax.startsWith "Акциз").map (fun ch => { ch with statute := ch.statute ++ "; 2026: НК КР ст. 254 12 %, ст. 366(1), 368 unchanged (consolidated text of 2026-11-03, kyrgyzstan-law; reviewer M3, A)" })
+      ((f.run a g p).filter fun ch => !([KgGlobal.ChargeIds.tax, KgGlobal.ChargeIds.tax2, KgGlobal.ChargeIds.tax3, KgGlobal.ChargeIds.tax4].any ch.isId)).map (fun ch => { ch with statute := ch.statute ++ "; 2026: НК КР ст. 254 12 %, ст. 366(1), 368 unchanged (consolidated text of 2026-11-03, kyrgyzstan-law; reviewer M3, A)" })
       ++ excise26.charges g.consumption }
 
 -- 20 cigarettes: 65 som in 2026, 60 in 2025; ordinary beer in 2026: 20 som per litre.
@@ -89,4 +90,15 @@ def gift26 : Family :=
           (fun b => divR .down (1000 * b) BP) (event := s!"transfer {k + 1}") (level := .central)
           (statute := "Tax Code 2022 arts. 189(1)(3), 191(5)(3), 197(1) (2026): gift from a person who is not a close relative (art. 3 п. 4)") }
 
+private def sg (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+-- provenance: statute (Tax Code art. 336(1) row 12 1) 3 250 som per 1000 sticks 2026; Cabinet Res. No. 94 as amended by No. 811 beer 20 som/litre 2026; art. 197(1) 10 %)
+-- 1234567 sticks: floor(1234567*3250/1000000) = floor(4012.34) = 4012; beer 1234567 ml: floor(24691.34) = 24691;
+-- non-resident KZ national, domestic dividend 1234560: 123456; unrelated gift 1234560: 123456
+#guard excise26.duty { good := .cigarettes, amount := 100, quantity := 1234567 } == 4012
+#guard excise26.duty { good := .beer, amount := 100, quantity := 1234567 } == 24691
+#guard (capital26.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"adults\": [{\"age\": 40, \"wages\": 0, \"nationality\": \"KZ\", \"resident\": false}]}, \"incomes\": [{\"kind\": \"dividend\", \"amount\": 1234560}]}") []).map (·.due) == [123456]
+#guard (gift26.run [] (sg "{\"id\": \"t\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"t\", \"adults\": [{\"age\": 40, \"wages\": 0}]}, \"transfers\": [{\"kind\": \"gift\", \"value\": 1234560, \"relation\": \"unrelated\"}]}") []).map (·.due) == [123456]
 end KgGlobal.Y2026.Families

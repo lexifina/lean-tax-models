@@ -34,10 +34,10 @@ def uvt26 : Int := 52374
 
 def levies : List FlowLevy :=
   [{ flow := .bankDebits, oecd := .transactions, tax := tax, rateNum := 4, rateDen := 1000, exemptFlow := some .savingsDebits,
-     exemptCap := some (12 * 350 * uvt25), validFrom := "2025-01-01", validTo := "2026-01-01",
+     exemptCap := some (12 * 350 * uvt25), validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := statute "UVT 2025 = 49 799: 12 x 350 UVT = 209 155 800 a year" },
    { flow := .bankDebits, oecd := .transactions, tax := tax, rateNum := 4, rateDen := 1000, exemptFlow := some .savingsDebits,
-     exemptCap := some (12 * 350 * uvt26), validFrom := "2026-01-01",
+     exemptCap := some (12 * 350 * uvt26), validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := statute "UVT 2026 = 52 374: 12 x 350 UVT = 219 970 800 a year" }]
 
 def family : Family := flowFamily name levies

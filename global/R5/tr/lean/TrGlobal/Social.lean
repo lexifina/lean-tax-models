@@ -25,7 +25,7 @@ ordinary old-age SGK pension continuing during private-sector art. 4(1)(a) emplo
 and SGDP coverage rather than ordinary long-term insurance. Not inferred from age or pension alone.
 "Yüzde 30 oranının dörtte biri sigortalı, dörtte üçü işveren hissesidir."
 Held official: exchange/law/TR/tr_5510.pdf, consolidated 2026-11-13, provisional art. 14(a). -/
-def sgdpEligible (c : Canon) (index : Nat) : Bool :=
+def sgdpEligible (c : HouseholdLine) (index : Nat) : Bool :=
   match c.adults[index]? with
   | none => false
   | some adult =>

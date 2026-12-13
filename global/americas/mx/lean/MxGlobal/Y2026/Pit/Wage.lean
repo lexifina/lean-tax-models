@@ -157,3 +157,20 @@ def imssOf (w : WageIn) : Imss :=
       invalidez := f rInvalidez false, cesantia := f rCesantia false }
 
 end MxTax26
+
+-- B6 statute tests: begin (centavos, monthly ISR base 2026; expected values by arithmetic from the anchored art. 96 table (MxGlobal/Anchors.lean); not the model's output)
+section B6Tarifa
+open MxTax26
+/- LISR art. 96 tarifa mensual 2026 (Anexo 8 RMF 2026, DOF 28-12-2025): límite inferior / cuota fija / % sobre el excedente.
+   7 168,52: cuota fija 420,95; 7 268,52: 420,95 + 10,88 % x 100 = 431,83;
+   10 000,00: 420,95 + 10,88 % x 2 831,48 = 729,015 -> 729,02; 55 736,69: cuota fija 10 457,09;
+   425 642,00: cuota fija 133 488,54; 7 168,51 (row 2): 16,22 + 6,40 % x 6 323,91 = 420,95. -/
+-- provenance: statute (LISR art. 96, Anexo 8 RMF 2026 tarifa mensual, via anchor anchor_MxTax26_tarifa96_2026)
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 716852) == 42095
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 726852) == 43183
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 1000000) == 72902
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 5573669) == 1045709
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 42564200) == 13348854
+#guard ticksToCentavos (tarifaTicks (tarifa96Y 2026) 716851) == 42095
+end B6Tarifa
+-- B6 statute tests: end

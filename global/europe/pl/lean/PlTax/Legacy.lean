@@ -67,7 +67,7 @@ def parseHousehold (j : Json) : Household :=
     interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
     rentalIncome := TaxKernel.K.«rentalIncome».int j, charitable := TaxKernel.K.«charitable».int j,
     pensionContributions := TaxKernel.K.«pensionContributions».int j,
-    rentalOnePerson := jBool j "plRentalOnePerson", filing := jStr j "plFiling" "best" }
+    rentalOnePerson := jBool j "plRentalOnePerson", filing := PlFiling.ofString (jStr j "plFiling" "best") }
 
 def ji (i : Int) : Json := toJson i
 /-- grosze to złoty with two decimals, as a JSON number. -/

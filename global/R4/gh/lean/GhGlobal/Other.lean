@@ -31,3 +31,8 @@ def otherNotes (g : CanonGlobal) : List String :=
   []
 
 end GhGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from the Schedule 1 bands quoted in this module's docstring; not the model's output)
+-- provenance: statute (Stamp Duty Act 2005 (Act 689) Schedule 1 'Conveyance or transfer on sale': not exceeding GH₵ 10 000 0,25 %; not exceeding GH₵ 50 000 0,5 %; above 1 %, on the whole consideration, quoted): 10 000 / 10 001 / 50 000 / 50 001 / 1 000 000
+#guard ((GhGlobal.stampConv.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 10000 }, { kind := .home, price := 10001 }, { kind := .home, price := 50000 }, { kind := .home, price := 50001 }, { kind := .home, price := 1000000 }] } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [25, 50, 250, 500, 10000]
+-- B2 statute tests: end

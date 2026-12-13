@@ -16,7 +16,7 @@ def ssMonthly26 (m : Int) : Int := divR .halfUp (500 * max 1650 (min m 17500)) B
 def socialSecurity26 (a : Adult) : Int :=
   if a.wages ≤ 0 ∨ a.age < 15 then 0 else 12 * ssMonthly26 (a.wages / 12)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity26 a else 0
@@ -81,17 +81,17 @@ def evidence : String :=
 #guard ssMonthly26 20000 = 875 ∧ ssMonthly 20000 = 750
 #guard ssMonthly26 17500 = 875 ∧ ssMonthly26 10000 = 500 ∧ ssMonthly 10000 = 500
 #guard ssMonthly26 1000 = 83 ∧ ssMonthly 1000 = 83
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 600000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 600000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 10500 ∧ (ThTax.country.computeWith [] hHi).employeeSocial = 9000
 /- The tax moves only through the larger deduction: 600,000 - 100,000 - 60,000 - 10,500 = 429,500 in 2026. -/
 #guard (k26.computeWith [] hHi).incomeTax = progressive 429500
 #guard (ThTax.country.computeWith [] hHi).incomeTax = progressive 431000
-def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 120000 }] }
+def hLo : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 120000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hLo).incomeTax = (ThTax.country.computeWith [] hLo).incomeTax ∧
   (k26.computeWith [] hLo).employeeSocial = (ThTax.country.computeWith [] hLo).employeeSocial
-def hSe : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 800000 }] }
+def hSe : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment := 800000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax = (ThTax.country.computeWith [] hSe).incomeTax
 

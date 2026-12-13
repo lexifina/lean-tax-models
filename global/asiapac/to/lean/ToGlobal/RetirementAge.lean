@@ -22,7 +22,7 @@ def eligible (adult : Adult) (facts : Json) (number : Nat) : Int × List String 
     return (0, [label ++ ": year-end age crosses an eligibility boundary; age-eligible insurable wages not established"])
   return (wages, [])
 
-def adjustment (household : Canon) : Int × List String := Id.run do
+def adjustment (household : HouseholdLine) : Int × List String := Id.run do
   if household.str? "toSector" == some "public" then return (0, [])
   let facts := TaxKernel.K.«adults».arr household.raw
   let mut reduction := 0
@@ -34,7 +34,7 @@ def adjustment (household : Canon) : Int × List String := Id.run do
     notes := notes ++ missing
   return (reduction, notes)
 
-def assess (pit : List String → Canon → Json) (args : List String) (household : Canon) : Json := Id.run do
+def assess (pit : List String → HouseholdLine → Json) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let result := pit args household
   let (reduction, notes) := adjustment household
   if reduction == 0 && notes.isEmpty then return result
@@ -53,5 +53,26 @@ def withAge (model : GlobalModel) : GlobalModel :=
 
 def dated (model : DatedModel) : DatedModel :=
   { base := withAge model.base, years := model.years.map withAge }
+
+-- provenance: statute (NRBF Act Cap. 8.08 s. 2 "\"employee\" means any person aged 15 years or more and under the retirement age", "\"retirement age\" means 60 years or any older age up to 70 years which an employer n[otifies]")
+-- wages 30 000; covered = age-eligible wages fact for a boundary age (15 or the limit); notice outside 60-70 with age 60-70 gives a note
+#guard (let r := eligible { age := 14, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, true)
+#guard (let r := eligible { age := 15, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, false)
+#guard (let r := eligible { age := 15, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (4321, true)
+#guard (let r := eligible { age := 16, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (30000, true)
+#guard (let r := eligible { age := 59, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (30000, true)
+#guard (let r := eligible { age := 60, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (4321, true)
+#guard (let r := eligible { age := 61, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (0 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, true)
+#guard (let r := eligible { age := 60, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (60 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (4321, true)
+#guard (let r := eligible { age := 60, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (61 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (30000, true)
+#guard (let r := eligible { age := 61, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (61 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (4321, true)
+#guard (let r := eligible { age := 62, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (61 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, true)
+#guard (let r := eligible { age := 70, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (70 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (4321, true)
+#guard (let r := eligible { age := 60, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (59 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, false)
+#guard (let r := eligible { age := 59, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (59 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (0 : Nat))]) 1; (r.1, r.2.isEmpty)) == (30000, true)
+#guard (let r := eligible { age := 70, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (71 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, false)
+#guard (let r := eligible { age := 60, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (71 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, false)
+#guard (let r := eligible { age := 71, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (71 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, true)
+#guard (let r := eligible { age := 71, wages := 30000 } (Json.mkObj [("toNrbfNotifiedRetirementAge", Lean.toJson (75 : Nat)), ("toNrbfAgeEligibleWages", Lean.toJson (4321 : Nat))]) 1; (r.1, r.2.isEmpty)) == (0, true)
 
 end ToGlobal.RetirementAge

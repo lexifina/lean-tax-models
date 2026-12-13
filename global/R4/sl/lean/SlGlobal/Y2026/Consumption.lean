@@ -45,6 +45,9 @@ def accises26 : List R4.Exc :=
        { good := .diesel, name := "Excise diesel", perUnitNum := 5000, perUnitDen := 1000, vatBp := 1500, statute := fa26 ++ " (c), 27.10 C: NLe 5.0 per litre" },
        { good := .cigarettes, name := "Excise cigarettes", perUnitNum := 150, perUnitDen := 1000, vatBp := 1500, statute := fa26 ++ " (a), 24.02: NLe 3 per packet of 20 sticks" } ]
 
+-- provenance: statute (GST Act 2009 s. 14 (3) (b) "in any other case, 15 per cent.": GST on the excised goods 15 %)
+#guard accises26.all (·.vatBp == 1500) && accises26.length > 3
+
 def excise26 : Family := R4.exciseFamily "Excise duty" accises26
 
 def ex (xs : List R4.Exc) (s : Spend) : List Int := (R4.exciseCharges xs [s] []).map (·.due)

@@ -1,4 +1,7 @@
 import IeGlobal.Consumption
+import IeGlobal.Other
+import IeGlobal.Property
+import IeGlobal.Wealth
 import IeGlobal.Y2026.Excise
 import IeGlobal.Y2026.Pit.Model
 import IeGlobal.Y2026.Pit.Params
@@ -93,3 +96,127 @@ theorem anchor_A11_IeGlobal_Y2026_publishedBands : IeGlobal.Y2026.Property.publi
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/lpt17_gl_20260507.txt (sha256 f62e5e4d314be1bc, offset 2012), in force: Finance (Local Property Tax) Act 2012 s. 17(6) (ireland-law@f2054703, revised to 2026-05-07); value 2 200 000: 1 141,56 + 2 100 + 300 = 3 541,56, whole euro down: "A=(B*C)+[(D-B)*E]+(F*G) where B is €1,260,000, C is 0.000906, D is €2,100,000, E is 0.0025, F is that part of the chargeable value of the property that exceeds €2,100,000, and G is 0.003.". Reviewed. -/
 theorem anchor_A11_IeGlobal_Y2026_basic_above : IeGlobal.Y2026.Property.basic 2200000 = (1260000 * 906 + (2100000 - 1260000) * 2500 + (2200000 - 2100000) * 3000) / 1000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm18d-00-01_20261212.txt (sha256 d251a5b5848ccc10, offset 6318), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 18D-00-01 (last reviewed November 2026), s. 531AM(2): no USC where aggregate income does not exceed 13 000 EUR (2026): " All individuals are liable to pay USC if their gross income exceeds the threshold of €13,000 p.a. [S531AM(2) TCA 1997].". Reviewed. -/
+theorem anchor_IeTax26_uscExempt_2026 : IeTax26.uscExempt = 13000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm18d-00-01_20261212.txt (sha256 d251a5b5848ccc10, offset 8474), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 18D-00-01 (November 2026), s. 531AN(1): reduced rates for those aged 70+ (or full medical card) with income not over 60 000 EUR, in force to 2027 (531AN(4)): "In the case of an individual whose total income in the year does not exceed €60,000". Reviewed. -/
+theorem anchor_IeTax26_uscReducedLimit_2026 : IeTax26.uscReducedLimit = 60000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm18d-00-01_20261212.txt (sha256 d251a5b5848ccc10, offset 10505), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 18D-00-01 (November 2026), s. 531AN(2): 3 % surcharge on non-PAYE income above 100 000 EUR: "There is a surcharge of 3% on individuals whose non-PAYE income exceeds €100,000". Reviewed. -/
+theorem anchor_IeTax26_uscSurchargeFrom_2026 : IeTax26.uscSurchargeFrom = 100000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm18d-00-01_20261212.txt (sha256 d251a5b5848ccc10, offset 10505), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 18D-00-01 (November 2026), s. 531AN(2): surcharge 3 %: "There is a surcharge of 3% on individuals whose non-PAYE income exceeds €100,000". Reviewed. -/
+theorem anchor_IeTax26_uscSurchargeRate_2026 : IeTax26.uscSurchargeRate = 3 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm07-01-18_20261212.txt (sha256 612c75098adaf112, offset 1684), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 07-01-18 (last updated December 2025, after Finance Act 2025, which does not amend s. 188), s. 188 exemption limit for those aged 65+: single 18 000 EUR: "Single, widowed or a surviving civil partner €18,000". Reviewed. -/
+theorem anchor_IeTax26_ageExemptSingle_2026 : IeTax26.ageExemptSingle = 18000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm07-01-18_20261212.txt (sha256 612c75098adaf112, offset 1737), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 07-01-18 (December 2025), s. 188: married or civil partners 36 000 EUR: "Married or in a civil partnership €36,000". Reviewed. -/
+theorem anchor_IeTax26_ageExemptMarried_2026 : IeTax26.ageExemptMarried = 36000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm07-01-18_20261212.txt (sha256 612c75098adaf112, offset 2133), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 07-01-18 (December 2025), s. 188(4): +575 EUR for each of the first two children: "increased by €575 per child for the first two children and €830 for each child". Reviewed. -/
+theorem anchor_IeTax26_ageExemptChild12_2026 : IeTax26.ageExemptChild12 = 575 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm07-01-18_20261212.txt (sha256 612c75098adaf112, offset 2133), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 07-01-18 (December 2025), s. 188(4): +830 EUR for the third and each further child: "increased by €575 per child for the first two children and €830 for each child". Reviewed. -/
+theorem anchor_IeTax26_ageExemptChild3_2026 : IeTax26.ageExemptChild3 = 830 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm07-01-18_20261212.txt (sha256 612c75098adaf112, offset 8704), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 07-01-18 (December 2025), s. 188(5): marginal relief limits the tax to 40 % of the excess over the exemption limit: "Marginal relief restricts the maximum amount of tax payable to 40% of the amount". Reviewed. -/
+theorem anchor_IeTax26_ageMarginalRate_2026 : IeTax26.ageMarginalRate = 40 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm15-01-29_20261212.txt (sha256 0e108ebf425732ae, offset 3159), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 15-01-29 (last updated December 2024), s. 466A: full credit where the home carer's income does not exceed 7 200 EUR; Finance Act 2025 (law/fa2025_act18_print.txt) does not amend s. 466A, so 2026 as 2025: "To obtain the full credit the home carer’s income must not exceed €7,200 in". Reviewed. -/
+theorem anchor_IeTax26_homeCarerIncomeLimit_2026 : IeTax26.homeCarerIncomeLimit = 7200 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm19-07-01_20261212.txt (sha256 99b1d94b19f48890, offset 639), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 19-07-01 (last reviewed December 2024), s. 601: first 1 270 EUR of an individual's gains in a year exempt; Finance Act 2025 does not amend s. 601: "individual in respect of the first €1,270 of chargeable gains in any one year of". Reviewed. -/
+theorem anchor_IeTax26_cgtExemption_2026 : IeTax26.cgtExemption = 1270 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/revenue_tdm08-04-12_20261212.txt (sha256 36a6042ab5671ae6, offset 4313), in force: Revenue Tax and Duty Manual (official tax administration statement of TCA 1997 as in force; A19 precedent for USC 2025): Part 08-04-12 (created June 2025), s. 256(1) appropriate tax 33 %; Finance Act 2025 amends s. 256(1) only in the definition of relevant deposit, so 2026 as 2025: "DIRT is deducted at the rate of 33%.". Reviewed. -/
+theorem anchor_IeTax26_dirtRate_2026 : IeTax26.dirtRate = 33 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr2026_no3_cgt_dail_20261006.txt (sha256 60059d82ea90668b, offset 591), in force: Financial Resolution No. 3 (Dáil Éireann, 6 October 2026, declared carried; statutory effect under the Provisional Collection of Taxes Act 1927), TCA 1997 s. 28(3): 31 % for disposals made on or after 7 October 2026, 33 % (FA 2013 s. 43) for disposals to 6 October 2026 (Revenue TDM Part 02-03-01a, Oct 2026); re-enacted in Finance (No. 2) Bill 2026 s. 41 as passed by the Dáil 25.11.2026 (law/fin2bill2026_b98b_dailpassed_20261125.txt); 33 % is the rate replaced, in force for 2026 disposals to 6.10.2026: "be amended, in subsection (3), by the substitution of “31 per cent” for “33 per cent”.". Reviewed.Q3. -/
+theorem anchor_IeTax26_cgtRate_2026 : IeTax26.cgtRate = 33 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr2026_no3_cgt_dail_20261006.txt (sha256 60059d82ea90668b, offset 517), in force: Financial Resolution No. 3 (Dáil Éireann, 6 October 2026, declared carried; statutory effect under the Provisional Collection of Taxes Act 1927), TCA 1997 s. 28(3): 31 % for disposals made on or after 7 October 2026, 33 % (FA 2013 s. 43) for disposals to 6 October 2026 (Revenue TDM Part 02-03-01a, Oct 2026); re-enacted in Finance (No. 2) Bill 2026 s. 41 as passed by the Dáil 25.11.2026 (law/fin2bill2026_b98b_dailpassed_20261125.txt): "(1) THAT section 28 of the Taxes Consolidation Act 1997 (No. 39 of 1997) be amended, in subsection (3), by the substitution of “31 per cent” for “33 per cent”. (2) THAT paragraph (1) of this Resolution shall have effect in respect of disposals of assets made on or after 7 October 2026.". Reviewed.Q3. -/
+theorem anchor_IeTax26_cgtRateFrom7Oct2026 : IeTax26.cgtRateFrom7Oct2026 = 31 * 100 ∧ IeTax26.cgtRateCutover = "2026-10-07" := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group A threshold 400,000 from 2.10.2024 to 6.10.2026 (the 2026 dated model switches to groupA2026 from 7.10.2026): "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000 2 October 2024 - 6 October 2026 €400,000 €40,000 €20,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupA_a25 : IeGlobal.Wealth.groupA.allowance = 400000 ∧ IeGlobal.Wealth.groupA.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group A threshold 420,000 on or after 7.10.2026: "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupA2026_a25 : IeGlobal.Wealth.groupA2026.allowance = 420000 ∧ IeGlobal.Wealth.groupA2026.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group B threshold 40,000 from 2.10.2024 to 6.10.2026 (the 2026 dated model switches to groupB2026 from 7.10.2026): "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000 2 October 2024 - 6 October 2026 €400,000 €40,000 €20,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupB_a25 : IeGlobal.Wealth.groupB.allowance = 40000 ∧ IeGlobal.Wealth.groupB.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group B threshold 44,000 on or after 7.10.2026: "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupB2026_a25 : IeGlobal.Wealth.groupB2026.allowance = 44000 ∧ IeGlobal.Wealth.groupB2026.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group C threshold 20,000 from 2.10.2024 to 6.10.2026 (the 2026 dated model switches to groupC2026 from 7.10.2026): "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000 2 October 2024 - 6 October 2026 €400,000 €40,000 €20,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupC_a25 : IeGlobal.Wealth.groupC.allowance = 20000 ∧ IeGlobal.Wealth.groupC.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_cat_thresholds_20261127.txt (sha256 a0bc367927695b90, offset 3103), in force: Revenue, CAT group thresholds (revenue.ie, published 7.10.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX; CATCA 2003 Sch. 2 Part 1 para. 1 group thresholds, para. 4 rate 33 %, example «Tax due @ 33%»): group C threshold 22,000 on or after 7.10.2026: "Applicable Tax -free thresholds amounts since 7 December 2011 Group A Group B Group C On or after 7 October 2026 €420,000 €44,000 €22,000". Reviewed. -/
+theorem anchor_IeGlobal_Wealth_groupC2026_a25 : IeGlobal.Wealth.groupC2026.allowance = 22000 ∧ IeGlobal.Wealth.groupC2026.sched = TaxKernel.Schedule.flat (33 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_tax_rates_bands_reliefs_2022-2026_20261127.txt (sha256 dfc6f04919bc203f, offset 5309), in force: Revenue, tax rates, bands and reliefs 2022-2026 (revenue.ie tax relief charts, published 1.1.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX): age tax credit 245 (single, widowed, surviving civil partner) and 490 (married or civil partnership) in every year 2022-2026 (TCA 1997 s. 464): "Age Tax Credit if single, widowed or surviving civil partner 245 245 245 245 245 Age Tax Credit if married or in a civil partnership 490 490 490 490 490". Reviewed. -/
+theorem anchor_IeTax26_ageCreditSingle_a25 : IeTax26.ageCreditSingle = 245 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_revenue_tax_rates_bands_reliefs_2022-2026_20261127.txt (sha256 dfc6f04919bc203f, offset 5309), in force: Revenue, tax rates, bands and reliefs 2022-2026 (revenue.ie tax relief charts, published 1.1.2026, fetched 27.11.2026; copied by A25 from exchange/law/IE + ARCHIVE_INDEX): age tax credit 245 (single, widowed, surviving civil partner) and 490 (married or civil partnership) in every year 2022-2026 (TCA 1997 s. 464): "Age Tax Credit if single, widowed or surviving civil partner 245 245 245 245 245 Age Tax Credit if married or in a civil partnership 490 490 490 490 490". Reviewed. -/
+theorem anchor_IeTax26_ageCreditMarried_a25 : IeTax26.ageCreditMarried = 490 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/swca2005_rev_20261211.txt (sha256 bb63e395d4f64832, offset 1591581), in force: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission) updated to 11.12.2026, in force 2026, s. 221 (1): "a qualified person shall be paid a monthly benefit of F1224 [ € 140 ]" -- text 140 x 100 = 14000. Reviewed. -/
+theorem anchor_IeTax26_childBenefitMonthly : IeTax26.childBenefitMonthly = 14000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/swca2005_rev_20261211.txt (sha256 bb63e395d4f64832, offset 1637571), in force: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission) updated to 11.12.2026, in force 2026, s. 229 (1): "shall be 60 per cent of the amount by which the weekly family income is less than" -- text 60 x 100 = 6000. Reviewed. -/
+theorem anchor_IeTax26_wfpRate : IeTax26.wfpRate = 6000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/swca2005_rev_20261211.txt (sha256 bb63e395d4f64832, offset 181011), in force: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission) updated to 11.12.2026, in force 2026, s. 13 (2) (b): "difference between € 12 and one-sixth of the difference between the reckonable earnings of that contributor and € 352.01" -- text 352.01 x 100 = 35201. Reviewed. -/
+theorem anchor_IeTax26_prsiCreditBase : IeTax26.prsiCreditBase = 35201 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/swca2005_rev_20261211.txt (sha256 bb63e395d4f64832, offset 251387), in force: Social Welfare Consolidation Act 2005, revised act (Law Reform Commission) updated to 11.12.2026, in force 2026, s. 21 (1) (a): "( a ) subject to F178 [ paragraphs (b) , (ea) ] and (f) , where in any contribution year a self-employed contributor has reckonable income there shall be payable by him or her a self-employment contribution which shall be the greater of an amount equal to F179 [ 4.35 per cent ] of the reckonable income or the amount of F180 [ € 650 ]" -- text 650 x 100 = 65000. Reviewed. -/
+theorem anchor_IeTax26_prsiClassSMin : IeTax26.prsiClassSMin = 65000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ie_si684_2010_20261212.txt (sha256 dd3e0322339524db, offset 9751), in force: S.I. No. 684 of 2010 art. 6 substituting art. 92 of S.I. 312/1996 (excepted self-employed contributor), in force 2026: "Article 92 (amended by article 4 of the Social Welfare (Consolidated Contributions and Insurability) (Amendment) (No. 6) (Euro) Regulations, 2001 ( S.I. No. 613 of 2001 ) of the Principal Regulations is amended by substituting “€5,000” for “EUR 3,174”." -- text 5000 x 100 = 500000. Reviewed. -/
+theorem anchor_IeTax26_prsiClassSThreshold : IeTax26.prsiClassSThreshold = 500000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fedva1952_rev.txt (sha256 6f67200b7a0547e0, offset 86989), in force: Finance (Excise Duties) (Vehicles) Act 1952 Sch. Part I para. 3, LRC Revised Act updated to 1 June 2026 (in force 2026) para (o); whole euro per year: "(I) of 0 grams per kilometre, € 120 (II) exceeding 0 grams per kilometre but not exceeding 50 grams per kilometre, € 140 (III) exceeding 50 grams per kilometre but not exceeding 80 grams per kilometre, € 150 (IV) exceeding 80 grams per kilometre but not exceeding 90 grams per kilometre, € 160 (V) exceeding 90 grams per kilometre but not exceeding 100 grams per kilometre, € 170 (VI) exceeding 100 g". Reviewed. -/
+theorem anchor_IeGlobal_Other_p10ieO_o3 : [0, 50, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 190, 200, 225, 226, 1, 51, 81, 91, 101, 111, 121, 131, 141, 151, 161, 171, 191, 201].map IeGlobal.Other.p10ieO.amount = [120, 140, 150, 160, 170, 180, 190, 200, 210, 270, 280, 420, 600, 790, 1250, 2400, 140, 150, 160, 170, 180, 190, 200, 210, 270, 280, 420, 600, 790, 1250] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fedva1952_rev.txt (sha256 6f67200b7a0547e0, offset 73766), in force: Finance (Excise Duties) (Vehicles) Act 1952 Sch. Part I para. 3, LRC Revised Act updated to 1 June 2026 (in force 2026) para (d); whole euro per year: "(I) of 0 grams per kilometre, € 120 (II) exceeding 0 grams per kilometre but not exceeding 80 grams per kilometre, € 170 (III) exceeding 80 grams per kilometre but not exceeding 100 grams per kilometre, € 180 (IV) exceeding 100 grams per kilometre but not exceeding 110 grams per kilometre, € 190 (V) exceeding 110 grams per kilometre but not exceeding 120 grams per kilometre, € 200 (VI) exceeding 1". Reviewed. -/
+theorem anchor_IeGlobal_Other_p10ieD_o3 : [0, 80, 100, 110, 120, 130, 140, 155, 170, 190, 225, 226, 1, 81, 101, 111, 121, 131, 141, 156, 171, 191].map IeGlobal.Other.p10ieD.amount = [120, 170, 180, 190, 200, 270, 280, 400, 600, 790, 1250, 2400, 170, 180, 190, 200, 270, 280, 400, 600, 790, 1250] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sdca_nfg2025_schedules.txt (sha256 778b504a512cfe9f, offset 8954), in force: SDCA 1999 Sch. 1 CONVEYANCE or TRANSFER on sale, as printed in Revenue Notes for Guidance SDCA (amended up to Finance Act 2025); Revenue guidance text, not the Act itself; in force 2026: "the standard rates of Stamp Duty are: • 1% where the consideration does not exceed €1 million, • 2% on any consideration exceeding €1 million up to €1.5 million, and • 6% on any consideration exceeding €1.5 million.". Reviewed. -/
+theorem anchor_IeGlobal_Property_p6ieSdRes_o3 : IeGlobal.Property.p6ieSdRes.sched = TaxKernel.Schedule.ofList [(0, 100), (1000000, 200), (1500000, 600)] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sdca_nfg2025_schedules.txt (sha256 778b504a512cfe9f, offset 9532), in force: SDCA 1999 Sch. 1 CONVEYANCE or TRANSFER on sale, as printed in Revenue Notes for Guidance SDCA (amended up to Finance Act 2025); Revenue guidance text, not the Act itself; in force 2026: "Where the consideration is attributable to non-residential property,4 Stamp Duty is chargeable at 7.5% on any consideration.". Reviewed. -/
+theorem anchor_IeGlobal_Property_p6ieSdNonRes_o3 : IeGlobal.Property.p6ieSdNonRes.sched = TaxKernel.Schedule.flat 750 := by decide

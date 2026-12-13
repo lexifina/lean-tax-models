@@ -1,6 +1,7 @@
 import JpGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import JpGlobal.FamilyIds
 
 /-!
 # Japan 2026: 1200 法人税, 地方法人税 and the new 防衛特別法人税
@@ -142,7 +143,7 @@ def kintoCharges (g : CanonGlobal) : List Charge :=
 #guard kintoPref 15000000 + kintoMuni 15000000 25 == 180000
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some JpGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let enterpriseCo := enterpriseFacts g
        kintoCharges g ++ (paymentWithholding g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })

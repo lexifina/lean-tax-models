@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.Corporate
 
 /-!
 Colombia, national income tax,2025/2026. ET153, Law49/1990 art4:
@@ -78,8 +79,8 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
   { g with company := { g.company with addBacks := g.company.addBacks + n }, raw := g.raw.setObjVal! TaxKernel.K.«company».name co }
 
 def ordinaryCharge (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.level == .central && c.event == "year" &&
-    c.tax == "Impuesto sobre la renta (personas jurídicas)"
+  c.oecd == .cit && c.bearer == .entity && c.level == .central &&
+    c.isId CoGlobal.Corporate.citId  -- L057 (reviewer D11): by the id its making rule sets (was: event "year" and the tax text)
 
 /-- Runtime profile qualification; independent source checks are external. -/
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) (base : Int) : Bool :=
@@ -109,7 +110,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1200 uncomputed: declared ordinary share loss requires one actual direct-share sale, verified fiscal basis/expenses and ordinary classification, complete nonnegative accounting profit, zero prior add-back/other adjustments/dividends/carried losses and a compatible ordinary company assessment. Occasional, fiduciary/ETF, foreign-exchange, mixed or special-accounting cases require separate treatment."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

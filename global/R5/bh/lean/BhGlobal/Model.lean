@@ -1,3 +1,4 @@
+import BhGlobal.Sub
 import BhTax.Legacy
 import TaxKernel.Global
 import BhGlobal.Consumption
@@ -17,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry BhTax.country) with
+    inputNotes := BhGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside BhSub, reported
     families := [consumption, corporate, social, payroll, transfers, customs], unsupported := unsupported, absent := otherAbsent,
     notes := ["Bahrain 2025, kernel 2.0 (global/R5/bh); statutes cited per charge"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (BhTax.country.computeWith args c).toJson :=
   conservative_pit model BhTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

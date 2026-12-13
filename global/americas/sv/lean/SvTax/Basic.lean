@@ -66,7 +66,7 @@ def person (wage contrib : Int) : Person :=
   let base := pos (afterContrib - ded)
   { base, tax := divR .halfUp (tax37 base) 100 }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let given := c.int? "svEmployeeContrib"
   let contrib := match given with
     | some v => pos v
@@ -123,5 +123,38 @@ def country : Country :=
 #guard defaultContrib 12000 == 1230
 #guard defaultContrib 24000 == 2100
 #guard (person 12000 1230).tax == 725
+
+-- provenance: statute (D.E. 10/2025 art. 1(f)(2) table: tramo II "212,12 mas 10 % sobre el exceso de 6.600,00",
+-- tramo III "720,00 mas 20 % sobre el exceso de 10.742,86", tramo IV "3.462,86 mas 30 % sobre el exceso de 24.457,14";
+-- cents, half-up to the cent; arithmetic by hand)
+-- 8.000,00: 21212 + 10 % x 140000 = 21212 + 14000 = 35212
+#guard tax37 800000 == 35212
+-- 6.600,05: 21212 + 10 % x 5 = 21212.5 -> 21213
+#guard tax37 660005 == 21213
+-- 10.742,86 (top of tramo II): 21212 + 10 % x 414286 = 62640.6 -> 62641
+#guard tax37 1074286 == 62641
+-- 10.742,87 (tramo III): 72000 + 20 % x 1 = 72000.2 -> 72000
+#guard tax37 1074287 == 72000
+-- 10.742,89: 72000 + 20 % x 3 = 72000.6 -> 72001
+#guard tax37 1074289 == 72001
+-- 15.000,00: 72000 + 20 % x 425714 = 72000 + 85142.8 = 157142.8 -> 157143
+#guard tax37 1500000 == 157143
+-- 24.457,16: 346286 + 30 % x 2 = 346286.6 -> 346287
+#guard tax37 2445716 == 346287
+-- 30.000,00: 346286 + 30 % x 554286 = 346286 + 166285.8 = 512571.8 -> 512572
+#guard tax37 3000000 == 512572
+-- provenance: statute (LISR art. 29 num. 7: "DEDUCCIÓN FIJA DE US$1,600.00" for annual pay "no excedan de US$9,100.00")
+#guard wageDeduction == 160000
+#guard wageDeductionLimit == 910000
+-- wage 9.100, no contributions: base 9.100 - 1.600 = 7.500,00; 21212 + 10 % x 90000 = 30212 cents -> US$ 302
+#guard (person 9100 0).tax == 302
+-- wage 9.101: above the limit, no deduction; base 9.101,00: 21212 + 10 % x 250100 = 46222 cents -> US$ 462
+#guard (person 9101 0).tax == 462
+
+-- provenance: statute (Ley del Seguro Social art. 29 / Reglamento art. 3: employee 3 % up to US$ 1.000 a month;
+-- Ley Integral del Sistema de Pensiones art. 16: 7,25 %). Wage 15.000: 3 % x 12.000 = 360; 7,25 % x 15.000 = 1.087,5 -> 1.088; 1.448
+#guard defaultContrib 15000 == 1448
+-- wage 11.000 (below the cap): 3 % x 11.000 = 330; 7,25 % x 11.000 = 797,5 -> 798; 1.128
+#guard defaultContrib 11000 == 1128
 
 end SvTax

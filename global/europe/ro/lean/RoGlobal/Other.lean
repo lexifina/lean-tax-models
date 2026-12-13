@@ -43,7 +43,7 @@ def p11roHyb : List VehicleFuel := [.hybrid, .pluginHybrid]
 def p11roCars (fs : List VehicleFuel) (bp : Int) (sfx : String) : List VehicleTax :=
   [p11roRow "car" fs (-1) 1600 8 bp s!"Codul fiscal art. 470 alin. (2) pct. I.1: autoturisme până la 1.600 cmc, 8 lei/200 cmc{sfx}",  p11roRow "car" fs 1600 2000 18 bp s!"Codul fiscal art. 470 alin. (2) pct. I.3: autoturisme 1.601-2.000 cmc, 18 lei/200 cmc{sfx}",  p11roRow "car" fs 2000 2600 72 bp s!"Codul fiscal art. 470 alin. (2) pct. I.4: autoturisme 2.001-2.600 cmc, 72 lei/200 cmc{sfx}",  p11roRow "car" fs 2600 3000 144 bp s!"Codul fiscal art. 470 alin. (2) pct. I.5: autoturisme 2.601-3.000 cmc, 144 lei/200 cmc{sfx}",  p11roRow "car" fs 3000 VehicleTax.noBound 290 bp s!"Codul fiscal art. 470 alin. (2) pct. I.6: autoturisme peste 3.000 cmc, 290 lei/200 cmc{sfx}"]
 def p11roVeh : List VehicleTax :=
-  [{ name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle"], fuels := [.electric], level := .local,    statute := "Codul fiscal art. 469 alin. (1) lit. n): autovehiculele acționate electric are not taxed" }]
+  [{ name := "Impozitul pe mijloacele de transport", kinds := [.car, .motorcycle], fuels := [.electric], level := .local,    statute := "Codul fiscal art. 469 alin. (1) lit. n): autovehiculele acționate electric are not taxed" }]
   ++ p11roCars p11roIce 10000 ""
   ++ p11roCars p11roHyb 5000 "; art. 470 alin. (3): hibride, reduced by 50 % (the statutory minimum reduction)"
   ++ [p11roRow "motorcycle" (p11roIce ++ p11roHyb) (-1) 1600 8 10000 "Codul fiscal art. 470 alin. (2) pct. I.1: motociclete până la 1.600 cmc, 8 lei/200 cmc",     p11roRow "motorcycle" (p11roIce ++ p11roHyb) 1600 VehicleTax.noBound 9 10000 "Codul fiscal art. 470 alin. (2) pct. I.2: motociclete peste 1.600 cmc, 9 lei/200 cmc"]
@@ -52,7 +52,7 @@ def p11roVeh : List VehicleTax :=
 The2025 electric scope includes buses/coaches/minibuses; no indexed amount is used.
 Both-year source/conditions: owners/RO/VEHICLE_BUS_REVIEW.md. -/
 def electricBuses25 : List VehicleTax :=
-  [{ name := "Impozitul pe mijloacele de transport", kinds := ["bus", "coach", "minibus"],
+  [{ name := "Impozitul pe mijloacele de transport", kinds := [.bus, .coach, .minibus],
      fuels := [.electric], proRata := false, level := .local,
      statute := "Codul fiscal469(1)(n),2025:autovehiculele acționate electric" }]
 
@@ -105,7 +105,7 @@ def vehicleCouncilScope (g : CanonGlobal) (i : Nat) : Except String Unit := do
   match g.vehicles[i]? with
   | none => throw "vehicle index missing"
   | some v =>
-    if v.kind == "tractor" then
+    if v.kind == .tractor then
       if v.fuel == .other then throw "tractor propulsion classification is not established"
       if TaxKernel.K.«roVehicleRegistrationType».str j != "national" then
         throw "tractor requires explicit roVehicleRegistrationType=national; local registration regime is not computed"
@@ -114,7 +114,7 @@ def vehicleCouncilScope (g : CanonGlobal) (i : Nat) : Except String Unit := do
       | _ => throw "tractor requires explicit roAgriculturalUse=false; agricultural-use relief and evidence are not computed"
     if v.fuel != .electric then
       if v.engineCcm <= 0 then throw "municipal capacity tariff requires positive engineCcm"
-      if v.kind == "car" && v.engineCcm == 3001 then
+      if v.kind == .car && v.engineCcm == 3001 then
         throw "Bucharest annex row6 says peste3.001cm3; exact3001cc classification is not resolved"
 
 def bucharestVehicleRows25 : List (List String × Int × Int × Int) :=
@@ -128,7 +128,7 @@ def bucharestVehicleRows25 : List (List String × Int × Int × Int) :=
 
 def bucharestVehicles25 : List VehicleTax :=
   [{ name := "Impozitul pe mijloacele de transport",
-     kinds := ["car", "motorcycle", "tricycle", "quadricycle", "bus", "coach", "minibus", "tractor"],
+     kinds := [.car, .motorcycle, .tricycle, .quadricycle, .bus, .coach, .minibus, .tractor],
      fuels := [.electric], proRata := false, level := .local,
      statute := "Codul fiscal469(1)(n),2025: autovehiculele acționate electric; București" }]
   ++ bucharestVehicleRows25.flatMap fun (ks, lo, hi, r) =>
@@ -145,7 +145,7 @@ def bucharestTractors26 : List VehicleTax :=
    { p11roRow "tractor" p11roHyb 0 VehicleTax.noBound 30 10000
        "HCGMB514/23.12.2025 art.1, annex1 section3.1.I row9: hybrid tractor CO2>50g/km,30lei/200cm3, in force2026, București" with
      «when» := [(.engineCcm, 0, VehicleTax.noBound), (.co2GKm, 50, VehicleTax.noBound)] },
-   { name := "Impozitul pe mijloacele de transport", kinds := ["tractor"], fuels := [.electric],
+   { name := "Impozitul pe mijloacele de transport", kinds := [.tractor], fuels := [.electric],
      fixed := 40, proRata := false, level := .local,
      statute := "Codul fiscal470(3^1),2026:autovehicule acționate electric,40lei/an; București" }]
 
@@ -257,7 +257,7 @@ def vehiclePropulsionNotes (g : CanonGlobal) : List String :=
     else none
 
 def tractorCouncilNotes (g : CanonGlobal) : List String :=
-  if g.vehicles.zipIdx.any (fun (v, i) => v.kind == "tractor" && vehicleBucharest g i) then
+  if g.vehicles.zipIdx.any (fun (v, i) => v.kind == .tractor && vehicleBucharest g i) then
     ["5200 Bucharest tractors: roVehicleRegistrationType=national and roAgriculturalUse=false are required explicit facts. Agricultural relief, local registration and2026hybrids at/below50gCO2/km or withoutCO2 remain unpriced; no column7 tractor amount is inferred. Ordinary2025/2026 tariffs are the respective published municipal28/30lei per started200cc, before payment adjustments."]
   else []
 

@@ -160,3 +160,22 @@ def studentLoanDeduction (h : Household) (magi : Int) : Int :=
     | some (s, R) => studentLoanCore h.studentLoanInterest s R magi
 
 end TaxCode26.Individual.A
+
+-- B6 statute tests: begin (dollars, taxable year 2026; expected values from the anchored limit (UsGlobal/Anchors.lean) and IRC § 62 (a) (2) (D); not the model's output)
+/- IRC § 62 (a) (2) (D) as indexed for 2026 (Rev. Proc. 2025-32 § 4.12): educator expenses up to $350 per eligible educator.
+   single: 300 -> 300; 350 -> 350; 351 -> 350; joint return with both spouses educators, 800 -> 700. -/
+-- provenance: statute (IRC § 62 (a) (2) (D), Rev. Proc. 2025-32 § 4.12 $350, via anchor anchor_TaxCode26_Individual_A_educatorLimit2026)
+#guard TaxCode26.Individual.A.educatorDeduction { filing := .single, head := ⟨40, false⟩, educatorExpenses := 300 } == 300
+#guard TaxCode26.Individual.A.educatorDeduction { filing := .single, head := ⟨40, false⟩, educatorExpenses := 350 } == 350
+#guard TaxCode26.Individual.A.educatorDeduction { filing := .single, head := ⟨40, false⟩, educatorExpenses := 351 } == 350
+#guard TaxCode26.Individual.A.educatorDeduction { filing := .mfj, head := ⟨40, false⟩, spouse := some ⟨40, false⟩, educatorExpenses := 800 } == 700
+-- B6 statute tests: end
+
+-- B9 statute tests: begin (student loan interest 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 221 (b)(1) "$2,500" and (b)(2) with Rev. Proc. 2025-32 § 4.29 (law/usc26_221_olrc_20261211.txt,
+law/rp-25-32.txt: phase-out from $85,000 over $15,000): interest 3,000 at MAGI 90,000 -> 2,500 - 2,500 x 5,000 / 15,000 =
+2,500 - 833.33 -> 1,667; interest 2,000 at 91,234 -> 2,000 - 831.20 -> 1,169 (reduction to the nearest dollar). -/
+-- provenance: statute (IRC § 221 (b)(1)-(2), Rev. Proc. 2025-32 § 4.29, law/usc26_221_olrc_20261211.txt, via anchor anchor_TaxCode26_Individual_A_studentLoanPhase)
+#guard TaxCode26.Individual.A.studentLoanCore 3000 85000 15000 90000 == 1667
+#guard TaxCode26.Individual.A.studentLoanCore 2000 85000 15000 91234 == 1169
+-- B9 statute tests: end

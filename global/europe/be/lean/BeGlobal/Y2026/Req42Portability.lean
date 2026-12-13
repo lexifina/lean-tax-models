@@ -117,8 +117,17 @@ def flemishPortabilityCap (year : Int) : Int :=
   else if year >= 2021 then 13000
   else 12500
 
+/-- L057 (reviewer D5 2026-12-12): how the prior duty is carried over (VCF art. 2.9.5.0.1 `verrekening` or art. 3.6.0.0.6 § 3
+`teruggave`), from `mode` / `beFlemishPortabilityMode` (lower-cased) or inferred; was a String compared with
+"teruggave". Any other text is `other`, computed as `verrekening` (as before). -/
+inductive PortabilityMode where
+  | verrekening | teruggave | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PortabilityMode.ofString : String → PortabilityMode
+  | "verrekening" => .verrekening | "teruggave" => .teruggave | s => .other s
+
 structure FlemishPortabilityInput where
-  mode : String
+  mode : PortabilityMode
   purchasePrice : Int
   marketValue : Int
   soleOwnHome : Bool
@@ -191,7 +200,7 @@ def parseFlemishPortability? (g : CanonGlobal) : Option FlemishPortabilityInput 
     let newDeedYear := (jInt? o "newDeedYear").getD (if mode == "teruggave" then 2023 else 2026)
     let priorSaleYear := (jInt? o "priorSaleYear").getD (if mode == "teruggave" then 2026 else 2025)
     some {
-      mode := mode
+      mode := PortabilityMode.ofString mode
       purchasePrice := purchasePrice
       marketValue := marketValue
       soleOwnHome := soleOwnHome
@@ -234,7 +243,7 @@ def parseFlemishPortability? (g : CanonGlobal) : Option FlemishPortabilityInput 
     let shareBp := min 10000 (max 0 ((flatInt g "beFlemishOwnershipShareBp").getD 10000))
     let soleOwnHome := (flatBool g "beFlemishSoleOwnHome").getD false
     some {
-      mode := mode
+      mode := PortabilityMode.ofString mode
       purchasePrice := purchasePrice
       marketValue := marketValue
       soleOwnHome := soleOwnHome
@@ -281,7 +290,7 @@ def computeFlemishPortability (inp : FlemishPortabilityInput) : FlemishPortabili
       refundable := false, due := 0, proratedCap := 0, modestHomeCredit := 0,
       portabilityEligible := false,
       notes := ["4400 Vlaamse registratiebelasting / meeneembaarheid: new property outside Flemish Region; VCF art. 2.9.5.0.1 / art. 3.6.0.0.6 § 3 inapplicable"] }
-  else if inp.mode == "teruggave" then
+  else if inp.mode == PortabilityMode.teruggave then
     let capYear := inp.priorSaleYear
     let proratedCap := (flemishPortabilityCap capYear * inp.ownershipShareBp) / 10000
     let maxWindow : Int := if inp.isBuildingPlot then 5 else 2
@@ -395,7 +404,7 @@ def flemishPortabilityFamily : Family :=
       | some inp =>
         let r := computeFlemishPortability inp
         if !inp.newPropertyInFlanders then []
-        else if inp.mode == "teruggave" then
+        else if inp.mode == PortabilityMode.teruggave then
           [charge .transactions
             "Vlaams verkooprecht — meeneembaarheid door teruggave (VCF art. 3.6.0.0.6 § 3)"
             r.taxpayerBase id (fun _ => 0)
@@ -428,7 +437,7 @@ private def mkInp
     (priorYr : Int := 2019) (newYr : Int := 2026) (saleYr : Int := 2026)
     (plot : Bool := false) (inFlPrior : Bool := true) (inFlNew : Bool := true)
     (usedSole : Bool := false) (strict : Bool := false) : FlemishPortabilityInput :=
-  { mode := mode, purchasePrice := price, marketValue := mkt,
+  { mode := PortabilityMode.ofString mode, purchasePrice := price, marketValue := mkt,
     soleOwnHome := sole, coreCityOrRand := core, electTransitional6Pct := trans6,
     rateBpOpt := none, ownershipShareBp := shareBp,
     priorDutyPaid := priorDuty, priorAdditionalDuties := priorAdd,

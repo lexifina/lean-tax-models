@@ -29,7 +29,7 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD TaxKernel.K.«adults».name)
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
-/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
+/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the HouseholdLine, its raw line and the
 household object of the global line). -/
 def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
   let upd (a : Adult) : Adult :=
@@ -82,7 +82,7 @@ def wrapFam (f : Family) : Family :=
     { f with run := fun a g p => if keyed g then f.run a (withoutFreeport g) p else f.run a g p }
   else f
 
-def subsidy (c : Canon) : Int :=
+def subsidy (c : HouseholdLine) : Int :=
   let s := c.raw.getObjValD TaxKernel.K.«premiumSubsidy».name
   if !TaxKernel.K.«premiumSubsidy».has c.raw || c.gross > TaxKernel.K.«incomeLimit».int s 0 then 0 else pos (TaxKernel.K.«amount».int s)
 
@@ -92,23 +92,23 @@ insurer outside federal supervision. The input states the policy class and insur
 def insuranceLevies25 : List RecordLevy :=
   [{ list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
-               .flag "foreignInsurerUnsupervised" true, .text "class" ["general"]],
+     conds := [.text TaxKernel.K.«role» ["holder"], .text TaxKernel.K.«counterparty» ["nonResident"],
+               .flag TaxKernel.K.«foreignInsurerUnsupervised» true, .text TaxKernel.K.«class» ["general"]],
      base := .field "amount", rate := { bands := [{ rateNum := 5 }], rateDen := 100 },
      entity := some .household,
      statute := "Stempelabgabengesetz (SR 641.10) arts. 21(b), 23, 24(1), 25: 5% cash premium; art. 22 health, accident, periodic life, cargo and reinsurance exemptions" },
    { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
-               .flag "foreignInsurerUnsupervised" true, .text "class" ["life_single_redeemable"]],
+     conds := [.text TaxKernel.K.«role» ["holder"], .text TaxKernel.K.«counterparty» ["nonResident"],
+               .flag TaxKernel.K.«foreignInsurerUnsupervised» true, .text TaxKernel.K.«class» ["life_single_redeemable"]],
      base := .field "amount", rate := { bands := [{ rateNum := 25 }], rateDen := 1000 },
      entity := some .household,
      statute := "Stempelabgabengesetz (SR 641.10) arts. 21(b), 23, 24(1), 25: 2.5% life cash premium; art. 22 periodic and nonredeemable life exemptions" },
    { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe (exempt)",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
-               .flag "foreignInsurerUnsupervised" true,
-               .text "class" ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
+     conds := [.text TaxKernel.K.«role» ["holder"], .text TaxKernel.K.«counterparty» ["nonResident"],
+               .flag TaxKernel.K.«foreignInsurerUnsupervised» true,
+               .text TaxKernel.K.«class» ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
      base := .field "amount", rate := { bands := [{ rateNum := 0 }], rateDen := 100 },
      entity := some .household,
      statute := "Stempelabgabengesetz (SR 641.10) art. 22: named exempt premium categories" }]
@@ -119,23 +119,23 @@ def insuranceLevies25 : List RecordLevy :=
 def insuranceIssuerLevies25 : List RecordLevy :=
   [{ list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
-               .flag "insurerTaxable" true, .text "class" ["general"]],
+     conds := [.text TaxKernel.K.«role» ["issuer"], .flag TaxKernel.K.«domesticInsurancePortfolio» true,
+               .flag TaxKernel.K.«insurerTaxable» true, .text TaxKernel.K.«class» ["general"]],
      base := .field "amount", rate := { bands := [{ rateNum := 5 }], rateDen := 100 },
      entity := some .company,
      statute := "Stempelabgabengesetz (SR 641.10) arts. 21(a), 23, 24(1), 25: taxable insurer, 5% cash premium; art. 22 exemptions" },
    { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
-               .flag "insurerTaxable" true, .text "class" ["life_single_redeemable"]],
+     conds := [.text TaxKernel.K.«role» ["issuer"], .flag TaxKernel.K.«domesticInsurancePortfolio» true,
+               .flag TaxKernel.K.«insurerTaxable» true, .text TaxKernel.K.«class» ["life_single_redeemable"]],
      base := .field "amount", rate := { bands := [{ rateNum := 25 }], rateDen := 1000 },
      entity := some .company,
      statute := "Stempelabgabengesetz (SR 641.10) arts. 21(a), 23, 24(1), 25: taxable insurer, 2.5% qualifying life cash premium; art. 22 exemptions" },
    { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe (exempt)",
      kinds := ["insurancePolicy"],
-     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
-               .flag "insurerTaxable" true,
-               .text "class" ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
+     conds := [.text TaxKernel.K.«role» ["issuer"], .flag TaxKernel.K.«domesticInsurancePortfolio» true,
+               .flag TaxKernel.K.«insurerTaxable» true,
+               .text TaxKernel.K.«class» ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
      base := .field "amount", rate := { bands := [{ rateNum := 0 }], rateDen := 100 },
      entity := some .company,
      statute := "Stempelabgabengesetz (SR 641.10) art. 22: named exempt premium categories" }]
@@ -154,8 +154,8 @@ Official source/version/hash and conditions: owners/CH/SECURITIES_ZERO_SOURCE.md
 def securitiesNoDealerLevy : RecordLevy :=
   { list := .securitiesTrades, oecd := .transactions,
     tax := "Eidgenössische Umsatzabgabe",
-    conds := [.flag "dealer" false, .flag "buyerDealer" false,
-              .flag "sellerDealer" false, .flag "intermediaryDealer" false],
+    conds := [.flag TaxKernel.K.«dealer» false, .flag TaxKernel.K.«buyerDealer» false,
+              .flag TaxKernel.K.«sellerDealer» false, .flag TaxKernel.K.«intermediaryDealer» false],
     base := .field "value", rate := { bands := [{ rateNum := 0 }], rateDen := 1 },
     statute := "StG (SR641.10) Art13(1),(3), consolidation1January2024 in force2025/2026: no party or intermediary is an Effektenhändler; explicit status flags" }
 
@@ -179,7 +179,7 @@ Bern1.54; OW state3.25, Sarnen3.86 including GDB740.2 art.8 supplements.
 Original quotations, source hashes, limits and year controls: Y26D/FIXES.md.
 No deduction or valuation is inferred from wages. Church tax, partial-year,
 cross-jurisdiction rates and special receipts are outside this profile. -/
-def incomeAssessment26 (y : Nat) (args : List String) (c : Canon) : Bool :=
+def incomeAssessment26 (y : Nat) (args : List String) (c : HouseholdLine) : Bool :=
   let cc := TaxKernel.K.«chIncomeCanton».str c.raw
   let city := TaxKernel.K.«chIncomeMunicipality».str c.raw
   let tariff := TaxKernel.K.«chIncomeTariff».str c.raw
@@ -243,7 +243,7 @@ def regionalIncomeStatute26 (cc : String) : String :=
   else if cc == "SZ" then "SZ StG172.200 §§36,36a,250j; SRSZ1February2026; ordinary single assessment, state110%/Schwyz1372 city175% official2026 annual rate table; no church"
   else "OW StG GDB641.4 arts.38,56,67; GDB740.2 art.8; official2026 units12January2026 state3.25/Sarnen1407 3.86; ordinary-tax non-replacement confirmed"
 
-def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Json :=
+def regionalIncome26 (y : Nat) (args : List String) (c : HouseholdLine) (j : Json) : Json :=
   if !incomeAssessment26 y args c then j else
   let cc := TaxKernel.K.«chIncomeCanton».str c.raw
   let city := TaxKernel.K.«chIncomeMunicipality».str c.raw
@@ -296,7 +296,7 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
     pitCharges := fun j =>
       let detail := j.getObjValD TaxKernel.K.«detail».name
       (m.pitCharges j).map fun ch =>
-        if TaxKernel.K.«regionalIncome26».bool detail && ch.tax == "localIncomeTax" then
+        if TaxKernel.K.«regionalIncome26».bool detail && ch.isId legacyLocalIncomeTaxId then
           { ch with statute := TaxKernel.K.«regionalIncomeStatute».str detail }
         else ch,
     families := m.families.map wrapFam ++ [securitiesNoDealerFamily] ++ (if y == 2025 then [insuranceFamily25] else []),

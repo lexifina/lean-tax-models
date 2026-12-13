@@ -81,7 +81,7 @@ def vatBasketDue (v : Vat) (xs : List Spend) : Int :=
 
 def vatBasketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
   charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => vatBasketDue v xs)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := statute ++ "; art. 106e ust. 7, 9, 11 (gross-price formula by rate, grosz rounding)")
 
 def petrol : ExciseRule := { good := .petrol, name := "Akcyza (benzyny silnikowe)", perUnitNum := 1529, perUnitDen := 1000, statute := "ustawa o podatku akcyzowym art. 89 ust. 1 pkt 2 (1529 zł/1000 l)" }
@@ -89,8 +89,8 @@ def diesel : ExciseRule := { good := .diesel, name := "Akcyza (oleje napędowe)"
 def spirits : ExciseRule := { good := .spirits, name := "Akcyza (alkohol etylowy)", perUnitNum := 7991, perUnitDen := 100, onPureAlcohol := true, statute := "ustawa o podatku akcyzowym art. 93 ust. 4, art. 165a ust. 1 pkt 1 lit. d (7991,00 zł / hl 100 % vol., 2025)" }
 def beer : ExciseRule := { good := .beer, name := "Akcyza (piwo)", perPlatoNum := 1092, perPlatoDen := 10000, statute := "ustawa o podatku akcyzowym art. 94 ust. 4, art. 165a ust. 1 pkt 2 lit. d (10,92 zł / hl and degree Plato, 2025)" }
 def wine : ExciseRule := { good := .wine, name := "Akcyza (wino)", perUnitNum := 222, perUnitDen := 100, statute := "ustawa o podatku akcyzowym art. 95 ust. 4, art. 165a ust. 1 pkt 3 lit. d (222,00 zł / hl, 2025)" }
-def cigTo : ExciseRule := { good := .cigarettes, name := "Akcyza (papierosy)", perUnitNum := 276, perUnitDen := 1000, adValoremBp := 3205, validTo := "2025-03-01", statute := "ustawa o podatku akcyzowym art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. d (276,00 zł / 1000 + 32,05 % MCD, 1.1-28.2.2025)" }
-def cigFrom : ExciseRule := { good := .cigarettes, name := "Akcyza (papierosy)", perUnitNum := 345, perUnitDen := 1000, adValoremBp := 3205, validFrom := "2025-03-01", statute := "ustawa o podatku akcyzowym art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. d (345,00 zł / 1000 + 32,05 % MCD, from 1.3.2025)" }
+def cigTo : ExciseRule := { good := .cigarettes, name := "Akcyza (papierosy)", perUnitNum := 276, perUnitDen := 1000, adValoremBp := 3205, validTo := some (TaxKernel.Global.CalDay.ymd 2025 3 1), statute := "ustawa o podatku akcyzowym art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. d (276,00 zł / 1000 + 32,05 % MCD, 1.1-28.2.2025)" }
+def cigFrom : ExciseRule := { good := .cigarettes, name := "Akcyza (papierosy)", perUnitNum := 345, perUnitDen := 1000, adValoremBp := 3205, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 3 1), statute := "ustawa o podatku akcyzowym art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. d (345,00 zł / 1000 + 32,05 % MCD, from 1.3.2025)" }
 def rules : List ExciseRule := [petrol, diesel, spirits, beer, wine, cigTo, cigFrom]
 
 def heatingOil : ExciseRule := { good := .heatingOil, name := "Akcyza (oleje opałowe)", perUnitNum := 232, perUnitDen := 1000, statute := "ustawa o podatku akcyzowym art. 89 ust. 1 pkt 9 (232,00 zł/1000 l, olej napędowy do celów opałowych, zabarwiony i oznaczony)" }
@@ -111,7 +111,7 @@ def cigaretteNumerator (s : Spend) (fromMarch : Bool) : Int :=
   max ordinary minimum
 
 def cigaretteDue2025 (s : Spend) (x : SpendX) : Int :=
-  match dayOfYear? 2025 x.date with
+  match dayOfYear? 2025 x.date.text with
   | some day => divR .down (cigaretteNumerator s (day >= 59)) 100000000000000
   | none => divR .down (cigaretteNumerator s false * 59 + cigaretteNumerator s true * 306) (365 * 100000000000000)
 
@@ -171,3 +171,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .newspapers, amount := 108 } == 8
 
 end PlGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/akcyza_tj2025.txt: "0 % vol. zawartego w gotowym wyrobie, c) 2024 r. – 7610,00 zł od 1 hektolitra alkoholu etylowego 100 % vol. zawartego w gotowym wyrobie, d) 2025 r. – 7991,00 zł od 1 hektolitra alkoholu etylowego 1", quoted; 7991.00 zł od 1 hektolitra alkoholu etylowego 100 % vol. in 2025): 1,000 l at 40 % vol = 400 l of pure alcohol x 79.91 = 31,964.00
+#guard PlGlobal.Consumption.spirits.perUnit { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 31964
+-- B4 excise statute tests: end

@@ -5,6 +5,7 @@ import PeGlobal.Shared.StatutoryOps
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PeGlobal.FamilyIds
 
 /-!
 # Peru: Régimen MYPE Tributario — RMT (`PeGlobal.SharedWiring`)
@@ -108,7 +109,7 @@ def evaluatePe (g : CanonGlobal) : PeRmtOutcome :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name != "1200 Impuesto a la renta (tercera categoría)" then f else
+      if (f.id != some PeGlobal.FamilyIds.fam1200ImpuestoALaRentaTerceraCategoria) then f else
       { f with run := fun args g prev =>
           match evaluatePe g with
           | .eligible t rmtTax =>
@@ -128,3 +129,43 @@ def dated (d : DatedModel) : DatedModel :=
   { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end PeGlobal.SharedWiring
+
+-- B7 statute tests: begin (soles, ejercicio 2026; expected values by arithmetic from the anchored UIT (PeGlobal/Anchors.lean) and the quoted D. Leg. 1269 articles; not the model's output)
+section B7Rmt
+open Lean
+private def b7co (profit net prior : Int) (interests : Array Json := #[]) : TaxKernel.Global.CanonGlobal :=
+  match TaxKernel.Global.parseGlobal (Json.mkObj [("id", "p"), ("year", (2026 : Nat)), ("entity", "company"),
+    ("company", Json.mkObj [("turnover", toJson net), ("profit", toJson profit),
+      ("businessPeriods", Json.arr #[Json.mkObj [("periodStart", "2026-01-01"), ("periodEnd", "2026-12-31"), ("netReceipts", toJson net)]]),
+      ("businessStartedOn", "2020-01-01"), ("businessInterests", Json.arr interests), ("priorYearTotalReceipts", toJson prior)])]) with
+  | .ok g => g
+  | .error _ => default
+/-- the RMT tax, or -1 when the company is outside the RMT (Régimen General), -2 / -3 otherwise -/
+private def b7rmt (o : PeGlobal.SharedWiring.PeRmtOutcome) : Int :=
+  match o with
+  | .eligible _ t => t
+  | .disqualified => -1
+  | .inactive => -2
+  | .invalidOrUnknown _ => -3
+private def b7linked (income : Int) : Json :=
+  Json.mkObj [("interestId", "v"), ("relationKind", "capitalLinkedEntity"), ("ownershipBp", (5000 : Nat)), ("linkedEntityNetIncome", toJson income)]
+/- UIT 2026 S/ 5 500 (D.S. 301-2025-EF). D. Leg. 1269 art. 5: renta neta anual hasta 15 UIT (82 500) 10 %, más de 15 UIT
+   29,50 %: 82 500 -> 8 250; 102 500 -> 8 250 + 29,5 % x 20 000 = 8 250 + 5 900 = 14 150.
+   Art. 1 / 9.1: ingresos netos que no superen 1 700 UIT (9 350 000) en el ejercicio: 9 350 000 stays in the RMT,
+   9 350 001 determines the tax under the Régimen General for the whole year. Art. 3 c): prior-year net income above
+   1 700 UIT (9 350 001) excluded, 9 350 000 not. Art. 3 a): with a capital-linked entity the joint net income counts:
+   1 000 000 + 8 350 000 = 9 350 000 stays, 1 000 000 + 8 350 001 is excluded. -/
+-- provenance: statute (D. Leg. 1269 art. 5, via anchor anchor_PeGlobal_SharedWiring_uitOf)
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 82500 1000000 1000000)) == 8250
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 1000000 1000000)) == 14150
+-- provenance: statute (D. Leg. 1269 arts. 1, 9.1, via anchor anchor_PeGlobal_SharedWiring_uitOf)
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 9350000 1000000)) == 14150
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 9350001 1000000)) == -1
+-- provenance: statute (D. Leg. 1269 art. 3 c), via anchor anchor_PeGlobal_SharedWiring_uitOf)
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 1000000 9350000)) == 14150
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 1000000 9350001)) == -1
+-- provenance: statute (D. Leg. 1269 art. 3 a), via anchor anchor_PeGlobal_SharedWiring_uitOf)
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 1000000 1000000 #[b7linked 8350000])) == 14150
+#guard b7rmt (PeGlobal.SharedWiring.evaluatePe (b7co 102500 1000000 1000000 #[b7linked 8350001])) == -1
+end B7Rmt
+-- B7 statute tests: end

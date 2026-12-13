@@ -140,6 +140,28 @@ def months : List Nat := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 /-- Pay for month `m` of an annual wage `w` in 12 near-equal whole-yen instalments (the remainder in December). -/
 def monthPay (w : Int) (m : Nat) : Int := if m = 12 then w - 11 * (w / 12) else w / 12
 
+/-- L057 (reviewer D5 2026-12-12): the adult's final employment-insurance membership (`jpEmploymentInsuranceStatus`), was a
+String compared with "insured" / "excluded"; `unstated` (absent or `""`) and `other` (any other text) both leave the
+ordinary-worker estimate to decide, as before. -/
+inductive EmpInsStatus where
+  | insured | excluded | unstated | other (text : String)
+  deriving Repr, BEq, Inhabited
+def EmpInsStatus.ofString : String → EmpInsStatus
+  | "insured" => .insured | "excluded" => .excluded | "" => .unstated | s => .other s
+
+/-- L057 (reviewer D5 2026-12-12): the insured establishment's prefecture (`jpHealthPrefecture`), was a String compared with
+"Osaka": the model holds the 協会けんぽ rates of Tokyo (every prefecture but Osaka) and Osaka (2026); `unstated` and
+`other` read the Tokyo rates, as before. -/
+inductive HealthPrefecture where
+  | osaka | unstated | other (name : String)
+  deriving Repr, BEq, Inhabited
+def HealthPrefecture.ofString : String → HealthPrefecture
+  | "Osaka" => .osaka | "" => .unstated | s => .other s
+-- provenance: regression (the typed readings select the same inputs as the text comparisons they replace)
+#guard ["insured", "excluded", "", "Insured", "none"].all fun s =>
+  (EmpInsStatus.ofString s == .insured) == (s == "insured") && (EmpInsStatus.ofString s == .excluded) == (s == "excluded")
+#guard ["Osaka", "", "osaka", "Tokyo"].all fun s => (HealthPrefecture.ofString s == .osaka) == (s == "Osaka")
+
 /-- The employee contributions of one person for 2025: `w` annual wages, `age` on 31 December 2025 (used for the
 whole year). Health insurance up to 74 (from 75 the 後期高齢者医療制度), 介護 40–64 (介護保険法第9条第2号), 厚生年金
 under 70 (厚生年金保険法第9条). -/
@@ -150,7 +172,7 @@ April2026 support0.23%, employee half. Jan-Feb use R7 Osaka10.24%/11.83%.
 The full-time-officer fact attests ordinary insured remunerated status, no
 concurrent employee capacity, constant full-year regular pay and no bonuses.
 The supplied prefecture is the insured establishment's prefecture. -/
-def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : String := "")
+def social (w age : Int) (y : Int := 2025) (prefecture : HealthPrefecture := .unstated) (fullTimeOfficer : Bool := false) (employmentBusinessClass : String := "") (employmentInsuranceStatus : EmpInsStatus := .unstated)
     (ordinaryEmployeeEstimate : Bool := true) (cover : Nat := 12) (koyoCover : Bool := true) : SocialOut :=
   let officer := y == 2026 && fullTimeOfficer
   -- `cover`: months insured as an employee (coverMonths); `koyoCover`: employment insurance (20 hours, not a student)
@@ -159,8 +181,8 @@ def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTime
   -- Employment Insurance Act arts. 4(1), 6: only the ordinary-worker estimate presumes membership.
   -- The statutory receipt needs final status; an unresolved premium is not an exemption.
   let employmentInsured := if officer then false
-    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
-    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == EmpInsStatus.insured then decide (w > 0)
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == EmpInsStatus.excluded then false
     else insuredEmployee w && koyoCover && (ordinaryEmployeeEstimate || (y != 2025 && y != 2026))
   let koyo := if !employmentInsured then 0 else
     months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0
@@ -171,7 +193,7 @@ def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTime
   let cm := months.filter (fun m => m + cover > 12)  -- the insured months, the last `cover` of the year
   let health := if age ≥ 75 then 0 else
     cm.foldl (fun acc m =>
-      if y == 2026 && prefecture == "Osaka" then
+      if y == 2026 && prefecture == HealthPrefecture.osaka then
         let rate := if m <= 2 then (if kaigo then 11830 else 10240)
           else (if kaigo then 11750 else 10130)
         -- Separate printed health/care and support half-amounts; payroll deduction note1.

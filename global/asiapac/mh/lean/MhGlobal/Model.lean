@@ -1,3 +1,4 @@
+import MhGlobal.Sub
 import MhGlobal.Pit
 import MhGlobal.Corporate
 import MhGlobal.Capital
@@ -21,6 +22,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := MhGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside MhSub, reported
     families := ServiceFees.families25 ++ Capital.families ++ Social.families ++ Consumption.families ++ Other.families ++ [MhGlobal.G2Vat2.family25] ++ [MhGlobal.G2Company5.family25] ++ [MhGlobal.G2Excise3.family25] ++ [MhGlobal.LandLease.family25] ++ [MhGlobal.HealthFund.family25] ++ [MhGlobal.SoleTrade.family25] ++ [MhGlobal.PersonalTrade.family25],
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Consumption.notes ++ Other.notes,
@@ -28,7 +30,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (MhTax.country.computeWith args c).toJson :=
   conservative_pit model MhTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

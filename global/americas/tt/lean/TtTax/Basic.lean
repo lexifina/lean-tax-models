@@ -97,7 +97,7 @@ def person (a : Adult) : Person :=
 
 def cents (x : Int) : Int := divR .halfUp x 100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.map person
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 || c.capitalGains ≠ 0 then

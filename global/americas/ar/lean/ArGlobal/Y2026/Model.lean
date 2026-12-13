@@ -67,7 +67,7 @@ def model : GlobalModel := ArGlobal.Cover.wrapModel ArGlobal.Y2026.Capital.pitOf
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ArGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end ArGlobal.Y2026
 

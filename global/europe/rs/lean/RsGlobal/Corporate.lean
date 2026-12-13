@@ -94,4 +94,29 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6wht.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
 #guard p6wht.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
 
+-- O5B statute tests: begin
+/- ZPDPL čl. 40 st. 1 (law/zpdpl_cl40_gl_20250101.txt, in force 2026): "порез на добит по одбитку по стопи од 20%" on
+   dividends (t. 1), royalties (t. 2), interest (t. 3), rent (t. 4), market research / accounting / audit / legal and
+   business consulting services (t. 5). 1 234 560 x 20 % = 246 912.
+   ZPDG čl. 64 (law/rs_zpdg_mfin_consolidation_sg80-2026_20261127.txt): "Стопа пореза на приходе од капитала износи 15%":
+   1 234 560 x 15 % = 185 184.
+   ZPDG čl. 65v (25 % normed costs) and čl. 65g ("Стопа пореза на приходе од непокретности износи 20%"):
+   1 234 560 x 75 % = 925 920; x 20 % = 185 184. -/
+-- provenance: statute (ZPDPL čl. 40 st. 1 t. 1-5 20 %; ZPDG čl. 64 15 %; ZPDG čl. 65v-65g 20 % of 75 %)
+#guard p6wht.amount { kind := .dividend, amount := 1234560, toCompany := true, stakeBp := 0 } == 246912
+#guard p6wht.amount { kind := .dividend, amount := 1234560, toCompany := false, stakeBp := 0 } == 185184
+#guard p6wht.amount { kind := .interest, amount := 1234560, toCompany := true, stakeBp := 0 } == 246912
+#guard p6wht.amount { kind := .interest, amount := 1234560, toCompany := false, stakeBp := 0 } == 185184
+#guard p6wht.amount { kind := .royalty, amount := 1234560, toCompany := true, stakeBp := 0 } == 246912
+#guard p6wht.amount { kind := .rent, amount := 1234560, toCompany := true, stakeBp := 0 } == 246912
+#guard p6wht.amount { kind := .rent, amount := 1234560, toCompany := false, stakeBp := 0 } == 185184
+#guard p8wht2.amount { kind := .services, amount := 1234560, toCompany := true, stakeBp := 0 } == 246912
+-- O5B statute tests: end
+
 end RsGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pdpl_wb20250624.txt: "tečaja. Deo peti PORESKA STOPA Član 39 Stopa poreza na dobit pravnih lica je proporcionalna i jednoobrazna. Stopa poreza na dobit pravnih lica iznosi 15%. Član 40 Ukoliko međunarodnim ugovor", quoted): 15 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 150,000 / 1,500,000
+#guard RsGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 150000
+#guard RsGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 1500000
+-- B3 statute tests: end

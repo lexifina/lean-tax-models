@@ -21,13 +21,17 @@ open TaxKernel TaxKernel.Global AmerCommon GyGlobal
 
 def families : List Family := []
 
-def absent : List Absent :=
-  [{ oecd := .wealth, why := "individuals are exempt from the Property Tax Act from the year of income 2025 (Fiscal Enactments (Amendment) Act 2026 ss. 1 (4), 5: Cap. 81:21 s. 6 (1) (y)); the tax on companies' net property is not modelled" }]
+/- L033 (reviewer D3 2026-12-12): 4200 is levied. Individuals are exempt from the Property Tax Act from the year of income
+2025 (Fiscal Enactments (Amendment) Act 2026 ss. 1 (4), 5: Cap. 81:21 s. 6 (1) (y)), but companies still pay the
+property tax on net property (Cap. 81:21 First Schedule), which GyGlobal.K3Wealth14 computes; the heading was cited
+as not levied while that family reported it covered. -/
+def absent : List Absent := []
 
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "property tax on a company's net property (Cap. 81:21) not modelled: company rates not read"
+  -- L033 (reviewer D3): the company net property tax is computed by GyGlobal.K3Wealth14 (it was listed here as not modelled)
+  []
   ++ when (!g.transfers.isEmpty) "inheritance and gift taxes: no text held (grade C)"
 
 

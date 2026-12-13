@@ -42,7 +42,7 @@ def personTax (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos ti) - credit
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard personTax (12 * 4850) = 0 ∧ personTax (12 * 4850 + 12) > 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>

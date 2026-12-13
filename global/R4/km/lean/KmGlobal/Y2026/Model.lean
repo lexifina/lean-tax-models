@@ -12,7 +12,7 @@ from `y2026/build/b1/GEN2026_UNSUPPORTED.json`.
 | 5111 Taxe sur la consommation | same (B): Taxe sur la consommation not amended. (Reviewer R8; builder B9, B) |
 | 1200 Impôt sur les sociétés | same (B): IS not amended.; Taxe sur les remunerations exterieures not amended. (Reviewer R8; builder B9, B) |
 | 4400 Droit d'enregistrement (ventes d'immeubles) | same (B): Registration duties on sales of immovables not amended. (Reviewer R8; builder B9, B) |
-| 5200 Contribution des patentes, stated profession: wholesale general-merchandise trader in a capital of the islands (150 000 F + 1/10 of rental value + 30 % communal centime) | same (B): Patente not amended. (Reviewer R8; builder B9, B) |
+| 5200 Contribution des patentes, stated profession: wholesale general-merchandise trader in a capital of the islands (150 000 F + 1/10 of rental value + 10 % communal centime, Moroni) | same (B): Patente not amended. (Reviewer R8; builder B9, B) |
 | 5200 Vignette automobile et droit de stationnement (vehicles up to 5 years old, by fiscal horsepower, + 1 000 FC parking duty) | same (B): Vignette and parking duty not amended. (Reviewer R8; builder B9, B) |
 | 1100 Prélèvement libératoire sur les plus-values immobilières des personnes physiques (20 %) | same (B): Prelevement on real-estate gains not amended. (Reviewer R8; builder B9, B) |
 | 5121 Taxes intérieures (alcools, tabacs, produits pétroliers, boissons sucrées) | same (B): Taxes interieures on alcohol, tobacco, petroleum not amended (rice import licences are separate). (Reviewer R8; builder B9, |
@@ -31,7 +31,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "IS not amended.; Taxe sur les remunerations exterieures not amended. (Reviewer R8; builder B9, B)"
   | "4400 Droit d'enregistrement (ventes d'immeubles)" =>
     .same "Registration duties on sales of immovables not amended. (Reviewer R8; builder B9, B)"
-  | "5200 Contribution des patentes, stated profession: wholesale general-merchandise trader in a capital of the islands (150 000 F + 1/10 of rental value + 30 % communal centime)" =>
+  | "5200 Contribution des patentes, stated profession: wholesale general-merchandise trader in a capital of the islands (150 000 F + 1/10 of rental value + 10 % communal centime, Moroni)" =>
     .same "Patente not amended. (Reviewer R8; builder B9, B)"
   | "5200 Vignette automobile et droit de stationnement (vehicles up to 5 years old, by fiscal horsepower, + 1 000 FC parking duty)" =>
     .same "Vignette and parking duty not amended. (Reviewer R8; builder B9, B)"
@@ -59,7 +59,7 @@ def model : GlobalModel := KmGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end KmGlobal.Y2026
 

@@ -3,6 +3,7 @@ import RuGlobal.Y2026.Consumption
 import RuGlobal.Y2026.Other
 import RuGlobal.Y2026.Req91IpDutyRefund
 import TaxKernel.Keys
+import RuGlobal.FamilyIds
 
 /-!
 # Russia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -100,8 +101,8 @@ def model : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -110,8 +111,20 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard RuGlobal.model0.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard RuGlobal.model0.families.all fun f => (f.name == "2200 Страховые взносы (единый тариф)") == (f.id == some RuGlobal.FamilyIds.fam2200)
+#guard model.families.all fun f => (f.name == "2200 Страховые взносы (единый тариф)") == (f.id == some RuGlobal.FamilyIds.fam2200)
+#guard RuGlobal.model0.families.all fun f => (f.name == "5111 Налог на добавленную стоимость") == (f.id == some RuGlobal.FamilyIds.fam5111)
+#guard model.families.all fun f => (f.name == "5111 Налог на добавленную стоимость") == (f.id == some RuGlobal.FamilyIds.fam5111)
+#guard RuGlobal.model0.families.all fun f => (f.name == "5200 Транспортный налог (Москва)") == (f.id == some RuGlobal.FamilyIds.fam5200)
+#guard model.families.all fun f => (f.name == "5200 Транспортный налог (Москва)") == (f.id == some RuGlobal.FamilyIds.fam5200)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard RuGlobal.model0.families.all fun f => (f.name == "1100 НДФЛ на доходы от продажи имущества и ценных бумаг (reviewer G3)") == (f.id == some RuGlobal.FamilyIds.fam1100AgentG3)
+#guard model.families.all fun f => (f.name == "1100 НДФЛ на доходы от продажи имущества и ценных бумаг (reviewer G3)") == (f.id == some RuGlobal.FamilyIds.fam1100AgentG3)
+#guard RuGlobal.model0.families.all fun f => (f.name == "4400 Государственная пошлина за регистрацию перехода права собственности (reviewer F2)") == (f.id == some RuGlobal.FamilyIds.fam4400AgentF2)
+#guard model.families.all fun f => (f.name == "4400 Государственная пошлина за регистрацию перехода права собственности (reviewer F2)") == (f.id == some RuGlobal.FamilyIds.fam4400AgentF2)
 end RuGlobal.Y2026
 
 namespace RuGlobal

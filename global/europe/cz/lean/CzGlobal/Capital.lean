@@ -111,7 +111,7 @@ def disposalSlices (model : GlobalModel) (rules : List StackRule) (args : List S
     let after := if raw == household.raw then before else model.pit args { household with raw }
     slices := slices.push {
       rule, base := rule.base assessed, included := isum (amounts.map (·.2))
-      before, after, event := rule.eventOf assessed, ok := priced, why := "disposal seller not identified in this household" }
+      before, after, event := rule.eventOf assessed, onDisposal := rule.onDisposalOf assessed, ok := priced, why := "disposal seller not identified in this household" }
     before := after
     household := { household with raw }
   return slices.toList

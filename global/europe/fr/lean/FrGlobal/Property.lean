@@ -1,3 +1,4 @@
+import FrGlobal.Place
 import FrGlobal.Pit
 import FrGlobal.Insurance
 import TaxKernel.Keys
@@ -136,7 +137,7 @@ def indreRegistration26 (price : Int) : Int :=
 
 def statedIndreRegistration26 (g : CanonGlobal) : Bool :=
   g.year == 2026 && g.purchases.length == 1 &&
-    g.purchases.all (fun p => p.kind == .home && p.region == "36")
+    g.purchases.all (fun p => p.kind == .home && FrGlobal.FrPlace.ofText p.region == FrGlobal.FrPlace.dept36)
 
 def indreRegistrationCharges26 (g : CanonGlobal) : List Charge :=
   g.purchases.zipIdx.map fun (p, i) =>
@@ -241,7 +242,7 @@ def mixedOrNewBuildCharges (g : CanonGlobal) : List Charge :=
   g.purchases.zipIdx.flatMap fun (p, i) =>
     if isNewBuildVatPurchase g.year p (ra.getD i Lean.Json.null) then
       newBuildVatPurchaseCharges p i
-    else if g.year == 2026 && g.purchases.length == 1 && p.kind == .home && p.region == "36" then
+    else if g.year == 2026 && g.purchases.length == 1 && p.kind == .home && FrGlobal.FrPlace.ofText p.region == FrGlobal.FrPlace.dept36 then
       [charge .transactions "Droits de mutation immobilière (Indre, 2026)" p.price id
         indreRegistration26 (event := s!"purchase {i + 1}")
         (statute := "CGI 683, 1594 D, 1584, 1595 bis, 1647 V a, 1724; DGFiP DMTO departmental rates 2026-06, Indre")]

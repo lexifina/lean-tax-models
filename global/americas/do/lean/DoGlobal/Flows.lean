@@ -23,20 +23,22 @@ open TaxKernel TaxKernel.Global
 
 def name : String := "4400 impuesto sobre cheques y transferencias electrónicas (CT art. 382)"
 
-def ley3026 : String := "2026-06-18"
+-- L057 D5: the day as a typed value (table bounds); its text below for messages
+def ley3026Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2026 6 18
+def ley3026 : String := ley3026Day.iso
 
 def st25 : String := "Código Tributario art. 382 (Ley 495-06 art. 27): 0.0015 (1,5 por mil) of each cheque paid and each electronic transfer payment, to 17.6.2026"
 def st26 : String := "Código Tributario art. 382 as substituted by Ley 30-26 art. 40 (promulgated 18.6.2026): 0.002 (2 por mil) of each cheque paid and each electronic transfer payment, from 18.6.2026"
 
 def levies : List FlowLevy :=
   [{ flow := .chequesPaid, oecd := .transactions, tax := "Impuesto sobre cheques y transferencias electrónicas (cheques)", rateNum := 15, rateDen := 10000,
-     validTo := ley3026, statute := st25 },
+     validTo := some ley3026Day, statute := st25 },
    { flow := .chequesPaid, oecd := .transactions, tax := "Impuesto sobre cheques y transferencias electrónicas (cheques)", rateNum := 2, rateDen := 1000,
-     validFrom := ley3026, statute := st26 },
+     validFrom := some ley3026Day, statute := st26 },
    { flow := .transfersSent, oecd := .transactions, tax := "Impuesto sobre cheques y transferencias electrónicas (transferencias)", rateNum := 15, rateDen := 10000,
-     validTo := ley3026, statute := st25 },
+     validTo := some ley3026Day, statute := st25 },
    { flow := .transfersSent, oecd := .transactions, tax := "Impuesto sobre cheques y transferencias electrónicas (transferencias)", rateNum := 2, rateDen := 1000,
-     validFrom := ley3026, statute := st26 }]
+     validFrom := some ley3026Day, statute := st26 }]
 
 def family : Family := flowFamily name levies
 

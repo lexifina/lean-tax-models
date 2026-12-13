@@ -10,8 +10,8 @@ from `y2026/build/b1/lr_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | PIT (1.x) | unknown |
-| 5111 GST | changed: 13 % from 2026-05-01 (dated) | `Y2026.Consumption` |
-| 5121 excise | changed: Schedule 1 of the Dec 2025 Act from 2026-05-01 (dated) | `Y2026.Consumption` |
+| 5111 GST | changed: 13 % from 2026-04-01 (dated; Act Part 3, A26) | `Y2026.Consumption` |
+| 5121 excise | changed: Schedule 1 of the Dec 2025 Act from 2026-04-01 (dated; Act Part 3, A26) | `Y2026.Consumption` |
 | CIT + WHT, NASSCORP, customs | unknown |
 | PIT (1.x) | unchanged (reviewer D) |
 | 1200 income tax incl. non-resident WHT | unchanged (reviewer D) |
@@ -44,6 +44,10 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => LrGlobal.exciseUsdNotes g }
 
+/-- Real property tax rates in basis points (O3: lifted from `realProperty26`, values unchanged). -/
+def realPropertyCommercialBp : Int := 150
+def realPropertyResidentialBp : Int := 25
+
 /-- Real property tax (2 Dec 2026). Liberia Revenue Authority, «Guideline for Valuation and Payment of Real Property
 Taxes» and the residential property page (revenue.lra.gov.lr, read 2 Dec 2026), applying the Revenue Code's real
 property tax: «apply appropriate tax rate (0.25% for residential property or 1.5% for income producing property) on
@@ -59,7 +63,7 @@ def realProperty26 : Family :=
         if a.kind == .home || a.kind == .realEstate then
           let rented := a.kind == .realEstate && decide (a.annualValue > 0)
           some (charge .propertyRecurrent (if rented then "Real property tax (income-producing property, 1.5 %)" else "Real property tax (residential property, 0.25 %)")
-            a.statutoryValue pos (fun x => divR .down ((if rented then 150 else 25) * x) BP) (event := s!"asset {i + 1}") (level := .central)
+            a.statutoryValue pos (fun x => divR .down ((if rented then realPropertyCommercialBp else realPropertyResidentialBp) * x) BP) (event := s!"asset {i + 1}") (level := .central)
             (statute := "Revenue Code real property tax as applied by the Liberia Revenue Authority guideline for valuation and payment of real property taxes: 0.25 % residential, 1.5 % income-producing, of the market value of land and building"))
         else none }
 
@@ -77,8 +81,15 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard LrGlobal.model.families.all fun f => (f.name == LrGlobal.exciseUsd.name) == f.isFamily LrGlobal.exciseUsd
+#guard model.families.all fun f => (f.name == LrGlobal.exciseUsd.name) == f.isFamily LrGlobal.exciseUsd
+#guard LrGlobal.model.families.all fun f => (f.name == LrGlobal.vat.name) == f.isFamily LrGlobal.vat
+#guard model.families.all fun f => (f.name == LrGlobal.vat.name) == f.isFamily LrGlobal.vat
+#guard LrGlobal.exciseUsd.id.isSome
+#guard LrGlobal.vat.id.isSome
 end LrGlobal.Y2026
 
 namespace LrGlobal

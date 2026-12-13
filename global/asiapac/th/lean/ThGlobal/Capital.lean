@@ -22,7 +22,7 @@ def fam1 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ => 
       ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, k) =>
-        charge .transactions "Specific business tax on share sales (0.11 %)" d.proceeds pos (fun b => divR .down (11 * b) BP) (event := s!"disposal {k + 1}") (statute := "Revenue Code s. 91/2; Royal Decree No. 764")) }
+        charge .transactions "Specific business tax on share sales (0.11 %)" d.proceeds pos (fun b => divR .down (11 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (statute := "Revenue Code s. 91/2; Royal Decree No. 764")) }
 
 def families : List Family := [fam0, fam1]
 

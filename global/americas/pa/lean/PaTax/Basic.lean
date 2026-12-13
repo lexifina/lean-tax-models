@@ -91,14 +91,14 @@ def educationEmployee (wage basicSalary : Int) : Int :=
 /-- In this household interface, wages denotes employee pay and supplies the annual basic salary when no separate
 payroll component is given. paEducationCovered1/2 can override whether that pay is in scope; paEducationBasic1/2 can
 supply a different annual basic-salary component. w5Contrib false disables employee contributions. -/
-def educationFor (c : Canon) (enabled : Bool) : Int :=
+def educationFor (c : HouseholdLine) (enabled : Bool) : Int :=
   if !enabled || !(c.year = 2025 || c.year = 2026) then 0
   else sumInts ((c.adults.zipIdx).map fun (a, i) =>
     let covered := (c.bool? (if i = 0 then "paEducationCovered1" else "paEducationCovered2")).getD (a.wages > 0)
     let basic := (c.int? (if i = 0 then "paEducationBasic1" else "paEducationBasic2")).getD (pos a.wages)
     if covered then educationEmployee a.wages basic else 0)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let w5 := (c.bool? "w5Contrib").getD true
   let css := if w5 then sumInts (c.adults.map fun a => cssEmployee a.wages) else 0

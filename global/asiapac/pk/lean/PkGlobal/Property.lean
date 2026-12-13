@@ -27,9 +27,9 @@ open TaxKernel TaxKernel.Global
 def pk236C : AdvanceTax :=
   { name := "Advance tax on sale or transfer of immovable property (s. 236C)", source := .disposals [.home, .realEstate, .land],
     rates := [
-      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := "2025-06-30",
+      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := some (TaxKernel.Global.CalDay.ymd 2025 6 30),
         statute := "ITO 2001 s. 236C (1); First Schedule Part IV Division X (FBR text to 30.06.2024): 3 / 3.5 / 4 %" },
-      { ceilings := [(50000000, 450), (100000000, 500)], topBp := 550, dateFrom := "2025-07-01",
+      { ceilings := [(50000000, 450), (100000000, 500)], topBp := 550, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),
         statute := "ITO 2001 s. 236C (1); Division X as substituted (Finance Act 2025, from 1 July 2025): 4.5 / 5 / 5.5 %" }],
     credit := .adjustable, creditStatute := "ITO 2001 s. 236C (2): adjustable" }
 
@@ -37,9 +37,9 @@ def pk236C : AdvanceTax :=
 def pk236K : AdvanceTax :=
   { name := "Advance tax on purchase or transfer of immovable property (s. 236K)", source := .purchases [.home, .realEstate, .land],
     rates := [
-      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := "2025-06-30",
+      { ceilings := [(50000000, 300), (100000000, 350)], topBp := 400, dateTo := some (TaxKernel.Global.CalDay.ymd 2025 6 30),
         statute := "ITO 2001 s. 236K (1); Division XVIII (table before the Finance Act 2025): 3 / 3.5 / 4 %" },
-      { ceilings := [(50000000, 150), (100000000, 200)], topBp := 250, dateFrom := "2025-07-01",
+      { ceilings := [(50000000, 150), (100000000, 200)], topBp := 250, dateFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),
         statute := "ITO 2001 s. 236K (1); Division XVIII table substituted by the Finance Act 2025 (from 1 July 2025): 1.5 / 2 / 2.5 %" }],
     credit := .adjustable, creditStatute := "ITO 2001 s. 236K (2): adjustable" }
 

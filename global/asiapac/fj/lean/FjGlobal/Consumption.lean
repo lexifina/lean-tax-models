@@ -1,3 +1,4 @@
+import FjGlobal.Sub
 import FjGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -54,7 +55,7 @@ def vatStatute2 : String := "VAT Act 1991 s. 14 (1) as amended by Act No. 10 of 
 (212/365, 153/365); undated supplies take the rate in force at the end of 2025. Hand-edited: do not regenerate from
 `tools/specs/FJ_cons.json`. -/
 def fjVat : DatedVat :=
-  { periods := [{ vat := vat1, statute := vatStatute1 }, { start := "2025-08-01", vat := vat2, statute := vatStatute2 }] }
+  { periods := [{ vat := vat1, statute := vatStatute1 }, { start := some (TaxKernel.Global.CalDay.ymd 2025 8 1), vat := vat2, statute := vatStatute2 }] }
 
 /-- Excise Act 1986 Schedule 2 Part 1 (consolidation of 2026-10-21; rates from Act No. 9 of 2024): the duty on one basket
 line in dollars, with its item; `none` when the line is not booked (no quantity or strength, or a good not modelled). -/
@@ -83,9 +84,9 @@ finished goods require the separate CustomsTariffAct regime. -/
 def productCharges25 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     let cents := if s.good == .cigarettes && !x.imported then
-        if x.sub == "fijiTobaccoOnly" then 255
-        else if x.sub == "foreignTobaccoOnly" then 382 else 0
-      else if s.good == .wine && x.sub == "sparkling" && !x.imported then 335 else 0
+        if FjGlobal.FjSub.ofText x.sub == FjGlobal.FjSub.«fijiTobaccoOnly» then 255
+        else if FjGlobal.FjSub.ofText x.sub == FjGlobal.FjSub.«foreignTobaccoOnly» then 382 else 0
+      else if s.good == .wine && FjGlobal.FjSub.ofText x.sub == FjGlobal.FjSub.«sparkling» && !x.imported then 335 else 0
     if cents == 0 then exciseCharges [s] else
     let divisor := if s.good == .cigarettes then 1000000 else 100000
     let d := divR .down (max 0 s.quantity * cents) divisor
@@ -127,5 +128,22 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (exciseOn { good := .spirits, amount := 80, quantity := 1000, abvBp := 6000 }).map (·.1) == some 43
 #guard (exciseOn { good := .wine, amount := 40, quantity := 2000 }).map (·.1) == some 5
 #guard (exciseOn { good := .cigarettes, amount := 40, quantity := 20000 }).isNone
+
+/- Pins (O4B, 13 Dec 2026), law/excise_SCH2.PT1_20261126.txt (sha256 2093b371334948af), Excise Act 1986 Schedule 2
+   Part 1, consolidation 21 Oct 2026, in force 2026; quantity in ml, duty in dollars rounded down. -/
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 3.01 $1.90 per litre, 3.00% or less: 1,234.567 l x 1.90 = 2,345.68 -> 2,345)
+#guard (exciseOn { good := .beer, amount := 1, quantity := 1234567, abvBp := 300 }).map (·.1) == some 2345
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 3.02 $2.21 per litre, 3.01% or more: 1,234.567 x 2.21 = 2,728.39 -> 2,728)
+#guard (exciseOn { good := .beer, amount := 1, quantity := 1234567, abvBp := 301 }).map (·.1) == some 2728
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 4.05 $1.35 per litre, 11.49% vol or less: 1,234.567 x 1.35 = 1,666.66 -> 1,666)
+#guard (exciseOn { good := .spirits, amount := 1, quantity := 1234567, abvBp := 1149 }).map (·.1) == some 1666
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 4.03 $41.61 per litre, exceeding 11.49: 1,234.567 x 41.61 = 51,370.33 -> 51,370)
+#guard (exciseOn { good := .spirits, amount := 1, quantity := 1234567, abvBp := 1150 }).map (·.1) == some 51370
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 4.03 $41.61 per litre, not exceeding 57.12: 51,370)
+#guard (exciseOn { good := .spirits, amount := 1, quantity := 1234567, abvBp := 5712 }).map (·.1) == some 51370
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 4.04 $72.86 per litre of alcohol, exceeding 57.12: 1,234.567 x 0.5713 x 72.86 = 51,388.7 -> 51,388)
+#guard (exciseOn { good := .spirits, amount := 1, quantity := 1234567, abvBp := 5713 }).map (·.1) == some 51388
+-- provenance: statute (Excise Act 1986 Schedule 2 Part 1 item 5.02 still wine $2.93 per litre: 1,234.567 x 2.93 = 3,617.28 -> 3,617)
+#guard (exciseOn { good := .wine, amount := 1, quantity := 1234567, abvBp := 1200 }).map (·.1) == some 3617
 
 end FjGlobal.Consumption

@@ -4,6 +4,9 @@ import DeGlobal.Y2026.Social
 import DeGlobal.Y2026.Gains
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DeGlobal.MinijobLevies
+import DeGlobal.Social
+import DeGlobal.FamilyIds
 
 /-!
 # Germany: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -94,7 +97,7 @@ def model : GlobalModel := { (DeGlobal.fullModel.forYear plan) with families := 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (DeGlobal.fullModel.families.filter plan.isUnknown).map (·.name)
   == []
-#guard model.year == "2026"
+#guard model.year == 2026
 -- PIT 2026 (builder 2): employee 60 000: tariff 2026 and KV Zusatzbeitrag 2,9 % (2025: 9 570, KV 5 130)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":60000}]}")) == 9399
@@ -116,6 +119,101 @@ def model : GlobalModel := { (DeGlobal.fullModel.forYear plan) with families := 
 #guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"assessmentUnit\":\"separate\",\"adults\":[{\"age\":40,\"wages\":50025},{\"age\":40,\"wages\":16675}],\"children\":[{\"age\":4}]}")) == 6924
 #guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":50025},{\"age\":40,\"wages\":16675}],\"children\":[{\"age\":4}]}")) == 6174
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.MinijobLevies.u2.name) == c.isContrib DeGlobal.MinijobLevies.u2
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.MinijobLevies.u2.name) == c.isContrib DeGlobal.MinijobLevies.u2
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.MinijobLevies.u2.name) == c.isContrib DeGlobal.MinijobLevies.u2
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.MinijobLevies.u2.name) == c.isContrib DeGlobal.MinijobLevies.u2
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.MinijobLevies.u2.name) == c.isContrib DeGlobal.MinijobLevies.u2
+#guard DeGlobal.MinijobLevies.u2.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.c0.name) == c.isContrib DeGlobal.Social.c0
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c0.name) == c.isContrib DeGlobal.Social.c0
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.c0.name) == c.isContrib DeGlobal.Social.c0
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c0.name) == c.isContrib DeGlobal.Social.c0
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.c0.name) == c.isContrib DeGlobal.Social.c0
+#guard DeGlobal.Social.c0.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.c1_2025.name) == c.isContrib DeGlobal.Social.c1_2025
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c1_2025.name) == c.isContrib DeGlobal.Social.c1_2025
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.c1_2025.name) == c.isContrib DeGlobal.Social.c1_2025
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c1_2025.name) == c.isContrib DeGlobal.Social.c1_2025
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.c1_2025.name) == c.isContrib DeGlobal.Social.c1_2025
+#guard DeGlobal.Social.c1_2025.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.c2.name) == c.isContrib DeGlobal.Social.c2
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c2.name) == c.isContrib DeGlobal.Social.c2
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.c2.name) == c.isContrib DeGlobal.Social.c2
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c2.name) == c.isContrib DeGlobal.Social.c2
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.c2.name) == c.isContrib DeGlobal.Social.c2
+#guard DeGlobal.Social.c2.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.c3.name) == c.isContrib DeGlobal.Social.c3
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c3.name) == c.isContrib DeGlobal.Social.c3
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.c3.name) == c.isContrib DeGlobal.Social.c3
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c3.name) == c.isContrib DeGlobal.Social.c3
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.c3.name) == c.isContrib DeGlobal.Social.c3
+#guard DeGlobal.Social.c3.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.c4.name) == c.isContrib DeGlobal.Social.c4
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c4.name) == c.isContrib DeGlobal.Social.c4
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.c4.name) == c.isContrib DeGlobal.Social.c4
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.c4.name) == c.isContrib DeGlobal.Social.c4
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.c4.name) == c.isContrib DeGlobal.Social.c4
+#guard DeGlobal.Social.c4.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.mU1.name) == c.isContrib DeGlobal.Social.mU1
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU1.name) == c.isContrib DeGlobal.Social.mU1
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU1.name) == c.isContrib DeGlobal.Social.mU1
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU1.name) == c.isContrib DeGlobal.Social.mU1
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU1.name) == c.isContrib DeGlobal.Social.mU1
+#guard DeGlobal.Social.mU1.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Social.mU2.name) == c.isContrib DeGlobal.Social.mU2
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU2.name) == c.isContrib DeGlobal.Social.mU2
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU2.name) == c.isContrib DeGlobal.Social.mU2
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU2.name) == c.isContrib DeGlobal.Social.mU2
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Social.mU2.name) == c.isContrib DeGlobal.Social.mU2
+#guard DeGlobal.Social.mU2.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.c0.name) == c.isContrib DeGlobal.Y2026.Social.c0
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c0.name) == c.isContrib DeGlobal.Y2026.Social.c0
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c0.name) == c.isContrib DeGlobal.Y2026.Social.c0
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c0.name) == c.isContrib DeGlobal.Y2026.Social.c0
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c0.name) == c.isContrib DeGlobal.Y2026.Social.c0
+#guard DeGlobal.Y2026.Social.c0.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.c1.name) == c.isContrib DeGlobal.Y2026.Social.c1
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c1.name) == c.isContrib DeGlobal.Y2026.Social.c1
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c1.name) == c.isContrib DeGlobal.Y2026.Social.c1
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c1.name) == c.isContrib DeGlobal.Y2026.Social.c1
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c1.name) == c.isContrib DeGlobal.Y2026.Social.c1
+#guard DeGlobal.Y2026.Social.c1.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.c2.name) == c.isContrib DeGlobal.Y2026.Social.c2
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c2.name) == c.isContrib DeGlobal.Y2026.Social.c2
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c2.name) == c.isContrib DeGlobal.Y2026.Social.c2
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c2.name) == c.isContrib DeGlobal.Y2026.Social.c2
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c2.name) == c.isContrib DeGlobal.Y2026.Social.c2
+#guard DeGlobal.Y2026.Social.c2.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.c3.name) == c.isContrib DeGlobal.Y2026.Social.c3
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c3.name) == c.isContrib DeGlobal.Y2026.Social.c3
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c3.name) == c.isContrib DeGlobal.Y2026.Social.c3
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c3.name) == c.isContrib DeGlobal.Y2026.Social.c3
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c3.name) == c.isContrib DeGlobal.Y2026.Social.c3
+#guard DeGlobal.Y2026.Social.c3.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.c4.name) == c.isContrib DeGlobal.Y2026.Social.c4
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c4.name) == c.isContrib DeGlobal.Y2026.Social.c4
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c4.name) == c.isContrib DeGlobal.Y2026.Social.c4
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c4.name) == c.isContrib DeGlobal.Y2026.Social.c4
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.c4.name) == c.isContrib DeGlobal.Y2026.Social.c4
+#guard DeGlobal.Y2026.Social.c4.id.isSome
+#guard [DeGlobal.MinijobLevies.u2, DeGlobal.Social.c0, DeGlobal.Social.c1, DeGlobal.Social.c1_2025, DeGlobal.Social.c2, DeGlobal.Social.c3, DeGlobal.Social.c4, DeGlobal.Social.m0, DeGlobal.Social.m1, DeGlobal.Social.mU1, DeGlobal.Social.mU2, DeGlobal.Y2026.Social.c0, DeGlobal.Y2026.Social.c1, DeGlobal.Y2026.Social.c2, DeGlobal.Y2026.Social.c3, DeGlobal.Y2026.Social.c4, DeGlobal.Y2026.Social.mU1_26].all fun c => (c.name == DeGlobal.Y2026.Social.mU1_26.name) == c.isContrib DeGlobal.Y2026.Social.mU1_26
+#guard (DeGlobal.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.mU1_26.name) == c.isContrib DeGlobal.Y2026.Social.mU1_26
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (DeGlobal.Social.minijob.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.mU1_26.name) == c.isContrib DeGlobal.Y2026.Social.mU1_26
+#guard (DeGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.mU1_26.name) == c.isContrib DeGlobal.Y2026.Social.mU1_26
+#guard (DeGlobal.Y2026.Social.minijob26.map (·.1)).all fun c => (c.name == DeGlobal.Y2026.Social.mU1_26.name) == c.isContrib DeGlobal.Y2026.Social.mU1_26
+#guard DeGlobal.Y2026.Social.mU1_26.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard DeGlobal.fullModel.families.all fun f => (f.name == "1200 KSt, SolZ, GewSt") == (f.id == some DeGlobal.FamilyIds.fam1200KstSolzGewst)
+#guard model.families.all fun f => (f.name == "1200 KSt, SolZ, GewSt") == (f.id == some DeGlobal.FamilyIds.fam1200KstSolzGewst)
+#guard DeGlobal.fullModel.families.all fun f => (f.name == "4300 ErbSt") == (f.id == some DeGlobal.FamilyIds.fam4300Erbst)
+#guard model.families.all fun f => (f.name == "4300 ErbSt") == (f.id == some DeGlobal.FamilyIds.fam4300Erbst)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard DeGlobal.fullModel.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some DeGlobal.FamilyIds.fam22003000EmployerContributions)
+#guard model.families.all fun f => (f.name == "2200/3000 employer contributions") == (f.id == some DeGlobal.FamilyIds.fam22003000EmployerContributions)
 end DeGlobal.Y2026
 
 namespace DeGlobal

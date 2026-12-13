@@ -34,7 +34,7 @@ def giftFamily : Family :=
       let c := g.household
       -- selfEmployment enters the existing ordinary PIT scale in full, without a wage expense deduction.
       let a := c.adult1
-      let bumped : Canon := { c with adults := [{ a with selfEmployment := a.selfEmployment + v }] }
+      let bumped : HouseholdLine := { c with adults := [{ a with selfEmployment := a.selfEmployment + v }] }
       let due := pos (IdGlobal.pitOf args bumped - IdGlobal.pitOf args c)
       [flatCharge .pit "PPh on non-exempt gift receipts" due (base := v)
         (statute := "UU PPh Pasal 4(1), 4(3)(a)(2) as amended by UU 7/2021; ordinary rates Pasal 17(1)(a)")] }

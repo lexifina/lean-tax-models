@@ -67,7 +67,7 @@ def deductions (w : Int) (kids : Nat) : Int :=
   let ch := if kids ≥ 2 then childMonth2 * kids else childMonth * kids
   12 * (std + (if w > 0 then ch else 0))
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -112,7 +112,7 @@ def deductions26 (w : Int) (kids : Nat) : Int :=
 -- Y2026
 /-- Tax year 2026: wages above 350 000 to 600 000 at 25 %, above 600 000 at 30 %; dividends above 350 000 at 25 %,
 counted apart (ст. 214 п. 1.2, 1.3); the rest at 13 %, the deductions taken from the 13 % part as in 2025. -/
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -152,7 +152,7 @@ def out26 (c : Canon) : Out :=
        "contractor income (art. 199 (8²)) is not in the input; the deduction for listed categories (306 a month, 209(1.3)) not modelled"])
 
 -- Y2026
-def out (c : Canon) : Out := if c.year == 2026 then out26 c else out25 c
+def out (c : HouseholdLine) : Out := if c.year == 2026 then out26 c else out25 c
 
 def country : Country := { code := "BY", name := "Belarus (income tax)", currency := "BYN", year := "2025", compute := out }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
@@ -165,3 +165,69 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (out { id := "b", adults := [{ wages := 14400 }] }).incomeTax = 1872
 
 end ByTax26
+
+-- B6 statute tests: begin (BYN, tax year 2026, one adult paid evenly over 12 months; expected values by arithmetic from the anchored amounts (ByGlobal Anchors) and the quoted provisions of the Tax Code (Special Part) as amended by Закон № 127-З of 30.12.2025; not the model's output)
+/- art. 214 п. 1.1 13 %; п. 1.2 25 % on wages above 350 000 to 600 000; п. 1.3 30 % above 600 000; each part rounded half up.
+   No standard deduction (monthly wage > 1 308), no children.
+   349 900: 13 % x 349 900 = 45 487
+   350 000: 13 % x 350 000 = 45 500
+   350 100: 45 500 + 25 % x 100 = 45 525
+   599 900: 45 500 + 25 % x 249 900 (62 475) = 107 975
+   600 000: 45 500 + 25 % x 250 000 (62 500) = 108 000
+   600 100: 108 000 + 30 % x 100 = 108 030
+   1 000 000: 108 000 + 30 % x 400 000 (120 000) = 228 000 -/
+-- provenance: statute (НК РБ (Особенная часть) ст. 214 п. 1.2 25 % above 350 000 BYN, via anchor anchor_ByTax26_band25From26; п. 1.3 30 % above 600 000 BYN, via anchors anchor_ByTax26_band30From26 / anchor_ByTax26_rate30)
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 349900 }] }).incomeTax == 45487
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 350000 }] }).incomeTax == 45500
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 350100 }] }).incomeTax == 45525
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 599900 }] }).incomeTax == 107975
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 600000 }] }).incomeTax == 108000
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 600100 }] }).incomeTax == 108030
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 1000000 }] }).incomeTax == 228000
+/- Dividends counted apart (п. 1.2): dividends 400 000, no wages: 13 % x 350 000 = 45 500 + 25 % x 50 000 = 12 500 -> 58 000. -/
+-- provenance: statute (НК РБ ст. 214 п. 1.2: dividends above 350 000 BYN at 25 %, counted apart from wages, via anchor anchor_ByTax26_band25From26)
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 0 }], dividends := 400000 }).incomeTax == 58000
+/- ст. 209 п. 1.1: 216 BYN a month while the month's income is at most 1 308 BYN (wages a multiple of 12).
+   15 684 (1 307 a month): 13 % x (15 684 - 12 x 216 = 13 092) = 1 701.96 -> 1 702
+   15 696 (1 308 a month): 13 % x (15 696 - 2 592 = 13 104) = 1 703.52 -> 1 704
+   15 708 (1 309 a month): no deduction, 13 % x 15 708 = 2 042.04 -> 2 042 -/
+-- provenance: statute (НК РБ ст. 209 п. 1.1: 216 BYN a month at a monthly income up to 1 308 BYN, via anchors anchor_ByTax26_stdMonth26 / anchor_ByTax26_stdLimit26)
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 15684 }] }).incomeTax == 1702
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 15696 }] }).incomeTax == 1704
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 15708 }] }).incomeTax == 2042
+/- ст. 209 п. 1.2: 63 BYN a month a child under 18; 120 BYN a child for parents of two or more children. Wages 20 000
+   (1 666.67 a month: no п. 1.1 deduction).
+   no child: 13 % x 20 000 = 2 600
+   one child (age 5): 13 % x (20 000 - 12 x 63 = 756) = 13 % x 19 244 = 2 501.72 -> 2 502
+   two children (5, 10): 13 % x (20 000 - 12 x 2 x 120 = 2 880) = 13 % x 17 120 = 2 225.60 -> 2 226
+   one child aged 18 (not under 18): 2 600
+   wages 15 696 with one child: 13 % x (15 696 - 12 x (216 + 63) = 3 348) = 13 % x 12 348 = 1 605.24 -> 1 605 -/
+-- provenance: statute (НК РБ ст. 209 п. 1.2: 63 BYN a month a child under 18, via anchor anchor_ByTax26_childMonth26; 120 BYN a child for parents of two or more children, via anchor anchor_ByTax26_childMonth2b26)
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 20000 }] }).incomeTax == 2600
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 20000 }], children := [{ age := 5 }] }).incomeTax == 2502
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 20000 }], children := [{ age := 5 }, { age := 10 }] }).incomeTax == 2226
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 20000 }], children := [{ age := 18 }] }).incomeTax == 2600
+#guard (ByTax26.out { id := "b6", year := 2026, adults := [{ wages := 15696 }], children := [{ age := 5 }] }).incomeTax == 1605
+/- The same at the direct users: deductions26 (ст. 209 п. 1.1, 1.2) and out26 (ст. 214 п. 1.2, 1.3).
+   deductions26: 15 696 a year, no child: 12 x 216 = 2 592; 15 708: 0; 20 000 with one child: 12 x 63 = 756;
+   with two: 12 x 2 x 120 = 2 880. out26: 350 100 -> 45 525; 600 100 -> 108 030 (as above). -/
+-- provenance: statute (НК РБ ст. 209 п. 1.1-1.2, ст. 214 п. 1.2-1.3, via anchors anchor_ByTax26_stdMonth26 / _stdLimit26 / _childMonth26 / _childMonth2b26 / _band25From26 / _band30From26 / _rate30)
+#guard ByTax26.deductions26 15696 0 == 2592
+#guard ByTax26.deductions26 15708 0 == 0
+#guard ByTax26.deductions26 20000 1 == 756
+#guard ByTax26.deductions26 20000 2 == 2880
+#guard (ByTax26.out26 { id := "b6", year := 2026, adults := [{ wages := 350100 }] }).incomeTax == 45525
+#guard (ByTax26.out26 { id := "b6", year := 2026, adults := [{ wages := 600100 }] }).incomeTax == 108030
+-- B6 statute tests: end
+
+-- O3C literal pins: begin
+/- НК РБ ст. 209 п. 2 (pravo.by text in force 2026, law/nk_osob_pravo_20261211.txt offset 1162831): the п. 1.1
+   deduction (216 a month) for an individual entrepreneur with no main place of work applies while the income
+   "не превышает в соответствующем календарном квартале 3930 белорусских рублей" (read as 4 x 3 930 = 15 720 a year);
+   rate 20 % (ст. 214 п. 3, anchor anchor_O3C_ByTax26_ipRate). One adult, no wages, no children, year 2026.
+   15 720: 20 % x (15 720 - 12 x 216 = 13 128) = 2 625.6 -> 2 626
+   15 721: no deduction, 20 % x 15 721 = 3 144.2 -> 3 144 -/
+-- provenance: statute (НК РБ ст. 209 п. 2: quarterly limit 3 930 BYN for the standard deduction of an entrepreneur; ст. 214 п. 3: 20 %)
+#guard (ByTax26.out { id := "o3c", year := 2026, adults := [{ selfEmployment := 15720 }] }).incomeTax == 2626
+#guard (ByTax26.out { id := "o3c", year := 2026, adults := [{ selfEmployment := 15721 }] }).incomeTax == 3144
+-- O3C literal pins: end

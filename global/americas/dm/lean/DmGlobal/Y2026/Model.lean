@@ -110,8 +110,8 @@ def model : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f) ++ [alienLandFee26, DmGlobal.Y2026.Req31CbcPenalty.cbcPenalty26],
     unsupported := fun args g =>
       (match homeLines g with
@@ -123,7 +123,7 @@ def model : GlobalModel :=
 #guard (DmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 #guard ((DmGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [DmGlobal.Capital.capF.name]
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end DmGlobal.Y2026
 

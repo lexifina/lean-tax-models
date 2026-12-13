@@ -61,4 +61,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- 2025 fix: above the old printed ceiling ($2,600 a month: 2,074) the employer pays 6.65 % of 42,120 = 2,800
 #guard ni.amount 100000 == 2800
 
+-- provenance: statute (NI (Contributions) Regs Fifth Schedule (S.I. 37/2024) 5.9 % + reg. 23 (1A) 0.75 % = 6.65 % employer; 65+ and the reg. 23(1)(d) 60-64 class at or below 810*52/2 = 21060 left out)
+-- age 60, 21061: 21061*665/10000 = 1400.56 -> 1400; age 60, 21060: excluded; age 65, 30000: excluded; age 59, 21060: 1400.49 -> 1400
+#guard (sscF.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 21061 }] } } []).map (·.due) == [1400]
+#guard (sscF.run [] { id := "t", household := { id := "t", adults := [{ age := 60, wages := 21060 }] } } []).map (·.due) == []
+#guard (sscF.run [] { id := "t", household := { id := "t", adults := [{ age := 59, wages := 21060 }] } } []).map (·.due) == [1400]
+#guard (sscF.run [] { id := "t", household := { id := "t", adults := [{ age := 65, wages := 30000 }] } } []).map (·.due) == []
+#guard (unsupported [] { id := "t", household := { id := "t", adults := [{ age := 64, wages := 21060 }] } }).length == 2
+#guard (unsupported [] { id := "t", household := { id := "t", adults := [{ age := 65, wages := 21060 }] } }).length == 1
+#guard (unsupported [] { id := "t", household := { id := "t", adults := [{ age := 59, wages := 21060 }] } }).length == 1
+
 end BsGlobal.Social

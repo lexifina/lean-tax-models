@@ -40,7 +40,7 @@ def has (j : Json) (k : String) : Bool :=
 
 def val (j : Json) (k : String) : Json := j.getObjValD k
 
-def addPart (c : Canon) (p : Parts) (j : Json) (amount : Int) (person : Nat)
+def addPart (c : HouseholdLine) (p : Parts) (j : Json) (amount : Int) (person : Nat)
     (_isAggregate : Bool := false) : Parts :=
   if amount == 0 then p else
   if amount < 0 || person >= c.adults.length then { p with unknown := true } else
@@ -60,7 +60,7 @@ def addPart (c : Canon) (p : Parts) (j : Json) (amount : Int) (person : Nat)
                   missingPaid := p.missingPaid || !paidGiven }
   else { p with unknown := true }
 
-def rawParts (c : Canon) : Parts := Id.run do
+def rawParts (c : HouseholdLine) : Parts := Id.run do
   let md := val c.raw "__bwInterest"
   let hasMeta := TaxKernel.K.«__bwInterest».has c.raw
   let agg := if hasMeta then TaxKernel.K.«aggregate».int md else c.interest
@@ -82,7 +82,7 @@ def rawParts (c : Canon) : Parts := Id.run do
 def amountFor (ps : List (Nat × Int)) (i : Nat) : Int :=
   sumInts ((ps.filter (fun p => p.1 == i)).map (fun p => p.2))
 
-def excessivePeople (c : Canon) (p : Parts) : List Nat :=
+def excessivePeople (c : HouseholdLine) (p : Parts) : List Nat :=
   c.adults.zipIdx.filterMap fun (a, i) =>
     let share (x : Int) : Int :=
       if c.adults.length == 1 then x else if i == 0 then half1 x else half2 x
@@ -94,7 +94,7 @@ def excessivePeople (c : Canon) (p : Parts) : List Nat :=
     let after := BwTax.personTax (BwTax.personTI grossWithInterest retirement)
     if amountFor p.paidBy i > after - before then some i else none
 
-def withOrdinary (c : Canon) (ps : List (Nat × Int)) : Canon :=
+def withOrdinary (c : HouseholdLine) (ps : List (Nat × Int)) : HouseholdLine :=
   { c with interest := 0, adults := c.adults.zipIdx.map fun (a, i) =>
       { a with pension := a.pension + amountFor ps i } }
 
@@ -105,7 +105,7 @@ def note (p : Parts) (excess : Bool) : List String :=
 
 /-- The 2026/27 PIT before the interest split: `BwGlobal.Y2026.pit26` is `BwTax.out` for residents and taxes a
 non-resident adult (`resident = false`) at the Income Tax Act 2026 Schedule 1 Part I para 1 non-resident table. -/
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   if c.interest == 0 then BwGlobal.Y2026.pit26 c else
   let p := rawParts c
   if !p.unknown && p.ordinary.isEmpty && p.bank == c.interest then BwGlobal.Y2026.pit26 c else
@@ -143,7 +143,7 @@ def scopedModel (m : GlobalModel) : GlobalModel :=
         else (out c1).unsupported) }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with years := d.years.map fun m => if m.year == "2026" then scopedModel m else m }
+  { d with years := d.years.map fun m => if (toString m.year) == "2026" then scopedModel m else m }
 
 def country : Country :=
   { BwGlobal.PitYears.country with

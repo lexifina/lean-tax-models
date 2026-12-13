@@ -2,6 +2,7 @@ import TaxKernel.Global2
 import MgGlobal.Model
 import MgGlobal.Y2026.Income
 import TaxKernel.WellFormed
+import MgGlobal.FamilyIds
 
 /-!
 # MG: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -63,7 +64,7 @@ def employerSsc26 (name : String) (rate : Int) (evidence : String) (wageBase : I
           (if companyOrHousehold.company.employees > 0 then perPeriod companyOrHousehold.company.employees wageBase wage else wage)
           else wageBase wage)
         (fun base => divR .down (base * rate) 10000)
-        (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence) }
+        (event := line.event) (record := line.record) (level := line.level) (bearer := line.bearer) (statute := evidence) }
 
 /-- Loi n° 2017-025 art. 2-3 (1 % of «la masse salariale brute soumise à cotisations sociales») and Décret
 n° 2018-1509 art. 3: «Le plancher ainsi que le plafond des rémunérations prévues par l'article 37 du Code de
@@ -80,7 +81,7 @@ def fmfp26 : Family :=
           (if companyOrHousehold.company.employees > 0 then perPeriod companyOrHousehold.company.employees cnapsBase26 wage else wage)
           else cnapsBase26 wage)
         (fun base => divR .down (base * 100) 10000)
-        (event := line.event) (level := line.level) (bearer := line.bearer) (statute := evidence) }
+        (event := line.event) (record := line.record) (level := line.level) (bearer := line.bearer) (statute := evidence) }
 
 def cnapsEmployer26 : Family :=
   employerSsc26 "CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" 1300 cnapsEvidence26 cnapsBase26
@@ -94,7 +95,7 @@ def smieEmployer26 : Family :=
     smieBase26
 
 /-- Existing contribution allocation is retained; only the read IRSA/IRCM calculation changes. -/
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let old := MgTax.out c
   let useStat26 := (c.bool? "w5Contrib").getD true && (c.int? "cnapsEmployee").getD 0 == 0
   let o := if useStat26 then { old with employeeSocial := sumInts (c.adults.map (fun a => cnapsWorker26 a.wages)) } else old
@@ -124,10 +125,10 @@ def capital26 (f : Family) (dividend : Bool) : Family :=
       charge ch.oecd ch.tax ch.base
         (fun b => toMultiple .down 1000 (if dividend then divR .down (pos b) 2 else pos b))
         (fun b => divR .down (b * 2000) 10000)
-        (event := ch.event) (level := ch.level) (bearer := ch.bearer) (statute := primary26) }
+        (event := ch.event) (record := ch.record) (level := ch.level) (bearer := ch.bearer) (statute := primary26) }
 
 /-- DGI CDI-LFI2026 art.02.03.25: ordinary gifts and suspended ordinary inheritance collection. -/
-def ordinaryTransfers26 : Family :=
+def ordinaryTransfers26 : Family := Family.withFamilyId (
   { MgGlobal.mutGratuit with
     run := fun _ g _ => g.transfers.zipIdx.map fun (t, i) =>
       let descendantGift := t.kind == .gift && ([Relation.child, .grandchild].contains t.relation)
@@ -135,7 +136,7 @@ def ordinaryTransfers26 : Family :=
         (fun v => if descendantGift then 40000 else
           if t.kind == .gift then divR .down (500 * pos v) BP else 0)
         (event := s!"transfer {i + 1} ({if t.kind == .gift then "gift" else "inheritance"})")
-        (statute := "DGI CDI-LFI2026 art02.03.25I/II read: ordinary inheritance collection suspended; ordinary inter-vivos gifts5%, direct-descendant gifts fixedMGA40000 per donee. Same rule read in CDI2025. Signed LFR2026 registration amendments concern visa tariffs, no02.03.25 substitution read. Declared natural-person relationship and ordinary domestic transfer assumed; whole-enterprise succession, charitable exemptions, adoption/legal attribution and territorial scope require separate facts.") }
+        (statute := "DGI CDI-LFI2026 art02.03.25I/II read: ordinary inheritance collection suspended; ordinary inter-vivos gifts5%, direct-descendant gifts fixedMGA40000 per donee. Same rule read in CDI2025. Signed LFR2026 registration amendments concern visa tariffs, no02.03.25 substitution read. Declared natural-person relationship and ordinary domestic transfer assumed; whole-enterprise succession, charitable exemptions, adoption/legal attribution and territorial scope require separate facts.") }) MgGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit
 
 /-- Read2026 rate evidence does not supply missing valuation and exemption facts. -/
 def propertyBasisNotes26 (g : CanonGlobal) : List String :=
@@ -195,7 +196,57 @@ def model : GlobalModel := MgGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard MgGlobal.model.families.all fun f => (f.name == MgGlobal.corporate.name) == f.isFamily MgGlobal.corporate
+#guard model.families.all fun f => (f.name == MgGlobal.corporate.name) == f.isFamily MgGlobal.corporate
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard MgGlobal.model.families.all fun f => (f.name == MgGlobal.ircmDiv.name) == f.isFamily MgGlobal.ircmDiv
+#guard model.families.all fun f => (f.name == MgGlobal.ircmDiv.name) == f.isFamily MgGlobal.ircmDiv
+#guard MgGlobal.model.families.all fun f => (f.name == MgGlobal.ircmInt.name) == f.isFamily MgGlobal.ircmInt
+#guard model.families.all fun f => (f.name == MgGlobal.ircmInt.name) == f.isFamily MgGlobal.ircmInt
+#guard MgGlobal.model.families.all fun f => (f.name == MgGlobal.regImm.name) == f.isFamily MgGlobal.regImm
+#guard model.families.all fun f => (f.name == MgGlobal.regImm.name) == f.isFamily MgGlobal.regImm
+#guard MgGlobal.ircmDiv.id.isSome
+#guard MgGlobal.ircmInt.id.isSome
+#guard MgGlobal.regImm.id.isSome
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MgGlobal.model.families.all fun f => (f.name == "4300 Droits de mutation à titre gratuit") == (f.id == some MgGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit)
+#guard model.families.all fun f => (f.name == "4300 Droits de mutation à titre gratuit") == (f.id == some MgGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuit)
+#guard MgGlobal.model.families.all fun f => (f.name == "4400 Taxe sur les contrats d'assurance (reviewer W1)") == (f.id == some MgGlobal.FamilyIds.fam4400TaxeSurLesContratsDAssuranceAgent)
+#guard model.families.all fun f => (f.name == "4400 Taxe sur les contrats d'assurance (reviewer W1)") == (f.id == some MgGlobal.FamilyIds.fam4400TaxeSurLesContratsDAssuranceAgent)
+
+/- O6C pins (13 Dec 2026), expected values from the held texts and hand arithmetic: DGI CDI-LFI2026 (law/mg_cdi_lfi2025_dgi_20261127.txt)
+   art. 01.03.09 1° «dans la limite de 10p.100», art. 01.03.16 base «arrondi à la centaine d'Ariary inférieure», art. 01.03.19
+   «moins de 21 ans révolus»; LFI 2026 (law/mg_lfi2026_loi2025-021_mef_20261127.txt) art. 01.04.04 «arrondis au millier
+   d'Ariary inférieur ... fixé à 20p.100», «abattement de 50p.100 sur les dividendes»; CPS art. 37 floor SME / ceiling 8 x SME,
+   worker 1 %, employer 13 %, FMFP 1 % (Loi 2017-025 art. 2-3), SME 262 680 Jan-Feb, 300 000 Mar-Sep, 315 000 Oct-Dec. -/
+-- provenance: statute (art. 01.03.09 1°: cap 10 % x 12 000 000 = 1 200 000; 10 800 000 / 12 = 900 000 a month:
+--   2 500 + 10 000 + 15 000 + 20 % x 300 000 = 87 500; x 12 = 1 050 000)
+#guard person26 12000000 9999999 0 = 1050000
+-- provenance: statute (art. 01.03.16: 10 800 600 / 12 = 900 050 rounded down to 900 000 -> 87 500 a month; x 12 = 1 050 000)
+#guard person26 10800600 0 0 = 1050000
+-- provenance: statute (CPS art. 37: monthly 3 000 000 capped at 8 x SME: 2 x 2 101 440 + 7 x 2 400 000 + 3 x 2 520 000 = 28 562 880;
+--   1 % = 285 628.8 -> 285 628)
+#guard cnapsBase26 36000000 = 28562880
+#guard cnapsWorker26 36000000 = 285628
+-- provenance: statute (art. 01.03.19 age 21: single wage 12 000 000, child aged 21 not counted; CNaPS 1 % = 120 000;
+--   11 880 000 / 12 = 990 000: 2 500 + 10 000 + 15 000 + 20 % x 390 000 = 105 500; x 12 = 1 266 000)
+#guard (match Lean.Json.parse "{\"id\":\"a\",\"year\":2026,\"adults\":[{\"age\":45,\"wages\":12000000}],\"married\":false,\"children\":[{\"age\":21}]}" >>= parseCanon with
+  | .ok c => (out26 c).incomeTax | .error _ => -1) == 1266000
+
+def o6cCo : CanonGlobal := { id := "c", year := 2026, entity := .company, household := { id := "c" }, company := { payroll := 36000000, employees := 1 } }
+-- provenance: statute (FMFP 1 % and CNaPS employer 13 % on the CPS art. 37 base 28 562 880: 285 628.8 -> 285 628; 3 713 174.4 -> 3 713 174)
+#guard ((fmfp26.run [] o6cCo []).map (·.due)) == [285628]
+#guard ((cnapsEmployer26.run [] o6cCo []).map (·.due)) == [3713174]
+
+def o6cCap : CanonGlobal := { id := "h", year := 2026, household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1234567 }, { kind := .interest, amount := 1234567 }], disposals := [{ kind := .listedShares, proceeds := 2234567, cost := 1000000 }] }
+-- provenance: statute (art. 01.04.04: dividend 1 234 567 x 50 % = 617 283 -> 617 000; 20 % = 123 400. Interest 1 234 567 -> 1 234 000;
+--   20 % = 246 800. Share gain 1 234 567 -> 1 234 000; 20 % = 246 800)
+#guard (((capital26 MgGlobal.ircmDiv true).run [] o6cCap []).map (·.due)) == [123400]
+#guard (((capital26 MgGlobal.ircmInt false).run [] o6cCap []).map (·.due)) == [246800]
+#guard ((shareGains26.run [] o6cCap []).map (·.due)) == [246800]
 
 end MgGlobal.Y2026
 

@@ -24,7 +24,7 @@ def factKeys : List String :=
 
 /-- Pass the existing top-level facts to PIT. Nested facts cannot replace the
 top-level employment profile that the employer families use. -/
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.companyOnly then c else
   let raw := factKeys.foldl (fun raw key =>
@@ -35,7 +35,7 @@ def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
       | .error _ => raw) c.raw
   { c with raw }
 
-def pit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+def pit (m : GlobalModel) (args : List String) (c : HouseholdLine) : Json :=
   let out := m.pit args c
   let g := CanonGlobal.ofCanon c
   let exempt := c.adults.zipIdx.foldl (fun total (worker, idx) =>

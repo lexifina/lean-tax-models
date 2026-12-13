@@ -154,13 +154,13 @@ def cents (x : Int) : Int := 100 * x
 def euros (x : Int) : Int := divR .halfUp x 100
 
 /-- Split the household's investment income and deductions between the adults (contract: equal halves). -/
-def persons (c : Canon) : List PIn :=
+def persons (c : HouseholdLine) : List PIn :=
   let p2 := c.bool? "pillar2" |>.getD false
   let monthsOf (k : String) : List Int :=
     let l := (arrField c.raw k).toList.filterMap fun j => match j.getNum? with
       | .ok n => some (cents (numToInt n)) | .error _ => none
     if l.length = 12 then l else []
-  -- SDĮ (No. I-1343) 6 str. 4 d. state-insured groups observable in `Canon`:
+  -- SDĮ (No. I-1343) 6 str. 4 d. state-insured groups observable in `HouseholdLine`:
   -- (1) pension recipients (`pension > 0`), (3) persons under 18 (`age < 18`), and
   -- (7) one parent raising a child under 8 or raising two or more minor children (`age < 18`).
   let hasParentCredit : Bool := c.children.any (fun ch => decide (ch.age < 8)) || decide (c.childrenUnder 18 ≥ 2)
@@ -210,7 +210,7 @@ def cbWorkDisregardPct (adults : Nat) (kids : Int) : Int :=
   else (if kids ≤ 2 then 35 else 40)
 
 /-- The whole household in cents: (GPM, contributions, benefits, persons). -/
-def household (yp : YP) (c : Canon) : Int × Int × CB × List POut :=
+def household (yp : YP) (c : HouseholdLine) : Int × Int × CB × List POut :=
   let ps := (persons c).map (person yp)
   let gpm := sumInts (ps.map (·.gpm))
   let soc := sumInts (ps.map fun p => p.social + p.iaSocial)
@@ -225,14 +225,14 @@ def household (yp : YP) (c : Canon) : Int × Int × CB × List POut :=
   (gpm, soc, cb, ps)
 
 /-- Net household income in cents (gross − GPM − contributions + benefits), for the theorems. -/
-def netCents (yp : YP) (c : Canon) : Int :=
+def netCents (yp : YP) (c : HouseholdLine) : Int :=
   let (gpm, soc, cb, _) := household yp c
   let gross := cents (c.adults.foldl (fun a x => a + x.wages + x.selfEmployment + x.pension) 0
     + c.interest + c.dividends + c.capitalGains + c.rentalIncome)
   gross - gpm - soc + cb.universal + cb.additional
 
 /-- The output for a given year record (`out` uses the statute's `yearParams`; `--euromod` the 30-June one). -/
-def outWith (yp : YP) (c : Canon) : Out :=
+def outWith (yp : YP) (c : HouseholdLine) : Out :=
   let (gpm, soc, cb, ps) := household yp c
   let s (f : POut → Int) := euros (sumInts (ps.map f))
   Out.make c "LT" "EUR" (euros gpm) (employeeSocial := euros soc) (benefits := euros (cb.universal + cb.additional))
@@ -253,7 +253,7 @@ def outWith (yp : YP) (c : Canon) : Out :=
       "2026: agricultural individual-activity 15/20 % schedule (GPMĮ 6 str. 9 d.) not separated from general individual activity",
       "2026: SDĮ 6 str. 4 d. state-insured groups beyond minors (<18), pensioners (pension > 0) and qualifying parents (child <8 or 2+ under 18) — e.g. registered unemployed, full-time students, disabled without pension — are not in Canon"])
 
-def out (c : Canon) : Out := outWith (yearParams c.year) c
+def out (c : HouseholdLine) : Out := outWith (yearParams c.year) c
 
 /-- Round 15, `--euromod` only: EUROMOD's legislative parameters are those in force on 30 June of the policy year
 (tests/convention_policy.json `euromod_convention_mode`; EUROMOD "Nowcasting prices" note Feb 2025, 1.3-1.4). The

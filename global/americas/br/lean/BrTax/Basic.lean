@@ -125,7 +125,7 @@ def decl (ti prev : Int) (deps : Nat) : Int × Bool :=
 def taxable (a : Adult) (rentShare : Int) : Int :=
   (a.wages + pos a.selfEmployment + pos rentShare) * 100 + pos (a.pension * 100 - (if a.age ≥ 65 then pension65 else 0))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.nChildren
   let a1 := c.adult1
   let prev1 := inssAnnual a1.wages
@@ -152,7 +152,7 @@ def out (c : Canon) : Out :=
         Out.dStr "dependentsOn" (if optA ≤ optB then "adult1" else "adult2")])
       (unsupported := unsup c)
 where
-  unsup (c : Canon) : List String :=
+  unsup (c : HouseholdLine) : List String :=
     (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
     (if c.dividends ≠ 0 then ["dividends: exempt in 2025 (Lei 9.249/1995 art. 10) - excluded, not taxed"] else []) ++
@@ -203,7 +203,7 @@ def monthlyWageTax (is2026 may : Bool) (employee : Contribution) (gross : Int) (
 INSS deducted, dependants assigned once to the higher wage earner. Other income sources and
 13th salary are outside this quantity. Federal Brazil; no sub-national rule.
 The normal `out` remains the annual adjustment and its art. 10 election. -/
-def wageWithholdingOut (is2026 : Bool) (employee : Contribution) (c : Canon) : Out :=
+def wageWithholdingOut (is2026 : Bool) (employee : Contribution) (c : HouseholdLine) : Out :=
   let wage1 := pos c.adult1.wages
   let wage2 := match c.adult2? with | some a => pos a.wages | none => 0
   let n1 := if wage1 ≥ wage2 then c.nChildren else 0

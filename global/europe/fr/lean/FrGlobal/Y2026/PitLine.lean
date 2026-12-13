@@ -18,7 +18,7 @@ def copyLine (args : List String) (j : Json) : Json :=
       (fun b r n k => Compare.Fr26.monthC (Compare.Fr26.ceil1For h.year n) (Compare.Fr26.ceil2For h.year n) b r n k)
       (Compare.Fr26.out h ("fr" :: args))) c
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (fix reviewer 2026-11-22, y2026/build/at26fix: `setObjVal!` panicked on it; the panic's value was
 that same `null`, so no output changes). -/
 def at2026 (j : Json) : Json :=
@@ -100,7 +100,7 @@ def euInsuredLineFr (args : List String) (j out : Json) : Json :=
 def pitLine26 (args : List String) (j : Json) : Json := euInsuredLineFr args j (nrLineFr args j)
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine26 args c.raw)
 
 /-! Guards (builder 2, CDHR 2026): a single person with 50 000 € wages and 1 000 000 € dividends, with and without
 20 000 € of gifts (art. 200). For 2026 the imputed gift reduction (4 162 €, the reductions being capped by the tax on the

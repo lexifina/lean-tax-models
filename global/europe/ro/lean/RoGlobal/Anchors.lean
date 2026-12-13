@@ -1,4 +1,9 @@
+import RoGlobal.Capital
 import RoGlobal.Consumption
+import RoGlobal.Corporate
+import RoGlobal.CxeConcepts
+import RoGlobal.Other
+import RoGlobal.Social
 import RoGlobal.Y2026.Consumption
 import RoGlobal.Y2026.Other
 import RoGlobal.Y2026.Property
@@ -44,3 +49,43 @@ theorem anchor_RoGlobal_Y2026_Consumption_cigarettes26 : RoGlobal.Y2026.Consumpt
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/cf_20261211.txt (sha256 856551c395343394, offset 2455767), in force: Codul fiscal (Legea 227/2015), legislatie.just.ro consolidation fetched 11.12.2026, version in force 2026: art. 465 alin. (7) table row 1 as amended by Legea 239/2025 art. XII pct. 39 from 1.1.2026: teren cu construcții 60-83 lei/ha: "(7) În cazul unui teren amplasat în extravilan, impozitul/taxa pe teren se stabilește prin înmulțirea suprafeței terenului, exprimată în hectare, cu suma corespunzătoare prevăzută în următorul tabel, înmulțită cu coeficientul de corecție corespunzător prevăzut la art. 457 alin. (6) : + Nr. crt. Categoria de folosință Impozit (lei) 1. Teren cu construcții 60-83". Reviewed. -/
 theorem anchor_RoGlobal_Y2026_Req87MonumentLandTax_art465_7BuiltRange : RoGlobal.Y2026.Req87MonumentLandTax.art465_7BuiltRange = (60, 83) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 103373), in force: Codul fiscal (Legea 227/2015), consolidated text on legislatie.just.ro fetched 11.12.2026: art. 17: "Cota de impozit pe profit care se aplică asupra profitului impozabil este de 16%". Reviewed. -/
+theorem anchor_RoGlobal_Corporate_cit : RoGlobal.Corporate.cit.sched = TaxKernel.Schedule.flat (16 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 807734), in force: Codul fiscal (Legea 227/2015), consolidated text on legislatie.just.ro fetched 11.12.2026: art. 111 (1) as amended by OG 16/2022 (in force 1.1.2023; unchanged in the 2026 text): 3 % up to 3 years held, 1 % above: "a) 3% pentru construcțiile de orice fel și terenurile aferente acestora, precum și asupra terenurilor de orice fel fără construcții, deținute o perioadă de până la 3 ani inclusiv; ... b) 1% pentru imobilele descrise la lit. a) , deținute o perioadă mai mare de 3 ani.". Reviewed. -/
+theorem anchor_RoGlobal_Capital_immovableRate : RoGlobal.Capital.immovableRate 36 = 3 ∧ RoGlobal.Capital.immovableRate 37 = 1 ∧ RoGlobal.Capital.immovableRate 0 = 3 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 378984), in force: Codul fiscal (Legea 227/2015) consolidated by legislatie.just.ro, state of 11.12.2026 (law/cf_20261211.txt, saved earlier, not compared for this definition): art. 42^2 pct. 1 (i): fiscal group at 75 % held (in force from 1.1.2021, Legea 296/2020): "1. Grupul fiscal în domeniul impozitului pe profit se constituie din cel puțin două dintre următoarele entități, denumite în continuare membri: (i) o persoană juridică română/persoană juridică cu sediul social în România înființată potrivit legislației europene și una sau mai multe persoane juridice române/persoane juridice cu sediul social în România înființate potrivit legislației europene la ca". Reviewed. -/
+theorem anchor_RoGlobal_CxeConcepts_params26_grp_a21 : RoGlobal.CxeConcepts.params26.grp.map (·.minStakeBp) = some (75 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 182775), in force: Codul fiscal (Legea 227/2015) consolidated by legislatie.just.ro, state of 11.12.2026 (law/cf_20261211.txt, saved earlier, not compared for this definition): art. 25 (4) lit. i) as amended by OUG 115/2023 from 1.1.2024: sponsorship credit capped at the lower of 0,75 % of turnover and 20 % of the profit tax: "i) cheltuielile de sponsorizare și/sau mecenat, acordate potrivit legii; contribuabilii care efectuează sponsorizări și/sau acte de mecenat, potrivit prevederilor Legii nr. 32/1994 privind sponsorizarea, cu modificările și completările ulterioare, și ale Legii bibliotecilor nr. 334/2002, republicată, cu modificările și completările ulterioare, scad sumele aferente din impozitul pe profit datorat l". Reviewed. -/
+theorem anchor_RoGlobal_CxeConcepts_params26_don_a21 : RoGlobal.CxeConcepts.params26.don.map (fun d => (d.creditCapTurnoverBp, d.creditCapTaxBp)) = some (75, 20 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 2452719), in force: Codul fiscal art. 465 alin. (2) (Legea 196/2017, from 1.1.2018; unchanged in the consolidated text of 11.12.2026, legislatie.just.ro); table parsed by tables/ro_art465_457.py into RoGlobal/Y2026/TableAnchorsLand.lean; theorem art465_2Rows_matches_source: "Zona în cadrul localității Nivelurile impozitului/taxei, pe ranguri de localități - lei/ha - 0 I II III IV V A 8282-20706 6878-17194 6042-15106 5236-13090 711-1788 569-1422 B 6878-17194 5199-12998 4215-10538 3558-8894 569-1422 427-1068 C 5199-12998 3558-8894 2668-6670 1690-4226 427-1068 284-710 D 3558-8894 1690-4226 1410-3526 984-2439 278-696 142-356". Reviewed. -/
+example := @RoGlobal.Y2026.Req87MonumentLandTax.art465_2Rows_matches_source
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 2452719), in force: Codul fiscal art. 465 alin. (2) (Legea 196/2017, from 1.1.2018; unchanged in the consolidated text of 11.12.2026, legislatie.just.ro); table parsed by tables/ro_art465_457.py into RoGlobal/Y2026/TableAnchorsLand.lean; theorem art465_2Rows_matches_source: "Zona în cadrul localității Nivelurile impozitului/taxei, pe ranguri de localități - lei/ha - 0 I II III IV V A 8282-20706 6878-17194 6042-15106 5236-13090 711-1788 569-1422 B 6878-17194 5199-12998 4215-10538 3558-8894 569-1422 427-1068 C 5199-12998 3558-8894 2668-6670 1690-4226 427-1068 284-710 D 3558-8894 1690-4226 1410-3526 984-2439 278-696 142-356". Reviewed. -/
+example := @RoGlobal.Y2026.Req87MonumentLandTax.art465_2Rows_matches_source
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 2391519), in force: Codul fiscal art. 457 alin. (6) (consolidated text of 11.12.2026, legislatie.just.ro); table parsed by tables/ro_art465_457.py into RoGlobal/Y2026/TableAnchorsLand.lean; theorem art457_6Rows_matches_source: "(6) Valoarea impozabilă a clădirii se ajustează în funcție de rangul localității și zona în care este amplasată clădirea, prin înmulțirea valorii determinate conform alin. (2)-(5) cu coeficientul de corecție corespunzător, prevăzut în tabelul următor: Zona în cadrul localității Rangul localității 0 I II III IV V A 2,60 2,50 2,40 2,30 1,10 1,05 B 2,50 2,40 2,30 2,20 1,05 1,00 C 2,40 2,30 2,20 2,10 ". Reviewed. -/
+example := @RoGlobal.Y2026.Req87MonumentLandTax.art457_6Rows_matches_source
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 2391519), in force: Codul fiscal art. 457 alin. (6) (consolidated text of 11.12.2026, legislatie.just.ro); table parsed by tables/ro_art465_457.py into RoGlobal/Y2026/TableAnchorsLand.lean; theorem art457_6Rows_matches_source: "(6) Valoarea impozabilă a clădirii se ajustează în funcție de rangul localității și zona în care este amplasată clădirea, prin înmulțirea valorii determinate conform alin. (2)-(5) cu coeficientul de corecție corespunzător, prevăzut în tabelul următor: Zona în cadrul localității Rangul localității 0 I II III IV V A 2,60 2,50 2,40 2,30 1,10 1,05 B 2,50 2,40 2,30 2,20 1,05 1,00 C 2,40 2,30 2,20 2,10 ". Reviewed. -/
+example := @RoGlobal.Y2026.Req87MonumentLandTax.art457_6Rows_matches_source
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cf_20261211.txt (sha256 856551c395343394, offset 1215533), in force: Codul fiscal art. 220^3 (1), consolidated text legislatie.just.ro saved 11.12.2026 (alin. (2)-(3) repealed by Legea 296/2023); in force 2026: "(1) Cota contribuției asiguratorii pentru muncă este de 2,25%.". Reviewed. -/
+theorem anchor_RoGlobal_Social_c0_a28 : RoGlobal.Social.c0.sched = TaxKernel.Schedule.flat 225 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/hcgmb514_2025_pmb.txt (sha256 70274d1d1d6c8861, offset 9842), in force: HCGMB nr. 514/23.12.2025 annex 1 section 3.1.I row 9 (București, municipal level), local taxes for 2026; electric row: Codul fiscal art. 470 alin. (3^1) 40 lei/an (law/cf_20261211.txt): "9 Tractoare înmatriculate 30 lei/200". Reviewed. -/
+theorem anchor_RoOther_bucharestTractors26 : (RoGlobal.Other.bucharestTractors26.take 2).map (·.parts) = [[(.engineCcm, RoGlobal.Other.p11roCcm 30)], [(.engineCcm, RoGlobal.Other.p11roCcm 30)]] ∧ (RoGlobal.Other.bucharestTractors26.take 2).map (·.multiplierBp) = [10000, 10000] ∧ (RoGlobal.Other.bucharestTractors26.drop 2).map (·.fixed) = [40] := ⟨rfl, rfl, rfl⟩

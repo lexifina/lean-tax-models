@@ -1,3 +1,5 @@
+import NzGlobal.Sub
+import NzGlobal.Place
 import NzGlobal.Pit
 import NzGlobal.Corporate
 import NzGlobal.Transfers
@@ -14,6 +16,7 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
+    inputNotes := fun g => NzGlobal.placeNotes g ++ NzGlobal.subNotes g,  -- L057 (reviewer D10): places and sub-categories outside the model's types, reported
     families := Corporate.families ++ Transfers.families ++ Consumption.families ++ Customs.families ++ Other.families,
     absent := Corporate.absent ++ Transfers.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Transfers.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
@@ -24,13 +27,13 @@ def model : GlobalModel := model0.withStack Stack.rules
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model0_pit (args : List String) (c : Canon) :
+theorem model0_pit (args : List String) (c : HouseholdLine) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (NzTax.country.computeWith args c).toJson :=
   conservative_pit model0 NzTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The 1.x PIT line is unchanged by the stacking (kernel `withStack_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit :=
   withStack_pit model0 Stack.rules _ args _
 

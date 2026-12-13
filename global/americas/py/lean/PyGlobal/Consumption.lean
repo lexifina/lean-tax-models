@@ -1,3 +1,4 @@
+import PyGlobal.Sub
 import PyGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -154,8 +155,8 @@ def iscChargesForYear (g : CanonGlobal) : List Charge :=
     -- Ley6380/2019 art107: "cuando sean de producción nacional"; art112 separates imports.
     -- Both2025/2026: explicit foreign or malformed origin cannot select a domestic factory base.
     let domesticOrigin := domesticProductOrigin j
-    let direct := !x.imported && domesticOrigin && x.sub != "statutoryExciseValue" && factory >= 0
-    let rs := if x.sub == "statutoryExciseValue" && !x.imported then
+    let direct := !x.imported && domesticOrigin && PyGlobal.PySub.ofText x.sub != PyGlobal.PySub.«statutoryExciseValue» && factory >= 0
+    let rs := if PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.«statutoryExciseValue» && !x.imported then
         iscRules.map fun r => { r with valueBase := .retail, vatBp := 0 }
       else iscRules
     ((rs.filter fun r => r.appliesTo g.year s x).take 1).map fun r =>
@@ -163,7 +164,7 @@ def iscChargesForYear (g : CanonGlobal) : List Charge :=
         let netRule := { r with valueBase := .retail, vatBp := 0 }
         charge .excise r.name (pos s.amount) (fun _ => factory)
           (fun _ => netRule.dutyOn { s with amount := factory } x)
-          (event := if x.sub == "" then s.good.name else x.sub) (bearer := .consumer)
+          (event := if PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.unstated then s.good.name else x.sub) (bearer := .consumer)
           (statute := r.statute ++ "; Ley6380/2019 art112 and Decreto3109/2019 Annex3: supplied statutory domestic factory line value excluding ISC/IVA, without later commercial margins or discount reductions; fixed2025/2026")
       else r.toCharge g.year s x
 
@@ -207,7 +208,7 @@ def zeroBeerOutcome (s : Spend) (x : SpendX) (j : Lean.Json) : CustomsOutcome :=
     .unknown "zero-strength beer import requires its adjusted customs base; domestic factory value is not substituted" else
   if !domesticProductOrigin j then
     .unknown "zero-strength beer stated origin is foreign or unreadable; domestic factory rule is not applicable, import assessment not computed" else
-  let b := if x.sub == "statutoryExciseValue" then nonnegField j "amount"
+  let b := if PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.«statutoryExciseValue» then nonnegField j "amount"
     else (LineValueX.ofJson j).exFactoryValue
   if b < 0 then
     .unknown "zero-strength domestic beer needs net exFactoryValue/manufacturerValue or amount identified as statutoryExciseValue" else
@@ -249,13 +250,13 @@ Factory-sale taxable-event and domestic-origin conventions follow existing consu
 refunds, returnable packaging and special regimes are not reconstructed from retail spending. -/
 def energyDrink : GoodsValueTax :=
   { name := "Impuesto Selectivo al Consumo: bebidas energeticas",
-    goods := [.nonAlcoholic], sub := "energyDrinks", minAbvBp := -1, maxAbvBp := 0,
+    goods := [.nonAlcoholic], sub := PyGlobal.PySub.«energyDrinks».text, minAbvBp := -1, maxAbvBp := 0,
     imported := some false, value := .exFactory, rateBp := 500,
     statute := "Ley6380/2019 arts109-112,116(a)-(b); Decreto3109/2019 Annex9(5)-(6): named nonalcoholic energy drinks5%, domestic factory value excluding ISC/IVA; fixed2025/2026 rule" }
 
 def energyNotes (g : CanonGlobal) : List String :=
   energyDrink.unknown g ++ domesticValueOriginNotes energyDrink g ++
-  when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && x.sub == "energyDrinks" &&
+  when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.«energyDrinks» &&
     (x.imported || s.abvBp != 0))
     "ISC energy drinks: imported adjusted customs base or alcohol-bearing product classification not computed (grade C)"
 
@@ -294,7 +295,7 @@ def beverageNotes (g : CanonGlobal) : List String :=
   when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && namedBeverageTypes.contains x.sub &&
     (x.imported || s.abvBp != 0))
     "ISC named nonalcoholic beverages: imported adjusted customs base or alcohol-bearing product classification not computed (grade C)" ++
-  when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && x.sub != "energyDrinks" &&
+  when ((consumptionX g).any fun (s, x) => s.good == .nonAlcoholic && PyGlobal.PySub.ofText x.sub != PyGlobal.PySub.«energyDrinks» &&
     !namedBeverageTypes.contains x.sub)
     "ISC nonalcoholic beverages: product subtype not computed; named category, exempt-product status and any applicable sugar band require classification (grade C)"
 
@@ -321,14 +322,23 @@ No retail-price inference, annual spreading across the2026change, marine-fuel su
 TypeIII-to-TypeI conversion, export/processing credit or special-regime reconstruction. -/
 def dieselName : String := "Impuesto Selectivo al Consumo: gasoil tipo III"
 
+/-- Decreto3349/2020 art2 (replaced Decreto3109 Annex15): Diesel Tipo C/Tipo III and Diesel Marino import base
+"tres mil setecientos setenta y siete con setenta y ocho" centimos de guaranies a litre, in centimos. -/
+def dieselBase3349Cents : Int := 377778
+/-- Decreto7229/2026 art1: Type III import base "mil ochocientos ochenta y ocho con ochenta y nueve" centimos
+de guaranies a litre, in centimos; art2: from the day after publication (Gazette 307, 13 November 2026). -/
+def dieselBase7229Cents : Int := 188889
+/-- Decreto3109/2019 Annex11: "Gasoil. 18%" (percent). -/
+def gasoilRatePct : Int := 18
+
 def dieselBaseCents (year : Nat) (date : String) : Option Int :=
-  if year == 2025 && date == "" then some 377778 else
+  if year == 2025 && date == "" then some dieselBase3349Cents else
   match isoYmd? date with
   | some (y, m, d) =>
     if y != year then none else
-    if year == 2025 then some 377778 else
+    if year == 2025 then some dieselBase3349Cents else
     if year == 2026 then
-      some (if m < 11 || (m == 11 && d < 14) then 377778 else 188889)
+      some (if m < 11 || (m == 11 && d < 14) then dieselBase3349Cents else dieselBase7229Cents)
     else none
   | none => none
 
@@ -352,35 +362,35 @@ def marineDieselOutcome (g : CanonGlobal) (x : SpendX) (j : Lean.Json) : Customs
   if !x.imported then .unknown "marine diesel import event not given; other production and settlement not computed" else
   let q := nonnegField j "quantity"
   if q < 0 then .unknown "nonnegative quantity in thousandths of a litre not given" else
-  let validDate := x.date == "" || (match isoYmd? x.date with
+  let validDate := x.date == TaxKernel.Global.DateIn.absent || (match isoYmd? x.date.text with
     | some (y, _, _) => y == g.year
     | none => false)
   if !(g.year == 2025 || g.year == 2026) || !validDate then
     .unknown "marine diesel import date must be valid in the stated2025or2026year" else
-  .due (divR .down (q * 377778) 100000) (divR .down (q * 377778 * 18) 10000000)
+  .due (divR .down (q * dieselBase3349Cents) 100000) (divR .down (q * dieselBase3349Cents * gasoilRatePct) 10000000)
     "Decreto3349/2020 art2/replacedDecreto3109Annex15: marine diesel import base3777.78PYG/litre; Decreto3109/2019 Annex11: gasoil18%; fixed2025/2026base, TypeIII-only7229temporarybase does not apply; quantity in thousandths of litre, exact product before whole-unit reporting"
 
 def dieselOutcome (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : CustomsOutcome :=
   if s.good != .diesel then .none else
-  if x.sub == "marineDiesel" then marineDieselOutcome g x j else
-  if x.sub != "dieselTypeIII" then .unknown "actual Type III product classification not given; other diesel classes not computed" else
+  if PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.«marineDiesel» then marineDieselOutcome g x j else
+  if PyGlobal.PySub.ofText x.sub != PyGlobal.PySub.«dieselTypeIII» then .unknown "actual Type III product classification not given; other diesel classes not computed" else
   if !x.imported then .unknown "Type III import event not given; other production, conversion and settlement not computed" else
   let q := nonnegField j "quantity"
   if q < 0 then .unknown "nonnegative quantity in thousandths of a litre not given" else
-  match dieselBaseCents g.year x.date with
+  match dieselBaseCents g.year x.date.text with
   | none => .unknown "valid import date in the stated year required; no annual spreading across the2026base change"
   | some b =>
-    let st := if b == 188889 then
+    let st := if b == dieselBase7229Cents then
         "Decreto7229/2026 arts1-2; Gazette30713November2026: TypeIIIimport base1888.89PYG/litre from14November through31December2026"
       else "Decreto3349/2020 art2/replacedDecreto3109Annex15; Decreto8896/2023 art2: TypeIIIimport base3777.78PYG/litre in2025and through13November2026"
-    .due (divR .down (q * b) 100000) (divR .down (q * b * 18) 10000000)
+    .due (divR .down (q * b) 100000) (divR .down (q * b * gasoilRatePct) 10000000)
       (st ++ "; Decreto3109/2019 Annex11: gasoil18%; quantity in thousandths of litre; exact base/rate product before whole-unit reporting")
 
 def dieselCharges (g : CanonGlobal) : List Charge :=
   let js := (TaxKernel.K.«consumption».arr g.raw).toList
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     match dieselOutcome g s x (js.getD i Lean.Json.null) with
-    | .due v d st => some (charge .excise (if x.sub == "marineDiesel" then marineDieselName else dieselName) (pos s.amount) (fun _ => v) (fun _ => d)
+    | .due v d st => some (charge .excise (if PyGlobal.PySub.ofText x.sub == PyGlobal.PySub.«marineDiesel» then marineDieselName else dieselName) (pos s.amount) (fun _ => v) (fun _ => d)
         (event := s!"line {i + 1} (diesel)") (bearer := .consumer) (statute := st))
     | _ => none
 
@@ -423,5 +433,32 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard iscDue { good := .wine, amount := 12210, quantity := 1000000, abvBp := 1250 } == [1100]
 #guard iscDue { good := .wine, amount := 12210, quantity := 1000000, abvBp := 800 } == [1100]
 #guard iscDue { good := .beer, amount := 11990, quantity := 1000000, abvBp := 1500 } == [900]
+
+section O5BPins
+open TaxKernel.Global
+private def o5bDue : CustomsOutcome → Option (Int × Int)
+  | .due v d _ => some (v, d) | _ => none
+private def o5bG : CanonGlobal := { (default : CanonGlobal) with year := 2026 }
+private def o5bQ (q : Int) : Lean.Json := Lean.Json.mkObj [("quantity", Lean.toJson q)]
+-- provenance: statute (Decreto 7229/2026 art. 1 base 1.888,89 PYG/l from 14 Nov 2026; Decreto 3109/2019 Annex 11 gasoil 18 %:
+-- 1 234,567 l x 1 888,89 = 2 331 961,26 -> 2 331 961; x 18 % = 419 753,03 -> 419 753 (whole-unit floor))
+#guard o5bDue (dieselOutcome o5bG { good := .diesel, amount := 1 } { sub := "dieselTypeIII", imported := true, date := DateIn.ofString "2026-11-14" } (o5bQ 1234567)) == some (2331961, 419753)
+-- provenance: statute (Decreto 3349/2020 art. 2 base 3.777,78 PYG/l, in force through 13 Nov 2026; gasoil 18 %:
+-- 1 234,567 l x 3 777,78 = 4 663 922,52 -> 4 663 922; x 18 % = 839 506,05 -> 839 506)
+#guard o5bDue (dieselOutcome o5bG { good := .diesel, amount := 1 } { sub := "dieselTypeIII", imported := true, date := DateIn.ofString "2026-11-13" } (o5bQ 1234567)) == some (4663922, 839506)
+-- provenance: statute (Decreto 3349/2020 art. 2 Diesel Marino base 3.777,78 PYG/l; gasoil 18 %:
+-- 2 345,678 l x 3 777,78 = 8 861 455,43 -> 8 861 455; x 18 % = 1 595 061,98 -> 1 595 061)
+#guard o5bDue (dieselOutcome o5bG { good := .diesel, amount := 1 } { sub := "marineDiesel", imported := true } (o5bQ 2345678)) == some (8861455, 1595061)
+-- provenance: statute (Decreto 3109/2019 Annex 9(1) cervezas sin alcohol 8 %: 1 234 567 x 8 % = 98 765,36 -> 98 765)
+#guard o5bDue (zeroBeerOutcome { good := .beer, amount := 1, abvBp := 0 } { sub := "statutoryExciseValue" } (Lean.Json.mkObj [("abvBp", Lean.toJson (0:Int)), ("amount", Lean.toJson (1234567:Int))])) == some (1234567, 98765)
+-- provenance: statute (Decreto 3109/2019 Annex 9(1) "hasta el 0,5% Vol." 8 %: at exactly 0,5 % vol, 11 880 incl. IVA 10 % and ISC 8 %
+-- -> base 10 000, ISC 800; at 0,51 % vol Annex 9(2) 9 %: 10 800 / 1,09 = 9 908,26, ISC 891,74 -> 891)
+#guard iscDue { good := .beer, amount := 11880, quantity := 1000000, abvBp := 50 } == [800]
+#guard iscDue { good := .beer, amount := 11880, quantity := 1000000, abvBp := 51 } == [891]
+-- provenance: statute (Decreto 3349/2020 art. 2 Diesel Marino base "tres mil setecientos setenta y siete con setenta y ocho
+-- céntimos" = 3.777,78 PYG/l; Decreto 3109/2019 Annex 11 "Gasoil. 18%": 98 765,432 l x 3 777,78 = 373 114 073,70 -> 373 114 073;
+-- x 18 % = 67 160 533,27 -> 67 160 533 (whole-unit floor; large quantity so each rounding step matters))
+#guard o5bDue (dieselOutcome o5bG { good := .diesel, amount := 1 } { sub := "marineDiesel", imported := true } (o5bQ 98765432)) == some (373114073, 67160533)
+end O5BPins
 
 end PyGlobal.Consumption

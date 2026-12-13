@@ -54,7 +54,7 @@ def retailCharges (xs : List Spend) : List Charge :=
     let amt := isum ((xs.filter fun s => retailBp s.good == bp).map (·.amount))
     if amt == 0 then none else
     some (charge .vat "الضريبة العامة على المبيعات (سعر البيع للمستهلك)" amt id (fun b => divR .down (b * bp) BP)
-      (event := "basket") (bearer := .consumer) (statute := "Law 19/2001 " ++ st))
+      (eventTag := some .basket) (bearer := .consumer) (statute := "Law 19/2001 " ++ st))
 
 def consumptionPre3q : Family :=
   { name := "5111 الضريبة العامة على المبيعات", covers := [.vat],

@@ -1,6 +1,7 @@
 import MaGlobal.Consumption
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MaGlobal.FamilyIds
 
 /-! # Morocco 2026: dated VAT classes (5111) and TIC on cigarettes (5121)
 
@@ -85,7 +86,7 @@ def maBasket26 (g : CanonGlobal) : List Charge :=
     if !maBasketReady26 g then [] else
       [charge .vat tva.name (isum (g.consumption.map (·.amount))) id
         (fun _ => isum ((maBasketAmounts26 g).map (·.getD 0)))
-        (event := "basket") (bearer := .consumer)
+        (eventTag := some .basket) (bearer := .consumer)
         (statute := "CGI art. 247-XXXXI B/C/E/F/G: 2026 scheduled VAT rates on asserted classes")]
   else if maAmbiguousBasket26 g then [] else
     [tva.basketCharge g.consumption "CGI arts. 91, 99: ordinary 2026 basket; electricity and transport require an asserted class"]
@@ -96,7 +97,7 @@ def maBusiness26 (g : CanonGlobal) : List Charge :=
     if !maBusinessReady26 g then [] else
       [charge .vat tva.name (isum (g.company.sales.map (·.net))) id
         (fun _ => isum ((maBusinessAmounts26 g).map (·.getD 0)))
-        (event := "supplies") (bearer := .consumer)
+        (eventTag := some .supplies) (bearer := .consumer)
         (statute := "CGI art. 247-XXXXI B/C/E/F/G: 2026 scheduled VAT rates on domestic registered supplies")]
   else if maAmbiguousBusiness26 g then [] else
     [tva.businessCharge g.company "CGI arts. 99, 101-104: ordinary 2026 supplies; electricity and transport require an asserted class"]
@@ -114,12 +115,12 @@ def consumptionUnsupported26 (g : CanonGlobal) : List String :=
       ["5111 VAT: 2026 electricity or transport class not given; company supplies unpriced"] else [])
 
 /-- The 2026 basket, company supplies and fifth-year cigarette schedule. -/
-def consumption26 : Family :=
+def consumption26 : Family := Family.withFamilyId (
   { consumption with
     run := fun _ g _ =>
       maBasket26 g ++ maBusiness26 g
       ++ exciseRuleCharges [ticCigarettes26] g
-      ++ exciseRuleCharges ticSucre g }
+      ++ exciseRuleCharges ticSucre g }) MaGlobal.FamilyIds.fam5111Tva5121Tic
 
 -- 2 000 cigarettes sold 6 000 DH (net of TVA 5 000): 2026 1 100 + 0,565 × 3 900 = 3 303,5; 2025 800 + 0,61 × 4 200 = 3 362
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

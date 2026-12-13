@@ -49,27 +49,27 @@ def moto26 : QtyTable := QtyTable.ofCeilings [(125, 2230), (250, 3740), (500, 56
 def mkVehTaxes (yrTag : String) (carS carL moto : QtyTable) : List VehicleTax :=
   [{ name := "Porez na upotrebu motornih vozila (electric/hybrid exempt)",
      oecd := .useOfGoods, occasion := .annual,
-     kinds := ["car", "motorcycle"], fuels := exemptFuels,
+     kinds := [.car, .motorcycle], fuels := exemptFuels,
      fixed := 0, parts := [], ageFactors := [], proRata := false,
      round := Rule.unitHalfUp, level := .central,
      statute := s!"Zakon o porezima na upotrebu, držanje i nošenje dobara čl. 5 st. 1 tač. 6) ({yrTag}): electric and hybrid vehicles exempt" },
    { name := "Porez na upotrebu motornih vozila",
      oecd := .useOfGoods, occasion := .annual,
-     kinds := ["car"], fuels := iceFuels,
+     kinds := [.car], fuels := iceFuels,
      when := [(.engineCcm, -1, 2000)],
      parts := [(.engineCcm, carS)], ageFactors := ageSmall, proRata := false,
      round := Rule.unitHalfUp, level := .central,
      statute := s!"Zakon o porezima na upotrebu, držanje i nošenje dobara čl. 2, 4 st. 1 t. 1, st. 3, st. 5 ({yrTag}): passenger car ≤ 2000 cm³" },
    { name := "Porez na upotrebu motornih vozila",
      oecd := .useOfGoods, occasion := .annual,
-     kinds := ["car"], fuels := iceFuels,
+     kinds := [.car], fuels := iceFuels,
      when := [(.engineCcm, 2000, VehicleTax.noBound)],
      parts := [(.engineCcm, carL)], ageFactors := ageLarge, proRata := false,
      round := Rule.unitHalfUp, level := .central,
      statute := s!"Zakon o porezima na upotrebu, držanje i nošenje dobara čl. 2, 4 st. 1 t. 1, st. 4, st. 5 ({yrTag}): passenger car > 2000 cm³" },
    { name := "Porez na upotrebu motornih vozila",
      oecd := .useOfGoods, occasion := .annual,
-     kinds := ["motorcycle"], fuels := iceFuels,
+     kinds := [.motorcycle], fuels := iceFuels,
      parts := [(.engineCcm, moto)], ageFactors := ageSmall, proRata := true,
      round := Rule.unitHalfUp, level := .central,
      statute := s!"Zakon o porezima na upotrebu, držanje i nošenje dobara čl. 2, 4 st. 1 t. 2, st. 3, st. 5–6 ({yrTag}): motorcycle" }]
@@ -126,3 +126,22 @@ private def v26 (k : String) (cc : Int) (f : VehicleFuel) (fr : Nat) (m : Nat :=
 #guard (vehicleTaxCharges vehTaxes26 (v26 "motorcycle" 1200 .petrol 2024 6) true).map (·.due) == [9855] -- 19710 * 6/12
 
 end RsGlobal.Other
+
+-- B7 statute tests: begin (dinars, 2026; expected values by arithmetic from the anchored age reductions (RsGlobal/Anchors.lean) and the 2026 amounts of čl. 4 st. 1 (Sl. glasnik RS 118/2025); not the model's output)
+section B7Age
+open TaxKernel TaxKernel.Global
+private def b7v (cc : Int) (f : VehicleFuel) (fr : Nat) : CanonGlobal :=
+  { id := "v", year := 2026, entity := .household, household := { id := "v" },
+    assets := [{ kind := .vehicle, value := 0 }],
+    raw := Lean.Json.mkObj [("assets", Lean.Json.arr #[Lean.Json.mkObj [
+      ("kind", "vehicle"), ("vehicleKind", "car"), ("engineCcm", cc), ("fuel", f.name), ("firstRegYear", fr), ("months", (12 : Nat))]])] }
+/- Zakon o porezima na upotrebu, držanje i nošenje dobara čl. 4 st. 1 (2026): a car of 1 300 cm³ 3 740, of 3 000 cm³
+   169 120 dinars; st. 3: up to 2 000 cm³ less 15 % after 5 to 8 years, 25 % after 8 to 10, 40 % after 10; st. 4: above
+   2 000 cm³ less 25 / 40 / 65 %; st. 5: 20 % of the amount from 20 years; čl. 5 st. 1 t. 6: electric exempt.
+   1 300 cm³ first registered 2024 / 2019 / 2017 / 2013 / 2004: 3 740 / 3 179 / 2 805 / 2 244 / 748;
+   2 800 cm³ 2019 / 2017 / 2013 / 2004: 126 840 / 101 472 / 59 192 / 33 824. -/
+-- provenance: statute (čl. 4 st. 3-5, via anchors anchor_RsGlobal_Other_ageSmall_2026 / anchor_RsGlobal_Other_ageLarge_2026)
+#guard [2024, 2019, 2017, 2013, 2004].map (fun fr => (vehicleTaxCharges (RsGlobal.Other.mkVehTaxes "2026" RsGlobal.Other.carSmall26 RsGlobal.Other.carLarge26 RsGlobal.Other.moto26) (b7v 1300 .petrol fr) true).map (·.due)) == [[3740], [3179], [2805], [2244], [748]]
+#guard [2019, 2017, 2013, 2004].map (fun fr => (vehicleTaxCharges (RsGlobal.Other.mkVehTaxes "2026" RsGlobal.Other.carSmall26 RsGlobal.Other.carLarge26 RsGlobal.Other.moto26) (b7v 2800 .diesel fr) true).map (·.due)) == [[126840], [101472], [59192], [33824]]
+end B7Age
+-- B7 statute tests: end

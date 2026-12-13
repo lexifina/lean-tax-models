@@ -55,6 +55,9 @@ structure PropertyTax where
   onAnnualValue : Bool := false
   kinds : List AssetKind := [.home, .realEstate, .land]
   round : Rule := {}
+  /-- L057 (reviewer D16 2026-12-12, K10): the typed id of the charges this tax makes (`charges` sets it; `none`: no rule
+  picks them); later rules pick the charges by it, not by their `tax` text. Not printed. -/
+  chargeId : Option ChargeId := none
   deriving Inhabited
 
 namespace PropertyTax
@@ -75,8 +78,17 @@ def amount (p : PropertyTax) (a : Asset) : Int :=
 def charges (p : PropertyTax) (as : List Asset) (statute : String) (level : Level := .local) : List Charge :=
   (as.zipIdx.filter fun (a, _) => p.kinds.contains a.kind).map fun (a, i) =>
     charge .propertyRecurrent p.name (p.value a) (fun _ => p.base a) (fun _ => p.amount a)
-      (event := s!"asset {i + 1}") (level := level) (statute := statute)
+      (event := s!"asset {i + 1}") (level := level) (statute := statute) (chargeId := p.chargeId)
 end PropertyTax
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D16, K10): every charge of a property tax carries the tax's id and name. -/
+theorem PropertyTax.charges_chargeId (p : PropertyTax) (as : List Asset) (statute : String) (level : Level) :
+    ∀ c ∈ p.charges as statute level, c.chargeId = p.chargeId ∧ c.tax = p.name := by
+  intro c hc
+  simp only [PropertyTax.charges, List.mem_map] at hc
+  obtain ⟨_, _, rfl⟩ := hc
+  exact ⟨rfl, rfl⟩
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- With non-negative rates, ratio and multiplier, the tax rises with the base. -/
@@ -90,6 +102,11 @@ theorem PropertyTax.amount_mono_base (p : PropertyTax) (s : Schedule) (hr : s.Ra
 
 /-! ## Net wealth tax -/
 
+/-- A net wealth tax. **Year and jurisdiction (L055, reviewer D4 2026-12-12):** the type holds neither; a value is one
+country's tax for one tax year, fixed by the module that defines it and chosen for a line by its dated model: the
+2025 instances (CH, CO, DZ, ES, FR, GR, NO, PT) sit in the country's 2025 modules (`<Cc>Global.Wealth` / `Property`),
+the 2026 ones in its `Y2026` modules (CH, CO, NO) or are the 2025 family reused by the 2026 `YearPlan` with that year's
+evidence (`FamilyYear.same`). -/
 structure WealthTax where
   name : String := "net wealth tax"
   /-- share of the value counted, bp, per asset kind -/
@@ -101,12 +118,13 @@ structure WealthTax where
   homeExempt : Int := 0
   deductDebts : Bool := true
   allowance : Int := 0
-  /-- no tax unless the base reaches this (−1: none); above it the schedule runs from 0 -/
-  entryThreshold : Int := -1
+  /-- no tax unless the base reaches this (`none`: no entry threshold); above it the schedule runs from 0. Was an
+  `Int` with −1 for none (L061/L062, reviewer D3 2026-12-12). -/
+  entryThreshold : Option Int := none
   sched : Schedule
   round : Rule := {}
-  /-- cap: income-related taxes + wealth tax ≤ `capBp` of income (−1: none) -/
-  capBp : Int := -1
+  /-- cap: income-related taxes + wealth tax ≤ `capBp` of income (`none`: no cap; was −1, L061/L062) -/
+  capBp : Option Int := none
   /-- the cap reduces the wealth tax by at most this share of it, bp -/
   capMaxReliefBp : Int := 10000
 
@@ -121,15 +139,19 @@ def netWealth (w : WealthTax) (as : List Asset) : Int :=
 
 def base (w : WealthTax) (as : List Asset) : Int :=
   let n := w.netWealth as
-  if 0 ≤ w.entryThreshold ∧ n < w.entryThreshold then 0 else pos (n - w.allowance)
+  match w.entryThreshold with
+  | some t => if 0 ≤ t ∧ n < t then 0 else pos (n - w.allowance)
+  | none => pos (n - w.allowance)
 
 def gross (w : WealthTax) (as : List Asset) : Int := w.sched.tax w.round (w.base as)
 
 /-- The tax after the cap, given the income-related taxes and the income the cap reads. -/
 def capped (w : WealthTax) (gross incomeTaxes income : Int) : Int :=
-  if w.capBp < 0 then gross else
-  gross - min (pos (gross - pos (divR .down (w.capBp * pos income) BP - incomeTaxes)))
-    (divR .down (w.capMaxReliefBp * pos gross) BP)
+  match w.capBp with
+  | none => gross
+  | some c => if c < 0 then gross else
+    gross - min (pos (gross - pos (divR .down (c * pos income) BP - incomeTaxes)))
+      (divR .down (w.capMaxReliefBp * pos gross) BP)
 end WealthTax
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
@@ -137,10 +159,12 @@ theorem WealthTax.capped_le (w : WealthTax) (g t i : Int) (hm : 0 ≤ w.capMaxRe
   unfold WealthTax.capped
   split
   · omega
-  · have := Int.mul_nonneg hm (pos_nonneg g)
-    simp only [divR, BP]
-    generalize w.capMaxReliefBp * pos g = y at *
-    simp only [pos] at *; omega
+  · split
+    · omega
+    · have := Int.mul_nonneg hm (pos_nonneg g)
+      simp only [divR, BP]
+      generalize w.capMaxReliefBp * pos g = y at *
+      simp only [pos] at *; omega
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- The cap never removes more than `capMaxReliefBp` of the tax (ES: at least 20 % of it remains). -/
@@ -152,6 +176,10 @@ theorem WealthTax.capped_ge_floor (w : WealthTax) (g t i : Int) (hm : 0 ≤ w.ca
   · simp only [divR, BP]
     generalize w.capMaxReliefBp * pos g = y at *
     omega
-  · omega
+  · split
+    · simp only [divR, BP]
+      generalize w.capMaxReliefBp * pos g = y at *
+      omega
+    · omega
 
 end TaxKernel.Global

@@ -60,7 +60,7 @@ def person (a : Adult) (penContrib : Int) : Person :=
   let relief := threshold + (if a.age ≥ 65 then ageRelief else 0) + min pen pensionRelief
   { nis := nis, nht := nht, edTax := edTax, si := si, tax := taxOf si relief }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- the household's pension contributions are the first adult's (contract field; one contributor)
   let ps := (c.adults.zip (List.range c.adults.length)).map fun (a, i) => person a (if i = 0 then c.pensionContributions else 0)
   let unsup :=

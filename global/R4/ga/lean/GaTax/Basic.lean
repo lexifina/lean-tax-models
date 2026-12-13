@@ -90,7 +90,7 @@ def person (w pension soc : Int) : Person :=
   let frais := min (pct fraisRate afterTcs) fraisCap
   { net := net, tcs := tcs, frais := frais, taxable := pos (afterTcs - frais) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let soc := (c.int? "cnssEmployee").getD 0
   let cnam := sumInts (c.adults.map fun a => cnamgs a.wages)

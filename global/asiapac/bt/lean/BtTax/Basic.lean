@@ -200,7 +200,7 @@ Scenario defaults: covered employee participating after probation, wages are ann
 btPFApplicable1/2 = 0 disables the default for persons outside this rule or not participating;
 btPFBasic1/2 supplies annual basic wage; btPF1/2 supplies the actual annual contribution.
 EmployeeSocial uses this default in both years; 2025 PIT uses qualifying contributions under Rule 35; 2026 PIT retains its separate employment deduction. -/
-def employeePf (c : Canon) (i : Nat) : Int :=
+def employeePf (c : HouseholdLine) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
   match c.int? ("btPF" ++ suffix) with
   | some actual => actual
@@ -213,7 +213,7 @@ def employeePf (c : Canon) (i : Nat) : Int :=
 def employeePfNote : String :=
   "employee provident contribution: Working Conditions Regulation 2022 ss. 222-225 minimum 5% of basic wage; default assumes covered, participating employment and wages equal basic wage. Use btPFApplicable1/2=0 outside this scope or before participation, btPFBasic1/2 for annual basic wage excluding overtime/allowances/benefits, or btPF1/2 for actual annual contributions. Default applies in both 2025 and 2026"
 
-def compute2026 (c : Canon) : Out :=
+def compute2026 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let edu := (c.int? "btEducation").getD 0
@@ -251,7 +251,7 @@ def compute2026 (c : Canon) : Out :=
 #guard assignCredits [50000, 0] [1250, 1000] = [47750, 0]
 
 /-- The household aggregate convention used for each 2025 taxpayer. -/
-def share2025 (c : Canon) (x : Int) (i : Nat) : Int :=
+def share2025 (c : HouseholdLine) (x : Int) (i : Nat) : Int :=
   if c.adults.length = 1 then x else if i = 0 then half1 x else half2 x
 
 /-- Income year 2025: Part III Rule 35(1)(a)(i), Rules on the Income Tax Act,
@@ -267,7 +267,7 @@ Default assumes a qualifying plan and contributions within the applicable NPPF c
 btPFDeductible1/2=0 excludes nonqualifying amounts; btPFDeductionCap1/2 supplies the
 annual deductible ceiling for plans subject to that limit. No NPPF cap rate is inferred.
 The 2026 branch retains ITA 2025 s. 44 employment-expense relief; this 2025 rule does not apply. -/
-def deductiblePf2025 (c : Canon) (i : Nat) : Int :=
+def deductiblePf2025 (c : HouseholdLine) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
   if (c.int? ("btPFDeductible" ++ suffix)).getD 1 == 0 then 0 else
     let contribution := pos (employeePf c i)
@@ -277,13 +277,13 @@ def deductiblePf2025 (c : Canon) (i : Nat) : Int :=
 
 /-- The existing individual calculation with an explicitly supplied annual dividend
 total. Used both by aggregate PIT and the global record adjustment. -/
-def personAt2025 (literal : Bool) (c : Canon) (i : Nat) (dividends : Int) : Int × Int × Int :=
+def personAt2025 (literal : Bool) (c : HouseholdLine) (i : Nat) (dividends : Int) : Int × Int × Int :=
   let a := (c.adults[i]?).getD {}
   person literal a.wages a.selfEmployment dividends (share2025 c c.rentalIncome i)
     (deductiblePf2025 c i) -- Part III Rule 35(1)(a)(i): qualifying GPF contributions.
     (if i = 0 then c.charitable else 0) (if i = 0 then (c.int? "btEducation").getD 0 else 0)
 
-def computeWith2025 (literal : Bool) (c : Canon) : Out :=
+def computeWith2025 (literal : Bool) (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let pf (i : Nat) := employeePf c i -- Working Conditions Regulation 2022 s. 225.
   let rs := c.adults.zipIdx.map fun (_, i) =>
@@ -298,7 +298,7 @@ def computeWith2025 (literal : Bool) (c : Canon) : Out :=
       "pension income exempt (s. 5.3); capital gains not taxed under the 2001 Act"])
 
 /-- Income year 2025: ITA 2001 (Fourth Edition); income year 2026: ITA 2025. -/
-def computeWith (literal : Bool) (c : Canon) : Out :=
+def computeWith (literal : Bool) (c : HouseholdLine) : Out :=
   if c.year == 2026 then compute2026 c else computeWith2025 literal c
 
 def country : Country :=

@@ -2,6 +2,7 @@ import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NlGlobal.FamilyIds
 
 /-! # Declared statutory acquisition value
 
@@ -66,7 +67,7 @@ def nonPrimaryStatute (year : Nat) : String :=
    else "https://wetten.overheid.nl/BWBR0002740/2025-07-01")
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous =>
-      if (g.year == 2025 || g.year == 2026) && f.name == "4400 transfer duties" &&
+      if (g.year == 2025 || g.year == 2026) && (f.id == some NlGlobal.FamilyIds.fam4400TransferDuties) &&
           (g.purchases.any increases || companyHome g || g.purchases.any (nonPrimaryFirstHome g)) then
         let valueG := adjusted g
         let events := (g.purchases.zipIdx.filter fun (p, _) => increases p).map
@@ -98,3 +99,11 @@ def wrap (m : GlobalModel) : GlobalModel :=
              else m.unsupported args g }
 def dated (d : DatedModel) : DatedModel := { base := wrap d.base, years := d.years.map wrap }
 end NlGlobal.PurchaseValue
+
+-- B6 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored rate (NlGlobal/Anchors.lean) and WBR art. 14; not the model's output)
+/- Wet op belastingen van rechtsverkeer art. 14 lid 2 (version 2026-01-01): 8 % on a dwelling (not a main residence).
+   Dwelling 500 000: 40 000; 250 000: 20 000. -/
+-- provenance: statute (WBR art. 14 lid 2 (2026), via anchor anchor_NlGlobal_PurchaseValue_companyDuty)
+#guard ((NlGlobal.PurchaseValue.companyDuty 2026).charges [{ kind := .home, price := 500000 }] "WBR 14 (2)").map (·.due) == [40000]
+#guard ((NlGlobal.PurchaseValue.companyDuty 2026).charges [{ kind := .home, price := 250000 }] "WBR 14 (2)").map (·.due) == [20000]
+-- B6 statute tests: end

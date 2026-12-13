@@ -23,7 +23,7 @@ def setIfAbsent (j : Lean.Json) (k : String) (v : Lean.Json) : Lean.Json :=
   | .obj _ => (match j.getObjVal? k with | .ok _ => j | .error _ => j.setObjVal! k v)
   | _ => j
 
-def euromodCanon (c : TaxKernel.Canon) : TaxKernel.Canon :=
+def euromodCanon (c : TaxKernel.HouseholdLine) : TaxKernel.HouseholdLine :=
   let (m, ch) := euromodRates7 c.year
   { c with raw := setIfAbsent (setIfAbsent (setIfAbsent c.raw "municipalRate7" (Lean.toJson m))
       "churchRate7" (Lean.toJson ch)) "church" (Lean.toJson true) }

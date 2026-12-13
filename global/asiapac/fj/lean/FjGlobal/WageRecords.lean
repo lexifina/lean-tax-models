@@ -26,7 +26,7 @@ open TaxKernel TaxKernel.Global
 def included (g : CanonGlobal) (i : Income) : Bool :=
   i.kind == .wages && i.amount > 0 && !i.foreign && i.person < g.household.adults.length
 
-def fold (g : CanonGlobal) (c : Canon) : Canon :=
+def fold (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if g.entity == .company then c else
   (g.incomes.filter (included g)).foldl (fun c i => FjGlobal.MF.addWages c i.person i.amount) c
 

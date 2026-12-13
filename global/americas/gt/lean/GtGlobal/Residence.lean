@@ -53,6 +53,14 @@ def inScope (g : CanonGlobal) : Bool :=
     TaxKernel.K.«charitable».int h == 0 && TaxKernel.K.«pensionContributions».int h == 0 && g.disposals.isEmpty &&
     (incomeRecs g).all (fun j => ["dividend", "interest", "rent"].contains (kindOf j) && !foreignRec j)
 
+/-- Decreto 10-2012 Libro I art. 104 rates (non-residents without PE), bp: num. 3 a) "quince por ciento (15%)" wages,
+num. 2 a) "diez por ciento (10%)" interest, num. 1 e) "cinco por ciento (5%)" dividends, num. 4 "veinticinco por ciento
+(25%)" other income. In force 2026 (no later reform found in the held text). -/
+def nrWageBp : Int := 1500
+def nrInterestBp : Int := 1000
+def nrDividendBp : Int := 500
+def nrOtherBp : Int := 2500
+
 def nrc (tax : String) (bp x : Int) (statute : String) : Charge :=
   flatCharge .pit tax (divR .down (bp * x) BP) (base := x) (statute := statute)
 
@@ -67,13 +75,19 @@ def family : TaxKernel.Global.Family :=
       let resIT := isum ((prev.filter (·.oecd == .pit)).map (·.due))
       [flatCharge .pit "ISR de residentes (Títulos III y IV, arts. 68, 85), no aplicable a un no residente" (-resIT)
          (statute := "Decreto 10-2012 Libro I arts. 68, 85, 97, 98"),
-       nrc "ISR no residentes: sueldos y salarios (15 %, definitivo)" 1500 w "Decreto 10-2012 Libro I arts. 103, 104 num. 3 a), 105",
-       nrc "ISR no residentes: intereses (10 %, definitivo)" 1000 i "Decreto 10-2012 Libro I arts. 103, 104 num. 2 a), 105",
-       nrc "ISR no residentes: dividendos (5 %, definitivo)" 500 d "Decreto 10-2012 Libro I arts. 103, 104 num. 1 e), 105",
-       nrc "ISR no residentes: otras rentas, arrendamientos (25 %, definitivo)" 2500 r "Decreto 10-2012 Libro I arts. 103, 104 num. 4, 105"] }
+       nrc "ISR no residentes: sueldos y salarios (15 %, definitivo)" nrWageBp w "Decreto 10-2012 Libro I arts. 103, 104 num. 3 a), 105",
+       nrc "ISR no residentes: intereses (10 %, definitivo)" nrInterestBp i "Decreto 10-2012 Libro I arts. 103, 104 num. 2 a), 105",
+       nrc "ISR no residentes: dividendos (5 %, definitivo)" nrDividendBp d "Decreto 10-2012 Libro I arts. 103, 104 num. 1 e), 105",
+       nrc "ISR no residentes: otras rentas, arrendamientos (25 %, definitivo)" nrOtherBp r "Decreto 10-2012 Libro I arts. 103, 104 num. 4, 105"] }
 
 def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
+
+/- hand arithmetic: 1 234 567 x 15 % = 185 185.05 -> 185 185; x 10 % = 123 456.7 -> 123 456; x 5 % = 61 728.35 -> 61 728;
+x 25 % = 308 641.75 -> 308 641 (floor) -/
+-- provenance: statute (Decreto 10-2012 art. 104 num. 3 a), 2 a), 1 e), 4: 15 %, 10 %, 5 %, 25 %)
+#guard (nrc "x" nrWageBp 1234567 "s").due == 185185 && (nrc "x" nrInterestBp 1234567 "s").due == 123456 &&
+  (nrc "x" nrDividendBp 1234567 "s").due == 61728 && (nrc "x" nrOtherBp 1234567 "s").due == 308641
 
 end GtGlobal.Residence

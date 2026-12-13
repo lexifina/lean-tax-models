@@ -47,7 +47,7 @@ def f13u : HH := { persons := [{ wages := eur 60000 }, {}], married := false, ki
 
 /-! ## F16: the USC 70+ limit of €60,000 is a cliff of €326.18 -/
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-/-- Rests on model parameters `payWeeksAt41`, `prsiClassSNum`, `prsiRateJanSep`, `prsiRateOctDec`, `usc1`, `usc2` (+6 more), not yet anchored in the in-force text; anchored: `anchor_IeTax_bandIncreaseCap`, `anchor_IeTax_bands`, `anchor_IeTax_basicCredits`, `anchor_IeTax_earned`, `anchor_IeTax_employee`, `anchor_IeTax_homeCarer`, `anchor_IeTax_spcc`. -/
+/-- Inputs anchored in the in-force text (2025): `anchor_IeTax_usc_2025`, `anchor_IeTax_uscExempt`, `anchor_IeTax_uscReduced`, `anchor_IeTax_uscSurcharge` (Finance Act 2024 s. 2 for the 2025 bands; Revenue Tax and Duty Manual Part 18D-00-01 for TCA s. 531AM(2) and 531AN(1)-(2); PRSI is not part of `usc`). Checked by hand, A19. -/
 theorem usc70_cliff : usc { age := 71, pension := eur 60000 + 1 } - usc { age := 71, pension := eur 60000 } = 32618 := by
   decide
 
@@ -59,7 +59,7 @@ def lp (w : Int) : HH := { persons := [{ age := 35, wages := eur w }], married :
 
 /-! ## F19: Class S €650 minimum at €5,000 of reckonable income -/
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-/-- Rests on model parameters `payWeeksAt41`, `prsiAgeLimit`, `prsiClassSDen`, `prsiClassSMin`, `prsiClassSNum`, `prsiClassSThreshold` (+5 more), not yet anchored in the in-force text; anchored: `anchor_IeTax_bandIncreaseCap`, `anchor_IeTax_bands`, `anchor_IeTax_basicCredits`, `anchor_IeTax_earned`, `anchor_IeTax_employee`, `anchor_IeTax_homeCarer`, `anchor_IeTax_spcc`. -/
+/-- Inputs anchored in the in-force text (2025): `anchor_IeTax_prsiClassSThreshold_2025` (€5,000, S.I. No. 684 of 2010 art. 6, the amount prescribed under SWCA 2005 Sch. 1 Pt 3 para. 3), `anchor_IeTax_prsiClassSMin_2025` (€650, SWCA 2005 s. 21(1)(a) as substituted from 1.10.2024 by SW(MP)A 2024 s. 5(b)), and `anchor_IeTax_bandIncreaseCap`, `anchor_IeTax_bands`, `anchor_IeTax_basicCredits`, `anchor_IeTax_earned`, `anchor_IeTax_employee`, `anchor_IeTax_homeCarer`, `anchor_IeTax_spcc`. (The rate, 4.1 % / 4.2 % in SW(MP)A 2024 or the blended 4.125 % reading, does not bind here: the €650 minimum applies.) -/
 theorem classS_notch : prsiS { se := eur 5000 } - prsiS { se := eur 5000 - 1 } = eur 650 := by decide
 
 end IeTax

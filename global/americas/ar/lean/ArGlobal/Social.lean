@@ -167,3 +167,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard obraSocial.amount 1000000 == 60000
 
 end ArGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ley23660_texact.txt: "ndencia; (Inciso sustituido por art. 23 de la Ley N° 25.239 B.O. 31/12/1999). ( Nota Infoleg : por art. 80 de la Ley N° 25.565 B.O. 21/3/2002, se restituye al (6 %) la alícuota en concepto de contribu", quoted; employer 6 %): earnings 10,000 and 50,000, below any ceiling, bear 600 and 3,000
+#guard ArGlobal.Social.obraSocial.amount 10000 == 600
+#guard ArGlobal.Social.obraSocial.amount 50000 == 3000
+-- B3 social statute tests: end

@@ -1,3 +1,4 @@
+import SdGlobal.Sub
 import TaxKernel.Global2.Attributes
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -114,7 +115,7 @@ def taxableFishProduct (spend : Spend) (facts : SpendX) : Bool :=
 
 def standardRatedRetail (spend : Spend) (facts : SpendX) (line : Lean.Json) : Bool :=
   spend.good == .clothing || taxableLivestockProduct spend facts || taxableFishProduct spend facts || livestockYarn line ||
-  (spend.good == .other && facts.sub == "")
+  (spend.good == .other && SdGlobal.SdSub.ofText facts.sub == SdGlobal.SdSub.unstated)
 
 def adultPoultry (good : Good) (sub : String) : Bool :=
   good == .other && sub == "liveAdultPoultry"
@@ -231,19 +232,19 @@ def retailExemption (g : CanonGlobal) (spend : Spend) (facts : SpendX) (line : L
   else if rawLivestockMeat spend.good facts.sub && domesticNonExportRetailLine g spend line then
     some livestockExemption
   else if spend.good == .food then
-    match facts.sub with
-    | "bread" => some breadExemption
-    | "poultryEggs" => some poultryExemption
-    | "freshFish" => some fishClassification
-    | "butter" =>
+    match SdGlobal.SdSub.ofText facts.sub with
+    | .«bread» => some breadExemption
+    | .«poultryEggs» => some poultryExemption
+    | .«freshFish» => some fishClassification
+    | .«butter» =>
       if locallyProduced g spend line then
         some "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(v): والزبد ... باستثناء الألبان ومنتجاتها المستوردة"
       else none
-    | "milk" | "cheese" | "ghee" | "yogurt" =>
+    | .«milk» | .«cheese» | .«ghee» | .«yogurt» =>
       if locallyProduced g spend line then
         some "VAT Act 2001 art. 37(1)(a)(ii), VAT Regulations 2017 reg. 32(v): الألبان ومنتجاتها باستثناء الألبان ومنتجاتها المستوردة"
       else none
-    | "flour" =>
+    | .«flour» =>
       if locallyProduced g spend line then
         some localFlourExemption
       else none
@@ -360,7 +361,7 @@ def consumption : Family :=
         let standard := (originLines g).filterMap (fun ((spend, facts), line, _) =>
           if standardRatedRetail spend facts line then some spend else none)
         let telecom := g.consumption.filter (fun spend => spend.good == .communication)
-        [charge .vat vat.name total id (fun _ => vat.basket standard + telecomVat.basket telecom) (event := "basket") (bearer := .consumer)
+        [charge .vat vat.name total id (fun _ => vat.basket standard + telecomVat.basket telecom) (eventTag := some .basket) (bearer := .consumer)
           (statute := basketStatute g)]
       else if registeredDomesticSales g then
         let sales := taxableCompanySales g
@@ -406,7 +407,7 @@ def consumption : Family :=
           else "VAT on registered domestic standard-rated sales (output only)"
         [charge .vat label (isum (sales.map (·.net))) id
           (fun _ => vat.outputTax ordinarySales + telecomVat.outputTax telecomSales)
-          (event := "supplies") (bearer := .consumer) (statute := statute)]
+          (eventTag := some .supplies) (bearer := .consumer) (statute := statute)]
       else [] }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
@@ -420,5 +421,9 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   else if g.year == 2025 then
     ["5111 VAT grade C: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified telecom services, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
   else ["5111 VAT grade C: only ordinary domestic retail clothing and specified livestock hides, wool and hair, classified human or veterinary medicines and clinical services, selected financial cash services and licensed insurance premiums, bread, poultry eggs, live adult poultry and chicks, fresh, canned and manufactured fish, selected live livestock and raw livestock meat, whole raw local fruit and vegetables, confirmed local flour, selected local dairy and specified agricultural inputs are priced; other classifications, imports and exports are not modelled"]
+
+-- provenance: statute (VAT Act 2001 art. 14(1) as amended: standard rate 17 % = 1700 bp; telecom services 40 % = 4000 bp, Finance Ministry 10 August 2025 «بنسبة 40% على الخدمات التي يقدمها قطاع الاتصالات»)
+#guard vat.standard == 1700
+#guard telecomVat.standard == 4000
 
 end SdGlobal

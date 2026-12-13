@@ -27,3 +27,13 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end NeGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (CNSS Niger 'Guide de l'employeur' (December 2019; décret n° 2005-64/MFP/T art. 31-32; held ne/law/w5) and CLEISS 'Les cotisations au Niger' (1 Jan 2024, ANPE 1 ; rate 17,40 %, ceiling 6.000.000 a year = 6,000,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((NeGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 59999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10439998260]
+#guard ((NeGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 60000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10440000000]
+#guard ((NeGlobal.cnss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 60000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10440000000]
+-- provenance: statute (CGI Livre I art. 129-130 as replaced by Ordonnance n° 2024-59 (LF 2025) art. 15, from 1 January 2025; rate 3 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((NeGlobal.ta.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [30000]
+#guard ((NeGlobal.ta.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3703703]
+-- B2 payroll tests: end

@@ -1,3 +1,4 @@
+import NoGlobal.Place
 import NoGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -54,7 +55,7 @@ private def osloPropertyAssessment (entity : EntityKind) (asset : Asset) (raw : 
   let multipleDwellings := TaxKernel.K.«verifiedWholeNonBusinessMultiDwelling».bool assessment
   let nonResidential := TaxKernel.K.«verifiedWholeOrdinaryNonResidentialProperty».bool assessment
   let basis ← (assessment.getObjValAs? Int "baseAfterReduction").toOption
-  if asset.region != "Oslo" || basis < 0 then none
+  if NoGlobal.NoPlace.ofText asset.region != NoGlobal.NoPlace.oslo || basis < 0 then none
   else if multipleDwellings then
     if residential || nonResidential || entity != .household || asset.kind != .home then none else
     let dwellingBases ← (assessment.getObjValAs? (List Int) "dwellingBasesAfterReduction").toOption

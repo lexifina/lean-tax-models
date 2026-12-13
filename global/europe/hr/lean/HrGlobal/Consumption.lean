@@ -1,6 +1,7 @@
 import HrGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import HrGlobal.ChargeIds
 
 /-!
 # HR 2025: Porez na dodanu vrijednost (5111) and selected excises (5121)
@@ -56,18 +57,18 @@ def excise : Excise :=
       { good := .beer, name := "Excise duty on beer", perUnitNum := 531, perUnitDen := 100, onPureAlcohol := true, statute := "TEDB HR beer (1.7.2025): 5.31 EUR per hl and % vol (= per litre of pure alcohol)" },
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB HR still wine (1.7.2025): 0 EUR per hl of product" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 39817, perUnitDen := 5000, onPureAlcohol := true, statute := "TEDB HR ethyl alcohol (1.7.2025): 796.34 EUR per hl of pure alcohol" },
-      { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 51231, perUnitDen := 100000, statute := "TEDB HR energy products (1.7.2025): unleaded petrol 512.31 EUR per 1 000 l" },
-      { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 40613, perUnitDen := 100000, statute := "TEDB HR energy products (1.7.2025): gas oil used as propellant 406.13 EUR per 1 000 l" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 2807, perUnitDen := 50000, statute := "TEDB HR energy products (1.7.2025): gas oil used as heating fuel (non-business use) 56.14 EUR per 1 000 l" }] }
+      { good := .petrol, name := "Excise duty on unleaded petrol", chargeId := some HrGlobal.ChargeIds.ExciseDutyOnUnleadedPetrol, perUnitNum := 51231, perUnitDen := 100000, statute := "TEDB HR energy products (1.7.2025): unleaded petrol 512.31 EUR per 1 000 l" },
+      { good := .diesel, name := "Excise duty on gas oil used as propellant", chargeId := some HrGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsPropellant, perUnitNum := 40613, perUnitDen := 100000, statute := "TEDB HR energy products (1.7.2025): gas oil used as propellant 406.13 EUR per 1 000 l" },
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", chargeId := some HrGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsHeatingFuelNonBu, perUnitNum := 2807, perUnitDen := 50000, statute := "TEDB HR energy products (1.7.2025): gas oil used as heating fuel (non-business use) 56.14 EUR per 1 000 l" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- Trošarina na cigarete (stope od 1.7.2025.) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
-  { good := .cigarettes,   name := "Trošarina na cigarete",   perUnitNum := 5310,   perUnitDen := 100000,   adValoremBp := 3400,   minNum := 11787,   minDen := 100000,   validTo := "2025-07-01",   statute := "Zakon o trošarinama; TEDB HR 4044 at 1.1.2025: 53,10 EUR / 1 000 + 34 %, minimum 117,87 EUR" }
+  { good := .cigarettes,   name := "Trošarina na cigarete",   perUnitNum := 5310,   perUnitDen := 100000,   adValoremBp := 3400,   minNum := 11787,   minDen := 100000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Zakon o trošarinama; TEDB HR 4044 at 1.1.2025: 53,10 EUR / 1 000 + 34 %, minimum 117,87 EUR" }
 def gxDated1 : ExciseRule :=
-  { good := .cigarettes,   name := "Trošarina na cigarete",   perUnitNum := 5610,   perUnitDen := 100000,   adValoremBp := 3400,   minNum := 12420,   minDen := 100000,   validFrom := "2025-07-01",   statute := "Zakon o trošarinama; TEDB HR 4044 at 1.7.2025 (rates for cigarettes applicable as from 01/07/2025): 56,10 EUR / 1 000 + 34 %, minimum 124,20 EUR" }
+  { good := .cigarettes,   name := "Trošarina na cigarete",   perUnitNum := 5610,   perUnitDen := 100000,   adValoremBp := 3400,   minNum := 12420,   minDen := 100000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Zakon o trošarinama; TEDB HR 4044 at 1.7.2025 (rates for cigarettes applicable as from 01/07/2025): 56,10 EUR / 1 000 + 34 %, minimum 124,20 EUR" }
 
 def gxDatedRules : List ExciseRule := [gxDated0, gxDated1]
 
@@ -128,3 +129,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gxDated0.windowDays 2025 + gxDated1.windowDays 2025 == 365
 
 end HrGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pdv_wb.txt: "a PDV-a koja se za takva dobra primjenjuje u tuzemstvu. 2. Stope PDV-a Članak 38. (NN 99/13, 143/14 , 115/16 ) (1) PDV se obračunava i plaća po stopi 25%. (2) PDV se obračunava i plaća po sn", quoted): standard rate 25 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 250,000, and a tax-inclusive price of 1,250,000 holds 250,000
+#guard HrGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 250000
+#guard HrGlobal.Consumption.vat.embedded { good := .other, amount := 1250000 } == 250000
+-- B3 statute tests: end

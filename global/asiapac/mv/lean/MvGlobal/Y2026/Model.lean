@@ -2,6 +2,7 @@ import TaxKernel.Global2
 import MvGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MvGlobal.FamilyIds
 
 /-!
 # MV: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -12,6 +13,10 @@ from `y2026/build/b1/mv_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | 5111 Goods and services tax (two periods) | same (A): Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/20 |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace MvGlobal.Y2026
@@ -30,8 +35,8 @@ def tobaccoCharges26 (g : CanonGlobal) : List Charge :=
         { c with statute := c.statute ++ "; Read officialgazette Law5/2026 articles3/6 andcover:4MVR/stick+30%from2July2026; otherHS24goods200%, nicotinegum/patch0%separatescopeuncomputed. Prior8MVR/50% retained: carried forward, 2026 unverified, original2024amendment unread. Read officialmvlaw31/79consolidation1184 article6: insuredCIF/uninsuredC-and-F value; publicconsolidationends2000, laterbaseamendments unread. " ++
           (if declared >= 0 then "Declaredconsumption.customsValue used asstatutoryimportvalue; classification/import/reliefs assumed." else "No declaredcustomsValue: inheritedretailamountproxy retained, carried forward, 2026 unverified; thisamountisnotverifiedcustomsduty.") }
 
-def tobaccoFamily26 : Family :=
-  { MvGlobal.Z2Excise1.family26 with run := fun _ g _ => tobaccoCharges26 g }
+def tobaccoFamily26 : Family := Family.withFamilyId (
+  { MvGlobal.Z2Excise1.family26 with run := fun _ g _ => tobaccoCharges26 g }) MvGlobal.FamilyIds.fam5121ImportDutyOnTobaccoAgentZ2
 
 def tobaccoNotes26 (g : CanonGlobal) : List String :=
   MvGlobal.Z2Excise1.notes26 g ++
@@ -48,8 +53,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Goods and services tax (two periods)" => .replace ((MvGlobal.model.families.filter (·.name == "5111 Goods and services tax (two periods)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27 ... (builder B15, A)" } })
+  | "5111 Goods and services tax (two periods)" => .same "Tax laws among them: Income Tax Act amendments 11/2026 (31.8.2026) and 18/2026 (from 1.1.2027), GST Act amendments 10/2026 and 19/2026, Tax Administration Act amendments 15/2026 and 20/2026 (administration), Export-Import Act amendment 5/2026 (tobacco), Pension Act amendment 4/2026, Zakat Act 27 ... (builder B15, A)"
   | "1200 corporate income tax and withholding" =>
     .same "Maldives Government Gazette laws list (gazette.gov.mv, Law 1/2025-29/2025 and 1/2026-20/2026, numbering complete): company rates not amended; Law 11/2026 (31.8.2026) adds art. 27 (n), (r) (s. 55 (b) final for a non-resident with a PE), Law 18/2026 (interest limitation) applies from 1.1.2027 (research mv 2, reviewer R18, A); Income Tax Act s. 55 (a) rates (rent, royalty, interest, dividends, technical fees 10 %) unchanged in 2026 (Law 11/2026 amends s. 55 (b) only); s. 55 (b) withholding on payments to non-resident contractors 5 -> 10 % from 31.8.2026 (Law 11/2026 s. 2): not modelled, no payment kind for contracts (research mv 3, reviewer R18, A) (builder B15)"
   | "5121 Import duty on tobacco (reviewer Z2)" => .replace [tobaccoFamily26]
@@ -115,7 +119,30 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MvGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MvGlobal.model.families.all fun f => (f.name == "5121 Import duty on tobacco (reviewer Z2)") == (f.id == some MvGlobal.FamilyIds.fam5121ImportDutyOnTobaccoAgentZ2)
+#guard model.families.all fun f => (f.name == "5121 Import duty on tobacco (reviewer Z2)") == (f.id == some MvGlobal.FamilyIds.fam5121ImportDutyOnTobaccoAgentZ2)
+private def hh26 (age : Nat) : CanonGlobal :=
+  match Lean.Json.parse s!"\{\"id\": \"h\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"household\", \"household\": \{\"adults\": [\{\"age\": {age}, \"wages\": 1234567}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+
+private def co26 (date : String) : CanonGlobal :=
+  match Lean.Json.parse s!"\{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": \{\"profit\": 0, \"paymentsAbroad\": [\{\"kind\": \"contractor\", \"amount\": 1234567, \"date\": \"{date}\"}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+
+-- provenance: statute (Pension Act s. 14 (ހ) employer «%7», ages «16 އަހަރާއި 65 އަހަރާ ދެމެދުގެ»: 1,234,567 x 7 % = 86,419.69 -> 86,420 at ages 16 and 64; none at 15 and 65)
+#guard (employerPensionFamily26.run [] (hh26 16) []).map (·.due) == [86420]
+#guard (employerPensionFamily26.run [] (hh26 64) []).map (·.due) == [86420]
+#guard (employerPensionFamily26.run [] (hh26 15) []).map (·.due) == []
+#guard (employerPensionFamily26.run [] (hh26 65) []).map (·.due) == []
+-- provenance: statute (same ages: the s. 14 (ހ) scope note is given at 16 and 64, not at 15 or 65)
+#guard ((model.unsupported [] (hh26 16)).any (·.startsWith "2200")) && ((model.unsupported [] (hh26 64)).any (·.startsWith "2200"))
+#guard !((model.unsupported [] (hh26 15)).any (·.startsWith "2200")) && !((model.unsupported [] (hh26 65)).any (·.startsWith "2200"))
+-- provenance: statute (ITA s. 55 (ށ) before Law 11/2026: 5 % to 30.8.2026: 1,234,567 x 5 % = 61,728.35 -> 61,728; from 31.8.2026 «%10»: 123,456)
+#guard (contractorFamily26.run [] (co26 "2026-08-30") []).map (·.due) == [61728]
+#guard (contractorFamily26.run [] (co26 "2026-08-31") []).map (·.due) == [123456]
 
 end MvGlobal.Y2026
 

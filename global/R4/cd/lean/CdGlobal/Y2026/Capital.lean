@@ -18,7 +18,7 @@ namespace CdGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global CdGlobal Lean
 
 /-- The 2026 PIT line as a model, for stacking. -/
-def base26 : GlobalModel := GlobalModel.ofLine "CD" "DR Congo" "CDF" "2026" CdGlobal.Y2026.pitLine26
+def base26 : GlobalModel := GlobalModel.ofLine "CD" "DR Congo" "CDF" 2026 CdGlobal.Y2026.pitLine26
 
 def stDiv : String :=
   "Loi 23/053 (IS-IRPP) arts. 72 1°, 81 1°, 116, 118, 120-121 (in force for 2026, art. 153): dividends in the IRPP global income at the art. 118 barème; 20 % withheld at source and credited (reviewer R4 cd 9, A)"
@@ -33,7 +33,7 @@ def intRule : StackRule :=
     incomeKinds := [.interest], foreign := some false, into := .interest }
 
 /-- Entries 9 and 10: one family under the 2025 dividends family's name (the interest family maps to none). -/
-def routeP (g : CanonGlobal) : Canon :=
+def routeP (g : CanonGlobal) : HouseholdLine :=
   let c := base26.route g
   let r (p : Nat) : Int := sumInts ((g.incomes.filter fun i => (i.kind == .dividend || i.kind == .interest) && !i.foreign && i.person == p).map (·.amount))
   if r 0 + r 1 ≤ 0 then c else { c with raw := (c.raw.setObjVal! TaxKernel.K.«cdCapRec0».name (toJson (r 0))).setObjVal! TaxKernel.K.«cdCapRec1».name (toJson (r 1)) }

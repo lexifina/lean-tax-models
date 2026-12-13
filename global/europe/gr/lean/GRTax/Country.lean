@@ -6,7 +6,7 @@ namespace GRTax
 open TaxKernel Lean
 
 /-- Dependent children (art. 11 par. 1(β)): under 18, or 18-24 in education when `gr_childrenInEducation`. -/
-def dependants (c : Canon) : Nat :=
+def dependants (c : HouseholdLine) : Nat :=
   let edu := (c.bool? "gr_childrenInEducation").getD false
   (c.children.filter fun k => k.age < dependantAgeLimit || (edu && k.age < studentAgeLimit)).length
 
@@ -15,7 +15,7 @@ compounding. Art. 28Γ(1), from tax year 2023: “δεν εφαρμόζοντα�
 “Για το τέταρτο έτος ... μειώνεται κατά δύο τρίτα (2/3)” and “Για το πέμπτο έτος ... μειώνεται κατά ένα τρίτο (1/3)”.
 The per-adult gr_art28CCountedBusinessYear1/2 input is the 1-based business year since first start, excluding
 interruption periods under art. 28Δ. gr_yearsInBusiness is the legacy household default in the same counted-year units; nonpositive values are unspecified. -/
-def presumedMinimum (c : Canon) (i : Nat) : Int :=
+def presumedMinimum (c : HouseholdLine) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
   let validYear := fun (value : Option Int) =>
     match value with
@@ -44,7 +44,7 @@ def presumedMinimum (c : Canon) (i : Nat) : Int :=
 /-- ΚΦΕ art. 28Α(6)(ζ), inserted by ν. 5246/2025 art. 5(2), from tax year 2025 (art. 47(2)):
 “σε μητέρες κατά το έτος του τοκετού ή της υιοθεσίας ή αναδοχής τέκνου και τα δύο (2) επόμενα έτη.”
 The per-adult gr_art28AMotherEventYear1/2 input asserts the adult is the mother and gives that event year. -/
-def art28AMotherException (c : Canon) (i : Nat) : Bool :=
+def art28AMotherException (c : HouseholdLine) (i : Nat) : Bool :=
   let suffix := if i = 0 then "1" else "2"
   let taxYear := Int.ofNat c.year
   match c.int? ("gr_art28AMotherEventYear" ++ suffix) with
@@ -54,7 +54,7 @@ def art28AMotherException (c : Canon) (i : Nat) : Bool :=
 /-- Which adult (0 or 1) declares the dependent children when the two adults are not married
 (ΚΦΕ ν. 4172/2013 art. 11 par. 1(β) & art. 67 par. 1 separate returns; ν. 4512/2018 art. 214 A21):
 explicit `gr_childrenWith` (`1` or `2`) if given, otherwise the higher-income adult. -/
-def childrenWith (c : Canon) : Nat :=
+def childrenWith (c : HouseholdLine) : Nat :=
   match c.int? "gr_childrenWith" with
   | some n => if n = 2 then 1 else 0
   | none =>
@@ -63,7 +63,7 @@ def childrenWith (c : Canon) : Nat :=
       if a1.wages + a1.pension + a1.selfEmployment > a0.wages + a0.pension + a0.selfEmployment then 1 else 0
     | _ => 0
 
-def toPersons (c : Canon) : List Person :=
+def toPersons (c : HouseholdLine) : List Person :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   let kids := dependants c
@@ -109,7 +109,7 @@ def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
     Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
     https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd),
     held copy GR_Law4646_2019.pdf (SHA256 0f719d12406969b9632f9e19a4a60cf9d3ff78ad8b68b6859a8421b87e5b3b13a). -/
-def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
+def carInsuranceUnsupported (c : HouseholdLine) (ps : List Person) : List String :=
   let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   let unassessed := ps.zipIdx.any fun (p, i) =>
     let rawAdult := (rawAdults[i]?).getD Json.null
@@ -120,7 +120,7 @@ def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
     ["2100/2200 GR company-car contributions unassessed: for a covered employee, contractual private-use remuneration is within ν.4387/2016 art.38(1), including remuneration without cash wages. companyCarListPrice supports the ΚΦΕ art.13(2) income-tax calculation; it supplies neither employment classification nor an independent insurable benefit value. Supply gr_insurableBenefitInKindCents1/2 (cents) for documented insurable remuneration (or 0 for a PD62/2025 art.152(1) voluntary operational supply)."]
   else []
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let year := if c.year < 2022 then 2025 else c.year
   let ps := toPersons c
   let ks := ps.map (personCalc year · (args.contains "--oecd") (args.contains "--eurostat") (args.contains "--euromod"))

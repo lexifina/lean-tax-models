@@ -95,12 +95,12 @@ def g1 (xs : List Income) : CanonGlobal := { id := "t", household := { id := "t"
 /-! ## The 2026 PIT: the 1.x model's ITA 2025 branch (`BtTax.compute2026`), with the year forced to 2026 (a line dated
 in 2026 without `"year"` reads as the household's default year). -/
 
-def pit26 (args : List String) (c : Canon) : Lean.Json := (BtTax.country.computeWith args { c with year := 2026 }).toJson
+def pit26 (args : List String) (c : HouseholdLine) : Lean.Json := (BtTax.country.computeWith args { c with year := 2026 }).toJson
 
 def pitEvidence26 : String :=
   "Income Tax Act of Bhutan 2025, in force 1.1.2026 (s. 3; DRC public notification 16.12.2025 para 1.1; MoF notification 29.7.2026 on fixed-deposit interest): Schedule 1 para 1 slabs 0 to Nu 300,000, 5 % to 500,000, 10 % to 750,000, 15 % to 1.2 m, 20 % to 2 m, 25 % to 3.5 m, 30 % above; s. 44 employment deduction 15 % to Nu 150,000; s. 160 child credits; Schedule 3 paras 8-9 (interest to Nu 400,000, dividends to Nu 300,000 exempt; 10 % final withholding above). Computed by the 1.x model's 2026 branch (BtTax.compute2026, round D4), values confirmed by research bt pit (reviewer R18, A; builder B15)"
 
-def hh (y : Nat) : Canon := { id := "t", year := y, adults := [{ wages := 1000000 }] }
+def hh (y : Nat) : HouseholdLine := { id := "t", year := y, adults := [{ wages := 1000000 }] }
 def sur (o : Out) (k : String) : Int := (o.surtaxes.lookup k).getD 0
 -- wages 1,000,000: 2026 s.44 taxable 850,000, tax 50,000; 2025 Rule 35(1)(a)(i) deducts 50,000 GPF, taxable 950,000, tax 107,500 (Part III s.14).
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

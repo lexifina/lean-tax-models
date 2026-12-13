@@ -90,4 +90,10 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 -- Pass 3q (21 November) took this family out of the model as grade C because only the 2016 compilation had been read.
 -- f35 (26 November) read the Fund's current table and put it back: see the header.
 
+/- O6C pins (13 Dec 2026). Fund table (ssf.gov.ly/?page_id=654): "جهة العمل 11.250%" (foreign employer) and employer
+   10.500 % (national): wages 123,457 -> 123,457 x 1,125 / 10,000 = 13,888.9 -> 13,888; x 1,050 / 10,000 = 12,962.985 -> 12,962. -/
+-- provenance: statute (Decision 182/1991 art. 1(b),(c); Fund contribution table)
+#guard ((social.run [] { id := "s", household := { id := "s", adults := [{ age := 40, wages := 123457 }], raw := Lean.Json.mkObj [("lyEmployerForeign", Lean.Json.bool true)] } } []).map (·.due)) == [13888]
+#guard ((social.run [] { id := "s", household := { id := "s", adults := [{ age := 40, wages := 123457 }] } } []).map (·.due)) == [12962]
+
 end LyGlobal

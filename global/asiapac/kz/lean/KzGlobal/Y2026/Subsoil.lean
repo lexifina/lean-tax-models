@@ -1,6 +1,7 @@
 import KzGlobal.Y2026.Consumption
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KzGlobal.FamilyIds
 
 /-!
 # Kazakhstan 2026: oil MET, excess profit tax, ст. 337 п. 2 подп. 13), PE net-income tax, bulk-wine excise, environmental fee
@@ -378,7 +379,7 @@ def envCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"Налоговый кодекс 2025 ст. 638, ст. 639 п. {if water then "7 (9)" else "2 (4)"} ({r} сотых МРП за {if per == 1 then "кг" else "тонну"}, МРП 4 325), ст. 640 п. 2-3 (коэффициент {c} сотых)")
 
 def envFee : Family :=
-  { name := "5200 плата за негативное воздействие на окружающую среду (2026)", covers := [],
+  { name := "5200 плата за негативное воздействие на окружающую среду (2026)", id := some KzGlobal.FamilyIds.fam52002026, covers := [],
     run := fun _ g _ => envCharges g }
 
 /-! ## НДС при электронной торговле иностранной компании физическим лицам, ст. 826-827 -/
@@ -448,7 +449,7 @@ def propCharges (g : CanonGlobal) : List Charge :=
       (if propCat g == "" then ", п. 1" else s!", category {propCat g}") ++ ")")]
 
 def propertyTax : Family :=
-  { name := "4100 налог на имущество юридических лиц (2026)", covers := [],
+  { name := "4100 налог на имущество юридических лиц (2026)", id := some KzGlobal.FamilyIds.fam410020262, covers := [],
     run := fun _ g _ => propCharges g }
 
 /-! ## Земельный налог юридических лиц, ст. 577-579, 582-583 -/
@@ -533,7 +534,7 @@ def landCharges (g : CanonGlobal) : List Charge :=
         (level := .local) (base := pos (TaxKernel.K.«areaM2».int j)) (statute := landStatute (TaxKernel.K.«kind».str j))
 
 def landTaxFamily : Family :=
-  { name := "4100 земельный налог юридических лиц (2026)", covers := [],
+  { name := "4100 земельный налог юридических лиц (2026)", id := some KzGlobal.FamilyIds.fam41002026, covers := [],
     run := fun _ g _ => landCharges g }
 
 /-! ## Wiring -/
@@ -606,3 +607,31 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard bonitetRate 47 == 234022
 
 end KzGlobal.Y2026.Subsoil
+
+-- B6 statute tests: begin (tenge, 2026, company lines; ст. 577 and ст. 639 tables read in the saved adilet text law/kz_taxcode_adilet_20261211.txt, МРП 2026 4 325 (Закон № 239-VIII ст. 7 п. 4); expected values by arithmetic from the anchored tables (KzGlobal/Anchors.lean); not the model's output)
+/- ст. 577 (per m²): Астана 19,30 (other land); Алматы 0,96 (housing fund); Поселки 0,13 (housing fund).
+   1 000 m² each: 19 300; 960; 130. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 577 rows 1, 3, 29, via anchor anchor_KzGlobal_Y2026_Subsoil_settlementRates)
+#guard KzGlobal.Y2026.Subsoil.settlementRate (Lean.Json.mkObj [("settlement", "Astana")]) false == some 193000
+#guard KzGlobal.Y2026.Subsoil.landTax (Lean.Json.mkObj [("kind", "settlement"), ("settlement", "Astana"), ("areaM2", 1000)]) == some 19300
+#guard KzGlobal.Y2026.Subsoil.landTax (Lean.Json.mkObj [("kind", "housing"), ("settlement", "Almaty"), ("areaM2", 1000)]) == some 960
+#guard KzGlobal.Y2026.Subsoil.landTax (Lean.Json.mkObj [("kind", "housing"), ("settlement", "Posyolok"), ("areaM2", 1000)]) == some 130
+/- ст. 639 п. 2 (2026-2027, МРП per tonne of emissions): Оксиды серы 20, Свинец 3 986, Метан 0,02; coefficient 1 (no
+   ст. 640 п. 3 status). SOx 10 t: 20 x 10 x 4 325 = 865 000; lead 1 t: 3 986 x 4 325 = 17 239 450;
+   methane 1 000 t: 0,02 x 1 000 x 4 325 = 86 500. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 639 п. 2 rows 1, 4, 10, via anchor anchor_KzGlobal_Y2026_Subsoil_airRates)
+#guard (KzGlobal.Y2026.Subsoil.envCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("pollutant", "SOx"), ("tonnes", 10)], Lean.Json.mkObj [("pollutant", "lead"), ("tonnes", 1)], Lean.Json.mkObj [("pollutant", "methane"), ("tonnes", 1000)]])])] }).map (·.due) == [865000, 17239450, 86500]
+/- ст. 639 п. 7 (2026-2027, МРП per tonne of discharges): Нитриты 1 340, Медь 26 804, Сульфаты 0,8.
+   nitrites 2 t: 1 340 x 2 x 4 325 = 11 591 000; copper 1 t: 26 804 x 4 325 = 115 927 300; sulphates 100 t: 0,8 x 100 x 4 325 = 346 000. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 639 п. 7 rows 1, 3, 9, via anchor anchor_KzGlobal_Y2026_Subsoil_waterRates)
+#guard (KzGlobal.Y2026.Subsoil.envCharges { id := "k", year := 2026, entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("envEmissions", Lean.Json.arr #[Lean.Json.mkObj [("medium", "water"), ("pollutant", "nitrites"), ("tonnes", 2)], Lean.Json.mkObj [("medium", "water"), ("pollutant", "copper"), ("tonnes", 1)], Lean.Json.mkObj [("medium", "water"), ("pollutant", "sulphates"), ("tonnes", 100)]])])] }).map (·.due) == [11591000, 115927300, 346000]
+/- ст. 357 п. 1 подп. 4), ст. 689 п. 1: 15 % on the net income of a non-resident's permanent establishment = taxable income
+   less the CIT on it (ст. 357 п. 2, 20 %). Profit 1 000 000: CIT 200 000, net income 800 000, PE tax 15 % = 120 000. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 357 п. 1 подп. 4) 15 %, ст. 689 п. 1, via anchor anchor_KzGlobal_Y2026_Subsoil_peRateBp)
+#guard (KzGlobal.Y2026.Subsoil.peCharges { id := "k", year := 2026, entity := .company, household := default, company := { profit := 1000000, flags := ["nonResidentPe"] } } { profit := 1000000, flags := ["nonResidentPe"] }).map (·.due) == [120000]
+/- The rates at their direct user envRate (ст. 639 п. 2, 7; МРП x 100 a tonne): SOx 2 000, свинец 398 600, медь (water) 2 680 400. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 639 п. 2, п. 7, via anchors anchor_KzGlobal_Y2026_Subsoil_airRates / anchor_KzGlobal_Y2026_Subsoil_waterRates)
+#guard KzGlobal.Y2026.Subsoil.envRate (Lean.Json.mkObj [("pollutant", "SOx")]) == some (2000, 1000)
+#guard KzGlobal.Y2026.Subsoil.envRate (Lean.Json.mkObj [("pollutant", "lead")]) == some (398600, 1000)
+#guard KzGlobal.Y2026.Subsoil.envRate (Lean.Json.mkObj [("medium", "water"), ("pollutant", "copper")]) == some (2680400, 1000)
+-- B6 statute tests: end

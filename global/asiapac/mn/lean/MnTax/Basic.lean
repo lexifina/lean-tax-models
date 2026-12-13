@@ -92,7 +92,7 @@ Working-age Mongolian citizens not covered by payroll employment (art. 6.1.1), n
 (arts. 6.1.7-6.1.8, 6.1.10-6.1.11 via `mnHealthStateFunded`) pay 2 % of monthly minimum wage
 themselves (arts. 6.1.2, 6.1.12, 8.1.2, 8.2.2): 2026 full year 12 * 2 % * 792,000 = 190,080 MNT.
 2025 retains the released own-account-only gate (182,160 MNT when selfEmployment > 0). -/
-def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
+def ownAccountHealth (c : HouseholdLine) (a : Adult) (raw : Lean.Json) : Int :=
   let nationality := match raw.getObjVal? TaxKernel.K.«nationality».name with
     | .ok (.str s) => s
     | _ => "MN"
@@ -172,7 +172,7 @@ Conditions:
 Guarded strictly to tax year 2026 so 2025 outputs remain unchanged. -/
 def childMoneyMonthly : Int := 100000
 
-def childMoneyChild (c : Canon) (ch : Child) (childRaw : Lean.Json) : Int :=
+def childMoneyChild (c : HouseholdLine) (ch : Child) (childRaw : Lean.Json) : Int :=
   if c.year != 2026 || ch.age ≥ 18 then 0
   else
     let nat := match childRaw.getObjVal? TaxKernel.K.«nationality».name with
@@ -185,7 +185,7 @@ def childMoneyChild (c : Canon) (ch : Child) (childRaw : Lean.Json) : Int :=
     let optedToFund := TaxKernel.K.«childMoneyToFund».bool childRaw (TaxKernel.K.«childMoneyToFund».bool c.raw false)
     if (isNational || hasTreaty) && !optedToFund then 12 * childMoneyMonthly else 0
 
-def childMoney (c : Canon) : Int :=
+def childMoney (c : HouseholdLine) : Int :=
   if c.year != 2026 then 0
   else
     let rawChildren := TaxKernel.K.«children».arr c.raw
@@ -209,7 +209,7 @@ def person (a : Adult) (year : Nat := 2025) : Int × Int × Int × Int :=
   let t := pos (t0 - (if a.wages > 0 then credit ti else 0))
   (t, t0, ti, ss)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let ps := c.adults.map (fun a => person a c.year)

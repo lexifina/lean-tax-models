@@ -4,6 +4,7 @@ import MxGlobal.Social
 import MxGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MxGlobal.FamilyIds
 
 /-!
 # Mexico: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -93,7 +94,7 @@ def keyed (g : CanonGlobal) : Bool :=
   g.entity == .company && (TaxKernel.K.«ptuAvgPriorYears».has (co g) || TaxKernel.K.«personnelSubcontracting».has (co g) || TaxKernel.K.«integratedGroup».has (co g))
 
 def wrapFam (f : Family) : Family :=
-  if f.name == "1200 Impuesto sobre la renta (personas morales)" then
+  if (f.id == some MxGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasMoral) then
     { f with run := fun a g p =>
         let cs := f.run a g p
         match (if keyed g then factorBp g else none) with

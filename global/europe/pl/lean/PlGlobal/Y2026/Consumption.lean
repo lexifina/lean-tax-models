@@ -37,7 +37,7 @@ def diesel : ExciseRule := { PlGlobal.Consumption.diesel with statute := s!"{akc
 def spirits : ExciseRule := { PlGlobal.Consumption.spirits with perUnitNum := 8391, statute := s!"{akc} art. 93 ust. 4, art. 165a ust. 1 pkt 1 lit. e (8391,00 zł / hl 100 % vol., 2026)" }
 def beer : ExciseRule := { PlGlobal.Consumption.beer with perPlatoNum := 1147, statute := s!"{akc} art. 94 ust. 4, art. 165a ust. 1 pkt 2 lit. e (11,47 zł / hl and degree Plato, 2026)" }
 def wine : ExciseRule := { PlGlobal.Consumption.wine with perUnitNum := 233, statute := s!"{akc} art. 95 ust. 4, art. 165a ust. 1 pkt 3 lit. e (233,00 zł / hl, 2026)" }
-def cigarettes : ExciseRule := { PlGlobal.Consumption.cigFrom with perUnitNum := 414, validFrom := "", statute := s!"{akc} art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. e (414,00 zł / 1000 + 32,05 % MCD, 2026)" }
+def cigarettes : ExciseRule := { PlGlobal.Consumption.cigFrom with perUnitNum := 414, validFrom := none, statute := s!"{akc} art. 99 ust. 2 pkt 1, art. 165a ust. 2 pkt 1 lit. e (414,00 zł / 1000 + 32,05 % MCD, 2026)" }
 def rules : List ExciseRule := [petrol, diesel, spirits, beer, wine, cigarettes]
 
 def heatingOil : ExciseRule := { PlGlobal.Consumption.heatingOil with statute := s!"{akc} art. 89 ust. 1 pkt 9 (232,00 zł/1000 l)" }
@@ -87,3 +87,21 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard oplEmDiesel.dutyOn { good := .diesel, amount := 6000, quantity := 1000000 } {} == 80
 
 end PlGlobal.Y2026.Consumption
+
+-- B9 statute tests: begin (akcyza 2026 at large quantities, wrong-number detection)
+/- B9: the existing 2026 guards use 100 litres, 1 hl and 1 000 cigarettes, so the grosze of each rate round away (40 l x
+83,91 = 3356,40 -> 3356). Ustawa o podatku akcyzowym (law/akcyza_tj2025.txt) art. 165a ust. 1 pkt 1 lit. e "2026 r. – 8391,00
+zł od 1 hektolitra alkoholu etylowego 100 % vol.", pkt 2 lit. e "11,47 zł od 1 hektolitra za każdy stopień Plato", pkt 3 lit. e
+"233,00 zł od 1 hektolitra", ust. 2 pkt 1 lit. e "2026 r. – 414,00 zł za każde 1000 sztuk i 32,05 % maksymalnej ceny
+detalicznej"; art. 89 ust. 1 pkt 2 1529 zł / 1000 l and pkt 6 1160 zł / 1000 l: 1 000 000 l of spirits at 40 % -> 4 000 hl x
+8391 = 33 564 000; 10 000 hl of beer at 12 °P -> 1 376 400; 10 000 hl of wine -> 2 330 000; 1 000 000 cigarettes at
+987 654 zł -> 414 000 + 316 543,11 -> 730 543; 1 234 567 l of petrol -> 1 887 652,94 -> 1 887 652; of diesel -> 1 432 097,72
+-> 1 432 097 (zł, rounded down). -/
+-- provenance: statute (ustawa o podatku akcyzowym arts. 89 ust. 1 pkt 2, 6, 165a ust. 1 pkt 1-3 lit. e, ust. 2 pkt 1 lit. e, law/akcyza_tj2025.txt)
+#guard PlGlobal.Y2026.Consumption.spirits.dutyOn { good := .spirits, amount := 1, quantity := 1000000000, abvBp := 4000 } {} == 33564000
+#guard PlGlobal.Y2026.Consumption.beer.dutyOn { good := .beer, amount := 1, quantity := 1000000000 } { platoBp := 1200 } == 1376400
+#guard PlGlobal.Y2026.Consumption.wine.dutyOn { good := .wine, amount := 1, quantity := 1000000000 } {} == 2330000
+#guard PlGlobal.Y2026.Consumption.cigarettes.dutyOn { good := .cigarettes, amount := 987654, quantity := 1000000000 } {} == 730543
+#guard PlGlobal.Y2026.Consumption.petrol.dutyOn { good := .petrol, amount := 1, quantity := 1234567000 } {} == 1887652
+#guard PlGlobal.Y2026.Consumption.diesel.dutyOn { good := .diesel, amount := 1, quantity := 1234567000 } {} == 1432097
+-- B9 statute tests: end

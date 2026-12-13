@@ -68,7 +68,7 @@ def divSchedule : Schedule := Schedule.ofList
 -- provenance: property (well-formedness of the parameter record)
 theorem divSchedule_valid : TaxKernel.Schedule.wf divSchedule = true := by decide
 
-def dividendRecipient (c : Canon) : Option Nat :=
+def dividendRecipient (c : HouseholdLine) : Option Nat :=
   match c.raw.getObjVal? TaxKernel.K.«cuDividendRecipientAdult».name with
   | .error _ => if c.adults.length == 1 then some 0 else none
   | .ok (.num n) =>
@@ -180,7 +180,7 @@ def dividendUnsupported (g : CanonGlobal) : List String :=
     ["1100 household dividends: separate global charge applies Ley 113 art.26(2) (DL 93/2024) scale assuming domestic MIPYME/company payer, omitted social-security deduction, withholding and early-payment relief are zero; legacy PIT line excludes this income"]
 
 /-- Ley 113 art.18(i): aggregate personal interest from a Cuban bank savings account. -/
-def householdSavingsInterest (c : Canon) : Bool :=
+def householdSavingsInterest (c : HouseholdLine) : Bool :=
   let src := TaxKernel.K.«cuInterestSource».str c.raw
   let acct := TaxKernel.K.«cuAccountType».str c.raw
   c.interest > 0 &&
@@ -193,7 +193,7 @@ def householdSavingsInterest (c : Canon) : Bool :=
 
 /-- Ley 113 art.18(f): social-security pension may be stated at household or adult level;
 omitted cuPensionSource defaults to statutory social-security pension. -/
-def pensionSourceSocial (c : Canon) : Bool :=
+def pensionSourceSocial (c : HouseholdLine) : Bool :=
   let adultRaws := (TaxKernel.K.«adults».arr c.raw).toList
   absentOrAllowed c.raw "cuPensionSource" ["", "socialSecurity"] &&
   c.adults.zipIdx.all fun (a, n) =>
@@ -899,6 +899,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
       else [])
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ wageRentalCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) ++ selfRightsCharges (CanonGlobal.ofCanon c) ++ dividendCharges (CanonGlobal.ofCanon c) := rfl
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) ++ selfCharges (CanonGlobal.ofCanon c) ++ mixedCharges (CanonGlobal.ofCanon c) ++ lossMixedCharges (CanonGlobal.ofCanon c) ++ twoSelfCharges (CanonGlobal.ofCanon c) ++ distinctTradeCharges (CanonGlobal.ofCanon c) ++ wageTradeCharges (CanonGlobal.ofCanon c) ++ wageRentalCharges (CanonGlobal.ofCanon c) ++ ownSocialCharges (CanonGlobal.ofCanon c) ++ paidSelfCharges (CanonGlobal.ofCanon c) ++ ordinaryRightsCharges (CanonGlobal.ofCanon c) ++ selfRightsCharges (CanonGlobal.ofCanon c) ++ dividendCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital

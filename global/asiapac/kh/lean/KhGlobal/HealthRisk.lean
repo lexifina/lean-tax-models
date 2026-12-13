@@ -1,6 +1,7 @@
 import KhGlobal.SalaryScope
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KhGlobal.FamilyIds
 
 /-! Ordinary Labour Law employer health and occupational-risk contributions,
 2025/2026. Prakas449/2017 art4 and annex1, effective1January2018 (art11);
@@ -74,6 +75,11 @@ def contributions (g : CanonGlobal) (label : String) (rate : Int) : List Charge 
         (fun b => divR .down (rate * b) BP)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := citation)]
 
+/-- Prakas449/2017 art4: «០,៨ ... ភាគរយ» employer occupational-risk rate (basis points). -/
+def riskRateBp : Int := 80
+/-- Prakas449/2017 art4: «២,៦ ... ភាគរយ» employer health-care rate (basis points). -/
+def healthRateBp : Int := 260
+
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.flatMap fun (_,i) =>
@@ -84,11 +90,11 @@ def unsupported (g : CanonGlobal) : List String :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != "2200 employer social contributions" then f else
+      if f.id != some KhGlobal.FamilyIds.fam2200EmployerSocialContributions then f else
       { f with run := fun args g prior =>
           let old := f.run args g prior
           if g.entity == .company then old else
-          contributions g riskLabel 80 ++ contributions g healthLabel 260 ++ old.filter (fun c => !selected c) },
+          contributions g riskLabel riskRateBp ++ contributions g healthLabel healthRateBp ++ old.filter (fun c => !selected c) },
     unsupported := fun args g => m.unsupported args g ++ unsupported g }
 
 def wrap (d : DatedModel) : DatedModel :=

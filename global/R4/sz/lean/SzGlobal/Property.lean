@@ -18,3 +18,8 @@ def propertyNotes (g : CanonGlobal) : List String :=
   []
 
 end SzGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from s. 3 as quoted in this module's docstring; not the model's output)
+-- provenance: statute (Transfer Duty Act 8 of 1902 s. 3: 'two per cent on the first E40,000; four per cent on any amount exceeding E40,000, but not exceeding E60,000; six per cent on any amount exceeding E60,000', quoted): 40 000 / 40 100 / 60 000 / 60 100
+#guard ((SzGlobal.transferDuty.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 40000 }, { kind := .home, price := 40100 }, { kind := .home, price := 60000 }, { kind := .home, price := 60100 }] } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [800, 804, 1600, 1606]
+-- B2 statute tests: end

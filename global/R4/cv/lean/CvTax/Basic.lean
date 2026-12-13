@@ -68,14 +68,14 @@ def annualWageWithholding (w : Int) : Int := perPeriod 12 wageWithholding100 (po
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annualWageWithholding 1963200 = 290100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let w5 := (c.bool? "w5Contrib").getD true
   let q (a : Adult) : Int := if w5 then inps a.wages else 0
   -- 2026-11-30: CIRPS art. 6.º 2 (Lei 116/IX/2021, BO 2 Feb 2021): "Estão isentas as pensões referidas na alínea a) do
   -- número 1 do artigo 4.º até ao montante anual de 960.000$00" (retirement, old-age, disability, survivors' pensions); only the
   -- excess enters category A. 2026 key.
-  let incs := c.adults.map fun a => pos a.wages - q a + (if c.year == 2026 then pos (a.pension - 960000) else pos a.pension)
+  let incs := c.adults.map fun a => pos a.wages - q a + (if c.year == 2026 then pos (a.pension - pensionExemption) else pos a.pension)
   -- CIRPS art. 45(2): splitting requires two married holders of aggregated income.
   let married := c.married && c.adults.length == 2 && incs.all (fun x => 0 < x)
   -- CIRPS arts. 28(1), 71(3): aggregation is optional; flag defaults to false.
@@ -117,12 +117,12 @@ def out (c : Canon) : Out :=
 29.º(1)(b), 32.º(2)-(3), 45.º(1)-(2), 46.º(1)-(2), 53.º(1), 54.º(a): annual englobamento combining category A
 (wages less art. 28.º(2)(a) employee INPS, plus pensions above the art. 6.º(2) 960,000 CVE exemption) and
 category B (net business/professional income under contabilidade organizada, without employee INPS deduction). -/
-def englobamentoCatAB (c : Canon) (catB : List Int) : Int :=
+def englobamentoCatAB (c : HouseholdLine) (catB : List Int) : Int :=
   let kids : Int := c.childrenUnder childAgeLimit
   let w5 := (c.bool? "w5Contrib").getD true
   let q (a : Adult) : Int := if w5 then inps a.wages else 0
   let incs := c.adults.zipIdx.map fun (a, i) =>
-    pos a.wages - q a + pos (a.pension - 960000) + pos (catB.getD i 0)
+    pos a.wages - q a + pos (a.pension - pensionExemption) + pos (catB.getD i 0)
   let married := c.married && c.adults.length == 2 && incs.all (fun x => 0 < x)
   if married then irps 2 (sumInts incs) kids
   else if c.married && c.adults.length == 2 then
@@ -132,5 +132,35 @@ def englobamentoCatAB (c : Canon) (catB : List Int) : Int :=
 
 def country : Country :=
   { code := "CV", name := "Cabo Verde (IRPS)", currency := "CVE", year := "2025", compute := out }
+
+/- O9 pins (2026 path). wageWithholding100, CIRPS art. 71.º(4),(7),(8) (owners/CV/REFEREE_NOTES.md, printed p. 242):
+monthly Rm in CVE, result in hundredths: 0,14 Rm − 5.125 up to 80.000; 0,21 Rm − 10.725 up to 150.000; 0,25 Rm − 16.725
+above; nothing below 36.607$00; minimum 100$00 (= 10000 hundredths).
+36606 → 0 (below threshold); 36607 → 14·36607 − 512500 = 0 → minimum 10000; 77777 → 1,088,878 − 512,500 = 576,378;
+80000 → 1,120,000 − 512,500 = 607,500; 80001 → 21·80001 − 1,072,500 = 1,680,021 − 1,072,500 = 607,521;
+123457 → 2,592,597 − 1,072,500 = 1,520,097; 150000 → 3,150,000 − 1,072,500 = 2,077,500;
+150001 → 25·150001 − 1,672,500 = 3,750,025 − 1,672,500 = 2,077,525. -/
+-- provenance: statute (CIRPS art. 71.º(4),(7),(8): "0,14 Rm - 5.125", "0,21 Rm - 10.725", "0,25 Rm - 16.725", 36.607$00, 100$00; in force 2026)
+#guard [36606, 36607, 77777, 80000, 80001, 123457, 150000, 150001].map wageWithholding100 ==
+  [0, 10000, 576378, 607500, 607521, 1520097, 2077500, 2077525]
+
+/- O9 pins (2026 path). Single adult, wages 2,345,678, englobamento elected, one child.
+inps = ⌊2,345,678 × 850 / 10000⌋ = 199,382; inc = 2,146,296; base = 2,146,296 − 220,000 = 1,926,296;
+art. 46.º band tax = (960,000×1650 + 840,000×2310 + 126,296×2750)/10000 = 158,400 + 194,040 + 34,731.4 → 387,171 (down);
+art. 54.º a) dependant deduction 5,000 for a child aged 17 (art. 19.º 3 a) "menores"): 382,171; a child aged 18 is not a
+minor: 387,171. -/
+-- provenance: statute (CIRPS arts. 19.º 3 a) "Os filhos, adoptados, enteados, menores não emancipados", 46.º, 54.º a); in force 2026)
+#guard (out { id := "t", year := 2026, adults := [{ wages := 2345678 }], children := [{ age := 17 }], raw := Lean.Json.mkObj [("englobamento", Lean.Json.bool true)] }).incomeTax == 382171
+#guard (out { id := "t", year := 2026, adults := [{ wages := 2345678 }], children := [{ age := 18 }], raw := Lean.Json.mkObj [("englobamento", Lean.Json.bool true)] }).incomeTax == 387171
+
+/- O9 pins (2026 path). Pension 1,234,546 (annual assessment): art. 6.º 2 exempts 960,000, so inc = 274,546;
+base = 274,546 − 220,000 = 54,546; tax = ⌊54,546 × 1650 / 10000⌋ = ⌊90,000,900 / 10000⌋ = 9,000. englobamentoCatAB, same facts: 9,000. -/
+-- provenance: statute (CIRPS art. 6.º 2 "até ao montante anual de 960.000$00", arts. 46.º 1 a), 46.º 2; in force 2026)
+#guard (out { id := "t", year := 2026, adults := [{ pension := 1234546 }] }).incomeTax == 9000
+#guard englobamentoCatAB { id := "t", year := 2026, adults := [{ pension := 1234546 }] } [0] == 9000
+
+/- O9 pins (2026 path). Rental (category C) 1,234,567 at art. 49.º 10 %: ⌊123,456.7⌋ = 123,456. -/
+-- provenance: statute (CIRPS art. 49.º 1 "taxa de retenção na fonte de 10%, (dez porcentos) com caracter liberatório"; in force 2026)
+#guard (out { id := "t", year := 2026, rentalIncome := 1234567 }).incomeTax == 123456
 
 end CvTax

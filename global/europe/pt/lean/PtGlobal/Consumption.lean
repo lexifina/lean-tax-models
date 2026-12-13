@@ -4,6 +4,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import PtGlobal.FamilyIds
 
 /-!
 # PT 2025: Imposto sobre o valor acrescentado (5111); excises not modelled in this pass
@@ -70,7 +71,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   if !smallActive g then [vat.businessCharge g.company vatStatute] else
   if !smallReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
-    (event := "supplies") (bearer := .consumer) (statute := "CIVA53(1),(3),54,58(2),(4); DL35/2025art10:valid domestic exemption,prior15000/current18750 inclusive,no input deduction;fromJuly2025; https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/artigo-53-o-do-civa.aspx")]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := "CIVA53(1),(3),54,58(2),(4); DL35/2025art10:valid domestic exemption,prior15000/current18750 inclusive,no input deduction;fromJuly2025; https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/artigo-53-o-do-civa.aspx")]
 
 def excise : Excise :=
   { rates := [
@@ -86,7 +87,7 @@ theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 Imposto sobre o valor acrescentado", covers := [.vat, .excise],
+  [{ name := "5111 Imposto sobre o valor acrescentado", id := some PtGlobal.FamilyIds.fam5111ImpostoSobreOValorAcrescentado, covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g

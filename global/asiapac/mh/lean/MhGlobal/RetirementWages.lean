@@ -36,14 +36,14 @@ def employer (g : CanonGlobal) (worker : Adult) (index : Nat) : Option Charge :=
       (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
       (statute := "Social Security Act 1990 (49 MIRC Ch. 1) § 130 (d), § 103 (k)")
 
-def employeeLine (model : GlobalModel) (args : List String) (household : Canon) : Json := Id.run do
+def employeeLine (model : GlobalModel) (args : List String) (household : HouseholdLine) : Json := Id.run do
   let corrected := if household.str? "mhSSCap" == some "none" then
     { household with raw := household.raw.setObjVal! TaxKernel.K.«mhSSCap».name (.str "quarter") } else household
   let previous := model.pit args corrected
   let records := TaxKernel.K.«adults».arr household.raw
   if !records.any (fun record => (record.getObjVal? key).isOk || HealthFund.casualPresent record) then return previous
   let result := sumInts (household.adults.zipIdx.map fun (worker, index) =>
-    share ((coveredPay (model.year.toNat?.getD 0) (records[index]?.getD Json.null) worker.wages).toOption.getD 0))
+    share ((coveredPay ((some model.year).getD 0) (records[index]?.getD Json.null) worker.wages).toOption.getD 0))
   if !(previous.getObjVal? TaxKernel.K.«employeeSocial».name).isOk || result == TaxKernel.K.«employeeSocial».int previous then return previous
   let detail := (previous.getObjValD TaxKernel.K.«detail».name).setObjVal! TaxKernel.K.«socialSecurityEmployee».name (toJson result)
   return (previous.setObjVal! TaxKernel.K.«employeeSocial».name (toJson result)).setObjVal! TaxKernel.K.«detail».name detail

@@ -44,7 +44,7 @@ def parseHousehold (j : Json) : Household :=
     adults := (jArr j "adults").toList.map fun a =>
       { age := TaxKernel.K.«age».int a 40, wages := TaxKernel.K.«wages».int a, selfEmployment := TaxKernel.K.«selfEmployment».int a,
         pension := TaxKernel.K.«pension».int a, rentalIncome := TaxKernel.K.«rentalIncome».int a, employmentBusinessClass := jStr a "jpEmploymentBusinessClass",
-        employmentInsuranceStatus := jStr a "jpEmploymentInsuranceStatus" },
+        employmentInsuranceStatus := EmpInsStatus.ofString (jStr a "jpEmploymentInsuranceStatus") },
     married := jBool j "married",
     children := (jArr j "children").toList.map fun c => { age := TaxKernel.K.«age».int c, wages := TaxKernel.K.«wages».int c },
     interest := TaxKernel.K.«interest».int j, dividends := TaxKernel.K.«dividends».int j, capitalGains := TaxKernel.K.«capitalGains».int j,
@@ -55,7 +55,7 @@ def parseHousehold (j : Json) : Household :=
     declaredGains := jStr j "jpGains" "withheld" == "declared",
     singleParentMother := jStr j "jpSingleParentSex" "F" != "M",
     taxSpouseEquivalent := jBool j "jpTaxSpouseEquivalentConfirmed",
-    spouseClaimant := jStr j "jpSpouseClaimant" "best",
+    spouseClaimant := SpouseClaimant.ofString (jStr j "jpSpouseClaimant" "best"),
     residentTaxClaimants := (jArr j "children").toList.map fun child =>
       (child.getObjVal? TaxKernel.K.«jpResidentTaxClaimantIndex».name >>= Lean.Json.getNat?).toOption.filter (· < 2),
     healthPrefecture := jStr j "jpHealthPrefecture",

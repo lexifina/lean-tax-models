@@ -77,8 +77,8 @@ def cigaretteDue2025 (s : Spend) : Int :=
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
     if s.good != .cigarettes then [] else
-    if g.year == 2025 && dateYear? x.date == some 2025
-        && (dayOfYear? 2025 x.date).isSome && decide (x.date >= "2025-04-01") then
+    if g.year == 2025 && dateYear? x.date.text == some 2025
+        && (dayOfYear? 2025 x.date.text).isSome && decide (x.date.text >= "2025-04-01") then
       [charge .excise "Tabaksteuer (Zigaretten)" s.quantity id
         (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
         (statute := "TabStG4(1)1d,(3),(4),(7):from1April2025,83.50EUR/1000+32%retail; minimummax175EUR/1000,98%ofexcise atpreviouscalendaryearWAP. ECofficialJuly2025table reports2024WAP298EUR/1000; derivedminimum175.2828EUR/1000. EarlierWAPandundatedperiods remainunverified.; https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004877&FassungVom=2025-07-01")]
@@ -124,3 +124,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 98
 
 end AtGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/minstg_2025-07-01.txt: "tera a mit einem Gehalt an biogenen Stoffen von mindestens 46 l und einem Schwefelgehalt von höchstens 10 mg/kg, sofern jeweils gleichmäßig verteilt, 482 Euro; b) Litera b ansonsten 515 Euro; 2", quoted; 482 EUR per 1 000 l Benzin with at least 46 l biogenic content and at most 10 mg/kg sulphur): 1,000 litres x 0.482 = 482.000
+#guard (AtGlobal.Consumption.excise.rates[0]!).specific { good := .petrol, amount := 0, quantity := 1000000 } == 482
+-- B4 excise statute tests: end

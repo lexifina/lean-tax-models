@@ -38,3 +38,9 @@ def consumptionNotes26 (g : CanonGlobal) : List String :=
 #guard vat26.name == ZwGlobal.vat.name
 
 end ZwGlobal.Y2026
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zw_zimra_pn_4441.pdf.txt: "in year 2025 (VAT rate 15%) b) Work backwards to obtain the Value of Supply that result in the same Total Output Tax in point (a) if the VAT rate was 15.5%. c) Add the Value of Supply (VAT r", quoted): standard rate 15.5 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 155,000, and a tax-inclusive price of 1,155,000 holds 155,000
+#guard ZwGlobal.Y2026.vatX26.outputTax [{ good := .other, net := 1000000 }] == 155000
+#guard ZwGlobal.Y2026.vatX26.embedded { good := .other, amount := 1155000 } == 155000
+-- B3 statute tests: end

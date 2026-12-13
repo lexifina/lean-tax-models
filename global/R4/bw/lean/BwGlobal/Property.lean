@@ -9,6 +9,13 @@ Transfer duty on acquisitions of immovable property by citizens (5 % of the valu
 namespace BwGlobal
 open TaxKernel TaxKernel.Global
 
+-- Transfer Duty Act Cap. 53:01 s. 2(4)(a) and s. 20(1)(t): rates in basis points, amounts in pula.
+def tdCitBp : Nat := 500
+def tdCitExempt : Nat := 1500000
+def tdNonCitBand : Nat := 2000000
+def tdNonCitLowBp : Nat := 1000
+def tdNonCitHighBp : Nat := 1500
+
 def transferDuty : Family :=
   let citName := "Transfer duty on acquisitions of immovable property by citizens (5 % of the value above P1 500 000)"
   let citStat := "Transfer Duty Act Cap. 53:01 ss. 2(4)(a)(i), 20(1)(t) (as amended by Transfer Duty (Amendment) Act, 2023, Act 5 of 2023, ss. 2(b), 4(a)(i), effective 3 May 2023): citizen 5 % above P1 500 000 exemption"
@@ -28,13 +35,13 @@ def transferDuty : Family :=
             ([.home, .land] : List AssetKind).contains p.kind
           let base := max p.price p.assessed
           if nonCit then
-            charge .transactions ncName base id (fun y => R4.bandDuty [(2000000, 1000)] 1500 true 0 y)
+            charge .transactions ncName base id (fun y => R4.bandDuty [(tdNonCitBand, tdNonCitLowBp)] tdNonCitHighBp true 0 y)
               (event := s!"purchase {i + 1}") (level := .central) (statute := ncStat)
           else if firstHome then
             charge .transactions fhName base (fun _ => 0) (fun _ => 0)
               (event := s!"purchase {i + 1}") (level := .central) (statute := fhStat)
           else
-            charge .transactions citName base id (fun y => R4.bandDuty [(1500000, 0)] 500 true 0 y)
+            charge .transactions citName base id (fun y => R4.bandDuty [(tdCitExempt, 0)] tdCitBp true 0 y)
               (event := s!"purchase {i + 1}") (level := .central) (statute := citStat) }
 
 def transferDutyT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }, { kind := .home, price := 2500000 }] }

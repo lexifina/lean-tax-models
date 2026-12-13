@@ -21,7 +21,7 @@ apply to each separately assessed covered resident. `luEqualQualifyingDividends`
 and dividend qualification for the two-adult dividend-only calculation. For collective assessment,
 `luSoleQualifyingDividendOwner` establishes one recipient; LIR arts. 107(4) and 115 no. 15 retain
 one expense allowance but double the capital-income exemption. Coverage of the owner is stated explicitly. -/
-def amountC (household : Canon) (rate capitalC : Int)
+def amountC (household : HouseholdLine) (rate capitalC : Int)
     (equalSplitCapitalC soleOwnerCapitalC : Option Int) : Option Int :=
   if (household.year != 2025 && household.year != 2026) ||
       (household.rentalIncome == 0 && household.dividends == 0 &&
@@ -59,7 +59,7 @@ def amountC (household : Canon) (rate capitalC : Int)
       else none
     | _ => none
 
-def notes (household : Canon) (amount : Option Int) : List String :=
+def notes (household : HouseholdLine) (amount : Option Int) : List String :=
   if amount.isNone then
     ["property-income dependence contribution (CSS art. 378): coverage or positive net categories not established"]
   else if household.capitalGains != 0 && amount.getD 0 > 0 then

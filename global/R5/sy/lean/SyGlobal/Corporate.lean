@@ -199,4 +199,149 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard (syRegime {}).citTax { profit := 1000000 } == 200000
 #guard partnershipSched.tax {} 30000000 == 3800000
 
+-- O8b pins (2026 key; expected values from the statute and hand arithmetic)
+-- provenance: statute (ITL 24/2003 art. 16(a) as replaced by LD 30/2023 art. 4: 10 % to 10,000,000; 14 % to 30,000,000; 18 % to 100,000,000; 22 % to 500,000,000; 25 % above. 612,345,678: 1,000,000 + 2,800,000 + 12,600,000 + 88,000,000 + 112,345,678 x 25 % = 28,086,419.5 -> 132,486,419.5, whole SYP down)
+#guard partnershipSched.tax {} 612345678 == 132486419
+-- provenance: statute (ITL 24/2003 art. 16(b) as replaced by LD 30/2023: 35 % oil and gas investment companies: 1,234,567 x 35 % = 432,098.45 -> 432,098)
+#guard (syRegime { profit := 1234567, flags := ["oilGas"] }).citTax { profit := 1234567, flags := ["oilGas"] } == 432098
+-- provenance: statute (ITL 24/2003 art. 16(b) as replaced by LD 30/2023: 25 % banks, insurance, financial brokerage: 1,234,567 x 25 % = 308,641.75 -> 308,641)
+#guard (syRegime { profit := 1234567, flags := ["financial"] }).citTax { profit := 1234567, flags := ["financial"] } == 308641
+-- provenance: statute (ITL 24/2003 art. 16(b) as replaced by LD 30/2023: 15 % joint-stock companies with more than 40 % of shares publicly subscribed: 1,234,567 x 15 % = 185,185.05 -> 185,185)
+#guard (syRegime { profit := 1234567, flags := ["publicOver40"] }).citTax { profit := 1234567, flags := ["publicOver40"] } == 185185
+-- provenance: statute (ITL 24/2003 art. 16(b) as replaced by LD 30/2023: 20 % other joint-stock and limited liability companies: 1,234,567 x 20 % = 246,913.4 -> 246,913)
+#guard (syRegime { profit := 1234567 }).citTax { profit := 1234567 } == 246913
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 20 % (24 insured workers, below 25: no point))
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":24,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [246913]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 19 % (25 workers: 1 point): 1,234,567 x 19 % = 234,567.73 -> 234,567)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":25,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [234567]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 19 % (74 workers: 1 point))
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":74,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [234567]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 18 % (75 workers: 2 points): 1,234,567 x 18 % = 222,222.06 -> 222,222)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":75,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [222222]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 18 % (149 workers: 2 points))
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":149,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [222222]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b): the 20 % rate of ITL art. 16(b) (LD 30/2023) is reduced by 1, 2 or 3 points for industrial private companies employing 25, 75 or 150 insured workers; 17 % (150 workers: 3 points): 1,234,567 x 17 % = 209,876.39 -> 209,876)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateLLC\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [209876]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(d): a joint-stock company offering at least 50 % of its shares to the public is outside the reduction; 150 workers, offer 50.00 %: ordinary 20 % = 246,913, no open note)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":5000}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [246913] && !(corporateUnsupported g).any (fun n => n.startsWith "SY industrial workforce: the employee reduction is not established")
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 5(b),(d) with ITL art. 16(b): private joint-stock company, offer 40.00 % (not above 40 %, so 20 % class), 150 workers: 17 % = 209,876)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":4000}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [209876]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (ITL art. 16(b) 15 % class begins above 40 %; art. 5(d) exclusion begins at 50 %: an offer of 40.01 % or 49.99 % leaves the reduction undetermined without the 15 % flag -> open note, ordinary 20 %)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":4001}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [246913] && (corporateUnsupported g).any (fun n => n.startsWith "SY industrial workforce: the employee reduction is not established")
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":4999}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporateUnsupported g).any (fun n => n.startsWith "SY industrial workforce: the employee reduction is not established")
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: property (a public-offer share above 100.00 % is not a valid input: open note)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":10001}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporateUnsupported g).any (fun n => n.startsWith "SY industrial workforce: the employee reduction is not established")
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"manufacturing\",\"syIndustrialWorkforce\":{\"insuredEmployees\":150,\"capitalForm\":\"privateJointStock\",\"publicOfferBp\":10000}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => !(corporateUnsupported g).any (fun n => n.startsWith "SY industrial workforce: the employee reduction is not established")
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; art. 16(b) 14 % for a new private joint-stock bank after its first five years: started 2021-02-20, period from 2026-02-20 = start + 5 years: 1,234,567 x 14 % = 172,839.38 -> 172,839)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2021-02-20\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"privateJointStock\",\"periodFrom\":\"2026-02-20\",\"periodThrough\":\"2026-12-31\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [172839]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; art. 16(c) 10 % for a public joint-stock bank: 1,234,567 x 10 % = 123,456.7 -> 123,456)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2021-02-20\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"publicJointStock\",\"periodFrom\":\"2026-02-20\",\"periodThrough\":\"2026-12-31\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [123456]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; the law applies to banks formed from its entry into force, 20 Feb 2021: start 2021-02-19 is outside -> no charge)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2021-02-19\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"privateJointStock\",\"periodFrom\":\"2026-02-20\",\"periodThrough\":\"2026-12-31\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == []
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; period from 2026-02-19 is one day before start + 5 years -> not the 14 % case, no exemption flag -> no charge)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2021-02-20\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"privateJointStock\",\"periodFrom\":\"2026-02-19\",\"periodThrough\":\"2026-12-31\"}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == []
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; art. 16(a) exemption of operating profit in the first five years: started 2022-01-01, calendar 2026 ends before 2027-01-01 -> 0 % charge; a 12-month period from 1 January is the default)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2022-01-01\",\"accountingPeriodMonths\":12,\"businessYearStart\":\"2026-01-01\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"privateJointStock\",\"operatingProfitOnly\":true}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [0]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: independent (Law 8/2021 (microfinance banks) text not held (mirror and raw GitHub 404): model rule pinned as read, see progress no_text; started 2021-03-01, period through 2026-12-31 is after start year + 5 (2026-01-01) -> exemption ended; period from 2026-03-01 = start + 5 years -> 14 %)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1234567,\"sector\":\"bank\",\"businessStartedOn\":\"2021-03-01\",\"syMicrofinanceBank\":{\"origin\":\"new\",\"form\":\"privateJointStock\",\"periodFrom\":\"2026-03-01\",\"periodThrough\":\"2026-12-31\",\"operatingProfitOnly\":true}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (corporate.run [] g []).map (·.due) == [172839]
+    | .error _ => false)
+  | .error _ => false)
+
+-- provenance: statute (LD 51/2006 art. 6(b) as amended by LD 30/2023 art. 5: 2 % of the gross turnover of a classified tourist establishment: 1,234,567 x 2 % = 24,691.34 -> 24,691)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"schema\":\"global/2.0\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":0,\"syTourismActivity\":{\"taxableReceipts\":1234567,\"profitIncluded\":0}}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => ((corporate.run [] g []).map (·.due)).head? == some 24691
+    | .error _ => false)
+  | .error _ => false)
+
+
 end SyGlobal

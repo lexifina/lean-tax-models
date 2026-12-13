@@ -1,4 +1,5 @@
 import SiGlobal.Pit
+import SiGlobal.FamilyIds
 
 /-!
 # SI 2025: Capital family not reached (grade C)
@@ -27,14 +28,17 @@ def p6cgReRate (m : Nat) : Int := if m < 60 then 2500 else if m < 120 then 2000 
 def p6cgReTaxD (ds : List Disposal) : Int :=
   let t := isum ((ds.filter p6cgReSel).map fun d => p6cgReRate d.heldMonths * d.gain)
   if t > 0 then divR .down t BP else 0
+/-- L057 (reviewer D11): the typed identity of the securities-gains charge (ShareAccounts and the 2026 relabel select it by this id). -/
+def secGainsId : ChargeId := ⟨"si.securitiesGains"⟩
+
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   -- ZDoh-2 4. člen: "Zavezanec in zavezanka za dohodnino je fizična oseba" (companies are subject to DDPO, not dohodnina)
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Dohodnina od dobička iz kapitala (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTaxD g.disposals) (event := "disposals 2025") (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)"),  charge .pit "Dohodnina od dobička iz kapitala (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTaxD g.disposals) (event := "disposals 2025") (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)")]
+  [(charge .pit "Dohodnina od dobička iz kapitala (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTaxD g.disposals) (event := "disposals 2025") (onDisposal := true) (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)")).withId secGainsId,  charge .pit "Dohodnina od dobička iz kapitala (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTaxD g.disposals) (event := "disposals 2025") (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 Dohodnina od dobička iz kapitala", covers := [],
+  [{ name := "1100 Dohodnina od dobička iz kapitala", id := some SiGlobal.FamilyIds.fam1100DohodninaOdDobickaIzKapitala, covers := [],
      run := fun args g prev =>
        p6cgCharges g }]
 

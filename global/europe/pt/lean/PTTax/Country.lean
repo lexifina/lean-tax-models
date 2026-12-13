@@ -10,7 +10,7 @@ import TaxKernel.KeyRead
 namespace PTTax
 open TaxKernel Lean
 
-def toPersons (c : Canon) : List Person :=
+def toPersons (c : HouseholdLine) : List Person :=
   let n := c.adults.length
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
@@ -51,13 +51,13 @@ def bestOf (l : List HouseCalc) : HouseCalc :=
   if known.isEmpty then l.headD default else
     known.foldl (fun b h => if h.irs < b.irs then h else b) (known.headD default)
 
-def units (c : Canon) (args : List String) : List String :=
+def units (c : HouseholdLine) (args : List String) : List String :=
   let forced := (c.str? "pt_unit").orElse fun _ =>
     if args.contains "--joint" then some "joint" else if args.contains "--separate" then some "separate" else none
   if c.isCouple && c.married then (match forced with | some u => [u] | none => ["joint", "separate"])
   else if c.isCouple then ["unmarried"] else ["single"]
 
-def englobFrom (args : List String) (c : Canon) : List Englob :=
+def englobFrom (args : List String) (c : HouseholdLine) : List Englob :=
   if args.contains "--no-englobamento" then [{}] else
     let capital := TaxKernel.K.«pt_englobCapital».bool c.raw  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
     let gains := TaxKernel.K.«pt_englobGains».bool c.raw  -- CIRS art. 72.º n.º 13: “podem ser englobados por opção”.
@@ -66,7 +66,7 @@ def englobFrom (args : List String) (c : Canon) : List Englob :=
     englobOptions.filter fun election => election.capital == capital &&
       (!explicitElections || (election.gains == gains && election.rent == rent))
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68
   -- table before Lei 55-A/2025 (the only mid-year change to a 2025 tax or contribution parameter in this model)
   let y := if args.contains "--start-of-year" && c.year = 2025 then y2025start else ypFor c.year

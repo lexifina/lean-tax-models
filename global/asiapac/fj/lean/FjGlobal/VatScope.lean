@@ -30,7 +30,7 @@ Rates and dated allocation are retained. Act 10 of 2025 section 5 changes sectio
 def domesticVat : DatedVat :=
   { FjGlobal.Consumption.fjVat with
     periods := FjGlobal.Consumption.fjVat.periods.map fun p =>
-      { p with statute := if p.start == "" then
+      { p with statute := if p.start == none then
           "VAT Act 1991 s. 15 (1) (15 %) to 31 July 2025"
         else
           "VAT Act 1991 s. 15 (1) as amended by Act No. 10 of 2025 s. 5 (12.5 % from 1 August 2025)" } }

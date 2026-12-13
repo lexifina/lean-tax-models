@@ -4,6 +4,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UsGlobal.Sub
 
 /-!
 # United States 2025 (California, City of Los Angeles): sales tax (5112), federal and California excises (5121)
@@ -951,19 +952,19 @@ def federalWine : List ExciseRule :=
 The optional shared `exciseGood` classification is projected to these neutral schedule names by
 `ExciseConcepts`; the same rules can also be used directly with `good = other` and `sub`. -/
 def federalTobaccoClasses : List ExciseRule :=
-  [{ good := .other, sub := "pipeTobacco", name := "Federal excise (pipe tobacco)",
+  [{ good := .other, sub := UsGlobal.UsSub.«pipeTobacco».text, name := "Federal excise (pipe tobacco)",
      perKgNum := 283110000, perKgDen := 45359237,
      statute := "26 U.S.C. § 5701(f): $2.8311 per pound" },
-   { good := .other, sub := "rollYourOwnTobacco", name := "Federal excise (roll-your-own tobacco)",
+   { good := .other, sub := UsGlobal.UsSub.«rollYourOwnTobacco».text, name := "Federal excise (roll-your-own tobacco)",
      perKgNum := 2478000000, perKgDen := 45359237,
      statute := "26 U.S.C. § 5701(g): $24.78 per pound" },
-   { good := .other, sub := "smallCigar", name := "Federal excise (small cigars)",
+   { good := .other, sub := UsGlobal.UsSub.«smallCigar».text, name := "Federal excise (small cigars)",
      perUnitNum := 5033, perUnitDen := 100000,
      statute := "26 U.S.C. § 5701(a)(1): cigars not over 3 pounds per thousand, $50.33 per thousand" },
-   { good := .other, sub := "largeCigar", name := "Federal excise (large cigars, ad valorem)",
+   { good := .other, sub := UsGlobal.UsSub.«largeCigar».text, name := "Federal excise (large cigars, ad valorem)",
      adValoremBp := 5275, maxUnitPrice := 4026, priceDen := 5275,
      statute := "26 U.S.C. § 5701(a)(2): cigars over 3 pounds per thousand, 52.75% of sale price, capped at $0.4026 per cigar" },
-   { good := .other, sub := "largeCigar", name := "Federal excise (large cigars, statutory cap)",
+   { good := .other, sub := UsGlobal.UsSub.«largeCigar».text, name := "Federal excise (large cigars, statutory cap)",
      perUnitNum := 4026, perUnitDen := 10000, minUnitPrice := 4026, priceDen := 5275,
      statute := "26 U.S.C. § 5701(a)(2): cigars over 3 pounds per thousand, 52.75% of sale price, capped at $0.4026 per cigar" }]
 
@@ -977,14 +978,14 @@ def nonAviationGasolineSpends (g : CanonGlobal) : List Spend :=
   let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (s, j) =>
-      !(s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline")).map (·.1)
+      !(s.good == .petrol && UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j) == .«aviationGasoline»)).map (·.1)
   else []
 
 def federalAviationSpends (g : CanonGlobal) : List Spend :=
   let js := (TaxKernel.K.«consumption».arr g.raw).toList
   if js.length == g.consumption.length then
     ((g.consumption.zip js).filter fun (s, j) =>
-      s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline").map (·.1)
+      s.good == .petrol && UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j) == .«aviationGasoline»).map (·.1)
   else []
 
 /-- CDTFA's separately published aviation rate for one fiscal period. -/
@@ -1012,7 +1013,7 @@ def californiaFuelSpends (g : CanonGlobal) : List Spend :=
       TaxKernel.K.«fuelTaxState».str j == "CA" &&
       (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (TaxKernel.K.«fuelTaxEvent».str j) &&
       (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d) &&
-      !(s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline")).map (·.1)
+      !(s.good == .petrol && UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j) == .«aviationGasoline»)).map (·.1)
   else []
 
 def californiaAviationFuelSpends (g : CanonGlobal) : List Spend :=
@@ -1020,7 +1021,7 @@ def californiaAviationFuelSpends (g : CanonGlobal) : List Spend :=
   let d := TaxKernel.K.«date».str g.raw
   if js.length == g.consumption.length && (dateKey? d).isSome then
     ((g.consumption.zip js).filter fun (s, j) =>
-      s.good == .petrol && TaxKernel.K.«sub».str j == "aviationGasoline" &&
+      s.good == .petrol && UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j) == .«aviationGasoline» &&
       TaxKernel.K.«fuelTaxState».str j == "CA" &&
       (["terminalRackRemoval", "refineryRackRemoval", "nonBulkStateEntry"] : List String).contains (TaxKernel.K.«fuelTaxEvent».str j) &&
       (TaxKernel.K.«date».str j == "" || TaxKernel.K.«date».str j == d)).map (·.1)
@@ -1127,7 +1128,7 @@ def alaskaAlcoholSpends (g : CanonGlobal) (high : Bool) : List Spend :=
       0 < TaxKernel.K.«abvBp».int j && TaxKernel.K.«abvBp».int j <= 10000 &&
       -- AS43.60.010(a)(3)-(4): "21 percent ... or less" / "more than 21 percent".
       ((TaxKernel.K.«abvBp».int j > 2100) == high) &&
-      !(["cider", "beer", "maltBeverage"] : List String).contains (TaxKernel.K.«sub».str j) &&
+      !([.«cider», .«beer», .«maltBeverage»] : List UsGlobal.UsSub).contains (UsGlobal.UsSub.ofText (TaxKernel.K.«sub».str j)) &&
       TaxKernel.K.«exemption».str j == "" &&
       (j.getObjValD TaxKernel.K.«firstTaxableSale».name).compress != "false" &&
       -- AS43.60.020(a)(1),(b): complete preceding-month class volume must be explicit.
@@ -1182,13 +1183,13 @@ def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
-    (versions [("2025-01-01", exciseWith (caFuel2024_25 ++ californiaOther) caAviation2024_25),
-               ("2025-07-01", exciseWith (caFuel2025_26 ++ californiaOther) caAviation2025_26)])
+    (versions [((TaxKernel.Global.CalDay.ymd 2025 1 1), exciseWith (caFuel2024_25 ++ californiaOther) caAviation2024_25),
+               ((TaxKernel.Global.CalDay.ymd 2025 7 1), exciseWith (caFuel2025_26 ++ californiaOther) caAviation2025_26)])
 
 /-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`; gap pass 2026-11-21) -/
 
 def tariff : TariffRule :=
-  { name := "customs duty", country := "US", vatOf := some vat,
+  { name := "customs duty", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.US), vatOf := some vat,
     lines := [{ hs := "0207.14", perKgNum := 176, perKgDen := 1000, statute := "0207.14.00 17.6 cents/kg" },
       { hs := "1006.30.10", adValoremBp := 1120, statute := "1006.30.10 11.2 %" },
       { hs := "1006.30.90", perKgNum := 14, perKgDen := 1000, statute := "1006.30.90 1.4 cents/kg" },
@@ -1209,8 +1210,8 @@ def tariff : TariffRule :=
       { hs := "8703.23", adValoremBp := 250, statute := "8703.23.01 2.5 %" },
       { hs := "8703.80", adValoremBp := 250, statute := "8703.80.00 2.5 %" }],
     otherBp := -1,
-    preferences := [{ name := "USMCA, CAFTA-DR and the bilateral FTAs (special program indicators S, P, AU, BH, CL, CO, IL, KR, MA, OM, PA, PE, SG)", partners := ["CA", "MX", "AU", "BH", "CL", "CO", "IL", "KR", "MA", "OM", "PA", "PE", "SG", "CR", "DO", "GT", "HN", "NI", "SV"], statute := "HTSUS column 1 Special: Free" },
-      { name := "US-Jordan FTA (JO)", partners := ["JO"], hsExcept := ["2204.21", "2402.20"], statute := "HTSUS column 1 Special: Free (JO)" }],
+    preferences := [{ name := "USMCA, CAFTA-DR and the bilateral FTAs (special program indicators S, P, AU, BH, CL, CO, IL, KR, MA, OM, PA, PE, SG)", partners := [TaxKernel.Global.Iso3166.CA, TaxKernel.Global.Iso3166.MX, TaxKernel.Global.Iso3166.AU, TaxKernel.Global.Iso3166.BH, TaxKernel.Global.Iso3166.CL, TaxKernel.Global.Iso3166.CO, TaxKernel.Global.Iso3166.IL, TaxKernel.Global.Iso3166.KR, TaxKernel.Global.Iso3166.MA, TaxKernel.Global.Iso3166.OM, TaxKernel.Global.Iso3166.PA, TaxKernel.Global.Iso3166.PE, TaxKernel.Global.Iso3166.SG, TaxKernel.Global.Iso3166.CR, TaxKernel.Global.Iso3166.DO, TaxKernel.Global.Iso3166.GT, TaxKernel.Global.Iso3166.HN, TaxKernel.Global.Iso3166.NI, TaxKernel.Global.Iso3166.SV], statute := "HTSUS column 1 Special: Free" },
+      { name := "US-Jordan FTA (JO)", partners := [TaxKernel.Global.Iso3166.JO], hsExcept := ["2204.21", "2402.20"], statute := "HTSUS column 1 Special: Free (JO)" }],
     mfnIfOriginUnknown := true,
     statute := "Harmonized Tariff Schedule of the United States (19 U.S.C. 1202), 2025 Basic Edition to Revision 32, column 1 General and Special" }
 
@@ -1219,12 +1220,12 @@ def customsF : Family := customsFamily [tariff] "5123 customs import duties (HTS
 /-- Imported lines whose duty this model cannot settle (grade C lines; the MFN or preferential duty is still shown). -/
 def customsFlags (g : CanonGlobal) : List String :=
   (consumptionC g).zipIdx.flatMap fun ((s, x, c), i) =>
-    let hs := (hsNormalize c.hsRaw).getD ""
-    if !(x.imported || c.origin != "") || tariff.isDomestic c || !tariff.takesGood s.good then [] else
-    let o := if c.origin == "" then "not given" else c.origin
+    let hs := (c.hsRaw.code?).getD ""
+    if !(x.imported || c.origin != TaxKernel.Global.OriginIn.absent) || tariff.isDomestic c || !tariff.takesGood s.good then [] else
+    let o := if c.origin == TaxKernel.Global.OriginIn.absent then "not given" else c.origin.text
     let pre := s!"5120 customs duty: line {i + 1} ({s.good.name}), origin {o}, hs {hs}: "
     (if true then [pre ++ "2025 additional duties under HTSUS Chapter 99 (IEEPA: EO 14195 China from 4 Feb 2025, EO 14193/14194 Canada and Mexico from 4 Mar 2025, EO 14257 reciprocal tariffs from 5 Apr 2025; s. 232 automobiles from 3 Apr 2025) depend on the entry date, the origin and the good, and are not computed (grade C)"] else []) ++
-    (if ["AG", "AW", "BS", "BB", "BZ", "VG", "CW", "DM", "GD", "GY", "HT", "JM", "MS", "KN", "LC", "VC", "TT"].contains c.origin then [pre ++ "a CBERA beneficiary (special indicator E/R) may enter some goods Free; not modelled, MFN booked (grade C)"] else [])
+    (if (c.origin.isOneOf [TaxKernel.Global.Iso3166.AG, TaxKernel.Global.Iso3166.AW, TaxKernel.Global.Iso3166.BS, TaxKernel.Global.Iso3166.BB, TaxKernel.Global.Iso3166.BZ, TaxKernel.Global.Iso3166.VG, TaxKernel.Global.Iso3166.CW, TaxKernel.Global.Iso3166.DM, TaxKernel.Global.Iso3166.GD, TaxKernel.Global.Iso3166.GY, TaxKernel.Global.Iso3166.HT, TaxKernel.Global.Iso3166.JM, TaxKernel.Global.Iso3166.MS, TaxKernel.Global.Iso3166.KN, TaxKernel.Global.Iso3166.LC, TaxKernel.Global.Iso3166.VC, TaxKernel.Global.Iso3166.TT]) then [pre ++ "a CBERA beneficiary (special indicator E/R) may enter some goods Free; not modelled, MFN booked (grade C)"] else [])
 
 def customsUnknown (g : CanonGlobal) : List String := tariff.unknown g ++ customsFlags g
 

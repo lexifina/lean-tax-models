@@ -28,7 +28,7 @@ def contribC (w : Int) : Int :=
 
 def toEur (c : Int) : Int := divR .halfUp c 100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let wageT := sumInts (ws.map wageTaxC)
   -- 2 Dec 2026 (X-9d307d08, X-c3fe9194; key adults[].meSelfEmploymentClass): Zakon o porezu na dohodak
@@ -72,3 +72,25 @@ def country : Country :=
     year := "2025", compute := out }
 
 end MeTax
+
+-- B6 statute tests: begin (euros, 2026 households without pay; expected values by arithmetic from the anchored rate (MeTax/Anchors.lean) and the quoted Zakon o porezu na dohodak fizičkih lica articles; not the model's output)
+/- Član 10 stav 1 tačka 3: 15 % on the other incomes (capital, capital gains, property). Interest 10 000: 1 500; dividends
+   10 000 + gains 10 000: 3 000; rent 10 000 with the 30 % normed costs: 15 % x 7 000 = 1 050. -/
+-- provenance: statute (član 10 stav 1 tačka 3 15 %, via anchor anchor_MeTax_otherRate)
+#guard (MeTax.out { id := "m", year := 2026, interest := 10000 }).incomeTax == 1500
+#guard (MeTax.out { id := "m", year := 2026, dividends := 10000, capitalGains := 10000 }).incomeTax == 3000
+#guard (MeTax.out { id := "m", year := 2026, rentalIncome := 10000 }).incomeTax == 1050
+-- B6 statute tests: end
+
+-- O3C literal pins: begin
+/- Wages 12 345 EUR in 2026: 12 equal months of 1 028,75 EUR (102 875 c).
+   Employee contributions (Zakon o doprinosima čl. 15 as amended by Sl. list CG 94/2024 čl. 1: pension "na teret
+   osiguranika 10,0%"; unemployment 0,5 %): pension 102 875 x 10 % = 10 287,5 -> 10 288 c, x 12 = 123 456 c;
+   unemployment 102 875 x 0,5 % = 514,375 -> 514 c, x 12 = 6 168 c; total 129 624 c -> 1 296 EUR.
+   Wage tax (čl. 10 st. 1 tač. 1): 9 % x 300 = 27,00 + 15 % x 28,75 = 4,3125 -> 31,31 EUR/month, x 12 = 375,72 -> 376 EUR.
+   Surtax 13 % (Žabljak): 37 572 c x 13 % = 4 884,36 -> 4 884 c -> 49 EUR. -/
+-- provenance: statute (Sl. list CG 94/2024 čl. 1 10,0 %; Zakon o porezu na dohodak čl. 10 st. 1 tač. 1 (160/2025); arithmetic above)
+#guard (MeTax.out { id := "m", year := 2026, adults := [{ wages := 12345 }] }).employeeSocial == 1296
+#guard (MeTax.out { id := "m", year := 2026, adults := [{ wages := 12345 }] }).incomeTax == 376
+#guard (MeTax.out { id := "m", year := 2026, adults := [{ wages := 12345 }] }).localIncomeTax == 49
+-- O3C literal pins: end

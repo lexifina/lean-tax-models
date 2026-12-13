@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Global2.Benefits
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KrGlobal.FamilyIds
 
 /-!
 # Korea: optional statutory inputs (absent by default)
@@ -142,7 +143,7 @@ def cgtCharges (g : CanonGlobal) : List Charge :=
     if isHomeCgtDisposal d j then
       (homeCgtSurcharge g j d).map fun bp =>
         flatCharge .pit s!"양도소득세·지방소득세 (disposal {i + 1}, home)" (homeCgt j d bp) (base := d.proceeds - d.cost - d.costs)
-          (event := s!"disposal {i + 1}")
+          (event := s!"disposal {i + 1}") (onDisposal := true)
           (statute := s!"소득세법 89조 1항 3호, 95조 2항, 103조, 104조, 55조; 시행령 154조, 155조 20항, 160조, 167조의3/10; 지방세법 103조의3 (10 %); {g.year} surcharge {bp}bp")
     else none
 
@@ -175,7 +176,7 @@ def jbCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
   let corp := (TaxKernel.K.«buyerCompany».bool g.raw || g.entity == .company) && !pre
   let base := if corp then total * 60 / 100 else pos (total - (if n ≤ 1 then 1200000000 else 900000000)) * 60 / 100
   let gross := if corp then base * (if n ≥ 3 then 500 else 270) / 10000 else jbRate base (n ≥ 3)
-  let jae := (prior.filter (fun c => c.tax.startsWith "재산세 (주택")).foldl (fun s c => s + c.due) 0
+  let jae := (prior.filter (fun c => c.isId KrGlobal.ChargeIds.HousingPropertyTax)).foldl (fun s c => s + c.due) 0
   let credit := if total == 0 then 0 else min gross (jae * base / max 1 (total * 60 / 100))
   let due := pos (gross - credit)
   if total == 0 then [] else
@@ -229,7 +230,7 @@ def acqSur (g : CanonGlobal) : List Charge :=
     let small := pp.kind == .home && area ≤ 85
     let t0 := KrGlobal.Property.acqTaxWith pp up
     let relief := (j.getObjVal? TaxKernel.K.«krFirstHomeReliefApplied».name >>= Json.getBool?).toOption.getD true
-    let t1 := if !keyed && relief then KrGlobal.Property.firstHomeRelief pp t0 g.year else t0
+    let t1 := if !keyed && relief then KrGlobal.Property.firstHomeRelief pp t0 g.year j else t0
     let cut := fun (x : Int) => if t0 > 0 && t1 < t0 then x * t1 / t0 else x
     if !realty then [] else
     (if cut edu > 0 then
@@ -329,8 +330,8 @@ def family : Family :=
     run := fun _ g prior => cgtCharges g ++ jbCharges g prior ++ deemedCharges g ++ coopCharges g }
 
 def wrap (f : Family) : Family :=
-  if f.name == "4300 상속세·증여세" then wrapTransfers f
-  else if f.name == "4400 취득세" then wrapAcq f else f
+  if f.id == some KrGlobal.FamilyIds.fam4300 then wrapTransfers f
+  else if f.id == some KrGlobal.FamilyIds.fam4400 then wrapAcq f else f
 
 
 /-! ## 기초연금

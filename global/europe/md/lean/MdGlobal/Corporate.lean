@@ -1,5 +1,6 @@
 import MdGlobal.Pit
 import TaxKernel.WellFormed
+import MdGlobal.FamilyIds
 
 /-!
 # MD 2025: Impozitul pe venit (persoane juridice) (1200) and withholding on payments abroad
@@ -47,7 +48,7 @@ theorem p9wht2_valid : TaxKernel.Global.Wht.wf p9wht2 = true := by decide
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1200 Impozitul pe venit (persoane juridice)", covers := [.cit],
+  [{ name := "1200 Impozitul pe venit (persoane juridice)", id := some MdGlobal.FamilyIds.fam1200ImpozitulPeVenitPersoaneJuridice, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
    { name := "1200 withholding on payments abroad (pass 6)", covers := [.cit],

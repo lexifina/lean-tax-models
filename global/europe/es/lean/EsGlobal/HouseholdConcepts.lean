@@ -75,33 +75,42 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | wagesCents
   | pensionPayroll
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- The child's investment income as one amount, split by `childLine` into dividends (the child's own dividends, up to
+the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`). -/
+def interestDividendsSplitKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "split target: dividends then interest", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -119,7 +128,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -288,7 +297,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let adult := if r.who == .child && adultFields.contains field then 0 else ai
-    let skipEmpSsc := r.key == "esFullYearFullTime" && (ESTax.cashPayShortfallCents? st.g.year person).getD 0 > 0
+    let skipEmpSsc := r.key.name == TaxKernel.K.«esFullYearFullTime».name && (ESTax.cashPayShortfallCents? st.g.year person).getD 0 > 0
     rewriteIncome m args r x st hd (fun basis => withHh basis (addTo (hhJ basis) adult field x)) skipEmpSsc
   | .pensionPayroll =>
     rewriteIncome m args r x st .ssc fun basis => withHh basis (mapIdx (hhJ basis) "adults" ai fun adult =>
@@ -449,7 +458,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -499,7 +508,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -523,7 +532,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end EsGlobal.HouseholdConcepts
 
@@ -624,71 +633,71 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Rendimientos del capital del hijo (tributación individual)",
     statute := "LIRPF art. 8 (contribuyentes: personas físicas), art. 11.3 (los rendimientos del capital se atribuyen al titular de los elementos patrimoniales), art. 25; art. 82 (tributación conjunta opcional, no aplicada)",
-    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (true) then kidAll c else 0, acts := [.own interestDividendsSplitKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "esFullYearFullTime", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
+  { key := TaxKernel.K.«esFullYearFullTime», who := .adult, name := "Base de cotización: remuneración en dinero devengada",
     statute := "LGSS art. 147.1, ET art. 26.1, RD 87/2025 y RD 126/2026 arts. 1 y 3.1: remuneración dineraria debida más retribución en especie",
     taxable := fun adult household => (cashPayShortfall? (TaxKernel.K.«year».nat household) adult).getD 0,
-    acts := [.add "wages" .ssc] },
-  { key := "investmentLoanInterest", who := .household, name := "Intereses de préstamos para invertir",
+    acts := [.add TaxKernel.K.«wages» .ssc] },
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Intereses de préstamos para invertir",
     statute := "LIRPF art. 26.1 a) (de los rendimientos del capital mobiliario solo son deducibles los gastos de administración y depósito)",
     taxable := fun h _ => TaxKernel.K.«investmentLoanInterest».int h, acts := [] },
-  { key := "terminationPayment", who := .adult, name := "IRPF: indemnización por despido por encima de la exenta",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "IRPF: indemnización por despido por encima de la exenta",
     statute := "LIRPF art. 7 e); ET art. 56.1; RIRPF art. 1: indemnización obligatoria por despido improcedente y desvinculación efectiva; límite exento de 180.000 euros",
     taxable := fun adult _ => (ordinaryDismissalPitExcess? adult).getD (pos (TaxKernel.K.«terminationPayment».int adult)),
-    acts := [.add "wages" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
     statute := "LGSS art. 147.2 c) (exenta de cotización hasta la cuantía obligatoria del Estatuto de los Trabajadores)",
     taxable := fun adult household => (dismissalSscExcess? (TaxKernel.K.«year».nat household) adult).getD 0,
-    acts := [.add "wages" .ssc] },
-  { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
+    acts := [.add TaxKernel.K.«wages» .ssc] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",
     taxable := fun a h => if ESTax.employerPlanCents ((h.getObjValAs? Nat "year").toOption.getD 2025) a > 0 then 0 else match a.getObjValAs? Bool "taxResident" with
       | .ok false => 0 -- TRLIRNR art. 24.1: the IRNR employment line uses gross income without resident reductions.
       | _ => let x := TaxKernel.K.«employerPensionContribution».int a;
-        pos (x - min 10000 (bp (TaxKernel.K.«wages».int a + x) 3000)), acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Cotización sobre contribuciones empresariales a planes de pensiones",
+        pos (x - min 10000 (bp (TaxKernel.K.«wages».int a + x) 3000)), acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Cotización sobre contribuciones empresariales a planes de pensiones",
     statute := "LGSS art. 147.1 (las contribuciones a planes de pensiones forman parte de la base de cotización)",
     taxable := fun a _ => if ESTax.centsField a "employerPensionContribution" > 0 then max 1 (TaxKernel.K.«employerPensionContribution».int a) else 0,
     acts := [.pensionPayroll] },
-  { key := "companyCarListPrice", who := .adult, name := "Retribución en especie: uso de vehículo",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Retribución en especie: uso de vehículo",
     statute := "LIRPF art. 43.1.1º b) (20 % anual del coste de adquisición); RIRPF art. 48 bis (reducción 30 % para vehículos eléctricos); LGSS art. 147",
     taxable := fun adult _ => ESTax.bpOf (if TaxKernel.K.«carFuelType».str adult == "electric" then 1400 else 2000)
       (ESTax.centsField adult "companyCarListPrice"), -- LIRPF art. 43.1.1.º(b): «el 20 por ciento anual del coste».
     acts := [.wagesCents] },
-  { key := "employeeShareBenefit", who := .adult, name := "IRPF: entrega de acciones a trabajadores",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "IRPF: entrega de acciones a trabajadores",
     statute := "LIRPF art. 42.3 f) (exenta hasta 12.000 EUR anuales en oferta en iguales condiciones a toda la plantilla; 50.000 EUR en empresas emergentes), art. 17",
     taxable := fun a _ => let x := TaxKernel.K.«employeeShareBenefit».int a; if TaxKernel.K.«employeeShareScheme».bool a then pos (x - 12000) else x,
-    acts := [.add "wages" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "Cotización sobre entrega de acciones a trabajadores",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Cotización sobre entrega de acciones a trabajadores",
     statute := "LGSS art. 147.1 (las remuneraciones en especie forman parte de la base de cotización)",
     taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a,
-    acts := [.add "wages" .ssc] },
-  { key := "childInvestmentIncome", who := .child, name := "Rendimientos del hijo menor (tributación individual)",
+    acts := [.add TaxKernel.K.«wages» .ssc] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Rendimientos del hijo menor (tributación individual)",
     statute := "LIRPF art. 8 (contribuyentes: personas físicas), art. 11.3; art. 82 (tributación conjunta opcional, no aplicada)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "Rendimientos del trabajo del hijo",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Rendimientos del trabajo del hijo",
     statute := "LIRPF art. 8, art. 17",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Retribuciones al hijo deducibles en la actividad económica",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Retribuciones al hijo deducibles en la actividad económica",
     statute := "LIRPF art. 30.2.4ª (retribuciones a hijos menores que trabajen habitualmente en la actividad, con contrato y afiliación, por el importe de mercado)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub "selfEmployment" .income] } ]
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0, acts := [.sub TaxKernel.K.«selfEmployment» .income] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Valor de transmisión no inferior al de mercado",
+  { key := TaxKernel.K.«buyerConnected», name := "Valor de transmisión no inferior al de mercado",
     statute := "LIRPF art. 35.2 (prevalece el valor normal de mercado si es superior al satisfecho), art. 41 (operaciones vinculadas)",
     rw := connectedRw 10000 false },
-  { key := "acquiredBy", name := "Valor de adquisición en adquisiciones lucrativas",
+  { key := TaxKernel.K.«acquiredBy», name := "Valor de adquisición en adquisiciones lucrativas",
     statute := "LIRPF art. 36 (valor a efectos del Impuesto sobre Sucesiones y Donaciones), art. 33.3 b) (no hay ganancia por causa de muerte)",
     rw := basisRw true true true },
-  { key := "donatedToCharity", name := "Donación de bienes a entidades sin fines lucrativos",
+  { key := TaxKernel.K.«donatedToCharity», name := "Donación de bienes a entidades sin fines lucrativos",
     statute := "Ley 49/2002 art. 19 (deducción 80 % de los primeros 250 EUR y 40 % del resto), art. 23 (exentas las ganancias derivadas de los donativos), art. 18 (valor contable o de mercado)",
     rw := charityRw true true } ]
 
@@ -696,7 +705,7 @@ def disp26 : List DispRule := disp25
 
 /-! Value of a residence meeting the Madrid inheritance and five-year retention conditions. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Qualifying inherited residence value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Qualifying inherited residence value",
     statute := "Madrid DLeg 1/2010 art. 21(1)(4), https://www.boe.es/buscar/act.php?id=BOCM-m-2010-90068 (95 percent of qualifying main-home value, reduction capped at EUR 123000 per recipient; five-year retention)",
     rw := fun _ xs => xs.map (fun j =>
       let r := TaxKernel.K.«relation».str j
@@ -754,3 +763,59 @@ example : EsGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+
+-- B9 pinned figures (O2C, 13 Dec 2026): 2026 path (rules26 = rules25, disp26 = disp25, transfer26 = transfer25); expected values worked out by hand from the cited texts
+namespace EsGlobal.HouseholdConcepts
+open Lean
+
+private def pjB9 (s : String) : Json := (Json.parse s).toOption.getD Json.null
+
+-- provenance: statute (LIRPF art. 7.e, law/lirpf_boe_20261211.html sha256 412cc324…: «tendrá como límite la cantidad de 180.000 euros»; compulsory amount 200,000.00 > 180,000, payment 254,321: taxable 254,321 - 180,000 = 74,321)
+#guard ordinaryDismissalPitExcess? (pjB9 "{\"taxResident\":true,\"esDismissalCourtConfirmedUnfair\":true,\"esDismissalEffectiveSeparationConfirmed\":true,\"terminationPayment\":254321,\"esDismissalSscExemptAmount\":200000}") == some 74321
+-- provenance: statute (LIRPF art. 7.e: below the 180,000 limit the compulsory amount 150,000 is exempt in full: 254,321 - 150,000 = 104,321)
+#guard ordinaryDismissalPitExcess? (pjB9 "{\"taxResident\":true,\"esDismissalCourtConfirmedUnfair\":true,\"esDismissalEffectiveSeparationConfirmed\":true,\"terminationPayment\":254321,\"esDismissalSscExemptAmount\":150000}") == some 104321
+-- provenance: statute (RD 126/2026 art. 3.1, law/boe_smi_2026.html sha256 73f3055f…: «17 094 euros» a year)
+#guard annualCashMinimum? 2026 == some 17094
+-- provenance: statute (RD 126/2026 arts. 1, 3.1 and ET art. 26.1: 40-hour full-time job, cash wage 15,321, no agreed pay given: shortfall 17,094 - 15,321 = 1,773)
+#guard cashPayShortfall? 2026 (pjB9 "{\"wages\":15321,\"hoursPerWeek\":40,\"contributionGroup\":5,\"esFullYearFullTime\":true}") == some 1773
+-- provenance: statute (RD 126/2026 art. 3.1 is the full-time (40 h) minimum: at 39 declared hours with no agreed pay the model takes no shortfall)
+#guard cashPayShortfall? 2026 (pjB9 "{\"wages\":15321,\"hoursPerWeek\":39,\"contributionGroup\":5,\"esFullYearFullTime\":true}") == none
+
+private def ruleB9 (n : String) (a h : Json) : Option Int := (rules26.find? (·.name == n)).map (·.taxable a h)
+
+-- provenance: statute (LIRPF art. 52.1, law/lirpf_boe_20261211.html: «b) 1.500 euros anuales … 1.º En 8.500 euros anuales … contribuciones empresariales» = 10,000 cap; wages 30,000 + contribution 12,345 = 42,345, 30 % = 12,703 > 10,000: excess 12,345 - 10,000 = 2,345)
+#guard ruleB9 "IRPF: contribuciones empresariales a planes de pensiones por encima del límite" (pjB9 "{\"impatriateRegime\":true,\"wages\":30000,\"employerPensionContribution\":12345}") (pjB9 "{\"year\":2026}") == some 2345
+-- provenance: statute (LIRPF art. 52.1.a: «30 por 100 de la suma de los rendimientos netos del trabajo»; wages 20,000 + 9,000 = 29,000, 30 % = 8,700 < 10,000: excess 9,000 - 8,700 = 300)
+#guard ruleB9 "IRPF: contribuciones empresariales a planes de pensiones por encima del límite" (pjB9 "{\"impatriateRegime\":true,\"wages\":20000,\"employerPensionContribution\":9000}") (pjB9 "{\"year\":2026}") == some 300
+-- provenance: statute (LIRPF art. 43.1.1.º b): «el 20 por ciento anual del coste»; list price 31,234.57 EUR = 3,123,457 cents × 20 % = 624,691.4 -> 624,691 cents)
+#guard ruleB9 "Retribución en especie: uso de vehículo" (pjB9 "{\"companyCarListPrice\":31234.57}") (pjB9 "{\"year\":2026}") == some 624691
+-- provenance: statute (RIRPF art. 48 bis: electric vehicle value reduced by 30 %, 20 % × 0.7 = 14 %; 3,123,457 cents × 14 % = 437,283.98 -> 437,284 cents)
+#guard ruleB9 "Retribución en especie: uso de vehículo" (pjB9 "{\"companyCarListPrice\":31234.57,\"carFuelType\":\"electric\"}") (pjB9 "{\"year\":2026}") == some 437284
+-- provenance: statute (LIRPF art. 42.3.f, law/lirpf_boe_20261211.html: «de 12.000 euros anuales, siempre que la oferta se realice en las mismas condiciones para todos los trabajadores»; 15,321 - 12,000 = 3,321)
+#guard ruleB9 "IRPF: entrega de acciones a trabajadores" (pjB9 "{\"employeeShareScheme\":true,\"employeeShareBenefit\":15321}") (pjB9 "{\"year\":2026}") == some 3321
+
+-- provenance: statute (LIRPF art. 35.2: market value prevails only when higher than the price; price 100,005 above market value 100,000 is kept)
+#guard (((disp26.find? (·.key.name == "buyerConnected")).map (fun r => (r.rw (pjB9 "{\"buyerConnected\":true,\"marketValueAtDisposal\":100000,\"proceeds\":100005,\"cost\":50000}")).1.map (TaxKernel.K.«proceeds».int ·))).join == some 100005)
+-- provenance: statute (LIRPF art. 35.2: price 90,000 below market value 100,000 is replaced by 100,000)
+#guard (((disp26.find? (·.key.name == "buyerConnected")).map (fun r => (r.rw (pjB9 "{\"buyerConnected\":true,\"marketValueAtDisposal\":100000,\"proceeds\":90000,\"cost\":50000}")).1.map (TaxKernel.K.«proceeds».int ·))).join == some 100000)
+
+private def trB9 (rec : String) : List Int :=
+  match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (transfer26.headD { key := TaxKernel.K.«qualifyingHomeValue», name := "", statute := "", rw := fun _ xs => xs }).rw g [pjB9 rec] |>.map (TaxKernel.K.«value».int ·)
+    | .error _ => [])
+  | .error _ => []
+
+-- provenance: statute (Madrid DLeg 1/2010 art. 21.4, law/madrid_dleg1_2010_20261211.txt sha256 e03fa349…: «una reducción del 95 por 100 con el límite de 123.000 euros para cada sujeto»; home 200,000 × 95 % = 190,000 > 123,000: value 300,000 - 123,000 = 177,000)
+#guard trB9 "{\"kind\":\"inheritance\",\"relation\":\"child\",\"qualifyingHomeValue\":200000,\"value\":300000}" == [177000]
+-- provenance: statute (Madrid DLeg 1/2010 art. 21.4: home 101,234 × 95 % = 96,172.3 -> 96,172 (floor) < 123,000: value 300,000 - 96,172 = 203,828)
+#guard trB9 "{\"kind\":\"inheritance\",\"relation\":\"child\",\"qualifyingHomeValue\":101234,\"value\":300000}" == [203828]
+-- provenance: statute (Madrid DLeg 1/2010 art. 21.4: «pariente colateral mayor de sesenta y cinco años»; sibling aged 66 qualifies: 300,000 - 96,172 = 203,828)
+#guard trB9 "{\"kind\":\"inheritance\",\"relation\":\"sibling\",\"recipientAge\":66,\"qualifyingHomeValue\":101234,\"value\":300000}" == [203828]
+-- provenance: statute (Madrid DLeg 1/2010 art. 21.4: a sibling aged exactly 65 is not «mayor de sesenta y cinco años»: no reduction)
+#guard trB9 "{\"kind\":\"inheritance\",\"relation\":\"sibling\",\"recipientAge\":65,\"qualifyingHomeValue\":101234,\"value\":300000}" == [300000]
+-- provenance: property (schema: a malformed or non-positive rate in `name*bp` falls back to full inclusion, 10000 bp)
+#guard fieldRate "pension*abc" == ("pension", 10000)
+#guard fieldRate "pension*0" == ("pension", 10000)
+
+end EsGlobal.HouseholdConcepts

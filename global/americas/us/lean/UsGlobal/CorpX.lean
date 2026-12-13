@@ -1,6 +1,7 @@
 import UsGlobal.Corporate
 import Compare.Extra
 import TaxKernel.Keys
+import UsGlobal.FamilyIds
 
 /-!
 # United States: company lines with an entity kind or optional company inputs (both years)
@@ -593,7 +594,7 @@ def caInsurancePremiumsCharges (g : CanonGlobal) : Option (List Charge) :=
     some (cGen ++ cPen ++ cTitle ++ cOm)
 
 def caF : Family :=
-  { name := "1200 California corporation franchise tax", covers := [.cit, .incomeOther],
+  { name := "1200 California corporation franchise tax", id := some UsGlobal.FamilyIds.caFranchise, covers := [.cit, .incomeOther],
     run := fun args g x =>
       match caInsurancePremiumsCharges g with
       | some cs => cs
@@ -634,7 +635,7 @@ def minTaxF : Family :=
   { name := "1200 BEAT (§ 59A) and corporate alternative minimum tax (§ 55)", covers := [.cit],
     run := fun _ g prev =>
       if g.entity != .company || !(g.year == 2025 || g.year == 2026) || isS g || isReit g || isRic g then [] else
-      let regular := isum ((prev.filter fun c => c.oecd == .cit && c.tax == "Federal corporate income tax").map (·.due))
+      let regular := isum ((prev.filter fun c => c.oecd == .cit && c.isId AmerCommon.corpCitId && c.level == .central).map (·.due))
       let bank := hasFlag g "bank"
       let beatApplies := ci g "beatGrossReceiptsAverage" ≥ 500000000 && ci g "baseErosionPercentageBp" ≥ (if bank then 200 else 300)
       let beatBp : Int := (if g.year == 2025 then 1000 else 1050) + (if bank then 100 else 0)

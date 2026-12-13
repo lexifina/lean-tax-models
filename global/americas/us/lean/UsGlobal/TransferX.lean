@@ -1,6 +1,7 @@
 import UsGlobal.Pit
 import Compare.Extra
 import TaxKernel.Keys
+import UsGlobal.FamilyIds
 
 /-!
 # United States: valuation of gifts by rule and the generation-skipping transfer tax (both years)
@@ -74,7 +75,7 @@ def gstCharges (g : CanonGlobal) : List Charge :=
       (statute := "26 U.S.C. §§ 2601, 2611, 2631 (c) ($13,990,000 2025, $15,000,000 2026), 2641, 2642"))
 
 def wrapEstate (f : Family) : Family :=
-  if f.name != "4300 federal estate and gift tax" then f else
+  if f.id != some UsGlobal.FamilyIds.federalEstate then f else
   { f with run := fun a g x => f.run a (valued g) x ++ gstCharges g }
 
 end UsGlobal.TransferX

@@ -79,3 +79,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000 } == 140
 
 end LkGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/lk_ira_cons2025_ird_wb20260308.txt: "First Schedule, company rate: (c) ... for second six months of the same year of assessment at the rate of 30%; and (d) with effect from April 1, 2023 shall be taxed at the rate of 30%", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 300,000 / 3,000,000
+#guard LkGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 300000
+#guard LkGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 3000000
+-- B3 statute tests: end

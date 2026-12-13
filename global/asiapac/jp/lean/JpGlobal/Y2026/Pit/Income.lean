@@ -217,3 +217,13 @@ theorem kyuyo2024_rows : kyuyoShotoku2024 1628000 = 1076800 ∧ kyuyoShotoku2024
     kyuyoShotoku2024 1900000 = 1250000 ∧ kyuyoShotoku2024 1799999 = 1177600 ∧ kyuyoShotoku2024 3600000 = kyuyoShotoku 3600000 := by decide
 
 end JpTax26
+
+-- B7 statute tests: begin (hundredths of a yen; expected values by arithmetic from the anchored 所得税法 第35条 amounts (JpGlobal/Anchors.lean); not the model's output)
+/- 所得税法 第35条第4項 (公的年金等控除額, other income at most 10,000,000 円): 400,000 + 25 % of receipts above 500,000 to
+   4,100,000, then 15 % to 7,700,000, 5 % to 10,000,000, at most 1,955,000; at least 600,000 (1,100,000 at 65 or over).
+   Receipts 3,000,000: 400,000 + 625,000 = 1,025,000; 8,000,000: 400,000 + 900,000 + 540,000 + 15,000 = 1,855,000;
+   12,000,000: 1,955,000; 65 or over on 1,500,000: max(1,100,000, 650,000) = 1,100,000. -/
+-- provenance: statute (所得税法 第35条第4項, via anchor anchor_JpTax26_nenkinSlice100)
+#guard [JpTax26.nenkinKojo100 3000000 0 false, JpTax26.nenkinKojo100 8000000 0 false, JpTax26.nenkinKojo100 12000000 0 false,
+  JpTax26.nenkinKojo100 1500000 0 true] == [102500000, 185500000, 195500000, 110000000]
+-- B7 statute tests: end

@@ -67,26 +67,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -95,7 +100,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -274,7 +279,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -326,16 +331,16 @@ def egRate (r : Int) : Int :=
 def egSimple (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a ≤ 20000000
 
 def rules25 : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Income tax on commercial and industrial activity",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Income tax on commercial and industrial activity",
     statute := "Income Tax Law 91/2005 arts. 17-21 (net profit of commercial and industrial activity), art. 8",
-    taxable := fun a _ => if egSimple a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Simplified tax on turnover of a small enterprise",
+    taxable := fun a _ => if egSimple a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Simplified tax on turnover of a small enterprise",
     statute := "Law 6/2025 arts. 1, 10, 16 (in force 1 March 2025; turnover up to EGP 20 million: 0.4 % below 500,000, 0.5 % to 2 million, 0.75 % to 3 million, 1 % to 10 million, 1.5 % to 20 million)",
     taxable := fun a _ => if egSimple a then bp (TaxKernel.K.«businessRevenue».int a) (egRate (TaxKernel.K.«businessRevenue».int a)) else 0,
     acts := [.flat "Simplified turnover tax" 10000] },
-  { key := "childEarnings", who := .child, name := "The child's own salary tax",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own salary tax",
     statute := "Income Tax Law 91/2005 arts. 1, 6, 8",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

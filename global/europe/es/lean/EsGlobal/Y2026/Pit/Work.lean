@@ -187,3 +187,91 @@ theorem red20Y_2025 (rnt otras : Int) : red20Y yp2025 rnt otras = red20 rnt otra
 
 
 end ESTax26
+
+-- B5 statute tests: begin (cents, 2026; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Orden PJC/297/2026 (from 1.1.2026): worker shares contingencias comunes 4,70 %, desempleo 1,55 %, formación profesional 0,10 % (via anchor anchor_ESTax26_ssFP), MEI 0,15 % (via anchor anchor_ESTax26_yp2026_ssMEI), each rounded to the cent; base máxima 5.101,20 euros/month = 61.214,40 a year): annual pay 30.000 / 100.000 euros, no hours or group given
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 3000000 none none).commonContingencies == 141000
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 3000000 none none).unemployment == 46500
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 3000000 none none).vocationalTraining == 3000
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 3000000 none none).mei == 4500
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 10000000 none none).commonContingencies == 287708
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 10000000 none none).unemployment == 94882
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 10000000 none none).vocationalTraining == 6121
+#guard (ESTax26.ssOrdinaryPartsY ESTax26.yp2026 10000000 none none).mei == 9182
+-- provenance: statute (LGSS art. 19 bis and Orden PJC/297/2026: cotización adicional de solidaridad, worker share 0,19 % / 0,21 % / 0,24 % of pay above the base máxima (5.101,20 euros/month) up to 110 %, 110-150 % and above 150 % of it, via anchor anchor_ESTax26_ssSolidaridad26): 2026, pay 61.214,40 / 67.335,84 / 91.821,60 / 101.821,60 euros
+#guard ESTax26.ssSolidaridadY ESTax26.yp2026 6121440 == 0
+#guard ESTax26.ssSolidaridadY ESTax26.yp2026 6733584 == 1163
+#guard ESTax26.ssSolidaridadY ESTax26.yp2026 9182160 == 6305
+#guard ESTax26.ssSolidaridadY ESTax26.yp2026 10182160 == 8705
+-- B5 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Orden PJC/297/2026 (law/boe_pjc297_2026.a6.txt) art. 3 "Bases mínimas – Euros/mes":
+group 1 1.989,30; 2 1.649,70; 3 1.435,20; 4-11 1.424,40 (8-11 printed as 47,48 a day = 1.424,40 for 30 days); art. 39.1
+"bases mínimas por horas": 11,98; 9,94; 8,65; 8,58 (groups 4-11). A part-time worker on 20 hours a week (2000
+hundredths), the model's 52 weeks: group 1 11,98 x 52 x 20 = 12.459,20 a year; group 4 8,58 x 52 x 20 = 8.923,20; both
+below 12 x the monthly minimum. -/
+-- provenance: statute (Orden PJC/297/2026 arts. 3, 39.1, law/boe_pjc297_2026.a6.txt)
+#guard (List.range 11).map (fun i => ESTax26.ssMinimumMonthlyY ESTax26.yp2026 (some (i + 1))) == [198930, 164970, 143520, 142440, 142440, 142440, 142440, 142440, 142440, 142440, 142440]
+#guard (List.range 11).map (fun i => ESTax26.ssMinimumHourlyY ESTax26.yp2026 (some (i + 1))) == [1198, 994, 865, 858, 858, 858, 858, 858, 858, 858, 858]
+#guard ESTax26.ssHourlyMinimumBaseY ESTax26.yp2026 0 (some 2000) (some 1) == 1245920 && ESTax26.ssHourlyMinimumBaseY ESTax26.yp2026 0 (some 2000) (some 4) == 892320
+-- B8 statute tests: end
+
+-- O2 probe pins: begin (exact values worked out by hand from the law; money in cents, halfUp rounding)
+-- provenance: statute (Orden PJC/297/2026 art. 17.1, law/boe_pjc297_2026.a6.txt: worker «0,19», «0,21», «0,24» por ciento; bands 5.101,20 / 5.611,32 / 7.651,80 €/month ×12). 6.200.125-6.121.440=78.685 ×0,19 % = 149,5 -> 150
+#guard ESTax26.ssSolidaridad26 6200125 == 150
+-- provenance: statute (same; (6.733.584-6.121.440)×0,19 % = 1.163,07 + (7.000.013-6.733.584)×0,21 % = 559,50 -> 1.723)
+#guard ESTax26.ssSolidaridad26 7000013 == 1723
+-- provenance: statute (same; 1.163,07 + (9.182.160-6.733.584)×0,21 %=5.142,01 + (9.300.287-9.182.160)×0,24 %=283,50 -> 6.589)
+#guard ESTax26.ssSolidaridad26 9300287 == 6589
+-- provenance: statute (Orden PJC/178/2025 art. 17, law/boe_pjc178_2025.html: «0,15», «0,17», «0,19» por ciento; bands 4.909,50 / 5.400,45 / 7.364,25 €/month ×12)
+#guard ESTax26.ssSolidaridad 6000400 == 164
+#guard ESTax26.ssSolidaridad 6800246 == 1428
+#guard ESTax26.ssSolidaridad 9300287 == 5770
+-- provenance: statute (LIRPF art. 20, law/lirpf_boe_20261211.txt: 7.302 € to 14.852 €; minus 1,75 × excess to 17.673,52; 2.364,34 minus 1,14 × excess); hundredths of a cent
+#guard ESTax26.red20Exact 1000000 0 == 73020000
+#guard ESTax26.red20Exact 1500000 0 == 70430000
+#guard ESTax26.red20Exact 1800000 0 == 19921528
+-- O2 probe pins: end
+
+-- O2B probe pins: begin (cents; expected values worked out by hand from the quoted texts, not the model's output)
+/- Orden PJC/297/2026 (law/pjc297_2026_boe_20261211.txt, sha256 88d1d9edde6dff15…): art. 4 «el 23,60 por ciento será a
+cargo de la empresa»; art. 33.2 a) «el 5,50 por ciento será a cargo de la empresa», c) «el 0,60 por ciento será a cargo
+de la empresa»; art. 16 MEI «el 0,75 por ciento será a cargo del empleador». Employer lower bound, part-time worker,
+20 h/week (2000 hundredths), group 1 for the common base, pay 5.000 €:
+common base = hourly group 1: 11,98 × 52 × 20 = 12.459,20 € (below 12 × 1.989,30); professional base (group not
+used, art. 38.3 «por cada hora trabajada»): 8,58 × 52 × 20 = 8.923,20 €.
+(23,60 + 0,75) % × 1.245.920 + (5,50 + 0,60) % × 892.320 = 2435 × 1.245.920 + 610 × 892.320 = 3.033.815.200 + 544.315.200
+= 3.578.130.400 bp·cents -> 357.813,04 -> 357.813 cents. Full-time pay 34.567,89 € (no floor, below the 61.214,40
+ceiling): 30,45 % × 3.456.789 = 1.052.592,25 -> 1.052.592. -/
+-- provenance: statute (Orden PJC/297/2026 arts. 4, 16, 33.2, 39.1; law/pjc297_2026_boe_20261211.txt)
+#guard ESTax26.ssEmployerLBProfileY ESTax26.yp2026 500000 (some 2000) (some 1) == 357813
+#guard ESTax26.ssEmployerLBY ESTax26.yp2026 3456789 == 1052592
+/- RD 126/2026 art. 3: «sin que en ningún caso pueda considerarse una cuantía anual inferior a 17 094 euros»; ET art.
+34.1 «cuarenta horas semanales». The model's stated hours adapter (docstring above): min(40, max(1, 40 × pay / SMI)),
+hundredths of an hour. Pay 8.547 € = half the SMI -> 4000 × 854.700 / 1.709.400 = 2000 (20 h); pay 10 € -> 2,34 ->
+floor 100 (1 h); pay 34.567,89 € -> 80,9 -> capped 4000. -/
+-- provenance: statute (RD 126/2026 art. 3; ET art. 34.1; the 40 × pay / SMI mapping is the model's documented adapter rule)
+#guard ESTax26.ssEstimatedHoursWeeklyY ESTax26.yp2026 854700 == 2000
+#guard ESTax26.ssEstimatedHoursWeeklyY ESTax26.yp2026 1000 == 100
+#guard ESTax26.ssEstimatedHoursWeeklyY ESTax26.yp2026 3456789 == 4000
+/- Orden PJC/297/2026 arts. 3 and 39.1: hourly base capped at 12 × the monthly group minimum. 39,99 h/week group 1:
+11,98 × 52 × 39,99 = 24.912,17 € > 12 × 1.989,30 = 23.871,60 € -> 2.387.160; at 40 h the hourly rule is off (0).
+Full-year full-time worker paid 5.000 €, group unknown: art. 2.2 «sin que pueda ser inferior a 1.424,40 euros»
+-> 12 × 1.424,40 = 17.092,80 € = 1.709.280. Pay 70.000,13 € -> base máxima 12 × 5.101,20 = 61.214,40 € = 6.121.440. -/
+-- provenance: statute (Orden PJC/297/2026 arts. 2.2, 3, 6, 39.1)
+#guard ESTax26.ssHourlyMinimumBaseY ESTax26.yp2026 0 (some 3999) (some 1) == 2387160
+#guard ESTax26.ssHourlyMinimumBaseY ESTax26.yp2026 0 (some 4000) (some 1) == 0
+#guard ESTax26.ssBaseProfileY ESTax26.yp2026 500000 none none true == 1709280
+#guard ESTax26.ssBaseY ESTax26.yp2026 7000013 == 6121440
+/- LIRPF DA 61.ª (RDL 5/2026 art. 28): «590,89 euros menos el resultado de multiplicar por 0,2 la diferencia» above
+17.094 €. Pay 19.000,37 €: 0,2 × (1.900.037 − 1.709.400) = 38.127,4 -> 38.127; 59.089 − 38.127 = 20.962 cents. -/
+-- provenance: statute (LIRPF DA 61.ª as amended by RDL 5/2026 art. 28, law/rdl5_2026_boe_20261126.html)
+#guard ESTax26.smiAmount2026 1900037 0 == 20962
+#guard ESTax26.smiAmount2026 1000000 650001 == 0
+-- O2B probe pins: end
+/- O2C pin (SMI in the hours adapter): RD 126/2026 art. 3 «sin que en ningún caso pueda considerarse una cuantía anual
+inferior a 17 094 euros». Pay 4.715,81 €: 4000 × 471.581 / 1.709.400 = 1.103,5006 -> half up 1.104 hundredths of an hour
+(with 17.095 € it would be 1.103,44 -> 1.103). -/
+-- provenance: statute (RD 126/2026 art. 3; model adapter min(40, max(1, 40 × pay / SMI)))
+#guard ESTax26.ssEstimatedHoursWeeklyY ESTax26.yp2026 471581 == 1104

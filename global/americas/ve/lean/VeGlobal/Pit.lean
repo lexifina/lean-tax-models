@@ -22,7 +22,7 @@ def setIfAbsent (j : Json) (k : String) (v : Int) : Json :=
     | _ => Json.mkObj [(k, toJson v)]
 
 /-- The canon with the U.T. at the close of 2025 (Bs 43) as the 1.x input `veUT` (unless given). -/
-def withUT (c : Canon) : Canon := { c with raw := setIfAbsent c.raw "veUT" 43 }
+def withUT (c : HouseholdLine) : HouseholdLine := { c with raw := setIfAbsent c.raw "veUT" 43 }
 
 def noteUT : String :=
   "veUT: Bs 43 (Providencia SENIAT, G.O. 43.140 of 2.6.2025; COT art. 3 Paragrafo Tercero: the U.T. in force at the close of the year) unless veUT is given"
@@ -40,8 +40,8 @@ def country25 : Country :=
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 -- 2025 fix guards: 1 774 U.T. of wages (= Bs 76 282): 50 U.T. = Bs 2 150; a given veUT is kept
-def gUT : Canon := { id := "g", adults := [{ age := 40, wages := 76282 }] }
-def gUT9 : Canon := { gUT with raw := Json.mkObj [("veUT", toJson (9 : Int))] }
+def gUT : HouseholdLine := { id := "g", adults := [{ age := 40, wages := 76282 }] }
+def gUT9 : HouseholdLine := { gUT with raw := Json.mkObj [("veUT", toJson (9 : Int))] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (VeTax.country.compute gUT).incomeTax == 0
 #guard (country25.compute gUT).incomeTax == 2150
@@ -49,6 +49,6 @@ def gUT9 : Canon := { gUT with raw := Json.mkObj [("veUT", toJson (9 : Int))] }
 #guard (withUT gUT).int? "veUT" == some 43
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end VeGlobal

@@ -1,3 +1,4 @@
+import SkGlobal.Sub
 import SkGlobal.Consumption
 import TaxKernel.Global2.Dated
 import TaxKernel.Keys
@@ -86,19 +87,19 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
   let due := if g.company.turnover <= vat.threshold then 0 else
     output - divR .down (input * vat.proRataBp g.company.sales) BP
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := vatStatute26)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := vatStatute26)]
 
 /-- Representative domestic products; CN1806 ordinary and listed dietetic goods differ. -/
 def productBp26 (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
   if s.good == .newspapers then pressBp26 x.sub else
-  if s.good == .food && x.sub == "chocolate" then some 2300 else
-  if s.good == .food && x.sub == "dieteticListedChocolate" then some 1900 else
+  if s.good == .food && SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«chocolate» then some 2300 else
+  if s.good == .food && SkGlobal.SkSub.ofText x.sub == SkGlobal.SkSub.«dieteticListedChocolate» then some 1900 else
   explicitBp s x
 
 def productReady26 (g : CanonGlobal) : Bool :=
   g.year == 2026 && (consumptionC g).all (fun (s,x,c) =>
-    c.origin == "" && (x.date == "" || (dayOfYear? 2026 x.date).isSome)
+    c.origin == TaxKernel.Global.OriginIn.absent && (x.date == TaxKernel.Global.DateIn.absent || (dayOfYear? 2026 x.date.text).isSome)
     && (productBp26 s x).isSome)
 
 def basketCharges26 (g : CanonGlobal) : List Charge :=
@@ -109,7 +110,7 @@ def basketCharges26 (g : CanonGlobal) : List Charge :=
     let r := (productBp26 s x).getD 0
     divR .down (s.amount * r) (BP+r))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := vatStatute26)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := vatStatute26)]
 
 set_option linter.unusedVariables false in
 def fam (e : Excise) : Family :=
@@ -120,7 +121,7 @@ def fam (e : Excise) : Family :=
       ++ e.charges g.consumption }
 
 def families : List Family :=
-  [Family.dated "5111 DPH, 5121 SDMO" [.vat, .excise] (versions [("2026-01-01", fam exciseJan), ("2026-02-01", fam exciseFeb)])]
+  [Family.dated "5111 DPH, 5121 SDMO" [.vat, .excise] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), fam exciseJan), ((TaxKernel.Global.CalDay.ymd 2026 2 1), fam exciseFeb)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -147,3 +148,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard exciseFeb.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 17 && excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 17
 
 end SkGlobal.Y2026.Consumption
+
+-- B6 statute tests: begin (basis points; expected values from the anchored rates (SkGlobal/Anchors.lean) and zákon 222/2004; not the model's output)
+/- Zákon 222/2004 o DPH § 27 ods. 1 with príloha 7 (2026): periodical press 5 %; press with more than 50 % advertising 23 %;
+   an imported item is not classified by this route. -/
+-- provenance: statute (zákon 222/2004 § 27 ods. 1, príloha 7 (2026), via anchor anchor_SkGlobal_Y2026_Consumption_pressBp26)
+#guard SkGlobal.Y2026.Consumption.supplyBp26 { good := .newspapers, net := 1000 } (Lean.Json.mkObj []) == some 500
+#guard SkGlobal.Y2026.Consumption.supplyBp26 { good := .newspapers, net := 1000 } (Lean.Json.mkObj [("sub", "advertisingOver50Percent")]) == some 2300
+#guard SkGlobal.Y2026.Consumption.supplyBp26 { good := .newspapers, net := 1000 } (Lean.Json.mkObj [("imported", true)]) == none
+-- B6 statute tests: end

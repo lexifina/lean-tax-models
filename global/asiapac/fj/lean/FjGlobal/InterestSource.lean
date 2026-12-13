@@ -47,11 +47,11 @@ def payerKind (g : CanonGlobal) : String := TaxKernel.K.«payer».str (payer g)
 def active (g : CanonGlobal) : Bool :=
   g.entity != .company && payerKind g != "" && payerKind g != "bank"
 
-def withoutInterest (c : Canon) : Canon :=
+def withoutInterest (c : HouseholdLine) : HouseholdLine :=
   if c.interest == 0 then c else
   { c with interest := 0, raw := c.raw.setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int)) }
 
-def amounts (c : Canon) : List (Nat × Int) :=
+def amounts (c : HouseholdLine) : List (Nat × Int) :=
   if c.adults.length == 1 then [(0, c.interest)] else
   if c.adults.length == 2 then [(0, half1 c.interest), (1, half2 c.interest)] else []
 
@@ -64,7 +64,7 @@ inductive Mode where
   | finalWithholding | ordinary | unpriced
   deriving BEq
 
-def mode (g : CanonGlobal) (c : Canon) (i : Nat) : Mode :=
+def mode (g : CanonGlobal) (c : HouseholdLine) (i : Nat) : Mode :=
   let instrument := TaxKernel.K.«instrument».str (payer g)
   if payerKind g != "company" || !TaxKernel.K.«payerResident».bool (payer g) ||
       !((c.bool? "resident").getD true) || recordContextUnknown g ||
@@ -78,6 +78,12 @@ def mode (g : CanonGlobal) (c : Canon) (i : Nat) : Mode :=
     if c.rentalIncome > 0 then .ordinary else
     if a.wages == 0 then .finalWithholding else .unpriced
 
+/-- Income Tax (Rates of Tax and Levies) Regulations 2016 Schedule para (5A)(a), law/rates_schedule_20261126.txt
+    (sha256 d36a011fa6b68928), 2026: "The rates of resident withholding tax are— (a) in respect of an interest 10%". -/
+def rwtRate : Int := 1000
+-- provenance: statute (Rates Regulations 2016 Schedule para (5A)(a), law/rates_schedule_20261126.txt, 2026)
+theorem anchor_rwtRate : rwtRate = 10 * 100 := by decide
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let c := m.route g
   let c0 := withoutInterest c
@@ -86,7 +92,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     match mode g c i with
     | .unpriced => none
     | .finalWithholding => some (charge .pit "Resident withholding tax on company-paid interest" x
-        (fun z => z) (fun z => divR .down (1000 * z) BP)
+        (fun z => z) (fun z => divR .down (rwtRate * z) BP)
         (event := s!"adult {i + 1} interest")
         (statute := "ITA 2015 ss112,125(1)(c); Rates Schedule(5A)(a): 10%; no other income; LN54/2023 reg3(a) removes former exemption from1January2024; 2025 and2026"))
     | .ordinary =>

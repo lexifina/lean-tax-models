@@ -1,8 +1,10 @@
+import MmGlobal.Sub
 import MmGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import MmGlobal.FamilyIds
 
 /-!
 # Myanmar 2025: commercial tax (5112); specific goods tax (5121)
@@ -91,13 +93,13 @@ def mmSgt24 : List ExciseRule :=
   let st (item : String) : String := s!"Union Taxation Law 2024 (SAC Law No. 23/2024) s. 11 (a) table item {item} (to 31 March 2025)"
   let cig (lo hi r : Int) (it : String) : ExciseRule :=
     { good := .cigarettes, name := "Specific goods tax (cigarettes)", perUnitNum := r, priceQty := 20000,
-      minUnitPrice := lo, maxUnitPrice := hi, priceBase := .beforeTax, vatBp := 500, statute := st it, validTo := "2025-04-01" }
+      minUnitPrice := lo, maxUnitPrice := hi, priceBase := .beforeTax, vatBp := 500, statute := st it, validTo := some (TaxKernel.Global.CalDay.ymd 2025 4 1) }
   let tier (g : Good) (nm it : String) (lo hi r : Int) : ExciseRule :=
     { good := g, name := nm, perUnitNum := r, minUnitPrice := lo, maxUnitPrice := hi, priceBase := .beforeTax,
-      vatBp := 500, statute := st it, validTo := "2025-04-01" }
+      vatBp := 500, statute := st it, validTo := some (TaxKernel.Global.CalDay.ymd 2025 4 1) }
   let top (g : Good) (nm it : String) (lo bp : Int) : ExciseRule :=
     { good := g, name := nm, adValoremBp := bp, valueBase := .beforeTax, minUnitPrice := lo, priceBase := .beforeTax,
-      vatBp := 500, statute := st it, validTo := "2025-04-01" }
+      vatBp := 500, statute := st it, validTo := some (TaxKernel.Global.CalDay.ymd 2025 4 1) }
   let liq := [(399, 2000, 237), (2000, 3600, 624), (3600, 5400, 1065), (5400, 7200, 1496), (7200, 9000, 1944),
     (9000, 10800, 2393), (10800, 12600, 2841), (12600, 14400, 3290), (14400, 16200, 3739), (16200, 18000, 4188),
     (18000, 20000, 4637), (20000, 22000, 5272), (22000, 24000, 5745)]
@@ -110,17 +112,17 @@ def mmSgt24 : List ExciseRule :=
   ++ wine.map (fun (lo, hi, r) => tier .wine "Specific goods tax (wine)" "10 (a)-(l)" lo hi r)
   ++ [top .wine "Specific goods tax (wine)" "10 (m)" 22100 5000,
       { good := .beer, name := "Specific goods tax (beer)", adValoremBp := 6000, valueBase := .beforeTax, vatBp := 500,
-        statute := st "9", validTo := "2025-04-01" }]
+        statute := st "9", validTo := some (TaxKernel.Global.CalDay.ymd 2025 4 1) }]
 
 /-- The UTL 2025 table from 1 April 2025 (UTL 2025 s. 1 (b)). -/
-def mmSgt25 : List ExciseRule := mmSgt.map fun e => { e with validFrom := "2025-04-01", statute := e.statute ++ " (from 1 April 2025)" }
+def mmSgt25 : List ExciseRule := mmSgt.map fun e => { e with validFrom := some (TaxKernel.Global.CalDay.ymd 2025 4 1), statute := e.statute ++ " (from 1 April 2025)" }
 
 /-- UTL6/2025 s11(a): amount explicitly certifies the applicable statutory
 factory/authority higher value or Management Committee specified price.
 Source: https://www.ird.gov.mm/storage/laws/6892fa8676198-6-2025The%20Union%20Taxation%20Law,.pdf -/
 def adminBaseLine (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  g.year == 2025 && x.sub == "adminStatutoryBase" && !x.imported &&
-  x.date >= "2025-04-01" && x.date < "2026-01-01" && s.quantity > 0 &&
+  g.year == 2025 && MmGlobal.MmSub.ofText x.sub == MmGlobal.MmSub.«adminStatutoryBase» && !x.imported &&
+  x.date.text >= "2025-04-01" && x.date.text < "2026-01-01" && s.quantity > 0 &&
   [Good.beer, .wine, .spirits, .cigarettes, .petrol, .diesel].contains s.good
 
 def adminBaseRules : List ExciseRule :=
@@ -204,8 +206,8 @@ def mmExemptStatus (g : CanonGlobal) : Option Bool :=
   if TaxKernel.K.«ctThresholdStatusEstablished».bool co false then
     if !TaxKernel.K.«ctNoCreditElection».bool co false || !TaxKernel.K.«ctNoOtherExemption».bool co false then none else
     if sector == "stateEnterprise" then some false else
-    if sector == "private" || sector == "cooperative" then some (total <= 50000000) else none
-  else if TaxKernel.K.«ctLiabilityEstablished».bool co false && TaxKernel.K.«ctPrivateSector».bool co false && total > 50000000
+    if sector == "private" || sector == "cooperative" then some (total <= vat.threshold) else none
+  else if TaxKernel.K.«ctLiabilityEstablished».bool co false && TaxKernel.K.«ctPrivateSector».bool co false && total > vat.threshold
     then some false else none
 
 def mmBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
@@ -233,14 +235,14 @@ def mmCharges (g : CanonGlobal) : List Charge :=
   (if mmBasketReady g && !g.consumption.isEmpty then
     [charge .salesTax vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((mmBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := mmStatute)] else []) ++
+      (eventTag := some .basket) (bearer := .consumer) (statute := mmStatute)] else []) ++
   (if g.entity == .company && mmBusinessReady g && !g.company.sales.isEmpty then
     [charge .salesTax vat.name (isum (g.company.sales.map (·.net))) id
       (fun _ => isum ((mmBusinessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := mmStatute)] else [])
+      (eventTag := some .supplies) (bearer := .consumer) (statute := mmStatute)] else [])
 
 def familiesLegacy : List Family :=
-  [{ name := "5112 Commercial tax; 5121 specific goods tax", covers := [.salesTax, .excise],
+  [{ name := "5112 Commercial tax; 5121 specific goods tax", id := some MmGlobal.FamilyIds.fam5112CommercialTax5121SpecificGoodsTax, covers := [.salesTax, .excise],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [{ vat.basketCharge g.consumption vatStatute with oecd := .salesTax }])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [{ vat.businessCharge g.company vatStatute with oecd := .salesTax }] else [])
@@ -251,10 +253,10 @@ def families : List Family :=
     { family with run := fun es g rs =>
       let old := family.run es g rs
       (old.filter (fun c => c.oecd != .salesTax ||
-        (c.event == "basket" && !mmBasketActive g) ||
-        (c.event == "supplies" && !mmBusinessActive g))) ++
-      ((mmCharges g).filter (fun c => (c.event == "basket" && mmBasketActive g) ||
-        (c.event == "supplies" && mmBusinessActive g))) }
+        (c.isEvent .basket && !mmBasketActive g) ||
+        (c.isEvent .supplies && !mmBusinessActive g))) ++
+      ((mmCharges g).filter (fun c => (c.isEvent .basket && mmBasketActive g) ||
+        (c.isEvent .supplies && mmBusinessActive g))) }
 
 def absent : List Absent :=
   []

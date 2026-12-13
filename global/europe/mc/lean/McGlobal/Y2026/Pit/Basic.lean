@@ -75,12 +75,12 @@ def cmrc (w : Int) : Int := toEuros (cmrcTicks w)
 -- Conditions:
 --   - Qualifying activity (Loi 595 arts. 1, 3; Loi 1.048): modelled via `wages > 0 || selfEmployment > 0`
 --     (paid once per household per child under OS 1.447 art. 5 bis).
---   - Monthly hours (OS 1.447 art. 1: >= 75h min, >= 145h full): not in Canon; full-time assumed.
+--   - Monthly hours (OS 1.447 art. 1: >= 75h min, >= 145h full): not in HouseholdLine; full-time assumed.
 --   - Child age (Loi 595 art. 7(2°)): modelled as `age < 21` (ages 0–15 unconditional; ages 16–20 assume
---     schooling, apprenticeship or disability as dependent children in Canon; no student flag in Canon).
+--     schooling, apprenticeship or disability as dependent children in HouseholdLine; no student flag in HouseholdLine).
 --   - Residence & non-cumul (Loi 595 arts. 3, 10): Monaco resident assumed; cross-border differential not modelled.
 --   - Extra-statutory social-action fund extras (allocation de rentrée, prime de scolarité, prime de fin d'année)
---     and allocations prénatales (pregnancy not in Canon) are not modelled.
+--     and allocations prénatales (pregnancy not in HouseholdLine) are not modelled.
 /-- Monthly CCSS/CAMTI allocations familiales in euro cents per eligible child. -/
 def afMonthCents (p1Scale : Bool) (age : Nat) : Int :=
   if age ≥ 21 then 0
@@ -100,15 +100,19 @@ def afChildCents (age : Nat) : Int :=
   p1.months * afMonthCents true age + p2.months * afMonthCents false age
 
 /-- Annual 2026 CCSS/CAMTI allocations familiales in whole euros (half-up) for the household. -/
-def allocationsFamiliales (c : Canon) : Int :=
+def allocationsFamiliales (c : HouseholdLine) : Int :=
   if c.adults.any (fun a => a.wages > 0 || a.selfEmployment > 0) then
     divR .halfUp (sumInts (c.children.map fun ch => afChildCents ch.age)) 100
   else 0
 
+-- provenance: statute (monthly amounts anchored in anchor_McTax26_afMonthCents_o7b: 9 x 171,00 + 3 x 175,10 = 2 064,30 €; 9 x 256,50 + 3 x 262,70 = 3 096,60 €; 9 x 307,80 + 3 x 315,20 = 3 715,80 €; 9 x 359,10 + 3 x 367,80 = 4 335,30 €; Loi 595 art. 7(2°) under 21 -> age 21 nothing)
+#guard afChildCents 2 == 206430 && afChildCents 5 == 309660 && afChildCents 9 == 371580 && afChildCents 20 == 433530 && afChildCents 21 == 0
+-- provenance: independent (employee shares at 512 345 €: CAR 6,85 % x (9/12 x 73 344 + 3/12 x 75 312) = 5 057,766 -> 5 058; chômage 2,40 % x 192 240 = 4 613,76 -> 4 614; CMRC 40 %: 9/12 x (0,04008 x 47 652 + 0,09716 x 333 564) + 3/12 x (0,04008 x 48 804 + 0,09716 x 341 628) = 34 526,388 -> 34 526)
+#guard car 512345 == 5058 && unemp 512345 == 4614 && cmrc 512345 == 34526
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard afChildCents 1 == 206430 && afChildCents 4 == 309660 && afChildCents 8 == 371580 && afChildCents 12 == 433530 && afChildCents 21 == 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let a := sumInts (ws.map car); let u := sumInts (ws.map unemp); let m := sumInts (ws.map cmrc)
   let af := allocationsFamiliales c

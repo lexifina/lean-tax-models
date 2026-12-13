@@ -2,6 +2,8 @@ import UkGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UkGlobal.FamilyIds
+import UkGlobal.ChargeIds
 
 /-!
 # UK 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -61,7 +63,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   contribs.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+    charge o c.name (chargeId := some UkGlobal.ChargeIds.EmployerPayrollContribution) g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
 /-- Finance Act2016 ss98-100: levy0.5% on the annual Class1 earnings bill less
@@ -82,7 +84,7 @@ def levyCharges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer, .payroll],
+  [{ name := "2200/3000 employer contributions", id := some UkGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.sscEmployer, .payroll],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g ++ levyCharges g }]
 

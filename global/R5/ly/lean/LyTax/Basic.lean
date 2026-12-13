@@ -53,7 +53,7 @@ def jihad (annual : Int) : Int :=
 
 def workTax (w : Int) (ex : Int) : Int := sched.tax Rule.unitDown (pos (w - ssEmployee w - ex))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.childrenUnder 18
   let a1 := c.adult1
   let t1 := workTax a1.wages (exemption c.married kids)
@@ -81,4 +81,26 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard jihadMonthly 100 = 2 ∧ jihadMonthly 101 = 3 ∧ jihadMonthly 50 = 0 ∧ jihadMonthly 51 = 1
 
+/- O6C pins (13 Dec 2026). Law 7/2010 art. 36 "(1800) … إذا كان أعزب أو (2400) … إذا كان متزوجاً … (300) … عن كل طفل":
+   single 1,800; married 2,400; single with 3 minor children 2,400 + 3 x 300 = 3,300. -/
+-- provenance: statute (Law 7/2010 art. 36, Tax Authority 2016 compilation m2016.pdf)
+#guard exemption false 0 = 1800 ∧ exemption true 0 = 2400 ∧ exemption false 3 = 3300 ∧ exemption true 2 = 3000
+/- Fund table "المضمون 3.750%": 1,234,568 x 375 / 10,000 = 46,296.3 -> 46,296 (floor). -/
+-- provenance: statute (Decision 182/1991 art. 1(b), Fund table ssf.gov.ly/?page_id=654)
+#guard ssEmployee 1234568 = 46296
+/- Law 44/1970 art. 2 أولاً, 3 % "من كامل الدخل" above 100 a month: 12,345 x 3 / 100 = 370.35 -> 370. -/
+-- provenance: statute (Law 44/1970 art. 2, 2016 compilation)
+#guard jihadMonthly 12345 = 370
+/- jihad on the year: 600 -> month 50 -> 1 % = 6; 612 -> month 51 -> 2 % = 12.24 -> 12; 1,200 -> month 100 -> 2 % = 24;
+   1,212 -> month 101 -> 3 % = 36.36 -> 36; 500 -> 1 % = 5; 123,456 -> 3 % = 3,703.68 -> 3,703. -/
+-- provenance: statute (Law 44/1970 art. 2, thresholds 50 and 100 a month)
+#guard jihad 600 = 6 ∧ jihad 612 = 12 ∧ jihad 1200 = 24 ∧ jihad 1212 = 36 ∧ jihad 500 = 5 ∧ jihad 123456 = 3703
+/- arts. 61-62: bank-deposit interest 5 %: 123,457 x 5 / 100 = 6,172.85 -> 6,172 (no work income: work tax 0). -/
+-- provenance: statute (Law 7/2010 arts. 61-62, 2016 compilation)
+#guard (out { id := "i", adults := [{ age := 40 }], interest := 123457 }).incomeTax = 6172
+
+-- provenance: statute (Law 44/1970 art. 2 أولاً: 2 % for monthly income over 50 up to 100, 3 % above 100,
+-- on the whole income): 100 * 2 / 100 = 2; 101 * 3 / 100 = 303/100 = 3.
+#guard jihadMonthly 100 = 2
+#guard jihadMonthly 101 = 3
 end LyTax

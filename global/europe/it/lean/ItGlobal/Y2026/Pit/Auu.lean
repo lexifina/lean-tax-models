@@ -103,3 +103,17 @@ def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (yea
   divR .halfUp (red * 100) scala
 
 end ITTax26
+
+-- B6 statute tests: begin (euro cents, 2026 ISEE with no assets; expected values by arithmetic from the anchored scale (ItGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- DPCM 159/2013 Allegato 1: equivalence scale 1 / 1,57 / 2,04 / 2,46 / 2,85; L. 199/2025 art. 1 c. 208 (from 2026): +0,10
+   for two children, +0,25 for three. Art. 4 c. 3 e): 20 % of employment income off, at most 3 000 euro.
+   one adult, income 20 000: 20 000; couple 20 000 + 10 000: 30 000 / 1,57 = 19 108,2803 -> 19 108,28;
+   couple + 2 children: 30 000 / 2,56 = 11 718,75; couple + 3 children: 30 000 / 3,10 = 9 677,4194 -> 9 677,42;
+   one employee with 20 000 of pay: 20 000 - min(3 000, 4 000) = 17 000. -/
+-- provenance: statute (DPCM 159/2013 Allegato 1 and art. 4 c. 3 e), L. 199/2025 art. 1 c. 208, via anchor anchor_ITTax26_scalaBase)
+#guard ITTax26.isee [(2000000, 0, 0)] 0 0 2026 == 2000000
+#guard ITTax26.isee [(2000000, 0, 0), (1000000, 0, 0)] 0 0 2026 == 1910828
+#guard ITTax26.isee [(2000000, 0, 0), (1000000, 0, 0)] 2 0 2026 == 1171875
+#guard ITTax26.isee [(2000000, 0, 0), (1000000, 0, 0)] 3 0 2026 == 967742
+#guard ITTax26.isee [(2000000, 2000000, 0)] 0 0 2026 == 1700000
+-- B6 statute tests: end

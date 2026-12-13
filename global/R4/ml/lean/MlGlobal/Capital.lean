@@ -26,8 +26,16 @@ def irvmIntT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((irvmInt.run [] irvmIntT []).map (·.due)) == [90000]
 
+/-- IRF as `R4.finalWhtFamily .rent`, with the base rounded down to the thousand francs (CGI art. 22: «La base taxable
+est arrondie aux mille francs inférieurs.»). -/
 def irf : Family :=
-  R4.finalWhtFamily .rent "Impôt sur les revenus fonciers (12 % of gross rent)" 1200 "CGI art. 17-19, 22 (L.F. 2012; consolidation 2017; later finance laws not held, flagged)"
+  { R4.finalWhtFamily .rent "Impôt sur les revenus fonciers (12 % of gross rent)" 1200 "CGI art. 17-19, 22 (L.F. 2012; consolidation 2017; later finance laws not held, flagged)" with
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .rent && !x.foreign)).map fun (x, i) =>
+        charge .pit "Impôt sur les revenus fonciers (12 % of gross rent)" x.amount (fun y => toMultiple .down 1000 (pos y))
+          (fun y => divR .down (1200 * pos y) BP) (event := s!"income {i + 1} ({IncomeKind.rent.name})") (record := some i)
+          (statute := "CGI art. 17-19, 22 (L.F. 2012; consolidation 2017; later finance laws not held, flagged)") }
 
 def irfT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .rent, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

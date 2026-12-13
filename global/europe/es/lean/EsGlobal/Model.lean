@@ -1,3 +1,4 @@
+import EsGlobal.Place
 import EsGlobal.Pit
 import EsGlobal.Consumption
 import EsGlobal.Corporate
@@ -17,6 +18,7 @@ open TaxKernel TaxKernel.Global
 
 def model0 : GlobalModel :=
   { base with
+    inputNotes := EsGlobal.placeNotes,  -- L057 (reviewer D10): regions outside EsGlobal Place, reported
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families ++ [EsGlobal.F3Stack0.family25 (base)],
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -27,7 +29,7 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged: the PIT is the 1.x exe's own line function on the household's input line. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c.raw := rfl
 
 end EsGlobal

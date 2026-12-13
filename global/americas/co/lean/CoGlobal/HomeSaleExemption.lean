@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
 
 /-! # Home-sale occasional-gain relief, 2025 and 2026
 
@@ -106,9 +107,9 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
     ["Home-sale exemption: confirmed ordinary resident, one owned habitational fixed asset, actual two-year possession and current-year realization; complete final fiscal gain declared independently of historical acquisition cost. ALL proceeds go to disjoint qualifying sole-seller AFC deposits and/or evidenced direct sold-home mortgage payments. Existing year-specific 5000UVT cap and 15% remaining GO tax apply. Later AFC diversion/withholding and declaration/payment precision require separate facts."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   let families := m.families.map (fun f =>
-    if f.name == "1100 ganancias ocasionales (ET arts. 300, 311-1, 314)" then
+    if f.id == some CoGlobal.FamilyIds.fam1100GananciasOcasionales then
       { f with run := fun args g prior =>
           let charges := f.run args (if affected g then normalized m g else g) prior
           if !affected g then charges else charges.map (fun c =>

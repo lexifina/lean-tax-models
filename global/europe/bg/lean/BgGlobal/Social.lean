@@ -45,20 +45,29 @@ def activityInput (g : CanonGlobal) (index : Nat) : Option Lean.Json := do
   let adult ← (TaxKernel.K.«adults».arr g.household.raw)[index]?
   (adult.getObjVal? TaxKernel.K.«bgEconomicActivityCode».name).toOption
 
+/-- ЗБДОО 2026 чл. 14, прил. № 2 (1.1-31.7) и 2А (1.8-31.12), код 62 „Дейности в областта на информационните технологии“: „0,4“ / „0.4“ на сто (bp). -/
+def tzpbIt26 : Int := 40
+/-- ЗБДОО 2026 чл. 14, прил. № 2, код 71 „Архитектурни и инженерни дейности; технически изпитвания и анализи“: „0,7“ на сто до 31 юли (bp). -/
+def tzpbArchJan26 : Int := 70
+/-- ЗБДОО 2026 чл. 14, прил. № 2А, код 71: „0.5“ на сто от 1 август (bp). -/
+def tzpbArchAug26 : Int := 50
+/-- ЗБДОО 2026 чл. 14, прил. № 2 и 2А: the rates the tables use, „0,4“, „0,5“, „0,7“, „0,9“, „1,1“ на сто (bp). -/
+def tzpbGroups26 : List Int := [40, 50, 70, 90, 110]
+
 def activityTariff (year : Nat) (code : Lean.Json) : Option (String × (Nat → Int)) :=
   -- ЗБДОО 2025 и 2026 чл. 14, прил. № 2 и 2А: „62 Дейности в областта на информационните технологии“:
   -- 2025 „0,4“/„0,4“; 2026 „0,4“/„0.4“.
-  if code == Lean.toJson (62 : Nat) || code == .str "62" then some ("62", fun _ => 40)
+  if code == Lean.toJson (62 : Nat) || code == .str "62" then some ("62", fun _ => tzpbIt26)
   -- „71 Архитектурни и инженерни дейности; технически изпитвания и анализи“:
   -- 2025 „0,7“/„0,7“; 2026 „0,7“ до юли и „0.5“ от август.
   else if code == Lean.toJson (71 : Nat) || code == .str "71" then
-    some ("71", fun month => if year == 2026 && month >= 7 then 50 else 70)
+    some ("71", fun month => if year == 2026 && month >= 7 then tzpbArchAug26 else tzpbArchJan26)
   else none
 
 def declaredBp (raw : Lean.Json) : Option Int := do
   let rate ← raw.getInt?.toOption
   -- ЗБДОО 2025 и 2026, чл. 14, приложения № 2 и 2А: ТЗПБ „0,4“, „0,5“, „0,7“, „0,9“, „1,1“ на сто.
-  guard (([40, 50, 70, 90, 110] : List Int).contains rate)
+  guard (tzpbGroups26.contains rate)
   return rate
 
 def monthlyEmployerCharge (index : Nat) (wages rate : Int) (insurable : Int → Int)
@@ -164,3 +173,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c0June.amount 200000 == 9525
 
 end BgGlobal.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/zbdoo2025_art009_bglaw_75dd2a7977a6.md, ЗБДОО 2025 чл. 9: т. 1 (1 януари - 31 март) "в) максимален месечен размер на осигурителния доход - 3 750 лв." and т. 2 (1 април - 31 декември) "в) ... - 4 130 лв.": 3 x 3 750 + 9 x 4 130 = 48 420, quoted): ceiling 48,420; earnings above 48,420 add nothing, 48,419 counts less
+#guard BgGlobal.Social.c0.ticks 48421 == BgGlobal.Social.c0.ticks 48420 && BgGlobal.Social.c0.ticks 96840 == BgGlobal.Social.c0.ticks 48420
+#guard decide (BgGlobal.Social.c0.ticks 48419 < BgGlobal.Social.c0.ticks 48420)
+-- provenance: statute (same text, т. 2 в): 4 130 лв. a month from 1 April 2025, the June snapshot annualised: 12 x 4 130 = 49 560, quoted): ceiling 49,560; earnings above 49,560 add nothing, 49,559 counts less
+#guard BgGlobal.Social.c0June.ticks 49561 == BgGlobal.Social.c0June.ticks 49560 && BgGlobal.Social.c0June.ticks 99120 == BgGlobal.Social.c0June.ticks 49560
+#guard decide (BgGlobal.Social.c0June.ticks 49559 < BgGlobal.Social.c0June.ticks 49560)
+-- B4 contribution ceiling statute tests: end

@@ -1,3 +1,4 @@
+import EtGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import TaxKernel.Keys
@@ -82,7 +83,7 @@ def etBusiness (g : CanonGlobal) : List Charge :=
   else if !etBusinessReady g then [] else
     [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
       (fun _ => if etSmallReady g then 0 else isum ((etBusinessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := "Proclamation1341/2024 arts8/12-17/74(7): established domestic status, conditional threshold and inbound-tour net fee/commission; https://www.mor.gov.et/ ; held official Gazette61,21August2024")] 
 
 def vat : Family :=
@@ -102,15 +103,23 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Excise tax (cigarettes, 2402.2000)", perUnitNum := 400, perUnitDen := 1000, advBp := 3000, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule 2402.2000: 30 % + 8 Birr per pack of 20 (0.40 Birr per cigarette)" },
     { good := .petrol, name := "Excise tax (benzene)", advBp := 1500, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule chapter 27: kerosene, benzene and diesel oils 15 %" },
     { good := .diesel, name := "Excise tax (diesel oils)", advBp := 1500, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule chapter 27: kerosene, benzene and diesel oils 15 %" } ]
+-- O4C step 2 (13 Dec 2026): rates pinned against the statute strings above.
+-- provenance: statute (Proc. 1287/2023 First Schedule: beer 40 % (or 11 Birr/litre), wine 40 %, spirits 80 %, sweetened waters 25 %, cigarettes 30 % + 8 Birr per 20 (0.400 per stick), benzene/diesel 15 %; VAT Proc. 1341/2024 art. 7(2)(b) 15 %)
+#guard accises.map (·.advBp) == [4000, 4000, 8000, 2500, 3000, 1500, 1500]
+#guard accises.map (·.vatBp) == [1500, 1500, 1500, 1500, 1500, 1500, 1500]
+#guard accises.map (fun e => (e.perUnitNum, e.perUnitDen)) == [(0, 1), (0, 1), (0, 1), (0, 1), (400, 1000), (0, 1), (0, 1)]
+#guard accises.map (fun e => (e.minNum, e.minDen)) == [(11000, 1000), (0, 1), (0, 1), (0, 1), (0, 1), (0, 1), (0, 1)]
+-- provenance: statute (VAT Proc. 1341/2024 art. 7(2)(b) 15 %: tax inside a tax-inclusive 123457 = 123457x15/115 = 16103.09 -> 16103)
+#guard vatX.embedded { good := .other, amount := 123457 } == 16103
 /-- OfficialMinistryofRevenues circulatedProclamation1287/2023FirstSchedule and1186/2020art9(2),10(3): importedwinewithlessthan75percentlocalrawmaterialexcludingwater40percent; HS2208.20-2208.70spirits80percent; Chapter27benzene/petrolanddiesel15percent. Caller suppliescustomsvaluepluscustomsduty, certifiedlegalclassification andnoexemption. Specificindexedbeer/cigarettesunchangedandnotvalidated. https://www.mor.gov.et/ -/
 def importValueDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity < 0 then none else
-  if s.good == .wine && x.sub == "lowLocalContentStatutoryValue" then
+  if s.good == .wine && EtGlobal.EtSub.ofText x.sub == EtGlobal.EtSub.«lowLocalContentStatutoryValue» then
     some (divR .down (s.amount * 40) 100)
-  else if s.good == .spirits && x.sub == "bottledSpiritsStatutoryValue" then
+  else if s.good == .spirits && EtGlobal.EtSub.ofText x.sub == EtGlobal.EtSub.«bottledSpiritsStatutoryValue» then
     some (divR .down (s.amount * 80) 100)
-  else if (s.good == .petrol && x.sub == "benzeneStatutoryValue") ||
-          (s.good == .diesel && x.sub == "dieselStatutoryValue") then
+  else if (s.good == .petrol && EtGlobal.EtSub.ofText x.sub == EtGlobal.EtSub.«benzeneStatutoryValue») ||
+          (s.good == .diesel && EtGlobal.EtSub.ofText x.sub == EtGlobal.EtSub.«dieselStatutoryValue») then
     some (divR .down (s.amount * 15) 100)
   else none
 

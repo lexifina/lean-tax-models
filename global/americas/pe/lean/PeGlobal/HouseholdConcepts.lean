@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -487,30 +492,30 @@ def pePostSwitchNet (a : Json) : Int :=
   pos ((TaxKernel.K.«businessRevenue».int a - priorRev) - pos (TaxKernel.K.«businessCosts».int a - priorCosts))
 
 def peRules (uit : Int) : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Impuesto a la renta del Régimen MYPE Tributario",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Impuesto a la renta del Régimen MYPE Tributario",
     statute := "D. Leg. 1269 art. 3 y 5 (ingresos hasta 1 700 UIT: 10 % hasta 15 UIT de renta neta, 29,5 % por el exceso); LIR art. 28, 122; UIT S/ 5 350 en 2025 y S/ 5 500 en 2026 (D.S. 301-2025-EF)",
     taxable := fun a _ => if (TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a ≤ 525000) || TaxKernel.K.«businessRevenue».int a > 1700 * uit then 0
       else pePostSwitchNet a,
     acts := [.scale "Impuesto a la renta RMT" [(0, 1000), (15 * uit, 2950)] 10000] },
-  { key := "businessRevenue", who := .adult, name := "Impuesto a la renta de tercera categoría (régimen general)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Impuesto a la renta de tercera categoría (régimen general)",
     statute := "LIR art. 28, 55, 122 (rentas de tercera categoría: 29,5 % de la renta neta); D. Leg. 1269 art. 3 (el RMT no comprende ingresos de más de 1 700 UIT)",
     taxable := fun a _ => if TaxKernel.K.«businessRevenue».int a > 1700 * uit then pePostSwitchNet a else 0,
     acts := [.flat "Impuesto a la renta (régimen general)" 2950] },
-  { key := "businessRevenue", who := .adult, name := "Régimen Especial: cuota de 1,5 % de los ingresos netos",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Régimen Especial: cuota de 1,5 % de los ingresos netos",
     statute := "LIR art. 117-120, 122 (Régimen Especial: ingresos hasta S/ 525 000, cuota 1,5 % de los ingresos netos mensuales con carácter cancelatorio hasta el mes anterior al cambio)",
     taxable := fun a _ => if peRer a then pos (TaxKernel.K.«businessRevenue».int a - peNrusPriorRev a) else peRerPriorRev a,
     acts := [.flat "Régimen Especial (1,5 %)" 150] },
-  { key := "businessRevenue", who := .adult, name := "Nuevo Régimen Único Simplificado",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Nuevo Régimen Único Simplificado",
     statute := "D. Leg. 937 art. 7, 8, 12.1 (cuota mensual S/ 20 hasta S/ 5 000, S/ 50 hasta S/ 8 000; cuotas pagadas antes del mes de cambio con carácter cancelatorio)",
     taxable := fun a _ => if peNrus a then (if TaxKernel.K.«businessRevenue».int a ≤ 60000 then 240 else 600)
       else if TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a > 96000 && TaxKernel.K.«peNrusPriorMonths».int a > 0 then
         min (pos (TaxKernel.K.«peNrusPriorMonths».int a)) 11 * (if TaxKernel.K.«peNrusPriorCategory».int a == 1 then 20 else 50)
       else 0,
     acts := [.flat "Cuota NRUS" 10000] },
-  { key := "childEarnings", who := .child, name := "Impuesto del hijo por rentas de quinta categoría",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Impuesto del hijo por rentas de quinta categoría",
     statute := "LIR art. 7, art. 34",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Renta de segunda categoría por enajenación de acciones y participaciones",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«ownCompanyShareGain», who := .adult, name := "Renta de segunda categoría por enajenación de acciones y participaciones",
     statute := "LIR art. 2 inciso a) (ganancia de capital por la enajenación de acciones y participaciones representativas del capital), art. 36 (renta neta de segunda categoría: deducción del 20 % de la renta bruta), art. 52-A (6,25 % sobre la renta neta del capital)",
     taxable := fun a _ => bp (pos (TaxKernel.K.«ownCompanyShareGain».int a)) 8000,
     acts := [.flat "Impuesto a la renta de segunda categoría (6,25 % de la renta neta)" 625] } ]
@@ -518,7 +523,7 @@ def peRules (uit : Int) : List Rule := [
 def rules25 : List Rule := peRules 5350
 def rules26 : List Rule := peRules 5500
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Valor de mercado en transferencias entre partes vinculadas",
+  { key := TaxKernel.K.«buyerConnected», name := "Valor de mercado en transferencias entre partes vinculadas",
     statute := "LIR art. 32 (valor de mercado en ventas y transferencias), art. 32-A c) (el ajuste entre partes vinculadas procede solo si determina un mayor impuesto en el país)",
     rw := connectedRw 10000 false } ]
 def disp26 : List DispRule := disp25

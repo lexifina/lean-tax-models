@@ -4,7 +4,10 @@ import TaxCode.Individual.C.All
 import TaxCode.Individual.D.Axioms
 import UsGlobal.FicaProofs
 import UsGlobal.StateParamsAnchors
+import UsGlobal.KingLevyProof
+import UsGlobal.LaTraProof
 import Compare.Anchors  -- A7: anchors of Compare.Extra (lib Compare is not a default target)
+import TaxCode.Anchors  -- A24: anchors of the 2025 TaxCode (lib TaxCode is not a default target)
 
 /-!
 # The US model's tests and proofs, in the default build

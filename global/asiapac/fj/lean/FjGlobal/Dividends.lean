@@ -1,4 +1,5 @@
 import FjGlobal.MF
+import FjGlobal.ChargeIds
 
 /-!
 # Fiji company dividends, 2025 and 2026
@@ -31,7 +32,7 @@ def wrapFamily (f : Family) : Family :=
       let g' := { g with company := { g.company with
         profit := g.company.profit - amount, dividendsReceived := 0 } }
       (f.run args g' prior).map fun c =>
-        if c.tax == "Income tax on companies" then
+        if c.isId FjGlobal.ChargeIds.IncomeTaxOnCompanies then
           { c with statute := c.statute ++ "; Exempt Income Schedule Part5(1): any dividend received is exempt, including foreign dividends; 2025 and 2026" }
         else c }
 

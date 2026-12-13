@@ -1,6 +1,7 @@
 import UkGlobal.Property
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2026 (= 2026-27): 4100 council tax and business rates (builder 4; research reviewer H errata, A)
@@ -107,7 +108,7 @@ def atedCharges26 (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4100 council tax and business rates", covers := [.propertyRecurrent],
+  [{ name := "4100 council tax and business rates", id := some UkGlobal.FamilyIds.fam4100CouncilTaxAndBusinessRates, covers := [.propertyRecurrent],
      run := fun args g prev => councilTaxCharges26 g ++ businessRateCharges26 g ++ atedCharges26 g }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=

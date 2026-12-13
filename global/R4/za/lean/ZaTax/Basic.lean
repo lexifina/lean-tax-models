@@ -61,7 +61,7 @@ def personTax (age : Nat) (ti : Int) : Int := pos (sched.tax Rule.unitDown (pos 
 def personTI (a : Adult) (interest rental : Int) : Int :=
   a.wages + a.selfEmployment + a.pension + pos (interest - interestExempt a.age) + rental
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let tis := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>

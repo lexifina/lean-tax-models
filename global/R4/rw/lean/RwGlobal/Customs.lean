@@ -16,7 +16,7 @@ namespace RwGlobal
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (EAC Common External Tariff)", country := "RW", vatBp := 1800,
+  { name := "Customs import duty (EAC Common External Tariff)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.RW), vatBp := 1800,
     lines := [
       { hs := "2202", adValoremBp := 3500, statute := "2202.10.00, 2202.91.00, 2202.99.00: 35 %" },
       { hs := "2203", adValoremBp := 3500, statute := "2203.00.10 stout and porter, 2203.00.90 other beer: 35 %" },
@@ -35,7 +35,7 @@ def tariff : TariffRule :=
       { hs := "87032390", adValoremBp := 2500, statute := "8703.23.90 motor cars 1 500-3 000 cm3, other: 25 %" }],
     otherBp := -1,
     preferences := [
-      { name := "EAC Customs Union (internal tariff elimination)", partners := ["KE", "UG", "TZ", "RW", "BI", "SS"], rateBp := 0, statute := "Protocol on the Establishment of the EAC Customs Union art. 11 (internal tariffs eliminated; text not held: grade B for this preference)" }],
+      { name := "EAC Customs Union (internal tariff elimination)", partners := [TaxKernel.Global.Iso3166.KE, TaxKernel.Global.Iso3166.UG, TaxKernel.Global.Iso3166.TZ, TaxKernel.Global.Iso3166.RW, TaxKernel.Global.Iso3166.BI, TaxKernel.Global.Iso3166.SS], rateBp := 0, statute := "Protocol on the Establishment of the EAC Customs Union art. 11 (internal tariffs eliminated; text not held: grade B for this preference)" }],
     mfnIfOriginUnknown := true,
     statute := "East African Community Customs Management Act 2004 (charging provisions not read) and the EAC CET; EAC Common External Tariff 2022 Version (Annex 1 to the Protocol on the Establishment of the East African Community Customs Union), edition 'CET 2022 VERSION updated June 2025' (eac.int, an archived copy 20260303052110, R4/fetch/gap/eac_cet2022_upd_jun2025_wb20260303052110.pdf): Legal Notice No. EAC/117/2022 para 1 (four bands 0, 10, 25 and 35 per centum) and 2 (in force 1 July 2022); the amending Legal Notices printed at its end (EAC/129/2023, 81/2024, 147/2024, 298/2024, 32/2025, 171/2025) touch none of the lines below" }
 
@@ -61,3 +61,36 @@ def custT (s : String) : CanonGlobal :=
 #guard (tariff.charges (custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"amount\":1180,\"hs\":\"1006.30.00\",\"origin\":\"PK\"}]}")).map (·.due) == []
 
 end RwGlobal
+
+-- B2 tariff tests: begin (non-preferential origin ZZ; ad valorem lines: customs value 1,000,000, expected duty = the General/CET rate x 1,000,000; specific c/li lines: 100,000 l, expected = cents per litre x 100,000 / 100; rates read by the build tools from EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), not from the spec or the model)
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 2202: 2202.10.00 "35%"; 2202.91.00 "35%"; 2202.99.00 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"2202\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 2203: 2203.00.10 "35%"; 2203.00.90 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"2203\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 220410: 2204.10.00 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"220410\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 220421: 2204.21.00 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"220421\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 2208: 2208.20.00 "35%"; 2208.30.00 "35%"; 2208.40.00 "35%"; 2208.50.00 "35%"; 2208.60.00 "35%"; 2208.70.00 "35%"; 2208.90.10 "35%"; 2208.90.90 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"2208\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 2402: 2402.10.00 "35%"; 2402.20.10 "35%"; 2402.20.90 "35%"; 2402.90.00 "35%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"2402\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [350000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 271012: 2710.12.10 "0%"; 2710.12.20 "0%"; 2710.12.30 "0%"; 2710.12.40 "0%"; 2710.12.50 "0%"; 2710.12.90 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"271012\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 27101922: 2710.19.22 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"27101922\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 27101931: 2710.19.31 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"27101931\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 27101932: 2710.19.32 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"27101932\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 27101939: 2710.19.39 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"27101939\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 300490: 3004.90.00 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"300490\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 610910: 6109.10.00 "25%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"610910\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [250000]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 851713: 8517.13.00 "0%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"851713\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [0]
+-- provenance: statute (EAC Common External Tariff 2022 Version, updated June 2025 (an archived copy 20260303052110), line 87032390: 8703.23.90 "25%", quoted)
+#guard (RwGlobal.tariff.charges (RwGlobal.custT "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87032390\",\"origin\":\"ZZ\",\"customsValue\":1000000}]}")).map (·.due) == [250000]
+-- B2 tariff tests: end

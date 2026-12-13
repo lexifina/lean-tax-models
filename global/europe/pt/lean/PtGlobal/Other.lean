@@ -1,5 +1,6 @@
 import PtGlobal.Pit
 import TaxKernel.Global2
+import PtGlobal.FamilyIds
 
 /-!
 # PT 2025: Other family not reached (grade C)
@@ -41,9 +42,9 @@ def p11ptAddW : QtyTable := QtyTable.ofCeilings [(205, 0), (260, 3177)] 6374
 def p11ptIuc : String := "Imposto único de circulação (categoria B)"
 /-- multiplierBp = the art. 10 n.º 3 coefficient (1,00 / 1,05 / 1,10 / 1,15) in hundredths, which also turns cents into euros -/
 def p11ptB (f t : Nat) (ps : List (VehicleAttr × QtyTable)) (bp : Int) (st : String) : VehicleTax :=
-  { name := p11ptIuc, kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],   regFrom := f, regTo := t, parts := ps, multiplierBp := bp, statute := st }
+  { name := p11ptIuc, kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .hydrogen, .other],   regFrom := f, regTo := t, parts := ps, multiplierBp := bp, statute := st }
 def p11ptVeh : List VehicleTax :=
-  [{ name := p11ptIuc, kinds := ["car"], fuels := [.electric], regFrom := 2007,    statute := "Código do IUC art. 5.º n.º 1 e): exclusively electric vehicles are exempt" },  p11ptB 2020 0 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2W), (.co2GKm, p11ptAddW)] 115 "Código do IUC art. 10.º n.º 1, 2 (WLTP columns), n.º 3 (coefficient 1,15)",  p11ptB 2017 2019 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N), (.co2GKm, p11ptAddN)] 115 "Código do IUC art. 10.º n.º 1, 2 (NEDC columns), n.º 3 (coefficient 1,15)",  p11ptB 2010 2016 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 115 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,15)",  p11ptB 2009 2009 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 110 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,10)",  p11ptB 2008 2008 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 105 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,05)",  p11ptB 2007 2007 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 100 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,00)"]
+  [{ name := p11ptIuc, kinds := [.car], fuels := [.electric], regFrom := 2007,    statute := "Código do IUC art. 5.º n.º 1 e): exclusively electric vehicles are exempt" },  p11ptB 2020 0 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2W), (.co2GKm, p11ptAddW)] 115 "Código do IUC art. 10.º n.º 1, 2 (WLTP columns), n.º 3 (coefficient 1,15)",  p11ptB 2017 2019 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N), (.co2GKm, p11ptAddN)] 115 "Código do IUC art. 10.º n.º 1, 2 (NEDC columns), n.º 3 (coefficient 1,15)",  p11ptB 2010 2016 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 115 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,15)",  p11ptB 2009 2009 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 110 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,10)",  p11ptB 2008 2008 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 105 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,05)",  p11ptB 2007 2007 [(.engineCcm, p11ptCc), (.co2GKm, p11ptCo2N)] 100 "Código do IUC art. 10.º n.º 1 (NEDC), n.º 3 (coefficient 1,00)"]
 
 /-! 2025 fix (builder 5, research c2025/pt.json entry 8): IUC category A (light passenger cars first registered 1981 to
 30.6.2007), Código do IUC art. 9.º (portugal-law anexo-ii/artigo-009.md, version 1.1.2025): EUR a year by fuel (gasolina /
@@ -51,7 +52,7 @@ outros combustíveis) x cilindrada x registration band (after 1995 / 1990-1995 /
 rounded down to whole euros as category B). Cars of 2007 stay in category B (as that family reads them); hybrids and
 electric cars of category A (voltage rows) are grade C. -/
 def catA (lbl : String) (fs : List VehicleFuel) (f t : Nat) (lo hi c : Int) : VehicleTax :=
-  { name := "Imposto único de circulação (categoria A)", kinds := ["car"], fuels := fs, regFrom := f, regTo := t, «when» := [(.engineCcm, lo, hi)],
+  { name := "Imposto único de circulação (categoria A)", kinds := [.car], fuels := fs, regFrom := f, regTo := t, «when» := [(.engineCcm, lo, hi)],
     fixed := c, multiplierBp := 100, statute := "Código do IUC art. 9.º (categoria A): " ++ lbl }
 def catA25 : List VehicleTax :=
   [catA "gasolina até 1 000 cm3, matrícula posterior a 1995" [.petrol] 1996 2006 (-1) 1000 1990,
@@ -91,10 +92,10 @@ def amtA (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5200 Imposto único de circulação (categoria B) (pass 11)", covers := [.useOfGoods],
+  [{ name := "5200 Imposto único de circulação (categoria B) (pass 11)", id := some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria2, covers := [.useOfGoods],
      run := fun args g prev =>
        vehicleTaxCharges p11ptVeh g (firstOnly := true) },
-   { name := "5200 Imposto único de circulação (categoria A)", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges catA25 g (firstOnly := true) }]
+   { name := "5200 Imposto único de circulação (categoria A)", id := some PtGlobal.FamilyIds.fam5200ImpostoUnicoDeCirculacaoCategoria, covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges catA25 g (firstOnly := true) }]
 
 def absent : List Absent :=
   []

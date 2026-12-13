@@ -16,7 +16,7 @@ namespace SiGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global SiGlobal.Social
 
 /-- Long-term care, employer, 2026: 1,00 % of the whole year's pay (ZDOsk-1 56. člen (1)); same name as 2025. -/
-def c5_26 : Contribution := { c5 with sched := Schedule.flat 100 }
+def c5_26 : Contribution := Contribution.withContribId ( { c5 with sched := Schedule.flat 100 }) ⟨"SiGlobal.Social.c5"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c5_26_valid : TaxKernel.Contribution.wf c5_26 = true := by decide
@@ -25,7 +25,7 @@ def ev26 : String := "; 2026: TEDB SSC employers situation 2026: rate section id
 
 def contribs26 : List (Contribution × Oecd × String) :=
   contribs.map fun (c, o, st) =>
-    if c.name == c5.name then
+    if c.isContrib c5 then
       (c5_26, o, "ZDOsk-1 56. člen (1): 1 % from 1. 7. 2025; 2026: 1,00 % of the whole year's pay (slovenia-law zdosk-1/clen-056.md a31df4895; errata reviewer L2 si 16, A)")
     else (c, o, st ++ ev26)
 
@@ -40,7 +40,7 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
     else contribs26.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => olderEmployeeAmount c eligible x)
         (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st ++ (if c.name == c0.name && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
+        (bearer := .employer) (statute := st ++ (if c.isContrib c0 && eligible > 0 then "; ZPIZ-2 čl. 156: employer PIZ exemption 30 %" else ""))
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges26 (g : CanonGlobal) : List Charge :=

@@ -3,6 +3,7 @@ import TaxKernel.Global2.WhtState
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import InGlobal.FamilyIds
 
 /-!
 # India 2025-26: income-tax on companies and on non-residents' dividends, interest and royalties (1200)
@@ -45,8 +46,8 @@ these treaty facts are not supplied. The non-indexed treaty rate is the same
 on the 2025 and 2026 model keys. -/
 def albaniaArticle12 : StateWht :=
   { name := wht.name, rules := [
-      { rule := { kind := .royalty, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), complete stated treaty facts" }, tests := [.inStates ["AL"]], ifUnknown := .general },
-      { rule := { kind := .services, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), managerial/technical/consultancy services, complete stated treaty facts" }, tests := [.inStates ["AL"]], ifUnknown := .general }]
+      { rule := { kind := .royalty, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.AL]], ifUnknown := .general },
+      { rule := { kind := .services, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), managerial/technical/consultancy services, complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.AL]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
 /- India-Chile Agreement signed9March2020, Article10(2):
@@ -66,7 +67,7 @@ The flag attests these final assessed facts; Article28 qualification is not deri
 RecipientState CL is checked separately; the cap covers source tax on the gross dividend. -/
 def chileArticle10 : StateWht :=
   { name := wht.name, rules := [
-      { rule := { kind := .dividend, rateBp := 1000, statute := "India-Chile agreement Article10(2)-(4), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      { rule := { kind := .dividend, rateBp := 1000, statute := "India-Chile agreement Article10(2)-(4), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.CL]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
 /- India-Chile Article11(2), authentic English official SII treaty PDFpp14-15:
@@ -83,7 +84,7 @@ https://www.sii.cl/pagina/jurisprudencia/convenios/doble_imposicion_chile_india_
 SHA25654cc7488944e2be7dedb9d3c0d1a68b220e4e81afc584c986a1139e9d9a473ac. -/
 def chileArticle11 : StateWht :=
   { name := wht.name, rules := [
-      { rule := { kind := .interest, rateBp := 1000, statute := "India-Chile agreement Article11(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      { rule := { kind := .interest, rateBp := 1000, statute := "India-Chile agreement Article11(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.CL]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
 /- India-Chile Article12(2), official authentic English treaty PDFpp15-16:
@@ -100,7 +101,7 @@ and ordinary domestic withholding above this cap. These are assessed input facts
 Services are governed separately; no service classification is inferred from this flag. -/
 def chileArticle12 : StateWht :=
   { name := wht.name, rules := [
-      { rule := { kind := .royalty, rateBp := 1000, statute := "India-Chile agreement Article12(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      { rule := { kind := .royalty, rateBp := 1000, statute := "India-Chile agreement Article12(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.CL]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
 /- India-Chile Article12A(2), authentic English official SII PDFpp16-17:
@@ -118,7 +119,7 @@ amount, excluding related-party excess; finalArticle28 entitlement; ordinary dom
 withholding above this cap. Classification and final eligibility are assessed input facts. -/
 def chileArticle12A : StateWht :=
   { name := wht.name, rules := [
-      { rule := { kind := .services, rateBp := 1000, statute := "India-Chile agreement Article12A(2)-(7), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      { rule := { kind := .services, rateBp := 1000, statute := "India-Chile agreement Article12A(2)-(7), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates [TaxKernel.Global.Iso3166.CL]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
 def withholdingCharges (g : CanonGlobal) : List Charge :=
@@ -167,7 +168,7 @@ def citIn80M (g : CanonGlobal) : Charge :=
     (statute := "ITA 1961 s. 115BAA (2); Finance Act 2025 (surcharge 10 %, cess 4 %); s. 80M (1): dividends received deducted up to the dividends distributed")
 
 def familiesBase0 : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some InGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        withholdingCharges g
        ++ [citIn80M g] }]
@@ -182,7 +183,7 @@ def albaniaArticle12MissingFacts (g : CanonGlobal) : List String :=
   if g.entity == .company && (g.year == 2025 || g.year == 2026) &&
       !TaxKernel.K.«inAlbaniaArticle12CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
-        (paymentXOf g i).recipientState == "AL" && (p.kind == .royalty || p.kind == .services)) then
+        (paymentXOf g i).recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.AL) && (p.kind == .royalty || p.kind == .services)) then
         ["India-Albania Article 12 eligibility not asserted: beneficial ownership, payment classification, source, effective connection and related-party limits require complete stated facts; domestic withholding applied"]
   else []
 
@@ -192,7 +193,7 @@ def chileArticle10MissingFacts (g : CanonGlobal) : List String :=
   (if (g.year == 2025 || g.year == 2026) &&
       !TaxKernel.K.«inChileArticle10CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
-        (paymentXOf g i).recipientState == "CL" && p.kind == .dividend) then
+        (paymentXOf g i).recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CL) && p.kind == .dividend) then
       ["India-Chile Article10/28 eligibility not asserted: residence, beneficial ownership, dividend classification, effective connection and final treaty entitlement require complete stated facts; domestic withholding applied"]
     else [])
 
@@ -202,7 +203,7 @@ def chileArticle11MissingFacts (g : CanonGlobal) : List String :=
   (if (g.year == 2025 || g.year == 2026) &&
       !TaxKernel.K.«inChileArticle11CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
-        (paymentXOf g i).recipientState == "CL" && p.kind == .interest) then
+        (paymentXOf g i).recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CL) && p.kind == .interest) then
       ["India-Chile Article11/28 eligibility not asserted: beneficial ownership, debt-claim classification, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
     else [])
 
@@ -212,7 +213,7 @@ def chileArticle12MissingFacts (g : CanonGlobal) : List String :=
   (if (g.year == 2025 || g.year == 2026) &&
       !TaxKernel.K.«inChileArticle12CompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
-        (paymentXOf g i).recipientState == "CL" && p.kind == .royalty) then
+        (paymentXOf g i).recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CL) && p.kind == .royalty) then
       ["India-Chile Article12/28 eligibility not asserted: royalty classification, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
     else [])
 
@@ -222,7 +223,7 @@ def chileArticle12AMissingFacts (g : CanonGlobal) : List String :=
   (if (g.year == 2025 || g.year == 2026) &&
       !TaxKernel.K.«inChileArticle12ACompleteFacts».bool g.raw &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
-        (paymentXOf g i).recipientState == "CL" && p.kind == .services) then
+        (paymentXOf g i).recipientState == (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.CL) && p.kind == .services) then
       ["India-Chile Article12A/28 eligibility not asserted: managerial/technical/consultancy classification, excluded services, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
     else [])
 

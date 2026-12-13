@@ -23,26 +23,26 @@ namespace UsGlobal.MinnesotaDependentExemption
 open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
 open UsGlobal.StatePitB3 (adultBool)
 
-def threshold (filing : String) : Int :=
-  if filing == "mfj" then 366700 else if filing == "hoh" then 305600 else if filing == "mfs" then 183350 else 244500
+def threshold (filing : StateEngine26.StFiling) : Int :=
+  if filing == UsGlobal.StateEngine26.StFiling.mfj then 366700 else if filing == UsGlobal.StateEngine26.StFiling.hoh then 305600 else if filing == UsGlobal.StateEngine26.StFiling.mfs then 183350 else 244500
 
 /-- Allowed exemption after the § 290.0121 subd. 2 disallowance. -/
-def allowed (filing : String) (agi n : Int) : Int :=
+def allowed (filing : StateEngine26.StFiling) (agi n : Int) : Int :=
   let full := 5300 * pos n
-  let step : Int := if filing == "mfs" then 1250 else 2500
+  let step : Int := if filing == UsGlobal.StateEngine26.StFiling.mfs then 1250 else 2500
   let over := pos (agi - threshold filing)
   let pct := min 100 (2 * ((over + step - 1) / step))
   pos (full - divR .down (full * pct) 100)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard allowed "mfj" 120000 2 == 10600
-#guard allowed "single" 244501 1 == 5194
-#guard allowed "single" 400000 1 == 0
+#guard allowed UsGlobal.StateEngine26.StFiling.mfj 120000 2 == 10600
+#guard allowed UsGlobal.StateEngine26.StFiling.single 244501 1 == 5194
+#guard allowed UsGlobal.StateEngine26.StFiling.single 400000 1 == 0
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
   if g.entity == .company || g.year != 2026 || TaxKernel.K.«usState».str h != "MN" then [] else
-  if StateParams26.pMN.stdRule != "none" then [] else
+  if StateParams26.pMN.stdRule != .noStd then [] else
   if !TaxKernel.K.«resident».bool h true || TaxKernel.K.«nonresident».bool h false || TaxKernel.K.«partYear».bool h false then [] else
   let nDep : Int := if (h.getObjVal? TaxKernel.K.«dependents».name).toOption.isSome then pos (TaxKernel.K.«dependents».int h) else g.household.children.length
   if nDep == 0 then [] else

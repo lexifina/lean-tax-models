@@ -34,13 +34,13 @@ namespace BtGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 def exciseRules26 : List ExciseRule :=
-  [{ good := .beer, name := "Excise tax (beer)", perUnitNum := 1200, onPureAlcohol := true, validFrom := "2026-01-01",
+  [{ good := .beer, name := "Excise tax (beer)", perUnitNum := 1200, onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Excise Tax Act of Bhutan 2025 s. 53 (2), Schedule 1, 2203.00.00: Nu.1200 per litre of pure alcohol content" },
-   { good := .wine, name := "Excise tax (wine)", perUnitNum := 1200, onPureAlcohol := true, validFrom := "2026-01-01",
+   { good := .wine, name := "Excise tax (wine)", perUnitNum := 1200, onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Excise Tax Act of Bhutan 2025 s. 53 (2), Schedule 1, 2204-2206: Nu.1200 per litre of pure alcohol content" },
-   { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 1200, onPureAlcohol := true, validFrom := "2026-01-01",
+   { good := .spirits, name := "Excise tax (spirits)", perUnitNum := 1200, onPureAlcohol := true, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Excise Tax Act of Bhutan 2025 s. 53 (2), Schedule 1, 2207-2208: Nu.1200 per litre of pure alcohol content" },
-   { good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 10, validFrom := "2026-01-01",
+   { good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 10, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 1 1),
      statute := "Excise Tax Act of Bhutan 2025 s. 53 (2), Schedule 1, 2402.20.00 cigarettes containing tobacco: Nu.10 per stick" }]
 
 /-! Ordinary domestic and imported fuel assessments use separate valuation bases.
@@ -70,7 +70,7 @@ def fuelDate26 (date : String) : Bool :=
 def fuelOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
   if s.good != .petrol && s.good != .diesel then .none else
-  if !fuelDate26 x.date then
+  if !fuelDate26 x.date.text then
     .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
@@ -79,7 +79,7 @@ def fuelOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     | _ => "unreadable"
   if treatment != "ordinary" then
     .unknown "special excise treatment is not computed; supply the applicable relief assessment separately" else
-  let hs := hsDigits c.hsRaw
+  let hs := c.hsRaw.digits
   let rate : Option Int :=
     if s.good == .petrol && (hs == "" || hs == "27101210") then some 500
     else if s.good == .diesel && hs == "27101915" then some 500
@@ -125,11 +125,11 @@ def fuelNotes26 (g : CanonGlobal) : List String :=
 /-- Scope of the read specific amounts, without extrapolation or annual proration. -/
 def specificDateNote26 (s : Spend) (x : SpendX) : Option String :=
   if !([Good.beer, Good.wine, Good.spirits, Good.cigarettes].contains s.good) then none else
-  if x.date == "" then
+  if x.date == TaxKernel.Global.DateIn.absent then
     some "undated specific-rate line spans the July adjustment; the published amount under ss.55-57 is unread" else
-  if !fuelDate26 x.date then
+  if !fuelDate26 x.date.text then
     some "specific-rate date is invalid or outside the 2026 rule year" else
-  if (startDay 2026 x.date) < (startDay 2026 "2026-07-01") then none else
+  if (startDay 2026 x.date.text) < (startDay 2026 "2026-07-01") then none else
     some "specific-rate amount from 1 July 2026 is unread; the publication required by ss.55-57 is not available in the model"
 
 def specificCharges26 (g : CanonGlobal) : List Charge :=
@@ -163,14 +163,14 @@ def passengerRate26 (hs : String) : Option Int :=
 
 def passengerOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
-  let hs := hsDigits c.hsRaw
-  let numeric := String.ofList (c.hsRaw.toList.filter Char.isDigit)
+  let hs := c.hsRaw.digits
+  let numeric := c.hsRaw.digits
   if !(numeric.startsWith "8703") then .none else
   if !hs.toList.all Char.isDigit then .unknown "passenger-vehicle HS has invalid characters" else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "passenger-vehicle HS contains invalid characters" else
   if s.good != .other then .unknown "passenger-vehicle HS conflicts with the supplied consumption category" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
@@ -220,14 +220,14 @@ def beverageRate26 (hs : String) : Option Int :=
 
 def beverageOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
-  let hs := hsDigits c.hsRaw
-  let numeric := String.ofList (c.hsRaw.toList.filter Char.isDigit)
+  let hs := c.hsRaw.digits
+  let numeric := c.hsRaw.digits
   if s.good != .nonAlcoholic && !(numeric.startsWith "2202") then .none else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "beverage HS contains invalid characters" else
   if s.good != .nonAlcoholic && s.good != .other then
     .unknown "non-alcoholic beverage HS conflicts with the supplied consumption category" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
@@ -277,14 +277,14 @@ def nicotineRate26 (hs : String) : Option Int :=
 
 def nicotineOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
-  let hs := hsDigits c.hsRaw
-  let numeric := String.ofList (c.hsRaw.toList.filter Char.isDigit)
+  let hs := c.hsRaw.digits
+  let numeric := c.hsRaw.digits
   if !(numeric.startsWith "2404") then .none else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "nicotine HS contains invalid characters" else
   if s.good != .tobaccoOther && s.good != .other then
     .unknown "heading 2404 product HS conflicts with the supplied consumption category" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
@@ -336,15 +336,15 @@ def tobaccoCountClaim26 (raw : String) : Bool :=
 
 def tobaccoCountOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
     (j : Lean.Json) : CustomsOutcome :=
-  if !tobaccoCountClaim26 c.hsRaw then .none else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !tobaccoCountClaim26 c.hsRaw.text then .none else
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "count-class HS contains invalid characters" else
   if s.good != .tobaccoOther && s.good != .other then
     .unknown "count-class tobacco HS conflicts with the supplied consumption category" else
-  if x.date == "" then
+  if x.date == TaxKernel.Global.DateIn.absent then
     .unknown "specific-rate assessment date is missing; the July indexed amount is unread" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  if (startDay 2026 x.date) >= (startDay 2026 "2026-07-01") then
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
+  if (startDay 2026 x.date.text) >= (startDay 2026 "2026-07-01") then
     .unknown "specific-rate amount from 1 July 2026 is unread under ss.55-57" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
@@ -357,10 +357,10 @@ def tobaccoCountOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
   if q < 0 then .unknown "quantity is missing or invalid; explicit nonnegative whole-stick count required" else
   if q % 1000 != 0 then
     .unknown "quantity must encode a whole number of sticks in thousandths" else
-  match tobaccoCountRate26 (hsDigits c.hsRaw) with
+  match tobaccoCountRate26 (c.hsRaw.digits) with
   | none => .unknown "count-class tobacco tariff code is not represented"
   | some rate => .due q ((q / 1000) * rate)
-      ("Excise Tax Act 2025 ss.2,50,52,53(2),55-57, Schedule 1 " ++ hsDigits c.hsRaw ++
+      ("Excise Tax Act 2025 ss.2,50,52,53(2),55-57, Schedule 1 " ++ c.hsRaw.digits ++
        s!"; Rules 2026 rr.103-104: Nu.{rate} per stick; base is stick-thousandths; ordinary home-consumption release, January-June 2026")
 
 def tobaccoCountCharges26 (g : CanonGlobal) : List Charge :=
@@ -392,15 +392,15 @@ def tobaccoMassClaim26 (raw : String) : Bool :=
 
 def tobaccoMassOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
     (j : Lean.Json) : CustomsOutcome :=
-  if !tobaccoMassClaim26 c.hsRaw then .none else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !tobaccoMassClaim26 c.hsRaw.text then .none else
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "mass-class HS contains invalid characters" else
   if s.good != .tobaccoOther && s.good != .other then
     .unknown "mass-class tobacco HS conflicts with the supplied consumption category" else
-  if x.date == "" then
+  if x.date == TaxKernel.Global.DateIn.absent then
     .unknown "specific-rate assessment date is missing; the July indexed amount is unread" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
-  if (startDay 2026 x.date) >= (startDay 2026 "2026-07-01") then
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
+  if (startDay 2026 x.date.text) >= (startDay 2026 "2026-07-01") then
     .unknown "specific-rate amount from 1 July 2026 is unread under ss.55-57" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
@@ -411,13 +411,13 @@ def tobaccoMassOutcome26 (s : Spend) (x : SpendX) (c : CustomsX)
     .unknown "special excise treatment is not computed; supply the applicable relief assessment separately" else
   let q := ((j.getObjVal? TaxKernel.K.«massG».name).toOption.bind fun value => value.getInt?.toOption).getD (-1)
   if q < 0 then .unknown "massG is missing or invalid; explicit nonnegative net grams required" else
-  match tobaccoMassRate26 (hsDigits c.hsRaw) with
+  match tobaccoMassRate26 (c.hsRaw.digits) with
   | none => .unknown "mass-class tobacco tariff code is not represented"
   | some rate =>
     if (q * rate) % 1000 != 0 then
       .unknown "assessment contains fractional BTN; monetary precision is not represented" else
     .due q ((q * rate) / 1000)
-      ("Excise Tax Act 2025 ss.2,50,52,53(2),55-57, Schedule 1 " ++ hsDigits c.hsRaw ++
+      ("Excise Tax Act 2025 ss.2,50,52,53(2),55-57, Schedule 1 " ++ c.hsRaw.digits ++
        s!"; Rules 2026 rr.103-104: Nu.{rate} per kg; base is net grams; ordinary home-consumption release, January-June 2026")
 
 def tobaccoMassCharges26 (g : CanonGlobal) : List Charge :=
@@ -495,14 +495,14 @@ def transportRate26 (hs : String) : Option Int :=
 
 def transportOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
-  let hs := hsDigits c.hsRaw
-  let numeric := String.ofList (c.hsRaw.toList.filter Char.isDigit)
+  let hs := c.hsRaw.digits
+  let numeric := c.hsRaw.digits
   if !(["8701", "8702", "8704", "8705", "8706", "8709", "8711"].any (fun heading => numeric.startsWith heading)) then .none else
   if !hs.toList.all Char.isDigit then .unknown "transport vehicle HS has invalid characters" else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "transport vehicle HS contains invalid characters" else
   if s.good != .other then .unknown "transport vehicle HS conflicts with the supplied consumption category" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
@@ -549,14 +549,14 @@ devices: Schedule 1, 20% in 2026. Resolved complete-line valuation; no fractiona
 BTN rounding rule. Original quotes and conditions: owners/BT/DEVICE_EXCISE_2026.md. -/
 def deviceOutcome26 (g : CanonGlobal) (s : Spend) (x : SpendX) (c : CustomsX)
     (v : LineValueX) (j : Lean.Json) : CustomsOutcome :=
-  let hs := hsDigits c.hsRaw
-  let numeric := String.ofList (c.hsRaw.toList.filter Char.isDigit)
+  let hs := c.hsRaw.digits
+  let numeric := c.hsRaw.digits
   if !numeric.startsWith "854340" then .none else
   if !hs.toList.all Char.isDigit then .unknown "vaporising device HS has invalid characters" else
-  if !(c.hsRaw.toList.all (fun ch => ch.isDigit || ch == '.' || ch == ' ')) then
+  if !((match c.hsRaw with | .bad _ => false | _ => true)) then
     .unknown "vaporising device HS contains invalid characters" else
   if s.good != .other then .unknown "vaporising device HS conflicts with the supplied consumption category" else
-  if !fuelDate26 x.date then .unknown "date is invalid or outside the 2026 rule year" else
+  if !fuelDate26 x.date.text then .unknown "date is invalid or outside the 2026 rule year" else
   let treatment := match j.getObjVal? TaxKernel.K.«btExciseTreatment».name with
     | .error _ => "ordinary"
     | .ok .null => "ordinary"
@@ -602,8 +602,8 @@ def exciseFamilies26 : List Family :=
 
 def exciseNotes26 (g : CanonGlobal) : List String :=
   (if (consumptionV g).any (fun (s, _, c, _) => s.good == .tobaccoOther &&
-      !((String.ofList (c.hsRaw.toList.filter Char.isDigit)).startsWith "2404") &&
-      !tobaccoCountClaim26 c.hsRaw && !tobaccoMassClaim26 c.hsRaw) then ["5121 Excise tax: cigars (Nu.40 per stick) and other tobacco (Nu.10,000/kg; chewing tobacco Nu.1,500/kg) not computed (grade C)"] else [])
+      !((c.hsRaw.digits).startsWith "2404") &&
+      !tobaccoCountClaim26 c.hsRaw.text && !tobaccoMassClaim26 c.hsRaw.text) then ["5121 Excise tax: cigars (Nu.40 per stick) and other tobacco (Nu.10,000/kg; chewing tobacco Nu.1,500/kg) not computed (grade C)"] else [])
   ++ fuelNotes26 g ++ specificNotes26 g ++ passengerNotes26 g ++ beverageNotes26 g ++ nicotineNotes26 g ++ tobaccoCountNotes26 g ++ tobaccoMassNotes26 g ++ transportNotes26 g ++ deviceNotes26 g
 
 def dx26 (y : Nat) (s : Spend) (x : SpendX) : List Int :=
@@ -611,15 +611,82 @@ def dx26 (y : Nat) (s : Spend) (x : SpendX) : List Int :=
     (exciseRules26.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- every changed value: 10 l of 5 % beer = 0,5 l pure alcohol x 1200 = 600; 1 l of 40 % spirits = 480; 0,75 l of 12 % wine = 108
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx26 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2026-03-01" } == [600]
-#guard dx26 2026 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := "2026-03-01" } == [480]
-#guard dx26 2026 { good := .wine, amount := 0, quantity := 750, abvBp := 1200 } { date := "2026-03-01" } == [108]
+#guard dx26 2026 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 1)) } == [600]
+#guard dx26 2026 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 1)) } == [480]
+#guard dx26 2026 { good := .wine, amount := 0, quantity := 750, abvBp := 1200 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 1)) } == [108]
 -- 20 cigarettes: Nu.10 per stick = 200 in 2026; the 2025 rules give the 100 % sales tax on the price before it (100)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard dx26 2026 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2026-01-01" } == [200]
-#guard BtGlobal.Consumption.dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := "2025-12-31" } == [100]
+#guard dx26 2026 { good := .cigarettes, amount := 200, quantity := 20000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 1 1)) } == [200]
+#guard BtGlobal.Consumption.dx 2025 { good := .cigarettes, amount := 200, quantity := 20000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 12 31)) } == [100]
 -- year boundary: nothing on 31.12.2025 under the 2026 rules; beer not computed under the 2025 rules
-#guard dx26 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2025-12-31" } == []
-#guard BtGlobal.Consumption.dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := "2025-12-31" } == []
+#guard dx26 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 12 31)) } == []
+#guard BtGlobal.Consumption.dx 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 500 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 12 31)) } == []
 
 end BtGlobal.Y2026
+
+-- B6 statute tests: begin (ngultrum, 2026 lines dated 1 March 2026 (before the 1 July indexation), read from JSON by parseGlobal; expected values by arithmetic from the anchored Schedule 1 rates of the Excise Tax Act 2025 (BtGlobal/Anchors.lean); not the model's output)
+section B6Excise
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Schedule 1 (per stick, Jan-June 2026): cigars 2402.10.00 Nu.40; 2402.90.00 Nu.10; Biri 2403.19.20 Nu.10.
+   100 sticks each (quantity 100 000 thousandths): 4 000; 1 000; 1 000. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 52, Schedule 1, Rules 2026 rr. 103-104, via anchor anchor_BtGlobal_Y2026_tobaccoCountRate26)
+#guard (BtGlobal.Y2026.tobaccoCountCharges26 (b6g "{\"id\":\"b6\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":10000,\"quantity\":100000,\"hs\":\"24021000\",\"date\":\"2026-03-01\"},{\"good\":\"tobaccoOther\",\"amount\":10000,\"quantity\":100000,\"hs\":\"24029000\",\"date\":\"2026-03-01\"},{\"good\":\"tobaccoOther\",\"amount\":10000,\"quantity\":100000,\"hs\":\"24031920\",\"date\":\"2026-03-01\"}]}")).map (·.due) == [4000, 1000, 1000]
+/- Schedule 1 (per kg net, Jan-June 2026): 2403.11.00 Nu.10 000; 2403.91.00 Nu.1 500.
+   500 g of 2403.11.00: 0,5 x 10 000 = 5 000; 1 000 g of 2403.91.00: 1 500. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 52, Schedule 1, Rules 2026 rr. 103-104, via anchor anchor_BtGlobal_Y2026_tobaccoMassRate26)
+#guard (BtGlobal.Y2026.tobaccoMassCharges26 (b6g "{\"id\":\"b6\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":10000,\"massG\":500,\"hs\":\"24031100\",\"date\":\"2026-03-01\"},{\"good\":\"tobaccoOther\",\"amount\":10000,\"massG\":1000,\"hs\":\"24039100\",\"date\":\"2026-03-01\"}]}")).map (·.due) == [5000, 1500]
+/- Schedule 1 ad valorem on the assessable FOB value of an import (s. 58 (2)): passenger car 8703.23.10 59 %; hybrid
+   8703.40.10 5 %; electric 8703.80.00 0 %. FOB 1 000 000: 590 000; 50 000; 0. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 53, 58, Schedule 1, via anchor anchor_BtGlobal_Y2026_passengerRate26)
+#guard (BtGlobal.Y2026.passengerCharges26 (b6g "{\"id\":\"b6\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87032310\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":1000000},{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87034010\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":1000000},{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87038000\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":1000000}]}")).map (·.due) == [590000, 50000, 0]
+/- Schedule 1: aerated sweetened waters 2202.10.20 27 %; 2202.99.20 50 %; ice coffee 2202.99.10 0 %. FOB 100 000:
+   27 000; 50 000; 0. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 53, 58, Schedule 1, via anchor anchor_BtGlobal_Y2026_beverageRate26)
+#guard (BtGlobal.Y2026.beverageCharges26 (b6g "{\"id\":\"b6\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"nonAlcoholic\",\"amount\":200000,\"hs\":\"22021020\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":100000},{\"good\":\"nonAlcoholic\",\"amount\":200000,\"hs\":\"22029920\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":100000},{\"good\":\"nonAlcoholic\",\"amount\":200000,\"hs\":\"22029910\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":100000}]}")).map (·.due) == [27000, 50000, 0]
+/- Schedule 1: buses 8702.10.00 9 %; motorcycles 8711.50.00 45 %. FOB 1 000 000: 90 000; 450 000. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 53, 58, Schedule 1, via anchor anchor_BtGlobal_Y2026_transportRate26)
+#guard (BtGlobal.Y2026.transportCharges26 (b6g "{\"id\":\"b6\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87021000\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":1000000},{\"good\":\"other\",\"amount\":2000000,\"hs\":\"87115000\",\"date\":\"2026-03-01\",\"imported\":true,\"btExciseFobValue\":1000000}]}")).map (·.due) == [90000, 450000]
+end B6Excise
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (ngultrum, 2026 lines dated 1 March 2026, read from JSON by parseGlobal; expected values by arithmetic from the anchored Schedule 1 rates of the Excise Tax Act 2025 (BtGlobal/Anchors.lean); not the model's output)
+section B7Outcome
+open TaxKernel TaxKernel.Global
+private def b7g (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/-- the duty of each consumption line under an outcome rule (`none`: not charged by it or not computed) -/
+private def b7dues (g : CanonGlobal) (f : Spend → SpendX → CustomsX → LineValueX → Lean.Json → CustomsOutcome) : List (Option Int) :=
+  (consumptionV g).zipIdx.map fun ((s, x, c, v), i) =>
+    match f s x c v ((TaxKernel.K.«consumption».arr g.raw)[i]?.getD Lean.Json.null) with
+    | .due _ t _ => some t
+    | _ => none
+private def b7line (good hs : String) (extra : String) : String :=
+  s!"\{\"good\":\"{good}\",\"amount\":2000000,\"hs\":\"{hs}\",\"date\":\"2026-03-01\"{extra}}"
+private def b7lines (ls : List String) : CanonGlobal :=
+  b7g s!"\{\"id\":\"b7\",\"year\":2026,\"household\":\{\"adults\":[\{\"age\":40}]},\"consumption\":[{String.intercalate "," ls}]}"
+/- Excise Tax Act 2025 ss. 50, 53, 58 (2), Schedule 1, ad valorem on the assessable FOB value of an import:
+   2202.91.00 and 2202.99.90 50 %, 2202.10.20 27 %: FOB 100 000 -> 50 000, 50 000, 27 000. -/
+-- provenance: statute (Excise Tax Act 2025 Schedule 1, via anchor anchor_BtGlobal_Y2026_beverageRate26)
+#guard (let g := b7lines ((["22029100", "22029990", "22021020"]).map fun h => b7line "nonAlcoholic" h ",\"imported\":true,\"btExciseFobValue\":100000"); b7dues g (BtGlobal.Y2026.beverageOutcome26 g)) == [some 50000, some 50000, some 27000]
+/- Schedule 1, per stick (to 30 June 2026): 2402.10.00 Nu.40, 2402.90.00 Nu.10, 2403.19.20 Nu.10; 250 sticks (quantity
+   250 000 thousandths): 10 000; 2 500; 2 500. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 52, Schedule 1, via anchor anchor_BtGlobal_Y2026_tobaccoCountRate26)
+#guard (let g := b7lines ((["24021000", "24029000", "24031920"]).map fun h => b7line "tobaccoOther" h ",\"quantity\":250000"); b7dues g (fun s x c _ j => BtGlobal.Y2026.tobaccoCountOutcome26 s x c j)) == [some 10000, some 2500, some 2500]
+/- Schedule 1, per kg net (to 30 June 2026): 2403.19.10 and 2403.99.90 Nu.10 000, 2403.99.10 Nu.1 500: 500 g -> 5 000;
+   200 g -> 2 000; 2 000 g -> 3 000. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 52, Schedule 1, via anchor anchor_BtGlobal_Y2026_tobaccoMassRate26)
+#guard (let g := b7lines [b7line "tobaccoOther" "24031910" ",\"massG\":500", b7line "tobaccoOther" "24039990" ",\"massG\":200", b7line "tobaccoOther" "24039910" ",\"massG\":2000"]; b7dues g (fun s x c _ j => BtGlobal.Y2026.tobaccoMassOutcome26 s x c j)) == [some 5000, some 2000, some 3000]
+/- Schedule 1 ad valorem on the FOB value (s. 58 (2)): 8703.10.20 23 %, 8703.33.20 90 %, 8704.50? no: 8703.40.50 18 %;
+   FOB 1 000 000 -> 230 000, 900 000, 180 000. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 53, 58, Schedule 1, via anchor anchor_BtGlobal_Y2026_passengerRate26)
+#guard (let g := b7lines ((["87031020", "87033320", "87034050"]).map fun h => b7line "other" h ",\"imported\":true,\"btExciseFobValue\":1000000"); b7dues g (BtGlobal.Y2026.passengerOutcome26 g)) == [some 230000, some 900000, some 180000]
+/- Schedule 1: 8702.20.00 5 %, 8702.40.00 0 %, 8704.10.00 9 %; FOB 1 000 000 -> 50 000, 0, 90 000. -/
+-- provenance: statute (Excise Tax Act 2025 ss. 50, 53, 58, Schedule 1, via anchor anchor_BtGlobal_Y2026_transportRate26)
+#guard (let g := b7lines ((["87022000", "87024000", "87041000"]).map fun h => b7line "other" h ",\"imported\":true,\"btExciseFobValue\":1000000"); b7dues g (BtGlobal.Y2026.transportOutcome26 g)) == [some 50000, some 0, some 90000]
+end B7Outcome
+-- B7 statute tests: end

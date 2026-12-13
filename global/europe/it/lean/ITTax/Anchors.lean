@@ -172,3 +172,55 @@ theorem anchor_ITTax_auuLo : ITTax.auuLo = 1500000 := by decide
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/dlgs230_2021_art4_vig20261201.txt (sha256 c10f8f9ff010b8e5, offset 2282), in force: D.Lgs. 230/2021 art. 4 c. 1, testo vigente al 2026-12-01 (2022 terms) (A3: the vendored ITTax holds the same value; checked by decide): "fino a raggiungere un valore pari a 50 euro in corrispondenza di un ISEE pari a 40.000 euro" -- text 40000 x 100 = 4000000. Reviewed. -/
 theorem anchor_ITTax_auuHi : ITTax.auuHi = 4000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/tuir917_akn20250701.txt (sha256 be2a2b81c6be0bb4, offset 4857), in force: TUIR art. 12 c. 1 c) as in force 1.7.2025 (normattiva AKN): 950 euro per child aged 21-29: "((950 euro per ciascun figlio, compresi i figli nati fuori del matrimonio riconosciuti, i figli adottivi, affiliati o affidati, e i figli conviventi del coniuge deceduto, di eta' pari o superiore a 21 anni ma inferiore a 30 anni". Reviewed. -/
+theorem anchor_ITTax_figlio_2025 : ITTax.figlio = 950 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/inps_circ26_2025.txt (sha256 aac18e8985fa07f0, offset 17217), in force: INPS circolare n. 26 del 30.1.2025: the first pensionable band 2025 55.448,00 euro (the +1 % of DL 384/1992 art. 3-ter above it) and the massimale of L. 335/1995 art. 2 c. 18 for 2025, 120.607,00 euro: "Posto che la prima fascia di retribuzione pensionabile è stata determinata, per l'anno 2025, in 55.448,00 euro, l'aliquota aggiuntiva dell’1% deve essere applicata sulla quota di retribuzione eccedente il predetto tetto retributivo che, rapportato a dodici mesi, è pari a 4.621,00 euro. Si rammenta, infatti, che ai fini del versamento del contributo aggiuntivo in questione deve essere osservato il ". Reviewed. -/
+theorem anchor_ITTax_inpsBandMax_2025 : ITTax.inpsBand = 55448 * 100 ∧ ITTax.inpsMax = 120607 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/inps_circ88_2023.txt (sha256 261db700f88faa16, offset 36343), in force: INPS circolare n. 88/2023 restating the employee share of the AGO (FPLD) IVS rate for employees, 9,19 % (D.Lgs. 166/1997 art. 1 cc. 1-2), unchanged in 2025; plus the 0,30 % CIGS employee share of D.Lgs. 148/2015 art. 23 c. 1 (next record): 9,49 %: "è suddivisa con la medesima ripartizione operata presso l’Assicurazione Generale Obbligatoria per i lavoratori dipendenti (cfr. l’art. 1, commi 1 e 2, del D.lgs n. 166/1997): 23,81 per cento a carico del datore di lavoro (o committente) e 9,19 per cento a carico del lavoratore". Reviewed. -/
+theorem anchor_ITTax_inpsRate_2025 : ITTax.inpsRate = 919 + 30 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs148_2015_art23_vig20261201.txt (sha256 50b23e6062fc5e38, offset 2523), in force: D.Lgs. 148/2015 art. 23 c. 1 (normattiva, vig. 2026-12-01; c. 1 carries no amendment marker, in force since 2015; c. 1-bis from 1.1.2022 extends it to employers with more than 15 employees): the CIGS contribution 0,90 % of which 0,30 % on the worker; with the AGO 9,19 %: inpsRate 9,49 %: "nella misura dello 0,90 per cento della retribuzione imponibile ai fini previdenziali dei lavoratori per i quali trova applicazione la disciplina delle integrazioni salariali straordinarie, di cui 0,60 per cento a carico dell'impresa o del partito politico e 0,30 per cento a carico del lavoratore.". Reviewed. -/
+theorem anchor_ITTax_inpsRate_cigs_2025 : ITTax.inpsRate - 919 = 30 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs252_2005_art8_vig20261201.txt (sha256 7d3ccf9fc20d36fc, offset 5145), in force: D.Lgs. 252/2005 art. 8 c. 4 (normattiva vig. 2026-12-01, the same figure since 2007): contributions to complementary pension forms deductible up to 5.164,57 euro (2025): "sono deducibili, ai sensi dell' articolo 10 del TUIR , dal reddito complessivo per un importo non superiore ad euro 5.164,57". Reviewed. -/
+theorem anchor_ITTax_pensionCap_2025 : ITTax.pensionCap = 516457 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/lazio_lr22_2024_20261212.txt (sha256 c60a9973e4aa1e27, offset 2316), in force: L.R. Lazio 30.12.2024 n. 22 (Legge di stabilità regionale 2025, BURL n. 105 suppl. 1) art. 2 cc. 2-3: no maggiorazione up to 28.000,00 euro of taxable income (2025-26); for 2025 a detrazione of 60,00 euro between 28.001 and 35.000,00 euro: "2. Per gli anni di imposta 2025 e 2026, la maggiorazione dell’aliquota dell’addizionale regionale all’IRPEF di cui all’articolo 2, comma 1, della l.r. 1/2023, non trova applicazione nei confronti dei soggetti con un reddito imponibile, ai fini dell’addizionale regionale all’IRPEF, fino a 28.000,00 euro. 3. Per l’anno di imposta 2025, è disposta una detrazione dall’addizionale regionale all’IRPEF p". Reviewed. -/
+theorem anchor_ITTax_lazio_2025 : ITTax.lazioNoMagg = 28000 * 100 ∧ ITTax.lazioDetr = 60 * 100 ∧ ITTax.lazioDetrLo = 28001 * 100 ∧ ITTax.lazioDetrHi = 35000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/mef_addcomirpef_H501_20261212.txt (sha256 3622303e891592bd, offset 5314), in force: MEF Dipartimento delle Finanze, addizionale comunale IRPEF register, Roma (H501), anno 2025: delibera n. 186 del 19.12.2024 (published 24.1.2025): exemption for taxable income up to 14.000,00 euro, single rate 0,9 %: "Anno 2025 Num. delibera Data delibera Data pubblicazione Note 186 19-12-2024 24-01-2025 modifica Aliquota Fascia di applicazione 0 Esenzione per redditi imponibili fino a euro 14.000,00 0,9 Aliquota unica". Reviewed. -/
+theorem anchor_ITTax_roma_2025 : ITTax.romaRate = 9 * 100 / 10 ∧ ITTax.romaExempt = 14000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l190_2014_art1_vig20250701_20261212.txt (sha256 eb92f37e0d232a13, offset 40877), in force: L. 190/2014 art. 1 c. 54 a) as in force 1.7.2025 (normattiva): entry for revenue or fees of the previous year not above 85.000 euro: "hanno conseguito ricavi ovvero hanno percepito compensi, ragguagliati ad anno, non superiori a euro 85.000". Reviewed. -/
+theorem anchor_ITTax_forfettarioEntry_2025 : ITTax.forfettarioEntryLimit = 85000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l190_2014_art1_vig20250701_20261212.txt (sha256 eb92f37e0d232a13, offset 51233), in force: L. 190/2014 art. 1 c. 64 as in force 1.7.2025: imposta sostitutiva 15 % on the taxable income (the 5 % start-up rate of c. 65 not used here): "Sul reddito imponibile si applica un'imposta sostitutiva dell'imposta sui redditi, delle addizionali regionali e comunali e dell'imposta regionale sulle attività produttive di cui al decreto legislativo 15 dicembre 1997, n. 446 , pari al 15 per cento.". Reviewed. -/
+theorem anchor_ITTax_forfettarioRate_2025 : ITTax.forfettarioRateBp = 15 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l190_2014_art1_vig20250701_20261212.txt (sha256 eb92f37e0d232a13, offset 56583), in force: L. 190/2014 art. 1 c. 71 as in force 1.7.2025: the regime ends in the same year when revenue or fees exceed 100.000 euro: "Il regime forfetario cessa di avere applicazione dall'anno stesso in cui i ricavi o i compensi percepiti sono superiori a 100.000 euro.". Reviewed. -/
+theorem anchor_ITTax_forfettarioExit_2025 : ITTax.forfettarioExitLimit = 100000 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/dlgs209_2023_art5_vig20250701_20261212.txt (sha256 c4b08f40e6f40cec, offset 3272), in force: D.Lgs. 209/2023 art. 5 c. 1 as in force 1.7.2025 (normattiva): impatriate workers' income counts towards the reddito complessivo for 50 % (within 600.000 euro a year): "entro il limite annuo di 600.000 euro concorrono alla formazione del reddito complessivo limitatamente al 50 per cento del loro ammontare". Reviewed. -/
+theorem anchor_ITTax_impatriati_2025 : ITTax.impatriatiExemptBp = 100 * 100 - 50 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l190_2014_allegato4_italy-law_3249e7d0724a.md (sha256 a3fb9db0d4b7cb1b, offset 743), in force: L. 190/2014 allegato 4 (art. 1 c. 64) as replaced by L. 208/2015 art. 1 c. 111, in force from 1.1.2016 and in 2025 (normattiva consolidated text via Global law italy-law): professional activities, coefficiente di redditivita 78 %: "((Attivita' professionali, scientifiche, tecniche, sanitarie, di istruzione, servizi finanziari e assicurativi)) (( (64-65-66) - (69-70-71-72-73-74-75) - (85) - (86-87-88) )) ((78%))" -- text 78 x 100 = 7800. Reviewed. -/
+theorem anchor_ITTax_forfettarioCoeffProfBp : ITTax.forfettarioCoeffProfBp = 7800 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/l207_2024_art1_italy-law_3249e7d0724a.md (sha256 8255b68c1df802ed, offset 274979), in force: L. 207/2024 art. 1 c. 385, in force 1.1.2025: 5 % imposta sostitutiva on premi di produttivita paid in 2025: "Per i premi e le somme erogati nell'anno 2025 l'aliquota dell'imposta sostitutiva sui premi di produttivita', di cui all'articolo 1, comma 182, della legge 28 dicembre 2015, n. 208, e' ridotta al 5 per cento." -- text 5 x 100 = 500. Reviewed. -/
+theorem anchor_ITTax_premioRateBp2025 : ITTax.premioRateBp2025 = 500 := by decide

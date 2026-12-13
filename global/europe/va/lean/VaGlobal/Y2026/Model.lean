@@ -15,7 +15,7 @@ def plan : YearPlan :=
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end VaGlobal.Y2026
 

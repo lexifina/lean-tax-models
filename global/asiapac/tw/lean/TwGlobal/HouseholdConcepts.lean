@@ -73,36 +73,41 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
-  taxable : Json → Json → Canon → Int
+  taxable : Json → Json → HouseholdLine → Int
   acts : List Act
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -459,10 +464,10 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Taiwan (所得稅法; law.moj.gov.tw) -/
 
 def twRules (std : Int) : List Rule := [
-  { key := "childInvestmentIncome", who := .child, name := "受扶養親屬之所得合併申報",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "受扶養親屬之所得合併申報",
     statute := "所得稅法 第15條第1項 (納稅義務人、配偶及受扶養親屬之所得，應由納稅義務人合併申報課徵)",
-    taxable := fun c _ _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.add "interest" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "購屋借款利息列舉扣除",
+    taxable := fun c _ _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "購屋借款利息列舉扣除",
     statute := "所得稅法 第17條第1項第2款第2目之5 (自用住宅購屋借款利息，每一申報戶以一屋為限，每年不超過30萬元，應減除儲蓄投資特別扣除額 (最高27萬元)); 列舉扣除與標準扣除擇一 (標準扣除額 114年度13.1萬元、115年度13.6萬元，有配偶者加倍); 自綜合所得總額減除 (第17條第1項; 租賃所得減除43%必要費用, 第14條第1項第5類; 利息所得於儲蓄投資特別扣除後)",
     taxable := fun h _ routed => min (pos (TaxKernel.K.«homeLoanInterest».int h - min routed.interest 270000)) 300000, acts := [.deduct], -- 所得稅法第17條第1項第2款第2目之5、第三目之3
     against := ["wages", "selfEmployment", "pension", "rentalIncome*5700", "incomes:rent*5700", "interest", "incomes:interest"],

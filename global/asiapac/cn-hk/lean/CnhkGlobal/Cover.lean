@@ -39,11 +39,11 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
@@ -58,7 +58,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
   let lease := if flag g TaxKernel.K.«aircraftLessor» || flag g TaxKernel.K.«shipLessor» then pos (ci g "leasingProfit") else 0
   let fund := if flagByName g TaxKernel.K.«fund».name || flag g TaxKernel.K.«fihv» then pos (ci g "qualifyingTransactionsProfit") else 0
   setProfit g (g.company.profit - lease - fund - pos (ci g "foreignSourceProfit") + fsie g)
-def extra (_ : List String → Canon → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
+def extra (_ : List String → HouseholdLine → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !(flag g TaxKernel.K.«aircraftLessor») then [] else
   [flatCharge .cit "Profits tax: qualifying aircraft lessor (half rate on 20 % of rentals)" (mulBp (mulBp (pos (ci g "leaseRentals")) 2000) 825)
     (statute := "Inland Revenue Ordinance Part 8AA, ss. 14G-14H (8.25 % on 20 % of gross rentals)")]
@@ -75,6 +75,17 @@ def dated : DatedModel := { CnhkGlobal.dated with base := withCover CnhkGlobal.d
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard mulBp (mulBp 100000000 2000) 825 == 1650000
+
+-- O3C literal pins: begin
+-- provenance: statute (IRO Part 8AA ss. 14G-14H: 8.25 % (half of 16.5 %) on 20 % of gross lease rentals)
+-- 100,000,003 * 20 % = 20,000,000.6 -> 20,000,001 (half up); * 8.25 % = 1,650,000.08 -> 1,650,000
+def o3cAir : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { flags := ["aircraftLessor"] }, raw := Json.mkObj [("company", Json.mkObj [("leaseRentals", toJson (100000003 : Int)), ("foreignPassiveReceived", toJson (700001 : Int))])] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (extra (fun _ _ => Json.null) [] o3cAir).map (·.due) == [1650000]
+-- provenance: statute (IRO s. 15H/15M: participation exemption needs at least 5 % equity interest; below it the received foreign passive income is charged)
+#guard fsie { o3cAir with company := { o3cAir.company with participationBp := 499 } } == 700001
+#guard fsie { o3cAir with company := { o3cAir.company with participationBp := 500 } } == 0
+-- O3C literal pins: end
 
 end CnhkGlobal.Cover
 

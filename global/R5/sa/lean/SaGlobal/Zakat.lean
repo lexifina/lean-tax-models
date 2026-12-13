@@ -34,4 +34,8 @@ def zakatUnsupported (g : CanonGlobal) : List String :=
     ["zakat base of the Implementing Regulations not given: taxable profit used"] else [])
   ++ (if g.entity != .company then ["zakat of Saudi individuals (business assets) not modelled"] else [])
 
+-- provenance: regression (zakat 2.5 %: not quoted in the held zakat_2025.txt; Implementing Regulations not held)
+-- arithmetic: full zakat share, base = taxable profit 1,000,000, 2.5 % = 25000.
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"zakatShareBp\":10000,\"company\":{\"profit\":1000000}}" with | .ok j => (match parseGlobal j with | .ok g => (zakat.run [] g []).map (·.due) == [25000] | .error _ => false) | .error _ => false)
+
 end SaGlobal

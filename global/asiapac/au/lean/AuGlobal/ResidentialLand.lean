@@ -1,3 +1,4 @@
+import AuGlobal.Place
 import AuGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -38,7 +39,7 @@ def charges (g : CanonGlobal) : List Charge :=
   let raw := TaxKernel.K.«assets».arr g.raw
   let values := g.assets.zipIdx.filterMap fun (a, i) =>
     let j := raw[i]?.getD Lean.Json.null
-    if a.kind == .land && a.region == "NSW" && TaxKernel.K.«residential».bool j &&
+    if a.kind == .land && AuGlobal.AuPlace.ofText a.region == AuGlobal.AuPlace.nsw && TaxKernel.K.«residential».bool j &&
         TaxKernel.K.«foreignOwner».bool j then
       let assessed := (j.getObjValAs? Int "nswSurchargeTaxableValue").toOption
       let value := match assessed with
@@ -49,7 +50,7 @@ def charges (g : CanonGlobal) : List Charge :=
     else none
   let finalAssessment := (g.assets.zipIdx).any fun (a, i) =>
     let j := raw[i]?.getD Lean.Json.null
-    a.kind == .land && a.region == "NSW" && TaxKernel.K.«residential».bool j &&
+    a.kind == .land && AuGlobal.AuPlace.ofText a.region == AuGlobal.AuPlace.nsw && TaxKernel.K.«residential».bool j &&
     TaxKernel.K.«foreignOwner».bool j && TaxKernel.K.«nswSurchargeAssessmentConfirmed».bool j &&
     (match (j.getObjValAs? Int "nswSurchargeTaxableValue").toOption with
      | some v => v >= 0 && v <= pos a.statutoryValue

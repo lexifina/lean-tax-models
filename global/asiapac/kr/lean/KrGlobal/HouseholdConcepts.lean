@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -454,7 +459,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey  -- L058/L057 (reviewer D4): a declared key, was a String
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -478,7 +483,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end KrGlobal.HouseholdConcepts
 
@@ -488,7 +493,7 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## Korea (소득세법; law.go.kr) -/
 
 def rules25 : List Rule := [
-  { key := "tuitionPaid", who := .household, name := "교육비 세액공제",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "교육비 세액공제",
     -- 소득세법 제59조의4 제3항 (2025 & 2026, held 소득세법_20260701.html sha256 b79d732430f42b88):
     -- "근로소득이 있는 거주자가 그 거주자와 기본공제대상자...를 위하여 해당 과세기간에 ... 교육비를 지급한 경우 ... 100분의 15"
     statute := "소득세법 제59조의4 제3항 (근로소득이 있는 거주자 한정, 교육비의 15 %: 본인 한도 없음, 취학 전 아동·초중고생 1명당 300만원, 대학생 1명당 900만원 한도), 제9항 (표준세액공제 13만원 대신 적용); 지방세특례제한법 제167조의2 제1항 (개인지방소득세 10 % 추가 세액공제)",
@@ -501,15 +506,15 @@ def rules25 : List Rule := [
           else isum (ks.map (fun c => if TaxKernel.K.«age».int c ≥ 18 then 9000000 else 3000000))
         pos (min (pos (TaxKernel.K.«tuitionPaid».int h)) cap - 866667),
     acts := [.credit "교육비 세액공제 (지방소득세 포함, 표준세액공제 차감)" 1650 (-1) false] },
-  { key := "childInvestmentIncome", who := .child, name := "자녀의 이자소득 (본인 과세)",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "자녀의 이자소득 (본인 과세)",
     statute := "소득세법 제2조 (거주자), 제14조 제3항 (금융소득 2천만원 이하 분리과세 14 %), 제129조",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "자녀의 근로소득 (본인 과세)",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "자녀의 근로소득 (본인 과세)",
     statute := "소득세법 제2조, 제20조",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employeeShareBenefit", who := .adult, name := "주식매수선택권 행사이익",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "주식매수선택권 행사이익",
     statute := "소득세법 제20조 제1항, 같은 법 시행령 제38조 제1항 제17호 (근무기간 중 행사이익은 근로소득); 국민연금법 제3조; 국민건강보험법 시행령 제33조",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .income] } ]
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .income] } ]
 
 def rules26 : List Rule := rules25
 
@@ -521,13 +526,13 @@ def krConnected (d : Json) : Option Json × Int :=
   if mv - p ≥ 300000000 || mv - p ≥ bp mv 500 then (some (TaxKernel.K.«proceeds».setInt d mv), 0) else (some d, 0)
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "특수관계인에 대한 저가양도 (부당행위계산의 부인)",
+  { key := TaxKernel.K.«buyerConnected», name := "특수관계인에 대한 저가양도 (부당행위계산의 부인)",
     statute := "소득세법 제101조 제1항, 같은 법 시행령 제167조 제3항 (시가와의 차액이 3억원 이상이거나 시가의 5 % 이상이면 시가로 계산)",
     rw := krConnected },
-  { key := "acquiredBy", name := "상속·증여받은 자산의 취득가액",
+  { key := TaxKernel.K.«acquiredBy», name := "상속·증여받은 자산의 취득가액",
     statute := "소득세법 제97조 제1항, 같은 법 시행령 제163조 제9항 (상속개시일·증여일 현재 평가액); 제97조의2 (배우자로부터 증여받은 자산을 10년 이내 양도: 증여자의 취득가액, 10년 이내로 봄)",
     rw := basisRw true true false },
-  { key := "donatedToCharity", name := "공익법인 등에 대한 자산 증여 및 기부금 세액공제",
+  { key := TaxKernel.K.«donatedToCharity», name := "공익법인 등에 대한 자산 증여 및 기부금 세액공제",
     statute := "소득세법 제88조 제1호 (무상 이전은 유상 양도에 해당하지 아니함), 제34조 제3항 제1호 나목 (일반기부금 소득금액 30 % 한도), 제59조의4 제4항 (1천만원 이하 15 %, 초과분 30 % 세액공제)",
     rw := charityRw true true } ]
 
@@ -535,7 +540,7 @@ def disp26 : List DispRule := disp25
 
 /-! The net value of a home meeting the ten-year cohabitation, single-home and heir conditions. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Qualifying cohabited home value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Qualifying cohabited home value",
     statute := "Inheritance Tax and Gift Tax Act art. 23-2(1) (100 percent of qualifying inherited home value, net of secured debt, up to KRW 600 million; ten years of cohabitation in a single-home household)",
     rw := fun _ xs =>
       let (ys, _) := xs.foldl (fun (acc, left) j =>

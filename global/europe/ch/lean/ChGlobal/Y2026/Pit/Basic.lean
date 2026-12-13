@@ -103,12 +103,12 @@ abolition takes effect on 1 January 2029; DBG art. 32 (4) with SR 642.116 art. 5
 3 Dec 2026). Household keys `chEigenmietwert` (the assessed imputed rent, CHF) and `chBuildingAgeYears` (default: over ten).
 The net amount enters the income like rent. Not applied: Zürich's 20 % flat deduction for new buildings too (StG ZH § 30
 (5)) and its hardship reduction (§ 21 (2) d). -/
-def chEmwNet (c : Canon) : Int :=
+def chEmwNet (c : HouseholdLine) : Int :=
   let emw := pos ((c.int? "chEigenmietwert").getD 0)
   if c.year != 2026 || emw == 0 then 0
   else emw - (if (c.int? "chBuildingAgeYears").getD 11 ≤ 10 then emw / 10 else emw / 5)
 
-def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
+def personOf (o : Opts) (c : HouseholdLine) (i : Nat) (a : Adult) : Person :=
   let k := toString (i + 1)
   let ahv := ahvWageRp a.age a.wages + ahvSelfRp a.age a.selfEmployment
   let bvg := match c.int? ("bvg" ++ k) with
@@ -121,7 +121,7 @@ def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
 
 /-- Säule 3a cap of a person (BVV 3 Art. 7 Abs. 1). -/
-def p3aCap (c : Canon) (i : Nat) (p : Person) : Int :=
+def p3aCap (c : HouseholdLine) (i : Nat) (p : Person) : Int :=
   let earn := p.wage + p.self
   if earn ≤ 0 then 0 else
   let noFund := (c.bool? ("noFund" ++ toString (i + 1))).getD (p.bvgRp = 0 && p.buyIn = 0)
@@ -129,7 +129,7 @@ def p3aCap (c : Canon) (i : Nat) (p : Person) : Int :=
   if noFund then min F.p3aWithout (earn / 5) else F.p3aWith
 
 /-- The household's `pensionContributions` go to Säule 3a, adult 1 first, each up to their cap. -/
-def allocate3a (c : Canon) (ps : List Person) : List Person :=
+def allocate3a (c : HouseholdLine) (ps : List Person) : List Person :=
   let rec go (i : Nat) (left : Int) : List Person → List Person
     | [] => []
     | p :: rest =>
@@ -179,7 +179,7 @@ def famzgEntitled (yr : Nat) (earnings : List Int) (taxableIncome : Int) (nKids 
   let F := fedFor yr
   nKids > 0 && (earnings.any (fun e => decide (e ≥ F.famzgMinIncome)) || decide (taxableIncome ≤ F.famzgNonEarnerMax))
 
-def out (o : Opts) (c : Canon) : Out :=
+def out (o : Opts) (c : HouseholdLine) : Out :=
   let cv : Conv := { berufBeforeBvg := o.oecd, insLiteral := o.insLiteral }
   let ps0 := (c.adults.zipIdx).map fun (a, i) => personOf o c i a
   let ps := allocate3a c ps0
@@ -266,3 +266,30 @@ def country : Country :=
     compute := out {}, computeWith := fun args c => out (parseOpts args {}) c }
 
 end ChTax26
+
+-- B5 statute tests: begin (Rappen; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (AHVG Art. 8 Abs. 1 "8,1 Prozent", income "auf die nächsten 100 Franken abgerundet", via anchor anchor_ChTax26_ahvSelf; IVG Art. 3 Abs. 1 1,4 % and EOG Art. 27 Abs. 2 0,5 %: 10,0 % in all from 60 500 Franken; AHVV Art. 6quater Abs. 1: from the reference age 65 only above the Freibetrag of 16 800 Franken): self-employed income 60 500 / 60 550 / 100 000 Franken at 40; 100 000 at 66
+#guard ChTax26.ahvSelfRp 40 60500 == 605000
+#guard ChTax26.ahvSelfRp 40 60550 == 605000
+#guard ChTax26.ahvSelfRp 40 100000 == 1000000
+#guard ChTax26.ahvSelfRp 66 100000 == 832000
+-- provenance: statute (BVG Art. 7 Abs. 1 entry "mehr als 22 680 Franken", Art. 8 Abs. 1 coordinated wage "von 26 460 bis und mit 90 720 Franken", BVV 2 Art. 5 minimum "3780 Franken", Art. 16 Altersgutschriften 7 / 10 / 15 / 18 % (25-34 / 35-44 / 45-54 / 55-65), employee half (Art. 66 Abs. 1), via anchor anchor_ChTax26_bvgCreditBp): 2026, wage 50 000 at ages 24 / 30 / 40 / 50 / 60 / 65; 22 680 and 22 681 at 30; 200 000 at 40
+#guard ChTax26.bvgStatutoryRp 24 50000 2026 == 0
+#guard ChTax26.bvgStatutoryRp 30 50000 2026 == 82390
+#guard ChTax26.bvgStatutoryRp 40 50000 2026 == 117700
+#guard ChTax26.bvgStatutoryRp 50 50000 2026 == 176550
+#guard ChTax26.bvgStatutoryRp 60 50000 2026 == 211860
+#guard ChTax26.bvgStatutoryRp 65 50000 2026 == 0
+#guard ChTax26.bvgStatutoryRp 30 22680 2026 == 0
+#guard ChTax26.bvgStatutoryRp 30 22681 2026 == 13230
+#guard ChTax26.bvgStatutoryRp 40 200000 2026 == 321300
+-- provenance: statute (AHVV Art. 21 Abs. 1, sinkende Beitragsskala: AHV 4,35 % from 10 100 Franken, 4,45 % from 17 600, 4,55 % from 23 000 ... 7,55 % from 58 000, the full 8,1 % from 60 500 (AHVG Art. 8 Abs. 1), via anchors anchor_A11_ChTax26_ahvSelfScale, anchor_ChTax26_ahvSelf): AHV part (bp) at income 10 100 / 17 599 / 17 600 / 23 000 / 57 999 / 58 000 / 60 499 / 60 500
+#guard ChTax26.ahvSelfRateBp 10100 == 435
+#guard ChTax26.ahvSelfRateBp 17599 == 435
+#guard ChTax26.ahvSelfRateBp 17600 == 445
+#guard ChTax26.ahvSelfRateBp 23000 == 455
+#guard ChTax26.ahvSelfRateBp 57999 == 725
+#guard ChTax26.ahvSelfRateBp 58000 == 755
+#guard ChTax26.ahvSelfRateBp 60499 == 755
+#guard ChTax26.ahvSelfRateBp 60500 == 810
+-- B5 statute tests: end

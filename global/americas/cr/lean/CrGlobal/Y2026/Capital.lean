@@ -11,12 +11,12 @@ namespace CrGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon CrGlobal CrGlobal.Capital Lean
 
 /-- The 2026 PIT line's income tax of a household: for stacking (`stackedTax`). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (CrGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (CrGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
   { stackFamily pitOf26 "2026 PIT (Ley 7092 art. 33 scale of Decreto 45333-H) on household interest, dividends, rentalIncome, capitalGains (stackedTax); Ley 7092 Título II rates unchanged (SINALEVI v83, reviewer R2 cr 0, A)" with name := capF.name }
 
-def hj (w : Nat) : Canon := match parseCanon (CrGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
+def hj (w : Nat) : HouseholdLine := match parseCanon (CrGlobal.Y2026.hh w) with | .ok c => c | .error _ => default
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 1000000 }, { kind := .dividend, amount := 2000000 }, { kind := .rent, amount := 4000000 }] }
 

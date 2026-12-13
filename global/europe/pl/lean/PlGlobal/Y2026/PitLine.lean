@@ -19,6 +19,6 @@ def pitLine26 (args : List String) (j : Json) : Json :=
   PlTax26R.resultJson h (PlTax26.compute h)
 
 /-- The 2026 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine26 args c.raw)
 
 end PlGlobal.Y2026

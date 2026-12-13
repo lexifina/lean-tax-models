@@ -2,6 +2,7 @@ import PkGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import PkGlobal.ChargeIds
 
 /-!
 # Pakistan 2025: federal sales tax on goods (5111); provincial sales tax on services and federal excise not modelled
@@ -126,7 +127,7 @@ def pkBusiness (g : CanonGlobal) : List Charge :=
       if pkCottage g then 0 else isum (g.company.sales.map fun s => divR .down (s.net*1800) BP)
     else isum ((g.company.sales.zip (pkRates g)).map fun (s,r) => divR .down (s.net*r.getD 0) BP)
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := "SalesTaxAct1990ss2(5AB)/3/13/14;SixthTable1nos19/32,Table2no3;Eighth78/81: qualified domestic goods/manufacturing status, reduced final-discharge rates without input adjustment; https://download1.fbr.gov.pk/Docs/202586148252375SalesTaxActupdatedupto2025-26.pdf")]
 
 /-- Federal Excise Act 2005, First Schedule Table I S. Nos. 9-10: rupees per thousand locally produced cigarettes,
@@ -139,7 +140,7 @@ def fedCig (s : Spend) : Int := divR .down (s.quantity * fedCigRate s) 1000000
 
 def fedCharges (xs : List Spend) : List Charge :=
   (xs.filter fun s => s.good == .cigarettes).map fun s =>
-    charge .excise "Federal excise duty (cigarettes)" s.amount id (fun _ => fedCig s) (event := s.good.name) (bearer := .consumer)
+    charge .excise "Federal excise duty (cigarettes)" (chargeId := some PkGlobal.ChargeIds.FederalExciseDutyCigarettes) s.amount id (fun _ => fedCig s) (event := s.good.name) (bearer := .consumer)
       (statute := s!"Federal Excise Act 2005 s. 3, First Schedule Table I S. No. {(if fedCigRate s == 16500 then 9 else 10 : Int)} (Rs {fedCigRate s} per thousand)")
 
 def families : List Family :=

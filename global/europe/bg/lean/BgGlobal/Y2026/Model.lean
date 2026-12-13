@@ -2,6 +2,7 @@ import BgGlobal.Model
 import BgGlobal.Y2026.Consumption
 import BgGlobal.Y2026.PitLine
 import BgGlobal.Y2026.Social
+import BgGlobal.FamilyIds
 
 /-!
 # Bulgaria: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -57,8 +58,11 @@ def model : GlobalModel := { BgGlobal.model.forYear plan with currency := "EUR" 
 -- 2026: no dated EUR vehicle tariff bounds or local ordinance held; no 2025 BGN rate is carried over.
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BgGlobal.model.families.filter plan.isUnknown).map (·.name) == [BgGlobal.Other.carName]
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard BgGlobal.model.families.all fun f => (f.name == "1200 Корпоративен данък") == (f.id == some BgGlobal.FamilyIds.fam1200)
+#guard model.families.all fun f => (f.name == "1200 Корпоративен данък") == (f.id == some BgGlobal.FamilyIds.fam1200)
 end BgGlobal.Y2026
 
 namespace BgGlobal

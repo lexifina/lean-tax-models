@@ -71,3 +71,18 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard oasdi.amount 50010 == 3101 && hi.amount 50010 == 725
 
 end UsGlobal.Y2026.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/usc26_3111_olrc_20261211.txt, 26 USC 3111 (a): "equal to 6.2 percent of the wages"; law/fr_2025-19763_ssa_cola2026_20261211.txt: "The OASDI contribution and benefit base is $184,500 for remuneration paid in 2026", quoted): ceiling 184,500, rate 6.2 %: ticks (rate bp x earnings) at 184,499 / 184,500 / 184,501 = 114,389,380 / 114,390,000 / 114,390,000; earnings above 184,500 add nothing, 184,499 counts less
+#guard UsGlobal.Y2026.Social.oasdi.ticks 184499 == 114389380
+#guard UsGlobal.Y2026.Social.oasdi.ticks 184500 == 114390000
+#guard UsGlobal.Y2026.Social.oasdi.ticks 184501 == 114390000
+#guard UsGlobal.Y2026.Social.oasdi.ticks 184501 == UsGlobal.Y2026.Social.oasdi.ticks 184500 && UsGlobal.Y2026.Social.oasdi.ticks 369000 == UsGlobal.Y2026.Social.oasdi.ticks 184500
+#guard decide (UsGlobal.Y2026.Social.oasdi.ticks 184499 < UsGlobal.Y2026.Social.oasdi.ticks 184500)
+-- provenance: statute (law/usc26_3306_olrc_20261211.txt, 26 USC 3306 (b) (1): "$7,000"; law/dol_futa_final_credit_states_2026_20261211.txt: "a FUTA tax rate of 0.6% (on the first $7,000 of wages paid)", quoted): ceiling 7,000, rate 0.6 %: ticks (rate bp x earnings) at 6,999 / 7,000 / 7,001 = 419,940 / 420,000 / 420,000; earnings above 7,000 add nothing, 6,999 counts less
+#guard UsGlobal.Y2026.Social.futa.ticks 6999 == 419940
+#guard UsGlobal.Y2026.Social.futa.ticks 7000 == 420000
+#guard UsGlobal.Y2026.Social.futa.ticks 7001 == 420000
+#guard UsGlobal.Y2026.Social.futa.ticks 7001 == UsGlobal.Y2026.Social.futa.ticks 7000 && UsGlobal.Y2026.Social.futa.ticks 14000 == UsGlobal.Y2026.Social.futa.ticks 7000
+#guard decide (UsGlobal.Y2026.Social.futa.ticks 6999 < UsGlobal.Y2026.Social.futa.ticks 7000)
+-- B4 contribution ceiling statute tests: end

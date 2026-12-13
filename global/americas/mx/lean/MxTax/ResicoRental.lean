@@ -21,7 +21,7 @@ filing and annualisation requirements), solely eligible leasing, and any real in
 annually. Use actual CFDI rent receipts excluding VAT in twelve monthly centavo entries, and
 declare the applicable prior-year combined income in pesos. This path assumes no retentions,
 deductions or joint ownership; it estimates the gross tax, not a balance after credits. -/
-def rentalResicoPayment (c : Canon) (adult : Json) (interest : Int) : Option Int := do
+def rentalResicoPayment (c : HouseholdLine) (adult : Json) (interest : Int) : Option Int := do
   if c.adults.length != 1 || c.rentalIncome ≤ 0 || interest < 0 ||
       c.rentalIncome + interest > 3500000 || c.dividends != 0 || c.capitalGains != 0 ||
       c.charitable != 0 || c.pensionContributions != 0 then none else

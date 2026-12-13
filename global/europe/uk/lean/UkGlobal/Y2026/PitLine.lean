@@ -34,6 +34,6 @@ def pitLine26 (args : List String) (j : Json) : Json :=
   UkTax26R.outputJson hh (UkTax26.householdCalc (UkTax26.paramsFor hh.year) (readingOf args) hh)
 
 /-- The 2026-27 income tax of a household (for stacking). -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine26 args c.raw)
 
 end UkGlobal.Y2026

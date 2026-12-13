@@ -20,8 +20,11 @@ Source: EC Taxes in Europe Database (TEDB), tax 461, situation 01/01/2025 (rest-
 namespace PlGlobal.Property
 open TaxKernel TaxKernel.Global
 
+/-- ustawa o PCC art. 7 ust. 1 pkt 1 lit. a: 2 % (basis points). -/
+def d0Rate : Int := 200
+
 def d0 : TransferDuty :=
-  { name := "Podatek od czynności cywilnoprawnych (sprzedaż nieruchomości)",   sched := Schedule.flat 200,   kinds := [.home, .realEstate, .land] }
+  { name := "Podatek od czynności cywilnoprawnych (sprzedaż nieruchomości)",   sched := Schedule.flat d0Rate,   kinds := [.home, .realEstate, .land] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem d0_valid : TaxKernel.Global.TransferDuty.wf d0 = true := by decide

@@ -14,9 +14,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   let h := _root_.parseHousehold j es isup
   outputJson h (AuTax.compute h)
 
-def base : GlobalModel := GlobalModel.ofLine "AU" "Australia" "AUD" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "AU" "Australia" "AUD" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end AuGlobal

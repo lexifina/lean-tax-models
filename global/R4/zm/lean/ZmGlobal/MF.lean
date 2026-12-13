@@ -25,7 +25,7 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -64,8 +64,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- JSON object for `incomePayers.<k>` (or `Json.null` when omitted). -/
 def payerObjOf (g : CanonGlobal) (k : String) : Json :=
@@ -186,12 +186,12 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     if 0 < h.interest && !ZmGlobal.aggIsForeign g "interest" then
       let p := payerOf g "interest"
       if r0 && r1 then
-        interestWhtCharge m.year p lineDt h.interest "household interest" true ipInt
+        interestWhtCharge (toString m.year) p lineDt h.interest "household interest" true ipInt
       else if 2 ≤ nAdults then
-        interestWhtCharge m.year p lineDt (half1 h.interest) "household interest (adult 1)" r0 ipInt ++
-          interestWhtCharge m.year p lineDt (half2 h.interest) "household interest (adult 2)" r1 ipInt
+        interestWhtCharge (toString m.year) p lineDt (half1 h.interest) "household interest (adult 1)" r0 ipInt ++
+          interestWhtCharge (toString m.year) p lineDt (half2 h.interest) "household interest (adult 2)" r1 ipInt
       else
-        interestWhtCharge m.year p lineDt h.interest "household interest" r0 ipInt
+        interestWhtCharge (toString m.year) p lineDt h.interest "household interest" r0 ipInt
     else []
   let rawIncs := TaxKernel.K.«incomes».arr g.raw
   let fallbackPayer := payerOf g "interest"
@@ -202,7 +202,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let rp := let s := TaxKernel.K.«payer».str rj ""; if s != "" then s else fallbackPayer
       let rdt := let s := TaxKernel.K.«date».str rj ""; if s != "" then s else lineDt
       let idx := if r.person < nAdults then r.person else 0
-      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)" (ZmGlobal.adultIsResident g idx) rj
+      acc ++ interestWhtCharge (toString m.year) rp rdt r.amount s!"income {i + 1} (interest)" (ZmGlobal.adultIsResident g idx) rj
     ) []
   domDivCs ++ aggIntCs ++ recIntCs
 
@@ -251,7 +251,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   -- ITA Cap. 323 s. 14 (1) (a)-(b): territorial charge excludes foreign-source rent (!r.foreign)
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (fun r => r.kind == k && !r.foreign)).map (·.amount)) else 0
   let i := s .interest

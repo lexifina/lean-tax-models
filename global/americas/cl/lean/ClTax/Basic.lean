@@ -181,7 +181,7 @@ being the "Value up to 18 June" (note 1; 2024 table: UTM 65 967, UTA 791 604, fi
 def oecdCommission : Int := 115
 def julyUTA : Int := 12 * at! utm 5
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let reliq := args.contains "--reliquidar" || (c.bool? "reliquidar").getD false
   let oecd := args.contains "--oecd"
   let cm := (c.int? "clAfpCommission").getD (if oecd then oecdCommission else 0)

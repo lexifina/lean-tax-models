@@ -22,7 +22,7 @@ def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 1500).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "Árfolyamnyereség adója (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Szja tv. 67. § (15 %)")]
+  [charge .pit "Árfolyamnyereség adója (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "Szja tv. 67. § (15 %)")]
 
 /-- Szja tv. 67/C. § (1)-(2): the income from transactions in crypto-assets is the year's transaction profit, the
 excess of the year's receipts from such transactions over the year's certified spending on acquiring the assets

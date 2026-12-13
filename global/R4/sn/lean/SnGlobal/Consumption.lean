@@ -1,3 +1,4 @@
+import SnGlobal.Sub
 import R4Common
 import R4Common.K21
 import TaxKernel.WellFormed
@@ -73,7 +74,9 @@ date of its own ("La présente loi sera exécutée comme loi de l'Etat"), so loi
 "exécutoires ... dans la région du Cap-Vert ... le 3ème jour suivant la date du dépôt" of the JO (5th day elsewhere).
 Taken as 5 October 2025 (deposit = the JO's date, 2 October; B). The per-litre additions of art. 413 a) are not amended.
 FIXES_2025 batch 3 (row 24). `accises` stays the list in force to 4 October 2025 (the Y2026 key builds on it). -/
-def loi17From : String := "2025-10-05"
+-- L057 D5: the day as a typed value (table bounds); its text below for the input-date tests
+def loi17Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2025 10 5
+def loi17From : String := loi17Day.iso
 
 def loi17Ref : String :=
   "; from 5.10.2025: Loi n° 2025-17 du 27.9.2025 (JO n° 7853 du 2.10.2025; loi n° 70-14 art. 2: 3rd day after the JO's deposit, taken as 2.10.2025: B)"
@@ -90,8 +93,8 @@ def accisesLoi17 : List R4.Exc :=
 
 /-- the rules by date: the changed goods at the LFI 2025 rates to 4.10.2025 and at Loi 2025-17's from 5.10.2025 (an undated line is taken for each window's share of the year) -/
 def accisesD : List ExciseRule :=
-  accises.map (fun e => if loi17Goods e then { e.toRule with validTo := loi17From } else e.toRule)
-    ++ accisesLoi17.map fun e => { e.toRule with validFrom := loi17From }
+  accises.map (fun e => if loi17Goods e then { e.toRule with validTo := some loi17Day } else e.toRule)
+    ++ accisesLoi17.map fun e => { e.toRule with validFrom := some loi17Day }
 
 /-- Official DGID CGI annotated January2025, arts408-410,412-413,434,444.
 https://www.dgid.sn/ ; held world/B07-west-africa-fr-pt/sn/src/CGI-2025.txt.
@@ -99,29 +102,29 @@ Explicit statutory values exclude VAT and the specific duty. Tobacco eligibility
 280XOF/20-stick floor and confirmation that an earlier higher base has not been reduced.
 Fuel categories establish grade and absence of a further parafiscal road levy. -/
 def declaredBeerBasis (spend : Spend) (facts : SpendX) : Bool :=
-  facts.sub == "domesticStatutoryValue" && spend.good == .beer && !facts.imported &&
+  SnGlobal.SnSub.ofText facts.sub == SnGlobal.SnSub.«domesticStatutoryValue» && spend.good == .beer && !facts.imported &&
     spend.abvBp > 100 && spend.abvBp <= 600 && spend.amount >= 0
 
 def classifiedDuty2025 (s : Spend) (x : SpendX) : Option Int :=
-  if x.sub == "actualExport" && [Good.beer, .wine, .spirits, .cigarettes].contains s.good then some 0
-  else if x.sub == "pureCider" && s.good == .wine then some 0
+  if SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«actualExport» && [Good.beer, .wine, .spirits, .cigarettes].contains s.good then some 0
+  else if SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«pureCider» && s.good == .wine then some 0
   else if declaredBeerBasis s x then
     some (divR .down (s.amount * 25) 100)
-  else if x.sub == "statutoryValueFloorConfirmed" && s.good == .cigarettes &&
+  else if SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«statutoryValueFloorConfirmed» && s.good == .cigarettes &&
       s.amount >= 0 && s.amount * 20000 >= pos s.quantity * 280 then
     some (divR .down (s.amount * 70) 100)
-  else if s.good == .petrol && x.sub == "superNoRoadLevy" then
+  else if s.good == .petrol && SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«superNoRoadLevy» then
     some (divR .down (pos s.quantity * 20665) 100000)
-  else if s.good == .petrol && x.sub == "ordinaryNoRoadLevy" then
+  else if s.good == .petrol && SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«ordinaryNoRoadLevy» then
     some (divR .down (pos s.quantity * 18847) 100000)
-  else if s.good == .diesel && x.sub == "standardNoRoadLevy" then
+  else if s.good == .diesel && SnGlobal.SnSub.ofText x.sub == SnGlobal.SnSub.«standardNoRoadLevy» then
     some (divR .down (pos s.quantity * 9395) 100000)
   else none
 
 def exciseOnLine (rules : List ExciseRule) (year : Nat) (spend : Spend) (facts : SpendX) : List Charge :=
   (rules.filter (·.appliesTo year spend facts)).map fun rule =>
     if declaredBeerBasis spend facts && (year == 2026 ||
-        (facts.date >= loi17From && (dayOfYear? year facts.date).isSome)) then
+        (facts.date.text >= loi17From && (dayOfYear? year facts.date.text).isSome)) then
       charge .excise rule.name spend.amount id (fun base => divR .down (base * rule.adValoremBp) BP)
         (event := facts.sub) (bearer := .consumer)
         (statute := "CGI art. 408, 411, 413(a); loi 2025-17 art. 6 : valeur imposable hors TVA et taxe spécifique")
@@ -130,7 +133,7 @@ def exciseOnLine (rules : List ExciseRule) (year : Nat) (spend : Spend) (facts :
 def excise : Family :=
   { exciseRuleFamily "taxes spécifiques (CGI livre II titre II)" accisesD with
     run := fun _ g _ => (consumptionX g).flatMap fun (s, x) =>
-      match (if g.year == 2025 && x.date >= "2025-02-01" && x.date < loi17From
+      match (if g.year == 2025 && x.date.text >= "2025-02-01" && x.date.text < loi17From
         then classifiedDuty2025 s x else none) with
       | some due => [charge .excise "Taxe specifique (categorie declaree)" s.amount id
           (fun _ => due) (bearer := .consumer)
@@ -199,3 +202,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard tva.embedded { good := .medicines, amount := 11800 } == 0
 
 end SnGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/sn_cgi2025_dgid_20261005.txt: "es, selon les mêmes modalités que lesdits biens au moment de leur mise à la consommation. SECTION IV : TAUX Article 369. Le taux de la TVA est fixé à 18%. (Loi n° 2015-06 du 23 mars 2015). C", quoted): standard rate 18 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 180,000, and a tax-inclusive price of 1,180,000 holds 180,000
+#guard SnGlobal.tva.outputTax [{ good := .other, net := 1000000 }] == 180000
+#guard SnGlobal.tva.embedded { good := .other, amount := 1180000 } == 180000
+-- B3 statute tests: end

@@ -28,7 +28,7 @@ def model : GlobalModel :=
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- ITO39(1)(la): flat households without raw receipt records retain the ordinary PIT result.
 Valid received-gift records follow the declared receipt route, so are outside this identity. -/
-theorem model_pit (args : List String) (c : Canon)
+theorem model_pit (args : List String) (c : HouseholdLine)
     (noTransfers : (TaxKernel.K.«transfers».arr c.raw).isEmpty = true) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (PkTax.country.computeWith args c).toJson := by
   change (PkTax.country.computeWith args (GiftReceipts.route (CanonGlobal.ofCanon c))).toJson = _

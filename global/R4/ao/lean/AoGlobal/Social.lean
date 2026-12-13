@@ -18,3 +18,11 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end AoGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Decreto Presidencial n.º 227/18 de 27 de Setembro art. 12.º n.º 1 (files.lex.ao gazette scan, OCR por, R4/fetch/ao11) [text version: Decreto Presidencial n.º 22; rate 8 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((AoGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [80000]
+#guard ((AoGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [8000000000]
+-- B2 payroll tests: end
+-- provenance: statute (Decreto Presidencial n.º 227/18 art. 12.º n.º 1: 'A taxa contributiva é fixada em 8 % para a Entidade Empregadora'; 8 % x 1 234 567 = 98 765.36 -> 98 765)
+#guard ((AoGlobal.inss.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1234567, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [98765]

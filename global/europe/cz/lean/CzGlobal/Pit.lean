@@ -13,9 +13,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   let h := { _root_.parseHousehold j with oecd := args.contains "--oecd", june30 := args.contains "--june30", noSkolkovne := args.contains "--no-skolkovne" }
   _root_.resultJson h (CzTax.compute h)
 
-def base : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" 2025 pitLine
 
-def householdWithIncomeRecords (input : CanonGlobal) (household : Canon) : Canon :=
+def householdWithIncomeRecords (input : CanonGlobal) (household : HouseholdLine) : HouseholdLine :=
   let amount (kind : IncomeKind) := isum ((input.incomes.filter (·.kind == kind)).map (·.amount))
   let interest := amount .interest
   let dividends := amount .dividend
@@ -29,6 +29,6 @@ def householdWithIncomeRecords (input : CanonGlobal) (household : Canon) : Canon
       TaxKernel.K.«dividends».name (toJson (household.dividends + dividends))).setObjVal! TaxKernel.K.«rentalIncome».name (toJson (household.rentalIncome + rent)) }
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end CzGlobal

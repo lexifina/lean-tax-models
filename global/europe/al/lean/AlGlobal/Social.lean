@@ -19,7 +19,11 @@ Source: Fletorja Zyrtare / QBZ consolidated text (qbz.gov.al); read from lexifin
 namespace AlGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def gxc0 : Contribution := { name := "Kontributi i sigurimeve shoqërore (punëdhënësi)", sched := Schedule.flat 1500 }
+/-- VKM 77/2015 Kreu III pika 4 (a), employees under 87 hours a month: "23.3% të pagës bruto ... ku pjesa e
+punëdhënësit të jetë 13.9% dhe pjesa e të punësuarit 9.4%" (bp). -/
+def under87EmployerBp : Int := 1390
+
+def gxc0 : Contribution := Contribution.withContribId ( { name := "Kontributi i sigurimeve shoqërore (punëdhënësi)", sched := Schedule.flat 1500 }) ⟨"AlGlobal.Social.gxc0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem gxc0_valid : TaxKernel.Contribution.wf gxc0 = true := by decide
@@ -39,14 +43,14 @@ def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
     -- monthly wage (40 000 lekë in 2025, 50 000 lekë from 1 January 2026) for each month paid.
     let j := ((TaxKernel.K.«adults».arr g.household.raw)[i]?).getD Lean.Json.null
     let mp := TaxKernel.K.«monthsPaid».int j
-    let base := if 1 ≤ mp && mp ≤ 12 then max a.wages (mp * (if g.year ≤ 2025 then 40000 else 50000)) else a.wages
+    let base := if 1 ≤ mp && mp ≤ 12 then max a.wages (mp * (if g.year ≤ 2025 then AlTax.minWage else AlTax.minWage2026)) else a.wages
     -- Ligji 7703/1993 neni 10 and VKM 77/2015 III.3 (a): the employer's 15 % social contribution is computed on not
     -- more than the maximum monthly wage (176 416 lekë to 31 December 2025, 186 416 lekë from 1 January 2026); the
     -- 1,7 % health contribution has no maximum. Applied for each month paid when `adults[].monthsPaid` is stated.
-    let cap : Int := mp * (if g.year ≤ 2025 then 176416 else 186416)
+    let cap : Int := mp * (if g.year ≤ 2025 then AlTax.maxWage else AlTax.maxWage2026)
     gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages (fun _ => if 1 ≤ mp && mp ≤ 12 && c.name == gxc0.name then min base cap else base)
-        (fun x => if TaxKernel.K.«alUnder87Hours».bool j && c.name == gxc0.name then divR .halfUp (1390 * x) 10000 else c.amount x)
+      charge o c.name a.wages (fun _ => if 1 ≤ mp && mp ≤ 12 && c.isContrib gxc0 then min base cap else base)
+        (fun x => if TaxKernel.K.«alUnder87Hours».bool j && c.isContrib gxc0 then divR .halfUp (under87EmployerBp * x) 10000 else c.amount x)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -67,7 +71,7 @@ kujdesit shëndetësor, në masën 3.4% të dyfishit të pagës minimale mujore"
 `AL_limits_2026.html`). The compulsory minimum is charged for 12 months (a higher chosen base is not an input);
 self-employed in agriculture (own scheme) and unpaid family members (pika 8-9) not modelled. Returns (social, health). -/
 def selfMinimum (year : Nat) : Int × Int :=
-  let minWage : Int := if year ≤ 2025 then 40000 else 50000
+  let minWage : Int := if year ≤ 2025 then AlTax.minWage else AlTax.minWage2026
   (12 * (minWage * 23 / 100), 12 * (2 * minWage * 34 / 1000))
 
 def selfCharges (g : CanonGlobal) : List Charge :=
@@ -111,5 +115,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gxc0.amount 10000000 == 1500000
 #guard gxc1.amount 1200000 == 20400
 #guard gxc1.amount 10000000 == 170000
+
+-- O3C literal pins: begin
+-- provenance: statute (Udhëzimi 23/2014 pika 10.3 employer 15 % + 1.7 %; Ligji 7703 neni 10 maximum 186 416 a month in 2026): wages 3 456 789 with monthsPaid 13 (outside 1..12): no per-month cap, 15 % x 3 456 789 = 518 518.35 -> 518 518, 1.7 % = 58 765.41 -> 58 765 (capped at 13 months x 186 416 it would be 363 511)
+#guard (gxHouseholdCharges { id := "o3c", year := 2026, household := { id := "o3c", year := 2026, adults := [{ wages := 3456789 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("monthsPaid", 13)]])] } }).map (·.due) == [518518, 58765]
+-- provenance: statute (law/AL_vkm77.txt sha256 9adeac755338ae70, VKM 77/2015 III pika 4(a): "punëdhënësit të jetë 13.9%"): under 87 hours, wages 1 234 567: 13.9 % = 171 604.81 -> halfUp 171 605; health 1.7 % = 20 987.64 -> 20 987
+#guard (gxHouseholdCharges { id := "o3c", year := 2026, household := { id := "o3c", year := 2026, adults := [{ wages := 1234567 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("alUnder87Hours", Lean.Json.bool true)]])] } }).map (·.due) == [171605, 20987]
+-- O3C literal pins: end
 
 end AlGlobal.Social

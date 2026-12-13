@@ -1,5 +1,6 @@
 import ZmGlobal.Consumption
 import TaxKernel.WellFormed
+import ZmGlobal.Sub
 
 /-! # Zambia 2026: excise duty (5121)
 
@@ -64,10 +65,10 @@ s. 12 & Appendix II (b), (d) (in operation 1 Jan 2026; held `R4/zm/law/zm_cea18_
 * Heading 16 (`9302.00.00`-`9304.00.00`): firearms & other arms `30 %` (new from 1 Jan 2026).
 * Heading 17 (`9306.21.00`/`.29.00`/`.30.00`): cartridges `30 %` (new from 1 Jan 2026). -/
 def zmSubExcises26 : List ExciseRule :=
-  [ { good := .other, sub := "plasticBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
-    { good := .other, sub := "carrierBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
-    { good := .other, sub := "firearms", name := "Excise firearms & other arms (93.02-93.04)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 16 (9302.00.00-9304.00.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" },
-    { good := .other, sub := "cartridges", name := "Excise cartridges (9306.21/.29/.30)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 17 (9306.21.00/.29.00/.30.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" } ]
+  [ { good := .other, sub := ZmGlobal.ZmSub.«plasticBags».text, name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
+    { good := .other, sub := ZmGlobal.ZmSub.«carrierBags».text, name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
+    { good := .other, sub := ZmGlobal.ZmSub.«firearms».text, name := "Excise firearms & other arms (93.02-93.04)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 16 (9302.00.00-9304.00.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" },
+    { good := .other, sub := ZmGlobal.ZmSub.«cartridges».text, name := "Excise cartridges (9306.21/.29/.30)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 17 (9306.21.00/.29.00/.30.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" } ]
 
 def accises26D : List ExciseRule := (accises26.map R4.Exc.toRule) ++ ZmGlobal.zmSubExcises ++ zmSubExcises26
 
@@ -129,3 +130,20 @@ guard 3 232 for 60 %): beer 8 620 / 1.40 = 6 157 -> x 0.40 = 2 462; wine/spirits
 #guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"milk26\",\"year\":2026,\"household\":{\"id\":\"milk26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"sub\":\"reconstitutedMilk\",\"amount\":5000,\"quantity\":100000}]}") []).map (·.due) == [150]
 
 end ZmGlobal.Y2026
+
+-- B6 statute tests: begin (kwacha, 2026 household lines read by parseGlobal; prices include the excise and 16 % VAT on the excise-inclusive value; expected values by arithmetic from the anchored rates (ZmGlobal/Anchors.lean); not the model's output)
+section B6Excise
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Customs and Excise Act Second Schedule as amended by Act No. 18 of 2025 s. 12, App. II (from 1 January 2026):
+   plastic carrier bags 100 %, firearms 30 %, cartridges 30 % of the value. Price = value x (1 + rate) x 1,16:
+   bags 232 000 -> value 100 000, excise 100 000; firearms 150 800 -> value 100 000, excise 30 000;
+   cartridges 150 800 -> 30 000. -/
+-- provenance: statute (Customs and Excise Act Second Schedule headings 12 (2)-(3), 16, 17 (Act No. 18 of 2025 s. 12, App. II (b), (d)), via anchor anchor_ZmGlobal_Y2026_zmSubExcises26)
+#guard (ZmGlobal.zmExciseCharges true ZmGlobal.Y2026.accises26D (b6g "{\"id\":\"z\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"plasticBags\",\"amount\":232000}]}")).map (·.due) == [100000]
+#guard (ZmGlobal.zmExciseCharges true ZmGlobal.Y2026.accises26D (b6g "{\"id\":\"z\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"firearms\",\"amount\":150800}]}")).map (·.due) == [30000]
+#guard (ZmGlobal.zmExciseCharges true ZmGlobal.Y2026.accises26D (b6g "{\"id\":\"z\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cartridges\",\"amount\":150800}]}")).map (·.due) == [30000]
+end B6Excise
+-- B6 statute tests: end

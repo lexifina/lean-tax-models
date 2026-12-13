@@ -1,6 +1,7 @@
 import BfGlobal.Transfers
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BfGlobal.FamilyIds
 
 /-!
 Certified beneficiary child deduction on both dated keys.
@@ -44,7 +45,7 @@ def ordinaryInheritanceChildCredit (g : CanonGlobal) (c : Charge) : Charge :=
 
 def withCertifiedChildrenCreditYears (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map fun f =>
-      if f.name == "4300 Droits de mutation à titre gratuit (successions and gifts, tariff by bands per degree)" then
+      if (f.id == some BfGlobal.FamilyIds.fam4300DroitsDeMutationATitreGratuitSucc) then
         { f with run := fun args g prev =>
             if g.entity == .household && g.transfers.length == 1 &&
                 g.transfers.all (fun t => t.kind == .inheritance) then

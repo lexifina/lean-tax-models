@@ -1,3 +1,4 @@
+import BsGlobal.Sub
 import BsGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -59,7 +60,7 @@ $400 and water up to $50 per billing cycle are zero rated. The 10% ordinary
 rate makes inclusive amounts over $440/$55 certainly above those value caps.
 The sub fact asserts that this line is one billing cycle. -/
 def utilityAboveCap (s : Spend) (x : SpendX) : Bool :=
-  x.sub == "singleBillingCycle" &&
+  BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«singleBillingCycle» &&
   ((s.good == .electricity && s.amount > 440) ||
    (s.good == .water && s.amount > 55))
 
@@ -78,7 +79,7 @@ services only when a public health care facility supplies a public patient in
 accordance with the regulations. The explicit sub fact asserts those conditions;
 other taxable medical services retain the ordinary rate under s. 6(1)(c). -/
 def publicMedicalService (s : Spend) (x : SpendX) : Bool :=
-  s.good == .health && x.sub == "publicFacilityPublicPatient"
+  s.good == .health && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«publicFacilityPublicPatient»
 
 def vatHealthOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
@@ -94,7 +95,7 @@ def healthStatute : String :=
 facility services to people in need of care who are aged, indigent, infirm,
 disabled or handicapped. The explicit sub fact asserts all of those conditions. -/
 def careFacilityExempt (s : Spend) (x : SpendX) : Bool :=
-  s.good == .health && x.sub == "directCareFacilityEligiblePerson"
+  s.good == .health && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«directCareFacilityEligiblePerson»
 
 def careStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (10): direct services by a facility to a person in need of care who is aged, indigent, infirm, disabled or handicapped are exempt"
@@ -105,14 +106,13 @@ services and recognized-charity services directly related to their function.
 The explicit sub facts assert the complete service, provider and recipient terms. -/
 def aircraftServiceExempt (s : Spend) (x : SpendX) : Bool :=
   s.good == .transport &&
-    ["directNonTaxableNonresidentAircraftHandling",
-     "directNonTaxableNonresidentAircraftVesselOperation"].contains x.sub
+    [BsGlobal.BsSub.«directNonTaxableNonresidentAircraftHandling», BsGlobal.BsSub.«directNonTaxableNonresidentAircraftVesselOperation»].contains (BsGlobal.BsSub.ofText x.sub)
 
 def religiousServiceExempt (s : Spend) (x : SpendX) : Bool :=
-  s.good == .other && x.sub == "religiousInstitutionService"
+  s.good == .other && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«religiousInstitutionService»
 
 def charityServiceExempt (s : Spend) (x : SpendX) : Bool :=
-  s.good == .other && x.sub == "recognizedCharityFunctionService"
+  s.good == .other && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«recognizedCharityFunctionService»
 
 def vatSpecialServiceExempt : Vat :=
   { vatOrdinary with classOf := fun gd =>
@@ -136,10 +136,10 @@ VAT Rules 2015 rule 17 permits a domestic connection only when its international
 journey is booked and paid on one itinerary and completed within 48 hours.
 Each explicit sub fact asserts its route, mode and applicable connection terms. -/
 def internationalPassengerSegment (s : Spend) (x : SpendX) : Bool :=
-  s.good == .transport && x.sub == "internationalPassengerSegment"
+  s.good == .transport && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«internationalPassengerSegment»
 
 def continuousInternationalDomesticPassengerSegment (s : Spend) (x : SpendX) : Bool :=
-  s.good == .transport && x.sub == "continuousInternationalDomesticPassengerSegment"
+  s.good == .transport && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«continuousInternationalDomesticPassengerSegment»
 
 def vatInternationalTransport : Vat :=
   { vatOrdinary with classOf := fun gd =>
@@ -160,8 +160,7 @@ business in or from The Bahamas. The sub fact asserts the class, provider and
 absence of a s. 14(11) legacy-contract exception. Other insurance is ordinary. -/
 def insuranceExempt (s : Spend) (x : SpendX) : Bool :=
   s.good == .insurance &&
-    ["qualifiedLifeInsurance", "qualifiedAnnuity", "qualifiedSavingsProduct",
-     "qualifiedOwnerOccupiedDwellingInsurance"].contains x.sub
+    [BsGlobal.BsSub.«qualifiedLifeInsurance», BsGlobal.BsSub.«qualifiedAnnuity», BsGlobal.BsSub.«qualifiedSavingsProduct», BsGlobal.BsSub.«qualifiedOwnerOccupiedDwellingInsurance»].contains (BsGlobal.BsSub.ofText x.sub)
 
 def insuranceStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (1): qualifying life insurance, annuities, savings products and owner-occupied-dwelling contracts by permitted insurers in or from The Bahamas are exempt; other taxable insurance ordinary 10% under s. 6(1)(c) as substituted by 2025 Act s. 3"
@@ -171,7 +170,7 @@ financial services supplied for an explicit fee from the exemption. The sub fact
 asserts both domestic character and explicit fee; other financial classifications
 and the First Schedule Part II item (9) zero rate are not calculated. -/
 def financialExplicitFee (s : Spend) (x : SpendX) : Bool :=
-  s.good == .financial && x.sub == "domesticExplicitFee"
+  s.good == .financial && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«domesticExplicitFee»
 
 def vatFinancialOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
@@ -187,7 +186,7 @@ def financialStatute : String :=
 services funded by tuition costs in a course of study prescribed by regulations.
 The sub fact asserts both eligibility conditions; other education is ordinary. -/
 def educationExempt (s : Spend) (x : SpendX) : Bool :=
-  s.good == .education && x.sub == "prescribedTuitionCourse"
+  s.good == .education && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«prescribedTuitionCourse»
 
 def educationStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (4): education services funded by tuition costs in a course of study prescribed by regulations are exempt; other taxable education ordinary 10% under s. 6(1)(c) as substituted by 2025 Act s. 3"
@@ -196,7 +195,7 @@ def educationStatute : String :=
 rendered by a daycare business, including afterschool care. The explicit sub fact
 asserts that provider/service class. -/
 def daycareExempt (s : Spend) (x : SpendX) : Bool :=
-  s.good == .education && x.sub == "daycareBusinessService"
+  s.good == .education && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«daycareBusinessService»
 
 def daycareStatute : String :=
   "VAT Act (Reprint as at 1 July 2024) s. 7, Second Schedule Part I item (9): services rendered by a daycare business, including afterschool care, are exempt"
@@ -206,10 +205,10 @@ dwelling. Section 2 requires residential use/intention and excludes a commercial
 rental establishment or enterprise. The sub facts assert those premises classes;
 without premises facts, a generic rent basket has no computed VAT charge. -/
 def rentDwelling (s : Spend) (x : SpendX) : Bool :=
-  s.good == .rent && x.sub == "dwellingRental"
+  s.good == .rent && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«dwellingRental»
 
 def rentCommercial (s : Spend) (x : SpendX) : Bool :=
-  s.good == .rent && x.sub == "commercialPremisesRental"
+  s.good == .rent && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«commercialPremisesRental»
 
 def vatRentOrdinary : Vat :=
   { vatOrdinary with classOf := fun gd =>
@@ -237,8 +236,8 @@ No. 4/2026 also list heading 07.03 fresh/chilled alliums and heading
 product conditions. -/
 def reducedFood25 (s : Spend) (x : SpendX) (year : Nat) : Bool :=
   s.good == .food &&
-  ["foodStoreUnpreparedWheat", "foodStoreUnpreparedRice", "foodStoreUnpreparedBovine0201", "foodStoreUnpreparedFish0302", "foodStoreUnpreparedPoultry0207", "foodStoreUnpreparedMilk0401", "foodStoreUnpreparedPotatoes0701", "foodStoreUnpreparedTomatoes0702", "foodStoreUnpreparedAlliums0703", "foodStoreUnpreparedBrassicas0704"].contains x.sub &&
-  decide ((dayOfYear? year x.date).getD (startDay year "2025-07-01") ≥
+  [BsGlobal.BsSub.«foodStoreUnpreparedWheat», BsGlobal.BsSub.«foodStoreUnpreparedRice», BsGlobal.BsSub.«foodStoreUnpreparedBovine0201», BsGlobal.BsSub.«foodStoreUnpreparedFish0302», BsGlobal.BsSub.«foodStoreUnpreparedPoultry0207», BsGlobal.BsSub.«foodStoreUnpreparedMilk0401», BsGlobal.BsSub.«foodStoreUnpreparedPotatoes0701», BsGlobal.BsSub.«foodStoreUnpreparedTomatoes0702», BsGlobal.BsSub.«foodStoreUnpreparedAlliums0703», BsGlobal.BsSub.«foodStoreUnpreparedBrassicas0704»].contains (BsGlobal.BsSub.ofText x.sub) &&
+  decide ((dayOfYear? year x.date.text).getD (startDay year "2025-07-01") ≥
     startDay year "2025-04-01")
 
 /-! Act No. 45 of 2025 ss. 1(3), 22(f), held PDF SHA256
@@ -253,8 +252,8 @@ def vatMedical : Vat :=
 theorem vatMedical_valid : TaxKernel.Global.Vat.wf vatMedical = true := by decide
 
 def reducedMedical25 (s : Spend) (x : SpendX) (year : Nat) : Bool :=
-  s.good == .medicines && x.sub == "foodStoreUnpreparedMedicalPartII" &&
-  decide ((dayOfYear? year x.date).getD (startDay year "2025-07-01") ≥
+  s.good == .medicines && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII» &&
+  decide ((dayOfYear? year x.date.text).getD (startDay year "2025-07-01") ≥
     startDay year "2025-09-01")
 
 def vatMedicalStatute : String :=
@@ -264,11 +263,11 @@ def vatMedicalStatute : String :=
 rate on 1 April 2025 and listed medical supplies on 1 September 2025. -/
 def foodPeriods25 : DatedVat :=
   { periods := [{ vat := vatOrdinary, statute := vatStatute ++ "; before 1 April 2025" },
-                { start := "2025-04-01", vat := vat, statute := vatStatute }] }
+                { start := some (TaxKernel.Global.CalDay.ymd 2025 4 1), vat := vat, statute := vatStatute }] }
 
 def medicalPeriods25 : DatedVat :=
   { periods := [{ vat := vatOrdinary, statute := vatStatute ++ "; before 1 September 2025" },
-                { start := "2025-09-01", vat := vatMedical, statute := vatMedicalStatute }] }
+                { start := some (TaxKernel.Global.CalDay.ymd 2025 9 1), vat := vatMedical, statute := vatMedicalStatute }] }
 
 def vatF : Family :=
   { name := "Value Added Tax", covers := [.vat],
@@ -276,16 +275,16 @@ def vatF : Family :=
       let items := consumptionX g
       let undatedFood := items.filter fun sx =>
         sx.1.good == .food &&
-        ["foodStoreUnpreparedWheat", "foodStoreUnpreparedRice", "foodStoreUnpreparedBovine0201", "foodStoreUnpreparedFish0302", "foodStoreUnpreparedPoultry0207", "foodStoreUnpreparedMilk0401", "foodStoreUnpreparedPotatoes0701", "foodStoreUnpreparedTomatoes0702", "foodStoreUnpreparedAlliums0703", "foodStoreUnpreparedBrassicas0704"].contains sx.2.sub &&
-        (dayOfYear? g.year sx.2.date).isNone
+        [BsGlobal.BsSub.«foodStoreUnpreparedWheat», BsGlobal.BsSub.«foodStoreUnpreparedRice», BsGlobal.BsSub.«foodStoreUnpreparedBovine0201», BsGlobal.BsSub.«foodStoreUnpreparedFish0302», BsGlobal.BsSub.«foodStoreUnpreparedPoultry0207», BsGlobal.BsSub.«foodStoreUnpreparedMilk0401», BsGlobal.BsSub.«foodStoreUnpreparedPotatoes0701», BsGlobal.BsSub.«foodStoreUnpreparedTomatoes0702», BsGlobal.BsSub.«foodStoreUnpreparedAlliums0703», BsGlobal.BsSub.«foodStoreUnpreparedBrassicas0704»].contains (BsGlobal.BsSub.ofText sx.2.sub) &&
+        (dayOfYear? g.year sx.2.date.text).isNone
       let undatedMedical := items.filter fun sx =>
-        sx.1.good == .medicines && sx.2.sub == "foodStoreUnpreparedMedicalPartII" &&
-        (dayOfYear? g.year sx.2.date).isNone
+        sx.1.good == .medicines && BsGlobal.BsSub.ofText sx.2.sub == BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII» &&
+        (dayOfYear? g.year sx.2.date.text).isNone
       let datedItems := items.filter fun sx =>
         !((sx.1.good == .food &&
-           ["foodStoreUnpreparedWheat", "foodStoreUnpreparedRice", "foodStoreUnpreparedBovine0201", "foodStoreUnpreparedFish0302", "foodStoreUnpreparedPoultry0207", "foodStoreUnpreparedMilk0401", "foodStoreUnpreparedPotatoes0701", "foodStoreUnpreparedTomatoes0702", "foodStoreUnpreparedAlliums0703", "foodStoreUnpreparedBrassicas0704"].contains sx.2.sub) ||
-          (sx.1.good == .medicines && sx.2.sub == "foodStoreUnpreparedMedicalPartII")) ||
-          (dayOfYear? g.year sx.2.date).isSome
+           [BsGlobal.BsSub.«foodStoreUnpreparedWheat», BsGlobal.BsSub.«foodStoreUnpreparedRice», BsGlobal.BsSub.«foodStoreUnpreparedBovine0201», BsGlobal.BsSub.«foodStoreUnpreparedFish0302», BsGlobal.BsSub.«foodStoreUnpreparedPoultry0207», BsGlobal.BsSub.«foodStoreUnpreparedMilk0401», BsGlobal.BsSub.«foodStoreUnpreparedPotatoes0701», BsGlobal.BsSub.«foodStoreUnpreparedTomatoes0702», BsGlobal.BsSub.«foodStoreUnpreparedAlliums0703», BsGlobal.BsSub.«foodStoreUnpreparedBrassicas0704»].contains (BsGlobal.BsSub.ofText sx.2.sub)) ||
+          (sx.1.good == .medicines && BsGlobal.BsSub.ofText sx.2.sub == BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII»)) ||
+          (dayOfYear? g.year sx.2.date.text).isSome
       let reducedFoodItems := (datedItems.filter fun sx => reducedFood25 sx.1 sx.2 g.year).map Prod.fst
       let reducedMedicalItems := (datedItems.filter fun sx => reducedMedical25 sx.1 sx.2 g.year).map Prod.fst
       let utilityStandardItems := (datedItems.filter fun sx => utilityAboveCap sx.1 sx.2).map Prod.fst
@@ -396,15 +395,21 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100
 #guard vat.embedded { good := .food, amount := 1050 } == 50
 #guard vatOrdinary.embedded { good := .food, amount := 1100 } == 100
-#guard reducedFood25 { good := .food, amount := 1100 } { sub := "foodStoreUnpreparedWheat", date := "2025-04-01" } 2025
-#guard !reducedFood25 { good := .food, amount := 1100 } { sub := "foodStoreUnpreparedWheat", date := "2025-03-31" } 2025
+#guard reducedFood25 { good := .food, amount := 1100 } { sub := "foodStoreUnpreparedWheat", date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 4 1)) } 2025
+#guard !reducedFood25 { good := .food, amount := 1100 } { sub := "foodStoreUnpreparedWheat", date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 3 31)) } 2025
 #guard vat.embedded { good := .electricity, amount := 1100 } == 0
 #guard vat.embedded { good := .medicines, amount := 1100 } == 100
 #guard vatMedical.embedded { good := .medicines, amount := 1100 } == 52
 #guard reducedMedical25 { good := .medicines, amount := 1100 }
-  { sub := "foodStoreUnpreparedMedicalPartII", date := "2025-09-01" } 2025
+  { sub := BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII».text, date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 9 1)) } 2025
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !reducedMedical25 { good := .medicines, amount := 1100 }
-  { sub := "foodStoreUnpreparedMedicalPartII", date := "2025-08-31" } 2025
+  { sub := BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII».text, date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 8 31)) } 2025
+
+-- provenance: statute (VAT Act First Schedule Part I item 14: electricity «$400.00 or below per billing cycle», water «$50.00 or below»; inclusive of 10 %: 440 / 55)
+#guard utilityAboveCap { good := .electricity, amount := 441 } { sub := "singleBillingCycle" }
+#guard !utilityAboveCap { good := .electricity, amount := 440 } { sub := "singleBillingCycle" }
+#guard utilityAboveCap { good := .water, amount := 56 } { sub := "singleBillingCycle" }
+#guard !utilityAboveCap { good := .water, amount := 55 } { sub := "singleBillingCycle" }
 
 end BsGlobal.Consumption

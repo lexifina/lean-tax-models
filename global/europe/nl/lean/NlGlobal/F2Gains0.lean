@@ -76,7 +76,7 @@ def charges (cs : List DCls) (g : CanonGlobal) : List Charge :=
       if ds.isEmpty then [] else
       (if c.perDisposal then ds.map (fun d => [d]) else [ds]).map fun part =>
         charge .pit c.tax (isum (part.map (·.gain))) (fun _ => divR .down (gainsOf c part * c.ratioNum) c.ratioDen) (fun v => r.due v)
-          (event := "disposals") (statute := c.statute)
+          (event := "disposals") (onDisposal := true) (statute := c.statute)
     | _, _ => []
 
 def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=
@@ -135,7 +135,7 @@ def annualScope (g : CanonGlobal) : Bool :=
     (g.household.adults.length == 2 && g.household.married)) && g.disposals.any annualShare &&
   !((TaxKernel.K.«disposals».arr g.raw).toList.any (fun j => TaxKernel.K.«donatedToCharity».bool j))
 
-def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
+def annualHousehold (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if !annualScope g then c else
   let gain := isum ((g.disposals.filter annualShare).map (·.gain))
   let amount := match c.raw.getObjValD TaxKernel.K.«nlBox2».name with

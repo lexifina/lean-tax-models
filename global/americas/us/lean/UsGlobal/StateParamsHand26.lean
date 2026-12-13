@@ -80,7 +80,7 @@ def msCharges26 (g : CanonGlobal) : List Charge :=
     let adjTot := halfSe + hsa + seHealth + ira + moving + ableDed + fthb
     let stAgi := pos (base.stAgi + addWages + addSe + ngTaxable - adjTot)
     -- Standard vs MS itemized deductions (Miss. Code Ann. § 27-7-17(3)(a)(i))
-    let stdAmt := if filing == "mfj" then pMS.stdMfj else if filing == "hoh" then pMS.stdHoh else pMS.stdSingle
+    let stdAmt := if filing == UsGlobal.StateEngine26.StFiling.mfj then pMS.stdMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then pMS.stdHoh else pMS.stdSingle
     let msItem :=
       if (h.getObjVal? TaxKernel.K.«itemizedDeductions».name).toOption.isSome then
         pos (pos (TaxKernel.K.«itemizedDeductions».int h) - stateTaxExcl - gamingLossExcl)
@@ -128,9 +128,9 @@ def pMEh : StateParams :=
   { pME with
     itemizedAllowed := true
     itemizedLessStateTax := true
-    nonres := "ratio_before_credits"
+    nonres := .ratioBeforeCredits
     partYear := true
-    otherCredit := "ratio_tax_left"
+    otherCredit := .ratioTaxLeft
     otherCreditInputs := true }
 
 /-- Maine 2026 state charges (`meCharges26`): delegates resident individual income tax to `engineCharges pMEh g`
@@ -169,7 +169,7 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
   let fidInc := max (pos (TaxKernel.K.«fiduciaryTaxableIncome».int h)) (pos (TaxKernel.K.«taxableIncome».int fidObj))
   let fidCharges :=
     if fidInc ≤ 0 then [] else
-    let fidTax := divR .halfUp (taxBp pMEh "single" fidInc) BP
+    let fidTax := divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single fidInc) BP
     [charge .pit "Maine fiduciary income tax" fidInc (fun _ => fidInc) (fun _ => fidTax) (level := .state)
       (statute := s!"36 M.R.S. §§ 5160-5162, 5111(1-F), (7) (2026, Form 1041ME): estates and trusts taxed at single rates (5.8% <$27,400; 6.75% <$64,850; 7.15% <$1,000,000; 9.15% >=$1,000,000) on Maine taxable income {fidInc}")]
   -- 3. Real Estate Withholding on nonresident sellers (36 M.R.S. § 5250-A(2), (3)(C); Form REW-1)
@@ -204,7 +204,7 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
         else if empWages ≥ 177250 then 0
         else divR .halfUp (12850 * (177250 - empWages)) 75000
     let whBase := pos (empWages - whStd - empAllow * 5300)
-    let whTax := divR .halfUp (taxBp pMEh (if married then "mfj" else "single") whBase) BP
+    let whTax := divR .halfUp (taxBp pMEh (if married then UsGlobal.StateEngine26.StFiling.mfj else UsGlobal.StateEngine26.StFiling.single) whBase) BP
     [charge .pit "Maine employer wage withholding" empWages (fun _ => whBase) (fun _ => whTax) (level := .state)
       (statute := s!"36 M.R.S. § 5250 & 2026 MRS Withholding Tables (Rev. Aug. 2026, Form 941ME): annualized wages {empWages}, std ded {whStd}, {empAllow} allowances × $5,300, taxable {whBase}")]
   -- 5. Non-wage & backup withholding at 5% flat rate (36 M.R.S. § 5255-B; Form 941ME)
@@ -237,11 +237,11 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
 
 -- Unit checks for Maine 2026 additions (36 M.R.S. §§ 5111, 5125, 5160, 5250, 5250-A, 5250-B, 5255-B, PTET-ME)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard divR .halfUp (taxBp pMEh "single" 50000) BP == 3115
-#guard divR .halfUp (taxBp pMEh "single" 34700) BP == 2082
-#guard divR .halfUp (taxBp pMEh "single" 57600) BP == 3628
-#guard divR .halfUp (taxBp pMEh "single" 47150) BP == 2922
-#guard divR .halfUp (taxBp pMEh "single" 28550) BP == 1667
+#guard divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single 50000) BP == 3115
+#guard divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single 34700) BP == 2082
+#guard divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single 57600) BP == 3628
+#guard divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single 47150) BP == 2922
+#guard divR .halfUp (taxBp pMEh UsGlobal.StateEngine26.StFiling.single 28550) BP == 1667
 #guard divR .halfUp (400000 * 250) BP == 10000
 #guard divR .halfUp (200000 * 715) BP == 14300
 #guard divR .halfUp (40000 * 715) BP == 2860
@@ -249,15 +249,15 @@ def meCharges26 (g : CanonGlobal) : List Charge :=
 
 
 def pVI : StateParams :=
-  { state := "VI",
+  { state := .VI,
     stateName := "U.S. Virgin Islands",
-    start := "fed_agi",
+    start := .federalAgi,  -- was "fed_agi" (L058, D4): fell to federal AGI
     addMuni := false,
     brSingle := [(12400, 1000), (50400, 1200), (105700, 2200), (201775, 2400), (256225, 3200), (640600, 3500), (1000000000000, 3700)],
     brMfj := [(24800, 1000), (100800, 1200), (211400, 2200), (403550, 2400), (512450, 3200), (768700, 3500), (1000000000000, 3700)],
     brHoh := [(17700, 1000), (67450, 1200), (105700, 2200), (201750, 2400), (256200, 3200), (640600, 3500), (1000000000000, 3700)],
     brMfs := [(12400, 1000), (50400, 1200), (105700, 2200), (201775, 2400), (256225, 3200), (384350, 3500), (1000000000000, 3700)],
-    stdRule := "amounts",
+    stdRule := .amounts,
     stdSingle := 16100,
     stdMfj := 32200,
     stdHoh := 24150,
@@ -272,7 +272,7 @@ def pVI : StateParams :=
     exBlind := 0,
     exTaxpayerHoh := 0,
     exCredit := false,
-    ssRule := "fed",
+    ssRule := .federal,  -- was "fed" (L057, D4): fell to the federal rule
     penHas := false,
     penCapped := false,
     penMax := 0,
@@ -282,7 +282,7 @@ def pVI : StateParams :=
     credits := [],
     addTables := [],
     pctTaxTable := [],
-    marriage := "joint",
+    marriage := .joint,
     cites := "48 U.S.C. § 1397; 26 U.S.C. §§ 1, 32, 63, 164(f), 901, 904, 932, 937; Rev. Proc. 2025-32 §§ 4.01, 4.06, 4.14; IRS Pub. 570",
     notModelled := ["Preferential capital gains/qualified dividends rates (IRC § 1(h)), AMT (IRC § 55), Child Tax Credit (IRC § 24), and local USVI economic development credits (29 V.I.C. § 713b)."] }
 
@@ -295,14 +295,14 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
   let filers := if married then adults.take 2 else adults.take 1
   let kids := g.household.children
   let fsRaw := TaxKernel.K.«filingStatus».str h
-  let filing :=
-    if fsRaw == "mfj" || fsRaw == "married_joint" || fsRaw == "married_filing_jointly" then "mfj"
-    else if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "married_filing_separately" then "mfs"
-    else if fsRaw == "hoh" || fsRaw == "head_of_household" then "hoh"
-    else if fsRaw == "single" then "single"
-    else if married then "mfj"
-    else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh"
-    else "single"
+  let filing : StFiling :=
+    if fsRaw == "mfj" || fsRaw == "married_joint" || fsRaw == "married_filing_jointly" then UsGlobal.StateEngine26.StFiling.mfj
+    else if fsRaw == "mfs" || fsRaw == "married_separate" || fsRaw == "married_filing_separately" then UsGlobal.StateEngine26.StFiling.mfs
+    else if fsRaw == "hoh" || fsRaw == "head_of_household" then UsGlobal.StateEngine26.StFiling.hoh
+    else if fsRaw == "single" then UsGlobal.StateEngine26.StFiling.single
+    else if married then UsGlobal.StateEngine26.StFiling.mfj
+    else if adults.length == 1 && kids.any (fun c => c.age < 19) then UsGlobal.StateEngine26.StFiling.hoh
+    else UsGlobal.StateEngine26.StFiling.single
   -- Bona fide residence & presence test (26 U.S.C. § 937(a); IRS Pub. 570)
   let resStr := TaxKernel.K.«residency».str h
   let hasBfr := (h.getObjVal? TaxKernel.K.«bonaFideResident».name).toOption.isSome
@@ -341,15 +341,15 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
       + pos (TaxKernel.K.«pensions».int h)
   let worldAgi := pos (fedAgi + addWages + addSe - halfSeAdd)
   -- Standard vs itemized deductions (IRC § 63(c)(2), § 63(f); Rev. Proc. 2025-32 § 4.14)
-  let addPer := if filing == "mfj" || filing == "mfs" then 1650 else 2050
+  let addPer := if filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.mfs then 1650 else 2050
   let seniorCount :=
     (filers.filter (fun a => a.age >= 65)).length
     + (if filers.isEmpty && TaxKernel.K.«age».int h >= 65 then 1 else 0)
   let blindCount := if TaxKernel.K.«blind».bool h then 1 else 0
   let stdBase :=
-    if filing == "mfj" then pVI.stdMfj
-    else if filing == "hoh" then pVI.stdHoh
-    else if filing == "mfs" then pVI.stdMfs
+    if filing == UsGlobal.StateEngine26.StFiling.mfj then pVI.stdMfj
+    else if filing == UsGlobal.StateEngine26.StFiling.hoh then pVI.stdHoh
+    else if filing == UsGlobal.StateEngine26.StFiling.mfs then pVI.stdMfs
     else pVI.stdSingle
   let stdAmt := stdBase + Int.ofNat (seniorCount + blindCount) * addPer
   let fedItem := match fedOpt with | some f => pos f.itemized | none => 0
@@ -396,13 +396,13 @@ def viCharges26 (g : CanonGlobal) : List Charge :=
       else true
     else filers.any (fun a => a.age >= 25 && a.age <= 64)
   let eitc :=
-    if !isBonaFide || filing == "mfs" || invInc > 12200 || earned ≤ 0 || (kidsCount == 0 && !ageOk) then 0
+    if !isBonaFide || filing == UsGlobal.StateEngine26.StFiling.mfs || invInc > 12200 || earned ≤ 0 || (kidsCount == 0 && !ageOk) then 0
     else
       let (cp, pp, maxCred, thr) :=
-        if kidsCount == 0 then (765, 765, 664, if filing == "mfj" then 18140 else 10860)
-        else if kidsCount == 1 then (3400, 1598, 4427, if filing == "mfj" then 31160 else 23890)
-        else if kidsCount == 2 then (4000, 2106, 7316, if filing == "mfj" then 31160 else 23890)
-        else (4500, 2106, 8231, if filing == "mfj" then 31160 else 23890)
+        if kidsCount == 0 then (765, 765, 664, if filing == UsGlobal.StateEngine26.StFiling.mfj then 18140 else 10860)
+        else if kidsCount == 1 then (3400, 1598, 4427, if filing == UsGlobal.StateEngine26.StFiling.mfj then 31160 else 23890)
+        else if kidsCount == 2 then (4000, 2106, 7316, if filing == UsGlobal.StateEngine26.StFiling.mfj then 31160 else 23890)
+        else (4500, 2106, 8231, if filing == UsGlobal.StateEngine26.StFiling.mfj then 31160 else 23890)
       let phaseIn := min maxCred (divR .halfUp (earned * cp) BP)
       let phaseOut := divR .halfUp (pos (max earned worldAgi - thr) * pp) BP
       pos (phaseIn - phaseOut)

@@ -64,10 +64,10 @@ def family : Family :=
     covers := []
     run := fun _ g previous =>
       let price := proceeds g
-      if price == 0 || previous.any (fun c => c.event == "disposal 1" &&
+      if price == 0 || previous.any (fun c => c.disposal == some 0 &&
           (c.oecd == .cit || c.oecd == .pit)) then [] else
       [charge .cit "PPh final penjualan saham oleh badan luar negeri" price id
-        (fun b => b / 20) (event := "disposal 1") (level := .central)
+        (fun b => b / 20) (event := "disposal 1") (disposal := some 0) (level := .central)
         (statute := "PMK81/2024 art1(149),238(1)–(4),239,484; verified actual direct sale of domestic nonpublic PT shares by nonresident company without PE; actual treaty taxing right; final20%of25%ofsaleprice=5%gross; pre-existing final-income fiscal separation;2025/2026")] }
 
 def wrap (m : GlobalModel) : GlobalModel :=

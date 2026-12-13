@@ -51,3 +51,19 @@ theorem anchor_GhGlobal_whtR : GhGlobal.whtR.amount { kind := .services, amount 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/gh_gra_gsl_page_2026-11-26.html (sha256 cc5d0661801e1c5e, offset 108148), in force: GRA Growth and Sustainability Levy page (fetched 26.11.2026; Act 1095 as extended): category C 2.5 % of profit before tax; point profit 10 000 000 (the model's own test company): "The Rate of Levy applicable is 5%, 1%, and 2.5% in respect of companies and institutions listed in the Category A, B and C of the Schedule to the Act". Reviewed. -/
 theorem anchor_GhGlobal_gsl : ((GhGlobal.gsl.run [] GhGlobal.gslT0 []).map (·.due)) = [25 * 10000000 / 1000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/gh_gra_personal_tax_relief_page_2026-11-26.html (sha256 154667db875657f4, offset 108756), in force: Marriage/Responsibility relief, GRA official page https://gra.gov.gh/domestic-tax/personal-tax-relief/ fetched 2026-11-26 (Income Tax Act 2015, Act 896, Fifth Schedule); in force 2026: "The relief is GH¢1,200 per Year". Reviewed. -/
+theorem anchor_GhGlobal_Y2026_Pit_reliefFamily26_o7 : GhGlobal.Y2026.Pit.reliefFamily26 = 1200 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/gh_gra_personal_tax_relief_page_2026-11-26.html (sha256 154667db875657f4, offset 108756), in force: Child education relief, GRA official page https://gra.gov.gh/domestic-tax/personal-tax-relief/ fetched 2026-11-26 (Income Tax Act 2015, Act 896, Fifth Schedule); in force 2026: "The relief is GH¢600 per Child per Year.". Reviewed. -/
+theorem anchor_GhGlobal_Y2026_Pit_reliefEducation26_o7 : GhGlobal.Y2026.Pit.reliefEducation26 = 600 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/gh_gra_personal_tax_relief_page_2026-11-26.html (sha256 154667db875657f4, offset 108756), in force: Old age relief, GRA official page https://gra.gov.gh/domestic-tax/personal-tax-relief/ fetched 2026-11-26 (Income Tax Act 2015, Act 896, Fifth Schedule); in force 2026: "The relief is GH¢1,500 per Year.". Reviewed. -/
+theorem anchor_GhGlobal_Y2026_Pit_reliefAged26_o7 : GhGlobal.Y2026.Pit.reliefAged26 = 1500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/gh_gra_paye_page_2026-11-26.html (sha256 856bdcdf4c73b019, offset 117675), in force: GRA PAYE page https://gra.gov.gh/domestic-tax/tax-types/paye/ fetched 2026-11-26 (Act 896 First Schedule, non-resident individual 25 %); in force 2026: "The chargeable income of non-resident individuals is generally taxed at a flat rate of 25%.". Reviewed. -/
+theorem anchor_GhGlobal_Y2026_Pit_nrRate_o7 : GhGlobal.Y2026.Pit.nrRate = 2500 := by decide

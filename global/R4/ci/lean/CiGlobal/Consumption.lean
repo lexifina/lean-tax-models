@@ -1,3 +1,4 @@
+import CiGlobal.Sub
 import R4Common
 import TaxKernel.Global2
 
@@ -54,7 +55,7 @@ def statutoryExciseReady (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
 def excise : Family :=
   { R4.exciseFamily "Taxe spécifique sur les boissons et les tabacs" accises with
     run := fun _ g _ => (consumptionX g).flatMap fun (s, x) =>
-      if x.sub == "statutoryExciseValue" then
+      if CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» then
         if statutoryExciseReady g s x then
           match statutoryExciseRate s with
           | none => []
@@ -82,7 +83,7 @@ def excise : Family :=
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Taxe spécifique tabacs", advBp := 5700, vatBp := 1800, statute := "CGI art. 418 III (57 %)" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [3076]
 
 def consumptionNotes (g : CanonGlobal) : List String :=
-  (if (consumptionX g).any (fun (s, x) => x.sub == "statutoryExciseValue" &&
+  (if (consumptionX g).any (fun (s, x) => CiGlobal.CiSub.ofText x.sub == CiGlobal.CiSub.«statutoryExciseValue» &&
       (!statutoryExciseReady g s x || (statutoryExciseRate s).isNone)) then
     ["5121 declared statutory value requires2025 domestic classified goods and a nonnegative legal base; cigarette base must meet20000XOF/1000 floor"] else []) ++
   if g.consumption.isEmpty then [] else

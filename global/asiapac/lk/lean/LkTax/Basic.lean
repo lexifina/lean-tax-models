@@ -81,7 +81,7 @@ def person (wages se pension rent interest div gains donation : Int) : PersonOut
   { ti, tax, gainsTax := divR .halfUp (gainsRate * pos gains) BP, divTax := divR .halfUp (dividendRate * pos div) BP,
     epf := divR .halfUp (epfRate * pos wages) BP }
 
-def compute (c : Canon) : Out :=
+def compute (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>

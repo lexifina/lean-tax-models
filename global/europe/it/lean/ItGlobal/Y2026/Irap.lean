@@ -1,3 +1,4 @@
+import ItGlobal.Place
 import ItGlobal.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -70,8 +71,7 @@ def netBase (g : CanonGlobal) : Int :=
   pos (b - ded4bisCents (100 * b) / 100)
 
 def isER (g : CanonGlobal) : Bool :=
-  let r := g.company.region.toLower
-  r == "emilia-romagna" || r == "emilia romagna" || r == "it-45" || r == "er"
+  ItGlobal.ItPlace.ofText g.company.region == .emiliaRomagna
 
 /-- The rate in hundredths of a basis point (3,9 % = 39000), so that 0,30 points and 0,92 points are exact. -/
 def rateHbp (g : CanonGlobal) : Int :=

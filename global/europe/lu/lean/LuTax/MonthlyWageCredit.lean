@@ -28,7 +28,7 @@ def cashCreditC (grossC paidH fullH : Int) : Int :=
     else upC (81 * (360000 * paidH - scaled)) (600 * paidH)
   upC (theoretical * paidH) fullH
 
-def rawAdults (c : Canon) : Array Json :=
+def rawAdults (c : HouseholdLine) : Array Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with | .ok (.arr a) => a | _ => #[]
 
 private def month? (j : Json) (i : Nat) : Option (Int × Int) := do
@@ -46,7 +46,7 @@ private def month? (j : Json) (i : Nat) : Option (Int × Int) := do
   else none
 
 /-- Eligibility is explicit for the full input year. Missing or incomplete facts do not activate this branch. -/
-def annualCredit? (c : Canon) (i : Nat) : Option Int :=
+def annualCredit? (c : HouseholdLine) (i : Nat) : Option Int :=
   if !(c.year == 2025 || c.year == 2026) then none else do
   let a := c.adults.getD i default
   let j := (rawAdults c).getD i Json.null
@@ -63,7 +63,7 @@ def annualCredit? (c : Canon) (i : Nat) : Option Int :=
 private def supplied (j : Json) : Bool :=
   match j.getObjVal? TaxKernel.K.«monthlyWages».name with | .ok (.arr a) => !a.isEmpty | _ => false
 
-def notes (c : Canon) : List String :=
+def notes (c : HouseholdLine) : List String :=
   (c.adults.zipIdx).flatMap fun (_, i) =>
     if !(supplied ((rawAdults c).getD i Json.null)) then [] else
     if (annualCredit? c i).isSome then

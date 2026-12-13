@@ -36,3 +36,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard nis.amount 50000 == 6375
 
 end BbGlobal.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/nis_rrf_2025_20261211.txt (National Insurance and Social Security Service): "NIS related Earnings should continue to be submitted up to the maximum NIS earnings ceiling which is $5,280 for monthly paid employees": 12 x 5,280 = 63,360, quoted): ceiling 63,360; earnings above 63,360 add nothing, 63,359 counts less
+#guard BbGlobal.Social.nis.ticks 63361 == BbGlobal.Social.nis.ticks 63360 && BbGlobal.Social.nis.ticks 126720 == BbGlobal.Social.nis.ticks 63360
+#guard decide (BbGlobal.Social.nis.ticks 63359 < BbGlobal.Social.nis.ticks 63360)
+-- B4 contribution ceiling statute tests: end

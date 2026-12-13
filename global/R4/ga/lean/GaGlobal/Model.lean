@@ -1,3 +1,5 @@
+import GaGlobal.Sub
+import GaGlobal.Place
 import GaTax.Legacy
 import GaGlobal.Consumption
 import GaGlobal.Corporate
@@ -21,12 +23,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry GaTax.country) with
+    inputNotes := fun g => GaGlobal.placeNotes g ++ GaGlobal.subNotes g,  -- L057 (reviewer D10): places and sub-categories outside the model's types, reported
     families := [vat, excise, corporate, ircm, ircmInt, tsil, cnamgs, fnh, cnss, regImm, cfuHome, cfuOther, succession, donation, scopedPatente, vehLuxe] ++ [GaGlobal.Z1Records10.family25], unsupported := fun a g => unsupported a g ++ GaGlobal.Z1Records10.notes25 g, absent := absentList,
     notes := ["Gabon 2025 (R4): CGI 2025"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (GaTax.country.computeWith args c).toJson :=
   conservative_pit model GaTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

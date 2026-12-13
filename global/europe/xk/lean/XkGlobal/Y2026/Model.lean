@@ -3,6 +3,7 @@ import XkGlobal.Model
 import XkGlobal.Y2026.Req40GoldVat
 import XkGlobal.Y2026.Req54AdminPenalty
 import XkGlobal.Y2026.Req86SmallCit
+import XkGlobal.FamilyIds
 
 /-!
 # XK: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -49,12 +50,23 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => XkGlobal.F3Stack0.notes26 (base) args g ++ XkGlobal.F2Vehicles6.notes26 g ++ XkGlobal.Y2026.Req40GoldVat.notes g ++ XkGlobal.Y2026.Req54AdminPenalty.notes g ++ XkGlobal.Y2026.Req86SmallCit.notes g }
 
-def model : GlobalModel := XkGlobal.model.forYear plan
+/-- L057 (reviewer D10): the 2026 model also names gold transaction kinds outside `GoldTxKind` (`goldKindNotes`). -/
+def model : GlobalModel := { XkGlobal.model.forYear plan with
+  inputNotes := fun g => (XkGlobal.model.forYear plan).inputNotes g ++ XkGlobal.Y2026.Req40GoldVat.goldKindNotes g }
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (XkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard XkGlobal.model.families.all fun f => (f.name == "1200 Tatimi në të ardhurat e korporatave") == (f.id == some XkGlobal.FamilyIds.fam1200TatimiNeTeArdhuratEKorporatave)
+#guard model.families.all fun f => (f.name == "1200 Tatimi në të ardhurat e korporatave") == (f.id == some XkGlobal.FamilyIds.fam1200TatimiNeTeArdhuratEKorporatave)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard XkGlobal.model.families.all fun f => (f.name == "5200 Taksa rrugore dhe ekologjike e automjeteve (reviewer F2)") == (f.id == some XkGlobal.FamilyIds.fam5200TaksaRrugoreDheEkologjikeEAutomje)
+#guard model.families.all fun f => (f.name == "5200 Taksa rrugore dhe ekologjike e automjeteve (reviewer F2)") == (f.id == some XkGlobal.FamilyIds.fam5200TaksaRrugoreDheEkologjikeEAutomje)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking the kernel stacking family by its typed id selects exactly the families its printed name did)
+#guard XkGlobal.model.families.all fun f => (f.name == XkGlobal.F3Stack0.name) == (f.id == some TaxKernel.Global.stackFamilyId)
+#guard model.families.all fun f => (f.name == XkGlobal.F3Stack0.name) == (f.id == some TaxKernel.Global.stackFamilyId)
 end XkGlobal.Y2026
 
 namespace XkGlobal

@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AmerCommon.Basic
 
 /-!
 Costa Rica, national ordinary company income tax, 2025 and 2026.
@@ -81,7 +82,7 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central &&
-    c.event == "year" && c.tax == "Impuesto sobre las utilidades"
+    c.isId AmerCommon.corpCitId  -- L057 (reviewer D11): by the id corpFamily sets (was: event "year" and the tax text)
 
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   match (m.computeGlobal args g).charges.filter (fun c => c.oecd == .cit && c.bearer == .entity) with
@@ -111,7 +112,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1200 uncomputed: retained-profit share treatment requires all company/source/business-linkage/allocation/final-gain/complete-accounting/special-profile facts, one matching positive direct unlisted sale, whole final portion no greater than final gain, nonnegative separate ordinary profit and a compatible ordinary assessment. Foreign, indirect, mixed, loss, uncertain and nonbusiness profiles require separate fiscal treatment."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

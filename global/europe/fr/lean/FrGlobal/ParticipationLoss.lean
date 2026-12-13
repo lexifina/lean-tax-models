@@ -1,6 +1,7 @@
 import FrGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import FrGlobal.ChargeIds
 
 /-!
 France, central corporate tax: declared pure long-term participation loss.
@@ -57,7 +58,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if addBack g > 0 && c.oecd == .cit && c.tax == "Impôt sur les sociétés" then
+        if addBack g > 0 && c.oecd == .cit && c.isId FrGlobal.ChargeIds.ImpotSurLesSocietes then
           { c with statute := c.statute ++
             "; CGI219Iaquinquies final paragraph: excess qualifying long-term participation loss not imputable or reportable from financial years opened2007 onward; declared pure realised loss included in profit, not previously added back; title/period classification explicit, excluded branches not assessed" }
         else c }

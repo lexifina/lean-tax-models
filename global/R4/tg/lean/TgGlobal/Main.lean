@@ -17,7 +17,7 @@ private def shareGainPriceInput (disposal : Disposal) : Disposal :=
 
 private def withShareGainPriceInput (model : GlobalModel) : GlobalModel :=
   { model with families := model.families.map fun family =>
-      if family.name == pv.name then
+      if family.isFamily pv then
         { family with run := fun args canon prior =>
             family.run args { canon with disposals := canon.disposals.map shareGainPriceInput } prior }
       else family }
@@ -40,7 +40,7 @@ private def propertyActNotes (year2026 : Bool) (canon : CanonGlobal) : List Stri
 private def propertyActScope (year2026 : Bool) (model : GlobalModel) : GlobalModel :=
   { model with
     families := if year2026 then model.families.map fun family =>
-      if family.name == regImm.name then { family with run := fun _ _ _ => [] } else family
+      if family.isFamily regImm then { family with run := fun _ _ _ => [] } else family
     else model.families
     unsupported := fun args canon =>
       let notes := model.unsupported args canon
@@ -50,7 +50,7 @@ private def propertyActScope (year2026 : Bool) (model : GlobalModel) : GlobalMod
 
 def withPropertyActScope (dated : DatedModel) : DatedModel :=
   { dated with base := propertyActScope false dated.base, years := dated.years.map fun model =>
-      if model.year == "2026" then propertyActScope true model else model }
+      if (toString model.year) == "2026" then propertyActScope true model else model }
 
 private inductive PatenteColumn where
   | commerce | financial | telecom | industry
@@ -105,7 +105,7 @@ private def patenteStartup (canon : CanonGlobal) : PatenteStartup :=
 private def withPatenteColumn (model : GlobalModel) : GlobalModel :=
   { model with
     families := model.families.map fun family =>
-      if family.name != patente.name then family else
+      if !family.isFamily patente then family else
         { family with run := fun args canon prior =>
             match patenteStartup canon with
             | .exempt =>
@@ -133,7 +133,7 @@ def withPatenteSectors (dated : DatedModel) : DatedModel :=
 
 private def withCustomsWarnings2026 (dated : DatedModel) : DatedModel :=
   { dated with years := dated.years.map fun model =>
-      if model.year == "2026" then
+      if (toString model.year) == "2026" then
         { model with unsupported := fun args canon => model.unsupported args canon ++ tariff.unknown canon }
       else model }
 

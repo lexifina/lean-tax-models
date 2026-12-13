@@ -14,6 +14,7 @@ open TaxKernel in
 /-- The ITRA Sch 7 schedule (2024-25 and 2025-26) is progressive in the kernel's sense. -/
 theorem au_progressive : (auSchedule p2025).progressive = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem au_2026_same : auSchedule p2026 = auSchedule p2025 := by decide
 
 open TaxKernel in

@@ -2,6 +2,8 @@ import BrGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import BrGlobal.FamilyIds
+import BrGlobal.ChargeIds
 
 /-!
 # Brazil 2025: IRPJ and CSLL on lucro real (1200)
@@ -203,7 +205,7 @@ def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
     (fun g => [charge .cit "CSLL" (regime.beforeLosses g.company)
       (fun _ => regime.taxableProfit g.company)
       (fun b => divR .down (csllBpOf g.company * b) BP)
-      (statute := csllStatuteOf g.company)])
+      (statute := csllStatuteOf g.company) (chargeId := some BrGlobal.ChargeIds.csll)])
   { base with run := fun a g p =>
       let m := adicionalMonths g
       let thr := adicionalThreshold g
@@ -212,9 +214,9 @@ def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
         (fun g => [charge .cit "CSLL" (r.beforeLosses g.company)
           (fun _ => r.taxableProfit g.company)
           (fun b => divR .down (csllBpOf g.company * b) BP)
-          (statute := csllStatuteOf g.company)])).run a g p }
+          (statute := csllStatuteOf g.company) (chargeId := some BrGlobal.ChargeIds.csll)])).run a g p }
 
-def citF : Family :=
+def citF : Family := Family.withFamilyId (
   let standard := citFamilyFor wht
   { standard with run := fun a g p =>
       let irpjAndCsll := (citFamilyFor (whtFor g.company)).run a { g with company := { g.company with paymentsAbroad := [] } } p
@@ -222,7 +224,7 @@ def citF : Family :=
         match irpjAndCsll with
         | irpj :: rest => irpj :: (whtCharges25 g ++ rest)
         | [] => whtCharges25 g
-      else irpjAndCsll }
+      else irpjAndCsll }) BrGlobal.FamilyIds.fam1200Irpj
 
 def families : List Family := [citF]
 

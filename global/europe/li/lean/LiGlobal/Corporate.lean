@@ -2,6 +2,7 @@ import LiGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import LiGlobal.FamilyIds
 
 /-!
 # LI 2025: Ertragssteuer (1200) and withholding on payments abroad
@@ -55,7 +56,7 @@ def assessedCharge (g : CanonGlobal) : Charge :=
 
 set_option linter.unusedVariables false in
 def familiesBase0 : List Family :=
-  [{ name := "1200 Ertragssteuer", covers := [.cit],
+  [{ name := "1200 Ertragssteuer", id := some LiGlobal.FamilyIds.fam1200Ertragssteuer, covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [assessedCharge g] else []) },
    { name := "1200 Withholding on payments abroad (none levied) (pass 8)", covers := [.cit],

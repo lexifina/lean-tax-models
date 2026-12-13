@@ -4,7 +4,7 @@ import TaxKernel.Global2.MultiYear
 namespace ZwGlobal.Gaming
 open TaxKernel TaxKernel.Global
 
-private def operatorRole : RecCond := .textOr "role" ["operator"] "player"
+private def operatorRole : RecCond := .textOr TaxKernel.K.«role» ["operator"] "player"
 
 private def operatorLevy (year : String) : RecordLevy :=
   let expanded := year == "2026"
@@ -25,7 +25,7 @@ private def limitations (levy : RecordLevy) (g : CanonGlobal) : List String :=
   | .list records =>
       let other := records.zipIdx.filterMap fun (record, index) =>
         let event := s!"gambling {index + 1}"
-        if (RecCond.textOr "role" ["player"] "player").eval .gambling record (index + 1) == .holds then
+        if (RecCond.textOr TaxKernel.K.«role» ["player"] "player").eval .gambling record (index + 1) == .holds then
           some s!"{event}: player withholding not modelled (statutory gross winnings and payer not established)"
         else if levy.condsRes record (index + 1) == .fails then
           some s!"{event}: game or operator role outside modelled scope"
@@ -36,7 +36,7 @@ private def limitations (levy : RecordLevy) (g : CanonGlobal) : List String :=
       levy.notes g ++ other ++ allocation
 
 private def withGaming (model : GlobalModel) : GlobalModel :=
-  let levy := operatorLevy model.year
+  let levy := operatorLevy (toString model.year)
   { model with
     families := model.families ++ [recordLevyFamily "5120 Gaming operator charges" [levy]],
     unsupported := fun args g => model.unsupported args g ++ limitations levy g }

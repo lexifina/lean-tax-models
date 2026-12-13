@@ -31,11 +31,11 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
@@ -49,7 +49,7 @@ def preRing (g : CanonGlobal) : Bool := lawDate g < "2016-01-01" && TaxKernel.K.
 def keyed (g : CanonGlobal) : Bool := flag g TaxKernel.K.«stabilityAgreement» || preRing g
 def adjust (g : CanonGlobal) : CanonGlobal :=
   if flag g TaxKernel.K.«stabilityAgreement» then setProfit g 0 else setProfit g (g.company.profit - pos (ci g "otherAreaLoss"))
-def extra (_ : List String → Canon → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
+def extra (_ : List String → HouseholdLine → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !(flag g TaxKernel.K.«stabilityAgreement») then [] else
   [flatCharge .cit "Income tax under a stability agreement" (mulBp (pos g.company.profit) (ci g "stabilisedRateBp" 3500))
     (statute := "Minerals and Mining Act 2006 (Act 703) ss. 48-49 (fiscal terms fixed by the agreement)")]

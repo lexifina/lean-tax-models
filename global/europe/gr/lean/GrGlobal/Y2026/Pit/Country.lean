@@ -8,7 +8,7 @@ namespace GRTax26
 open TaxKernel Lean
 
 /-- Dependent children (art. 11 par. 1(β)): under 18, or 18-24 in education when `gr_childrenInEducation`. -/
-def dependants (c : Canon) : Nat :=
+def dependants (c : HouseholdLine) : Nat :=
   let edu := (c.bool? "gr_childrenInEducation").getD false
   (c.children.filter fun k => k.age < dependantAgeLimit || (edu && k.age < studentAgeLimit)).length
 
@@ -17,7 +17,7 @@ compounding. Art. 28Γ(1), from tax year 2023: “δεν εφαρμόζοντα�
 “Για το τέταρτο έτος ... μειώνεται κατά δύο τρίτα (2/3)” and “Για το πέμπτο έτος ... μειώνεται κατά ένα τρίτο (1/3)”.
 The per-adult gr_art28CCountedBusinessYear1/2 input is the 1-based business year since first start, excluding
 interruption periods under art. 28Δ. gr_yearsInBusiness is the legacy household default in the same counted-year units; nonpositive values are unspecified. -/
-def presumedMinimum (c : Canon) (i : Nat) : Int :=
+def presumedMinimum (c : HouseholdLine) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
   let validYear := fun (value : Option Int) =>
     match value with
@@ -46,7 +46,7 @@ def presumedMinimum (c : Canon) (i : Nat) : Int :=
 /-- ΚΦΕ art. 28Α(6)(ζ), inserted by ν. 5246/2025 art. 5(2), from tax year 2025 (art. 47(2)):
 “σε μητέρες κατά το έτος του τοκετού ή της υιοθεσίας ή αναδοχής τέκνου και τα δύο (2) επόμενα έτη.”
 The per-adult gr_art28AMotherEventYear1/2 input asserts the adult is the mother and gives that event year. -/
-def art28AMotherException (c : Canon) (i : Nat) : Bool :=
+def art28AMotherException (c : HouseholdLine) (i : Nat) : Bool :=
   let suffix := if i = 0 then "1" else "2"
   let taxYear := Int.ofNat c.year
   match c.int? ("gr_art28AMotherEventYear" ++ suffix) with
@@ -56,7 +56,7 @@ def art28AMotherException (c : Canon) (i : Nat) : Bool :=
 /-- Which adult (0 or 1) declares the dependent children when the two adults are not married
 (ΚΦΕ ν. 4172/2013 art. 11 par. 1(β) & art. 67 par. 1 separate returns; ν. 4512/2018 art. 214 A21):
 explicit `gr_childrenWith` (`1` or `2`) if given, otherwise the higher-income adult. -/
-def childrenWith (c : Canon) : Nat :=
+def childrenWith (c : HouseholdLine) : Nat :=
   match c.int? "gr_childrenWith" with
   | some n => if n = 2 then 1 else 0
   | none =>
@@ -65,7 +65,7 @@ def childrenWith (c : Canon) : Nat :=
       if a1.wages + a1.pension + a1.selfEmployment > a0.wages + a0.pension + a0.selfEmployment then 1 else 0
     | _ => 0
 
-def toPersons (c : Canon) : List Person :=
+def toPersons (c : HouseholdLine) : List Person :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   let kids := dependants c
@@ -114,7 +114,7 @@ def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
     Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
     https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd),
     held copy GR_Law4646_2019.pdf (SHA256 0f719d12406969b9632f9e19a4a60cf9d3ff78ad8b68b6859a8421b87e5b3b13a). -/
-def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
+def carInsuranceUnsupported (c : HouseholdLine) (ps : List Person) : List String :=
   let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   let unassessed := ps.zipIdx.any fun (p, i) =>
     let rawAdult := (rawAdults[i]?).getD Json.null
@@ -125,7 +125,7 @@ def carInsuranceUnsupported (c : Canon) (ps : List Person) : List String :=
     ["2100/2200 GR company-car contributions unassessed: for a covered employee, contractual private-use remuneration is within ν.4387/2016 art.38(1), including remuneration without cash wages. companyCarListPrice supports the ΚΦΕ art.13(2) income-tax calculation; it supplies neither employment classification nor an independent insurable benefit value. Supply gr_insurableBenefitInKindCents1/2 (cents) for documented insurable remuneration (or 0 for a PD62/2025 art.152(1) voluntary operational supply)."]
   else []
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let year := if c.year < 2022 then 2025 else c.year
   let ps := toPersons c
   let ks := ps.map (personCalc year · (args.contains "--oecd") (args.contains "--eurostat") (args.contains "--euromod"))
@@ -190,3 +190,25 @@ def country : Country :=
   { code := "GR", name := "Greece", currency := "EUR", year := "2026", compute := out [], computeWith := out }
 
 end GRTax26
+
+-- B6 statute tests: begin (euro cents, tax year 2026; expected values by arithmetic from the anchored values (GrGlobal/Anchors.lean) and the quoted ΚΦΕ articles; not the model's output)
+/- ΚΦΕ art. 15 par. 1 (α) as replaced by ν. 5246/2025 art. 3 (from 2026): 9 % to 10 000, 20 % to 20 000, 26 % to 30 000,
+   34 % to 40 000, 39 % to 60 000, 44 % above. Age 40, no children.
+   50 000: 900 + 2 000 + 2 600 + 3 400 + 3 900 = 12 800 EUR; 70 000: 12 800 + 3 900 + 4 400 = 21 100 EUR.
+   The anchored base list, read as a schedule, gives the same figures as the schedule the model uses. -/
+-- provenance: statute (ΚΦΕ art. 15 par. 1 (α) (ν. 5246/2025 art. 3), via anchor anchor_GRTax26_scale2026base)
+#guard (GRTax26.scale2026 0 40).ticks 5000000 == 1280000 * 10000
+#guard (GRTax26.scale2026 0 40).ticks 7000000 == 2110000 * 10000
+#guard (TaxKernel.Schedule.ofList GRTax26.scale2026base).ticks 5000000 == 1280000 * 10000
+#guard (TaxKernel.Schedule.ofList GRTax26.scale2026base).ticks 7000000 == 2110000 * 10000
+/- ΚΦΕ art. 28Α (2) (α): presumed minimum income = the annual minimum wage, 14 x 920 = 12 880 EUR (2026), +10 % for each
+   three-year period after the second; art. 28Γ (1): none in the first three years, two thirds off in the fourth, one
+   third off in the fifth. Business year 3: 0; 4: 12 880 / 3 = 4 293,33 -> 429 333; 5: 2 x 12 880 / 3 = 8 586,66 ->
+   858 666; 6: 1 288 000; 7: 12 880 x 1,1 = 14 168 EUR. -/
+-- provenance: statute (ΚΦΕ art. 28Α (2) (α), 28Γ (1); 2026 minimum wage 920 EUR, via anchor anchor_GRTax26_publishedMinWageMonthly_2026)
+#guard GRTax26.presumedMinimum { id := "g", year := 2026, raw := Lean.Json.mkObj [("gr_art28CCountedBusinessYear1", 3)] } 0 == 0
+#guard GRTax26.presumedMinimum { id := "g", year := 2026, raw := Lean.Json.mkObj [("gr_art28CCountedBusinessYear1", 4)] } 0 == 429333
+#guard GRTax26.presumedMinimum { id := "g", year := 2026, raw := Lean.Json.mkObj [("gr_art28CCountedBusinessYear1", 5)] } 0 == 858666
+#guard GRTax26.presumedMinimum { id := "g", year := 2026, raw := Lean.Json.mkObj [("gr_art28CCountedBusinessYear1", 6)] } 0 == 1288000
+#guard GRTax26.presumedMinimum { id := "g", year := 2026, raw := Lean.Json.mkObj [("gr_art28CCountedBusinessYear1", 7)] } 0 == 1416800
+-- B6 statute tests: end

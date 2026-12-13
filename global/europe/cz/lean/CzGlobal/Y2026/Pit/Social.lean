@@ -116,12 +116,16 @@ def seSocialY (y : Int) (profit : Int) (side : Bool) (eeBase : Int) : Int :=
 
 def seHealthY (y : Int) (profit : Int) (side : Bool) : Int :=
   let base := pos profit / 2
-  let base := if side then base else max base (12 * seHealthMinMonthlyY y)
+  let base := if side then base else max base (seHealthMinAnnualY y)
   bpCeil base healthRate
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard [0, 100000, 400000, 3000000].all (fun p => seSocialY 2025 p false 0 == seSocial p false 0 && seSocialY 2025 p true 0 == seSocial p true 0
   && seHealthY 2025 p false == seHealth p false && seHealthY 2024 p false == seHealth p false)
+-- provenance: statute (ZPVZP § 3a odst. 2; NV 365/2025 Sb. § 1: 46 278 × 1,0581 = 48 966,75 → 48 967; min base 12 × 24 483,5 = 293 802;
+--   profit 100 000 → half 50 000 < 293 802 → 13,5 % × 293 802 = 39 663,27 → rounded up "na celé koruny směrem nahoru" = 39 664;
+--   profit 1 234 567 → half 617 283 (floor of 617 283,5) > min → 617 283 × 13,5 % = 83 333,205 → 83 334)
+#guard seHealthY 2026 100000 false == 39664 && seHealthY 2026 1234567 false == 83334
 -- monitor:end
 
 /-- Paušální režim: the yearly income-tax part and the yearly contributions (social + health) for a band. -/
@@ -152,3 +156,56 @@ theorem pausal_band3_month : pausalTax 3 + bpCeil (pausalSocialBase 3) seSocialR
     + bpCeil (pausalHealthYear 3 / 12) healthRate = 27139 := by decide
 
 end CzTax26
+
+-- B5 statute tests: begin (Kč a month; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (ZPVZP § 2 odst. 1 "13,5 % z vyměřovacího základu", odst. 2 rounded up to whole crowns; ZVZP § 9 odst. 2 "z jedné třetiny zaměstnanec", via anchor anchor_A11_CzTax26_healthEeDen): monthly wage 30 000 / 50 000 / 40 001 Kč, no minimum-base top-up
+#guard CzTax26.eeHealthMonth false 30000 == 1350
+#guard CzTax26.eeHealthMonth false 50000 == 2250
+#guard CzTax26.eeHealthMonth false 40001 == 1801
+-- B5 statute tests: end
+
+-- B12 exact checks: begin (Kč; tax year 2026; expected values computed by hand from the quoted 2026 law and the anchored values; not the model's output)
+-- Law: ZDP 586/1992 Sb. as in force 1.1.2026 (law/zdp_gl_20260101.txt, sha256 c3e0eaac…505d, e-Sbírka ELI cz/sb/1992/586/2026-01-01);
+-- ZPSZ 589/1992 and ZPVZP 592/1992 as in force 1.1.2026 (law/zpsz_gl_20260101.txt, law/zpvzp_gl_20260101.txt).
+-- Helper: 2026 computeTax inputs (threshold 36 x 48 967 = 1 762 812; § 35c odst. 4 test 6 x 22 400 = 134 400)
+-- provenance: statute (ZDP § 16 odst. 1 "a) 15 % pro část základu daně do 36násobku průměrné mzdy a b) 23 % pro část základu daně přesahující 36násobek průměrné mzdy", odst. 2 "zaokrouhleného na celá sta Kč dolů"; daňový řád § 146 odst. 1 rounded up to the crown; § 35ba odst. 1 písm. a) "základní slevu ve výši 30 840 Kč", via anchors anchor_A11_CzTax26_threshold23_2026, anchor_CzTax26_slevaPoplatnik)
+-- wages 1 987 654: base rounded 1 987 600; 15 % x 1 762 812 = 264 421.80 + 23 % x 224 788 = 51 701.24 -> 316 123.04 -> 316 124; - 30 840 = 285 284
+#guard (CzTax26.computeTax { wages := 1987654, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).roundedBase == 1987600
+#guard (CzTax26.computeTax { wages := 1987654, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).tax16 == 316124
+#guard (CzTax26.computeTax { wages := 1987654, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).finalTax == 285284
+-- provenance: statute (ZDP § 35c odst. 1 "15 204 Kč ročně na jedno dítě, 22 320 Kč ročně na druhé dítě", odst. 3 "daňový bonus uplatnit, pokud jeho výše činí alespoň 100 Kč", odst. 4 "příjem podle § 6 nebo 7 alespoň ve výši šestinásobku minimální mzdy"; minimum wage 2026 22 400 Kč (356/2025 Sb.), via anchors anchor_A11_CzTax26_childCredit, anchor_A11_CzTax26_minWage_2026)
+-- wages 150 001, two children: base 150 000 -> 22 500 tax, sleva 22 500 used, bonus 15 204 + 22 320 = 37 524
+#guard (CzTax26.computeTax { wages := 150001, childCredits := 15204 + 22320, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).finalTax == -37524
+-- income test at 6 x 22 400 = 134 400: wages 134 399 -> no bonus (0); 134 400 -> bonus 15 204 (tax 20 160 cleared by the sleva)
+#guard (CzTax26.computeTax { wages := 134399, childCredits := 15204, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).finalTax == 0
+#guard (CzTax26.computeTax { wages := 134400, childCredits := 15204, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).finalTax == -15204
+-- bonus below 100 Kč is not paid: wages 300 000 -> tax 45 000 - sleva 30 840 = 14 160; child credit 14 259 leaves 99 < 100 -> bonus 0; 14 260 leaves 100 -> bonus 100
+#guard (CzTax26.computeTax { wages := 300000, childCredits := 14259, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).bonus == 0
+#guard (CzTax26.computeTax { wages := 300000, childCredits := 14260, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).bonus == 100
+-- provenance: statute (ZDP § 5 odst. 3 loss of § 7/§ 9 against §§ 7-10 only; § 15 odst. 1 gifts "přesáhne 2 % ze základu daně anebo činí alespoň 1000 Kč", "nejvýše 15 % ze základu daně"; § 15 odst. 3-4 interest "nesmí překročit 150 000 Kč"; § 15 odst. 5-6 "nejvýše 48 000 Kč", only the monthly part above the maximum state-contribution level (1 700 Kč); § 35ba odst. 1 písm. b) / § 35ba sleva na manžela "24 840 Kč", via anchors anchor_CzTax26_mortgageCap, anchor_CzTax26_retirementCap, anchor_CzTax26_slevaManzel, anchor_A11_CzTax26_giftDeduction)
+-- wages 2 345 678, § 7 profit 123 457, § 9 loss -50 000 -> base 2 345 678 + 73 457 = 2 419 135; deductions 5 000 + 150 000 (of 160 000) + min(70 001 - 20 400, 48 000) = 203 000;
+-- rounded 2 216 100; 15 % x 1 762 812 + 23 % x 453 288 = 368 678.04 -> 368 679; slevy 30 840 + 24 840 = 55 680 -> 312 999; child 15 204 -> 297 795
+#guard (CzTax26.computeTax { wages := 2345678, seProfit := 123457, rentBase := -50000, gifts := 5000, mortgage := 160000, retirement := 70001, spouseCredit := true, childCredits := 15204, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).deductions == 203000
+#guard (CzTax26.computeTax { wages := 2345678, seProfit := 123457, rentBase := -50000, gifts := 5000, mortgage := 160000, retirement := 70001, spouseCredit := true, childCredits := 15204, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).tax16 == 368679
+#guard (CzTax26.computeTax { wages := 2345678, seProfit := 123457, rentBase := -50000, gifts := 5000, mortgage := 160000, retirement := 70001, spouseCredit := true, childCredits := 15204, thr23 := (CzTax26.yearP 2026).threshold23, bonusIncomeMinY := (CzTax26.yearP 2026).bonusIncomeMin }).finalTax == 297795
+-- provenance: statute (ZDP § 9 odst. 4 "ve výši 30 % z příjmů podle odstavce 1, nejvýše však do částky 600 000 Kč", via anchor anchor_CzTax26_rentExpenseCap): 30 % x 1 234 567 = 370 370 (floor); 2 345 678 -> cap 600 000
+#guard CzTax26.rentExpenses 1234567 == 370370
+#guard CzTax26.rentExpenses 2345678 == 600000
+-- provenance: statute (ZDP § 36 odst. 2 "činí 15 %", "zaokrouhluje na celé koruny dolů", via anchor anchor_CzTax26_withholdingRate): 15 % x 123 457 = 18 518.55 -> 18 518
+#guard CzTax26.withheld 123457 == 18518
+-- provenance: statute (ZDP § 21 odst. 1 "Sazba daně činí 21 %", base "zaokrouhleného na celé tisíce Kč dolů", via anchor anchor_CzTax26_citRate): 1 234 567 -> 1 234 000 x 21 % = 259 140
+#guard CzTax26.cit 1234567 == 259140
+-- provenance: statute (ZPSZ § 7 odst. 1 písm. d) "u zaměstnance 7,1 % z vyměřovacího základu", § 15a maximum base 48 x 48 967 = 2 350 416; premium per month rounded up ("zaokrouhluje na celé koruny směrem nahoru"), via anchors anchor_A11_CzTax26_eeSocialRate_2026, anchor_A11_CzGlobal_Y2026_Social_c0_ceiling)
+-- 2 600 003 a year = 11 x 216 666 + 216 677; months 1-10 2 166 660 base, month 11 the remaining 183 756, month 12 0:
+-- 10 x ceil(15 383.286) = 10 x 15 384 + ceil(13 046.676) = 13 047 -> 166 887
+#guard CzTax26.eeSocialAt (CzTax26.yearP 2026).eeSocialRate (CzTax26.yearP 2026).socialCeiling 2600003 == 166887
+-- 654 321 a year = 11 x 54 526 + 54 535: 11 x ceil(3 871.346) = 11 x 3 872 + ceil(3 871.985) = 3 872 -> 46 464
+#guard CzTax26.eeSocialAt (CzTax26.yearP 2026).eeSocialRate (CzTax26.yearP 2026).socialCeiling 654321 == 46464
+-- provenance: statute (ZPVZP § 2 odst. 1 "13,5 % z vyměřovacího základu"; § 3 odst. 6 "Minimálním vyměřovacím základem je minimální mzda" 22 400 Kč in 2026, top-up "13,5 % z rozdílu těchto základů"; ZVZP one third employee, via anchors anchor_CzTax26_healthRate, anchor_A11_CzTax26_healthEeDen, anchor_A11_CzTax26_minWage_2026)
+-- 180 007 a year = 11 x 15 000 + 15 007: month 15 000: ceil(2 025)/3 -> 675 + ceil(13,5 % x 7 400 = 999) = 1 674; month 15 007: 2 026 -> 676 + ceil(998.055) 999 = 1 675; 11 x 1 674 + 1 675 = 20 089
+#guard CzTax26.eeHealthAt (CzTax26.yearP 2026).minWage true 180007 == 20089
+-- 654 321 a year without top-up: 11 x ceil(ceil(7 361.01)/3) = 11 x ceil(7 362/3) = 11 x 2 454 + ceil(7 362.225 -> 7 363)/3 -> 2 455 = 29 449
+#guard CzTax26.eeHealthAt (CzTax26.yearP 2026).minWage false 654321 == 29449
+-- provenance: statute (ZDP § 38lk odst. 7 "Záloha poplatníka v paušálním režimu na daň z příjmů činí a) 100 Kč pro první pásmo paušálního režimu, b) 4 963 Kč pro druhé pásmo paušálního režimu a c) 9 320 Kč pro třetí pásmo paušálního režimu" a month, via anchor anchor_A11_CzTax26_pausalTax): 12 x 100 = 1 200; 12 x 4 963 = 59 556; 12 x 9 320 = 111 840
+#guard CzTax26.pausalYearTax 1 == 1200 && CzTax26.pausalYearTax 2 == 59556 && CzTax26.pausalYearTax 3 == 111840
+-- B12 exact checks: end

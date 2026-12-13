@@ -5,6 +5,7 @@ import ChGlobal.ZhMunicipal
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import ChGlobal.FamilyIds
 
 /-!
 # Switzerland 2025, Kanton and Stadt Zürich: Vermögenssteuer and Kapitalsteuer (4200), Erbschafts- und
@@ -1564,7 +1565,7 @@ def families : List Family :=
   [{ name := "4200 Vermögenssteuer, Kapitalsteuer (Kanton, Stadt Zürich)", covers := [.wealth],
      run := fun args g prev =>
        wealthCharges g },
-   { name := "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)", covers := [.estate],
+   { name := "4300 Erbschafts- und Schenkungssteuer (Kanton Zürich)", id := some ChGlobal.FamilyIds.fam4300ErbschaftsUndSchenkungssteuerKant, covers := [.estate],
      run := fun args g prev =>
        eschgCharges g }]
 
@@ -1646,3 +1647,41 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard eschgTax { kind := .gift, relation := .nieceNephew, value := 59576 } == 7436
 end ChGlobal.Wealth
+
+-- B6 statute tests: begin (CHF; expected values by arithmetic from the anchored Glarus provisions (ChGlobal/Anchors.lean); not the model's output)
+/- StG GL Art. 126 Abs. 2: 50 000 off for a parent, 10 000 for others (spouse, children, grandchildren exempt, Art. 120);
+   Art. 127 Abs. 1: parents 2,5 %, full siblings 4 %, half siblings 5 %, nieces / nephews 7 %, others 10 %; Abs. 2: +50 % above
+   200 000, +100 % above 400 000, +150 % above 2 000 000 (of the acquisition).
+   parent 100 000: 50 000 x 2,5 % = 1 250; sibling 100 000: 90 000 x 4 % = 3 600; half sibling: 4 500;
+   niece 300 000: 290 000 x 7 % x 1,5 = 30 450; unrelated 500 000: 490 000 x 10 % x 2 = 98 000;
+   unrelated 200 001: 190 001 x 10 % x 1,5 = 28 500,15 -> 28 500; child 1 000 000: 0. -/
+-- provenance: statute (StG GL Art. 126 Abs. 2, Art. 127 Abs. 1-2, via anchors anchor_ChGlobal_Wealth_glEstateBase / anchor_ChGlobal_Wealth_glEstateOrdinaryTax / anchor_ChGlobal_Wealth_glEstateUplift)
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 100000, relation := .parent } "" == 1250
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 100000, relation := .sibling } "" == 3600
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 100000, relation := .sibling } "half" == 4500
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 300000, relation := .nieceNephew } "" == 30450
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 500000, relation := .unrelated } "" == 98000
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 200001, relation := .unrelated } "" == 28500
+#guard ChGlobal.Wealth.glEstateOrdinaryTax { kind := .inheritance, value := 1000000, relation := .child } "" == 0
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (francs, 2026; expected values by arithmetic from the anchored Graubünden rates (ChGlobal/Wealth.lean anchors); not the model's output)
+section B7Gr
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7line (rel : String) (v : Nat) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"c\",\"year\":2026,\"grEstateOrdinaryAssessmentConfirmed\":true,\"household\":\{\"adults\":[\{\"age\":60}]},\"transfers\":[\{\"kind\":\"inheritance\",\"value\":{v},\"assessed\":{v},\"relation\":\"{rel}\",\"taxCanton\":\"GR\"}]}"
+private def b7sum (cs : List TaxKernel.Global.Charge) : Int := (cs.map (·.due)).foldl (· + ·) 0
+private def b7gr (rel : String) (v : Nat) : Int :=
+  ((ChGlobal.Wealth.grAssessedCharges25 (b7g s!"\{\"id\":\"c\",\"year\":2026,\"grEstateOrdinaryAssessmentConfirmed\":true,\"household\":\{\"adults\":[\{\"age\":60}]},\"transfers\":[\{\"kind\":\"inheritance\",\"value\":{v},\"assessed\":{v},\"relation\":\"{rel}\",\"taxCanton\":\"GR\"}]}")).map (·.due)).foldl (· + ·) 0
+/- StG GR (BR 720.000) art. 114 Abs. 3: 5 % for the parental stem (siblings, nieces and nephews), 15 % for others, on the
+   net value after the annual deduction. Over the same 50 000 francs of value (107 700 against 57 700, both above the
+   deduction): a sibling 5 % = 2 500 more, a niece 2 500, an unrelated heir 15 % = 7 500. -/
+-- provenance: statute (StG GR art. 114 Abs. 3, via anchor anchor_ChGlobal_Wealth_grAssessedRate)
+#guard b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "sibling" 107700)) - b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "sibling" 57700)) == 2500
+#guard b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "nieceNephew" 107700)) - b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "nieceNephew" 57700)) == 2500
+#guard b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "unrelated" 107700)) - b7sum (ChGlobal.Wealth.grAssessedCharges25 (b7line "unrelated" 57700)) == 7500
+end B7Gr
+-- B7 statute tests: end

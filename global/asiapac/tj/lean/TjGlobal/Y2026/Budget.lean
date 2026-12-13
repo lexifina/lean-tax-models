@@ -6,7 +6,7 @@ open TaxKernel TjTax
 def indicator26 : Int := 78
 def evidence : String := "Budget Law No. 2203 art. 24(1): Аз 1 январи соли 2026 нишондиҳанда барои ҳисобҳо ... ба андозаи 78 сомонӣ муқаррар карда шавад; Tax Code arts. 183(1), 191(1),(4)-(6), 332(2)"
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let (insuredRate, employerClass) := insuredTerms c
   let rows := c.adults.map fun a =>
     let w := pos a.wages
@@ -29,5 +29,10 @@ def out (c : Canon) : Out :=
        "pensions assumed state or insurance pensions: exempt (art. 189(1)(4))",
        "art. 191(8) deduction for non-cash spending (up to 10 % of income) not modelled (needs spending data)",
        "the Tax Committee's English text was used for reading; numbers checked in the Tajik text"])
+
+/- 98 765 TJS wages: insured social tax 2 % = 1 975.3 -> 1 975 (half up); base 98 765 - 12 x 2 x 78 (1 872) - 1 975 = 94 918;
+12 % = 11 390.16 -> 11 390. -/
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): art. 183(1) "12 фоиз"; art. 191 two indicators a month; art. 332(2) "2 фоиз"; Budget Law 2026 art. 24(1) "ба андозаи 78 сомонӣ"
+#guard (out { id := "t", adults := [{ wages := 98765 }] }).incomeTax = 11390
 
 end TjGlobal.Y2026.Budget

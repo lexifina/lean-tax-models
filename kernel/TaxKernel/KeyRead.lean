@@ -39,6 +39,16 @@ only stops a later edit from reading the key as another kind; it does not show t
 namespace TaxKernel
 open Lean
 
+/- L057 (reviewer D14 2026-12-12): a declared key is compared as a key (`k == TaxKernel.K.«wages»`: the declaration,
+with its kind), never by the text of its `name`. A rule that asks "is this the wages key" tests the key itself; two
+declarations of one JSON name (`«key»`, `«key@kind»`) stay apart. -/
+deriving instance DecidableEq for InputKey
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- Equal keys have equal names (a key test never picks a key the name test would not). -/
+theorem InputKey.name_of_eq {k k' : InputKey} (h : (k == k') = true) : k.name = k'.name := by
+  simp at h; rw [h]
+
 /-- Declared kinds a whole-number read may take. -/
 def intKinds : List InputKind := [.amount, .count, .rate, .year, .code]
 /-- Declared kinds a yes/no read may take. -/

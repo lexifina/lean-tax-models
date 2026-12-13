@@ -30,7 +30,7 @@ SHA2564ffb7aff043ad90439a64cbfd06f60a65f914d71e5711cfe1cd1a1e38dedab64:
 namespace FiGlobal.FinalInterest
 open TaxKernel TaxKernel.Global Lean
 
-def paymentsOf (c : Canon) : Option (List Int) :=
+def paymentsOf (c : HouseholdLine) : Option (List Int) :=
   if c.year != 2025 && c.year != 2026 then none else
   let source := FiTax.finalSourceInterestOf c
   let raw := (TaxKernel.K.«fiFinalSourceInterestPayments».arr c.raw).toList
@@ -38,7 +38,7 @@ def paymentsOf (c : Canon) : Option (List Int) :=
   if source > 0 && !ps.isEmpty && ps.all (fun x => x > 0) && isum ps == source
   then some ps else none
 
-def taxCents (c : Canon) : Int :=
+def taxCents (c : HouseholdLine) : Int :=
   match paymentsOf c with
   | none => 0
   | some ps => isum (ps.map fun p => 10 * divR .down (3000 * p) (BP * 10)) --section6:30%;fullten-cents;2025/2026.
@@ -52,7 +52,7 @@ def family : Family :=
       [flatCharge .pit "Korkotulon lähdevero" (FiTax.toEur (taxCents g.household))
         (base := FiTax.toEur (FiTax.finalSourceInterestOf g.household)) (statute := statute)] }
 
-def attach (c : Canon) (j : Json) : Json :=
+def attach (c : HouseholdLine) (j : Json) : Json :=
   if FiTax.finalSourceInterestOf c <= 0 then j else
   let d : Json := match j.getObjVal? TaxKernel.K.«detail».name with | .ok (.obj o) => .obj o | _ => Json.mkObj []
   let d := d.setObjVal! TaxKernel.K.«finalSourceInterestCents».name (toJson (FiTax.finalSourceInterestOf c))

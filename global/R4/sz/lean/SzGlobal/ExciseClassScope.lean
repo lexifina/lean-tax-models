@@ -25,7 +25,7 @@ def basket (entity : CanonGlobal) : List (Spend × Bool) :=
     (line, outsideClass line (raw[index]?.getD Lean.Json.null))
 
 def family (old : Family) : Family :=
-  if old.name != SzGlobal.excise.name then old else
+  if !old.isFamily SzGlobal.excise then old else
     { old with run := fun args entity previous =>
         let spending := (basket entity).map fun (line, outside) => if outside then { line with good := .other } else line
         old.run args { entity with consumption := spending } previous }

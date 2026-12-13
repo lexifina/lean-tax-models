@@ -22,7 +22,7 @@ Mapping (`cmp/shared/CONTRACT.md`; choices stated here and in FINDINGS "model no
 * married → the couple may file jointly (art. 82 1.ª); one adult with minor children, not married → joint
   monoparental (art. 82 2.ª, art. 84.2 4.º). The model computes every allowed option and keeps the cheapest (as the
   AEAT's Renta Web shows both); `--separate` / `--joint` or `"filing": "separate"|"joint"` force one.
-* Amounts in the input may have cents (read from the raw JSON); the kernel's `Canon` keeps whole euros.
+* Amounts in the input may have cents (read from the raw JSON); the kernel's `HouseholdLine` keeps whole euros.
 -/
 
 namespace ESTax26
@@ -50,7 +50,7 @@ def optionalGroupField (j : Json) (k : String) : Option Nat :=
       if c >= 100 && c <= 1100 && c % 100 == 0 then some (c / 100).toNat else none
   | _ => none
 
-def rawAdults (c : Canon) : List Json :=
+def rawAdults (c : HouseholdLine) : List Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.toList
   | _ => []
@@ -93,7 +93,7 @@ def insertDesc (x : Nat) : List Nat → List Nat
 
 def sortDesc (l : List Nat) : List Nat := l.foldl (fun acc x => insertDesc x acc) []
 
-def toHH (c : Canon) : HH :=
+def toHH (c : HouseholdLine) : HH :=
   let ra := rawAdults c
   let n := c.adults.length
   let ages := c.adults.map (·.age)
@@ -297,3 +297,88 @@ def assess (h : HH) (force : Option Filing := none) : Result :=
     else { filing := .separate, liqs := sep, sepTotal := st, jointTotal := some jt, jointWorkExpense, ss }
 
 end ESTax26
+
+-- B2 statute tests: begin (cents; expected values hand-computed from the BOE text quoted in Params.lean; not the model's output)
+-- provenance: statute (LIRPF art. 63.1 1.º escala general estatal, rows as quoted in Params.lean: 0 0 9.5 / 12,450 1,182.75 12 / 20,200 2,112.75 15 / 35,200 4,362.75 18.5 / 60,000 8,950.75 22.5 / 300,000 62,950.75 24.5): tax in cents at each band start and 100 euros above it
+#guard ESTax26.tableTax ESTax26.escalaEstatal 1245000 == 118275
+#guard ESTax26.tableTax ESTax26.escalaEstatal 1255000 == 119475
+#guard ESTax26.tableTax ESTax26.escalaEstatal 2020000 == 211275
+#guard ESTax26.tableTax ESTax26.escalaEstatal 2030000 == 212775
+#guard ESTax26.tableTax ESTax26.escalaEstatal 3520000 == 436275
+#guard ESTax26.tableTax ESTax26.escalaEstatal 3530000 == 438125
+#guard ESTax26.tableTax ESTax26.escalaEstatal 6000000 == 895075
+#guard ESTax26.tableTax ESTax26.escalaEstatal 6010000 == 897325
+#guard ESTax26.tableTax ESTax26.escalaEstatal 30000000 == 6295075
+#guard ESTax26.tableTax ESTax26.escalaEstatal 30010000 == 6297525
+-- provenance: statute (DLeg 1/2010 (Madrid) art. 1 escala autonómica, rows as quoted in Params.lean: 0 0 8.5 / 13,362.22 1,135.79 10.7 / 19,004.63 1,739.53 12.8 / 35,425.68 3,841.42 17.4 / 57,320.4 7,651.1 20.5): tax in cents at each band start and 100 euros above it
+#guard ESTax26.tableTax ESTax26.escalaMadrid 1336222 == 113579
+#guard ESTax26.tableTax ESTax26.escalaMadrid 1346222 == 114649
+#guard ESTax26.tableTax ESTax26.escalaMadrid 1900463 == 173953
+#guard ESTax26.tableTax ESTax26.escalaMadrid 1910463 == 175233
+#guard ESTax26.tableTax ESTax26.escalaMadrid 3542568 == 384142
+#guard ESTax26.tableTax ESTax26.escalaMadrid 3552568 == 385882
+#guard ESTax26.tableTax ESTax26.escalaMadrid 5732040 == 765110
+#guard ESTax26.tableTax ESTax26.escalaMadrid 5742040 == 767160
+-- provenance: statute (LIRPF art. 66.1 1.º escala del ahorro (from 1-1-2025), rows as quoted in Params.lean: 0 0 9.5 / 6,000 570 10.5 / 50,000 5,190 11.5 / 200,000 22,440 13.5 / 300,000 35,940 15): tax in cents at each band start and 100 euros above it
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 600000 == 57000
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 610000 == 58050
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 5000000 == 519000
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 5010000 == 520150
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 20000000 == 2244000
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 20010000 == 2245350
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 30000000 == 3594000
+#guard ESTax26.tableTax ESTax26.escalaAhorroEstatal 30010000 == 3595500
+-- provenance: statute (LIRPF art. 57: mínimo del contribuyente 5.550 euros, aumentado en 1.150 euros si es mayor de 65 años y en 1.400 euros más si es mayor de 75; art. 58: 2.400 / 2.700 / 4.000 / 4.500 euros por el primer a cuarto y siguientes descendientes, más 2.800 euros por cada uno menor de tres años, quoted): ages 40 / 70 / 80; one to five children (the fifth aged 2)
+#guard ESTax26.minPersonal 40 == 555000
+#guard ESTax26.minPersonal 70 == 670000
+#guard ESTax26.minPersonal 80 == 810000
+#guard ESTax26.minDescTotal ESTax26.minDesc ESTax26.minDescMenor3 [10] == 240000
+#guard ESTax26.minDescTotal ESTax26.minDesc ESTax26.minDescMenor3 [10, 8] == 510000
+#guard ESTax26.minDescTotal ESTax26.minDesc ESTax26.minDescMenor3 [10, 8, 6] == 910000
+#guard ESTax26.minDescTotal ESTax26.minDesc ESTax26.minDescMenor3 [10, 8, 6, 4] == 1360000
+#guard ESTax26.minDescTotal ESTax26.minDesc ESTax26.minDescMenor3 [10, 8, 6, 4, 2] == 2090000
+-- B2 statute tests: end
+
+-- B7 statute tests: begin (euro cents, 2026; expected values from the anchored Madrid amounts (EsGlobal/Anchors.lean); not the model's output)
+/- Comunidad de Madrid DLeg 1/2010 art. 2 (Ley 13/2023), 2026: mínimo del contribuyente 5.956,65 euros, increased by
+   1.234,26 "cuando el contribuyente tenga una edad superior a 65 años" and by 1.502,58 more above 75: age 65 -> 5.956,65;
+   66 -> 7.190,91; 75 -> 7.190,91; 76 -> 8.693,49. -/
+-- provenance: statute (Madrid DLeg 1/2010 art. 2, via anchor anchor_ESTax26_minPersonalMad)
+#guard [65, 66, 75, 76].map ESTax26.minPersonalMad == [595665, 719091, 719091, 869349]
+-- B7 statute tests: end
+
+-- O2C tests (13 Dec 2026): pins of literal sites in the 2026 household reader. Expected values worked by hand.
+private def o2cLine (s : String) : TaxKernel.HouseholdLine :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.parseCanon j with | .ok c => c | .error _ => default
+  | .error _ => default
+private def o2cNum (s : String) : Lean.JsonNumber :=
+  match Lean.Json.parse s with | .ok (.num n) => n | _ => 0
+/- Half-up cents of a JSON euro amount: 12.345 = 12345 x 10^-3; (2*100*12345 + 1000) / 2000 = 2470000/2000 = 1235;
+   12.344 -> (2468800 + 1000)/2000 = 1234 (integer division); 7 -> 700. -/
+-- provenance: property (euro amounts are read to the cent, half up)
+#guard [o2cNum "12.345", o2cNum "12.344", o2cNum "7"].map ESTax26.numCents == [1235, 1234, 700]
+/- Contribution groups run 1 to 11 (Orden PJC/297/2026 art. 3, «Grupo de cotización» 1 ... 11): 0 and 12 are refused,
+   1 and 11 kept. -/
+-- provenance: statute (Orden PJC/297/2026 art. 3 table of grupos de cotización 1-11)
+#guard ["{\"g\":0}", "{\"g\":1}", "{\"g\":11}", "{\"g\":12}"].map
+    (fun s => match Lean.Json.parse s with | .ok j => ESTax26.optionalGroupField j "g" | _ => some 99) == [none, some 1, some 11, none]
+/- Rental reduction (LIRPF art. 23.2: «se reducirá en un 60 por ciento» when the input states pct 60): net rent
+   10.000,37 € = 1.000.037 cents; 60 % = 600.022,2 -> 600.022 (half up); remainder 1.000.037 - 600.022 = 400.015.
+   One adult, so his rental share is the whole. -/
+-- provenance: statute (LIRPF art. 23.2, reduction percentage supplied as input)
+#guard (ESTax26.toHH (o2cLine "{\"id\":\"o2c1\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"rentalIncome\":10000.37,\"rentalReductionPct\":60}")).rental == 400015
+/- Descendants counted under 25 (LIRPF art. 58.1 «menores de veinticinco años»); minors under 18 (art. 84.2.4.º /
+   tributación conjunta monoparental «hijos menores»): ages 25, 24, 18, 17 -> kids [24, 18, 17], minors 1 (only 17 is under 18). -/
+-- provenance: statute (LIRPF art. 58.1; art. 82.1.2.º / 84.2.4.º «hijos menores»)
+#guard (let h := ESTax26.toHH (o2cLine "{\"id\":\"o2c2\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":25},{\"age\":24},{\"age\":18},{\"age\":17}]}"); (h.kids, h.minors)) == ([24, 18, 17], 1)
+/- Art. 81 bis.1(c), .2: one unmarried parent with two children, «hasta 1.200 euros anuales» prorated «de forma
+   proporcional al número de meses»: 7 months -> 1.200 x 7 / 12 = 700 € = 70.000 cents; months absent -> 12 -> 120.000;
+   13 is not a month count (input refused, the twelve-month estimate stands) -> 120.000; 12 -> 120.000. -/
+-- provenance: statute (LIRPF art. 81 bis.1 c) and .2)
+#guard ["7", "13", "12"].map (fun m => (ESTax26.toHH (o2cLine ("{\"id\":\"o2c3\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":10},{\"age\":8}],\"esArt81bisSingleParentMonths\":" ++ m ++ "}"))).famNumParts) == [(70000, 0), (120000, 0), (120000, 0)]
+#guard (ESTax26.toHH (o2cLine "{\"id\":\"o2c4\",\"year\":2026,\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":10},{\"age\":8}]}")).famNumParts == (120000, 0)
+/- Madrid mínimo personal for 2026 through the year record (DLeg 1/2010 art. 2 a) 5.956,65, b) +1.234,26 «superior a 65
+   años», +1.502,58 «superior a 75 años»): 65 -> 5.956,65; 66 -> 7.190,91; 75 -> 7.190,91; 76 -> 8.693,49. -/
+-- provenance: statute (Madrid DLeg 1/2010 art. 2 a), b); yp2026 carries the yp2025 Madrid amounts)
+#guard [65, 66, 75, 76].map (ESTax26.minPersonalMadY (ESTax26.ypFor 2026)) == [595665, 719091, 719091, 869349]

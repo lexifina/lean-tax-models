@@ -30,7 +30,7 @@ Held official Georgian Tax Code (`georgia-law.git`, verified identical for 2025-
 namespace GeGlobal
 open TaxKernel TaxKernel.Global R5Common
 
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (GeTax.country.computeWith args c).toJson
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (GeTax.country.computeWith args c).toJson
 
 /-- True when ISO date `b` (`YYYY-MM-DD`) is strictly more than `limitMonths` after ISO date `a`. -/
 def heldOverMonthsDate (a b : String) (limitMonths : Nat) : Bool :=
@@ -68,35 +68,35 @@ def disposalCharge (d : Disposal) (idx : Nat) (over24 : Bool := d.heldMonths > 2
   let ev := s!"disposal {idx + 1}"
   if isForeign then
     [charge .pit "Income tax on foreign-source capital gain (exempt: territorial PIT)" gain (fun _ => 0) (fun _ => 0)
-      (event := ev) (statute := "Tax Code of Georgia art. 82(1)(ფ): non-Georgian-source income of resident natural person exempt; 2025 and 2026")]
+      (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 82(1)(ფ): non-Georgian-source income of resident natural person exempt; 2025 and 2026")]
   else if isExempt then
     [charge .pit "Income tax on exempt capital gain (0 %)" gain (fun _ => 0) (fun _ => 0)
-      (event := ev) (statute := "Tax Code of Georgia art. 82(1)(უ),(უ¹),(უ³),(ნ),(ჩ): qualifying exempt asset/security disposal; 2025 and 2026")]
+      (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 82(1)(უ),(უ¹),(უ³),(ნ),(ჩ): qualifying exempt asset/security disposal; 2025 and 2026")]
   else
   if d.kind == .home || d.mainHome then
     if over24 then
       [charge .pit "Income tax on capital gain (dwelling, held > 2 years, exempt)" gain (fun _ => 0) (fun _ => 0)
-        (event := ev) (statute := "Tax Code of Georgia art. 82(1)(ვ.ა): residential dwelling owned > 2 years exempt; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 82(1)(ვ.ა): residential dwelling owned > 2 years exempt; 2025 and 2026")]
     else
       [charge .pit "Income tax on capital gain (dwelling, 5 %)" gain id (fun b => divR .halfUp (500 * b) BP)
-        (event := ev) (statute := "Tax Code of Georgia art. 81(3): residential dwelling gain 5 %; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 81(3): residential dwelling gain 5 %; 2025 and 2026")]
   else if d.kind == .vehicle then
     if over6 then
       [charge .pit "Income tax on capital gain (vehicle, held > 6 months, exempt)" gain (fun _ => 0) (fun _ => 0)
-        (event := ev) (statute := "Tax Code of Georgia art. 82(1)(ვ.ბ): motor vehicle owned > 6 months exempt; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 82(1)(ვ.ბ): motor vehicle owned > 6 months exempt; 2025 and 2026")]
     else
       [charge .pit "Income tax on capital gain (vehicle, 5 %)" gain id (fun b => divR .halfUp (500 * b) BP)
-        (event := ev) (statute := "Tax Code of Georgia art. 81(3): motor vehicle gain 5 %; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 81(3): motor vehicle gain 5 %; 2025 and 2026")]
   else if d.kind == .business then
     [charge .pit "Income tax on capital gain (business asset, 20 %)" gain id (fun b => divR .halfUp (2000 * b) BP)
-      (event := ev) (statute := "Tax Code of Georgia art. 81(1), 82(1)(ვ.გ): asset used in economic activity 20 %; 2025 and 2026")]
+      (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 81(1), 82(1)(ვ.გ): asset used in economic activity 20 %; 2025 and 2026")]
   else
     if over24 then
       [charge .pit "Income tax on capital gain (asset held > 2 years, exempt)" gain (fun _ => 0) (fun _ => 0)
-        (event := ev) (statute := "Tax Code of Georgia art. 82(1)(ვ.გ): non-business asset (incl. shares/securities) owned > 2 years exempt; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 82(1)(ვ.გ): non-business asset (incl. shares/securities) owned > 2 years exempt; 2025 and 2026")]
     else
       [charge .pit "Income tax on capital gain (20 %)" gain id (fun b => divR .halfUp (2000 * b) BP)
-        (event := ev) (statute := "Tax Code of Georgia art. 81(1): asset gain 20 %; 2025 and 2026")]
+        (event := ev) (onDisposal := true) (statute := "Tax Code of Georgia art. 81(1): asset gain 20 %; 2025 and 2026")]
 
 /-- Tax Code arts. 80(1), 81(1)-(2), 82(1)(ფ), 130(1), 131: extra `incomes[]` records of a resident natural person. -/
 def extraIncomeCharges (args : List String) (g : CanonGlobal) : List Charge :=
@@ -296,5 +296,22 @@ def capitalUnsupported (g : CanonGlobal) : List String :=
 #guard heldOverMonthsDate "2023-06-30" "2025-07-01" 24 == true
 #guard heldOverMonthsDate "2025-01-01" "2025-07-01" 6 == false
 #guard heldOverMonthsDate "2024-12-31" "2025-07-01" 6 == true
+
+/-! O2B probe pins (Tax Code arts. 80-82, 130-131; law/ge_gitlaw_tc81_82_2025.txt, law/me1_tc131_2026_11_22.txt). -/
+private def o2bT (s : String) : CanonGlobal := match Lean.Json.parse s with | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+-- provenance: statute (art. 130(1),(3): dividends 5 %, final; 5 % of 123457 = 6172.85 -> half-up 6173)
+#guard (extraIncomeCharges [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 40 }] }, incomes := [{ kind := .dividend, amount := 123457 }] }).map (·.due) == [6173]
+-- provenance: statute (art. 81(2): residential rent 5 %; 6172.85 -> 6173)
+#guard (extraIncomeCharges [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 123457 }] }).map (·.due) == [6173]
+-- provenance: statute (art. 131(1),(3): interest paid by a resident company 5 %; 6173)
+#guard (extraIncomeCharges [] (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"incomes\":[{\"kind\":\"interest\",\"amount\":123457,\"payer\":\"company\",\"payerResident\":true}]}")).map (·.due) == [6173]
+-- provenance: statute (art. 82(1)(ღ): lottery winnings up to GEL 1,000 exempt; above, art. 81(1) 20 %: 20 % of 1001 = 200.2 -> 200)
+#guard (gamblingPitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"kind\":\"lottery\",\"winnings\":1000}]}")).map (·.due) == [0]
+#guard (gamblingPitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"kind\":\"lottery\",\"winnings\":1001}]}")).map (·.due) == [200]
+-- provenance: statute (art. 80(8), 81(3²): systemic-electronic gambling withdrawal 5 %; 6173)
+#guard (gamblingPitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"kind\":\"online\",\"winnings\":123457}]}")).map (·.due) == [6173]
+-- provenance: statute (art. 81(3³): online operator GGR from foreign-citizen players 5 %; art. 81(3¹) slot-machine GGR 20 %: 24691.4 -> 24691)
+#guard (gamblingPitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"online\",\"foreign\":true,\"stakes\":223457,\"winnings\":100000}]}")).map (·.due) == [6173]
+#guard (gamblingPitCharges (o2bT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"gamingMachine\",\"stakes\":223457,\"winnings\":100000}]}")).map (·.due) == [24691]
 
 end GeGlobal

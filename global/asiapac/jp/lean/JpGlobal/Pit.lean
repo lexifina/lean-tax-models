@@ -19,9 +19,9 @@ def pitLine (args : List String) (j : Json) : Json :=
     { r with employeeSocial := r.persons.foldl (fun acc (_, _, s) => acc + s.koyo) 0 } else r
   resultJson h r
 
-def base : GlobalModel := GlobalModel.ofLine "JP" "Japan" "JPY" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "JP" "Japan" "JPY" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end JpGlobal

@@ -1,4 +1,6 @@
+import MxGlobal.Sub
 import MxGlobal.Pit
+import MxGlobal.ChargeIds
 import TaxKernel.Global2
 import TaxKernel.WellFormed
 
@@ -39,7 +41,7 @@ def vatStatute : String := "LIVA art. 1o (16 %), 2o-A I a), b), i) (0 %), 15 IV,
 de: ... 3. Caviar, salmón ahumado y angulas", which pay the general 16 % (art. 1). A basket line `food` with sub-category
 `"smokedSalmon"`, `"caviar"` or `"elvers"` is taken at 16 %; fresh salmon and other food stay at 0 %. -/
 def num3Line (s : Spend) (x : SpendX) : Bool :=
-  s.good == .food && (x.sub == "smokedSalmon" || x.sub == "caviar" || x.sub == "elvers")
+  s.good == .food && (MxGlobal.MxSub.ofText x.sub == MxGlobal.MxSub.«smokedSalmon» || MxGlobal.MxSub.ofText x.sub == MxGlobal.MxSub.«caviar» || MxGlobal.MxSub.ofText x.sub == MxGlobal.MxSub.«elvers»)
 
 /-- The basket with those lines taken as a standard-rated good (only the IVA family sees it). -/
 def num3Relabel (g : CanonGlobal) : CanonGlobal :=
@@ -63,23 +65,49 @@ def vatF : Family :=
 #guard num3Line { good := .food, amount := 100 } {} == false
 #guard num3Line { good := .other, amount := 100 } { sub := "smokedSalmon" } == false
 
+-- L057 (reviewer D17): an excise line with the typed id of the charge it makes (`chargeId`, never printed); only the
+-- three alcohol lines carry one, because only they are picked by a later rule (the 2026 carried entries).
+structure MxExLine extends ExLine where
+  chargeId : Option ChargeId := none
+
 /-- Standard domestic fuel includes LIEPS art. 2o-A I/III in addition to art. 2o I D/H.
 Official 2025 quotas: https://www.diputados.gob.mx/LeyesBiblio/pdf/LIEPS.pdf
 Article 2o-A amounts are included in retail price and excluded from the IVA base.
 The consumption input already supplies the gross retail price; this duty change does not recompute IVA. -/
-def lines : List ExLine :=
-  [{ good := .beer, name := "IEPS (cerveza)", advBp := 2650, vatBp := 1600, statute := "LIEPS art. 2o I A) 1 (26.5 %)" },
-    { good := .wine, name := "IEPS (vino)", advBp := 2650, vatBp := 1600, statute := "LIEPS art. 2o I A) 1 (26.5 %, up to 14° G.L.)" },
-    { good := .spirits, name := "IEPS (bebidas alcohólicas)", advBp := 5300, vatBp := 1600, statute := "LIEPS art. 2o I A) 3 (53 %)" },
+def linesX : List MxExLine :=
+  [{ good := .beer, name := "IEPS (cerveza)", chargeId := some MxGlobal.ChargeIds.IEPSCerveza, advBp := 2650, vatBp := 1600, statute := "LIEPS art. 2o I A) 1 (26.5 %)" },
+    { good := .wine, name := "IEPS (vino)", chargeId := some MxGlobal.ChargeIds.IEPSVino, advBp := 2650, vatBp := 1600, statute := "LIEPS art. 2o I A) 1 (26.5 %, up to 14° G.L.)" },
+    { good := .spirits, name := "IEPS (bebidas alcohólicas)", chargeId := some MxGlobal.ChargeIds.IEPSBebidasAlcoholicas, advBp := 5300, vatBp := 1600, statute := "LIEPS art. 2o I A) 3 (53 %)" },
     { good := .cigarettes, name := "IEPS (cigarros)", num := 6445, den := 10000, advBp := 16000, vatBp := 1600, statute := "LIEPS art. 2o I C) 1 (160 % + $0.6445 per cigarette, DOF 27-12-2024)" },
     { good := .tobaccoOther, name := "IEPS (puros y otros tabacos)", advBp := 16000, vatBp := 1600, statute := "LIEPS art. 2o I C) 2 (160 %)" },
     { good := .nonAlcoholic, name := "IEPS (bebidas saborizadas)", num := 16451, den := 10000, statute := "LIEPS art. 2o I G) ($1.6451 per litre)" },
     { good := .petrol, name := "IEPS (gasolina + combustibles fósiles)", num := 7196402, den := 1000000, statute := "LIEPS art. 2o I D) 1 a. (6.4555 per litre) + H) 3 (17.1107 centavos per litre) + art. 2o-A I (56.9795 centavos per litre)" },
     { good := .diesel, name := "IEPS (diésel + combustibles fósiles)", num := 7775118, den := 1000000, statute := "LIEPS art. 2o I D) 1 c. (7.0946 per litre) + H) 5 (20.7623 centavos per litre) + art. 2o-A III (47.2895 centavos per litre)" }]
 
+def lines : List ExLine := linesX.map (·.toExLine)
+
+/-- `exciseCharges` with the typed id of each line set on its charge (printed output unchanged: `chargeId` is not printed). -/
+def exciseChargesId (xs : List MxExLine) (sp : List Spend) : List Charge :=
+  sp.filterMap fun s => (xs.find? (·.good == s.good)).map fun e =>
+    charge .excise e.name s.amount id (fun _ => e.duty s) (event := s.good.name) (bearer := .consumer)
+      (statute := e.statute) (chargeId := e.chargeId)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- The typed version makes the same charges as `AmerCommon.exciseCharges` apart from the unprinted id. -/
+theorem exciseChargesId_erase (xs : List MxExLine) (sp : List Spend) :
+    (exciseChargesId xs sp).map (fun c => { c with chargeId := none }) = exciseCharges (xs.map (·.toExLine)) sp := by
+  unfold exciseChargesId exciseCharges
+  rw [List.map_filterMap]
+  congr 1; funext s
+  simp only [List.find?_map, Function.comp_def]
+  cases xs.find? (fun e => e.toExLine.good == s.good) <;> simp [charge]
+
+-- provenance: regression (the typed pick equals the former text pick on one spend of each good)
+#guard (let cs := exciseChargesId linesX ([.beer, .wine, .spirits, .cigarettes, .tobaccoOther, .nonAlcoholic, .petrol, .diesel].map fun gd => ({ good := gd, amount := 1000, quantity := 1000 } : Spend)); (cs.filter fun c => c.isId MxGlobal.ChargeIds.IEPSBebidasAlcoholicas || c.isId MxGlobal.ChargeIds.IEPSCerveza || c.isId MxGlobal.ChargeIds.IEPSVino).map (·.tax) == (cs.filter fun c => ["IEPS (bebidas alcohólicas)", "IEPS (cerveza)", "IEPS (vino)"].contains c.tax).map (·.tax))
+
 def exciseF : Family :=
   { name := "5121 excises", covers := [.excise],
-    run := fun _ g _ => exciseCharges lines g.consumption }
+    run := fun _ g _ => exciseChargesId linesX g.consumption }
 
 /-- 2025 fix (builder 5, research reviewers I2/I3 c2025/mx.json entry 11): Impuesto sobre Automóviles Nuevos (ISAN), on the
 first sale to the public or definitive import of a new car, on its price before IVA (kernel `.listPrice`), booked 5120.
@@ -91,22 +119,22 @@ peso (differences under 1 peso). Kinds other than cars (camiones, motorcycles) a
 (art. 8, other fractions not read) are grade C; the IVA on the ISAN is not added. -/
 def isanName : String := "Impuesto sobre Automóviles Nuevos (ISAN)"
 def isanVeh25 : List VehicleTax :=
-  [{ name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+  [{ name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 343900, 370741)], fixed := 0, parts := [(.listPrice, { steps := [(0, 2)], den := 100 })], multiplierBp := 5000,
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23; 50 % exemption, LFISAN art. 8 II second paragraph" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 370741, 435606)], fixed := 7415, parts := [(.listPrice, { steps := [(370741, 5)], den := 100 })], multiplierBp := 5000,
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23; 50 % exemption, LFISAN art. 8 II second paragraph" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 435606, 444890)], fixed := 7415, parts := [(.listPrice, { steps := [(370741, 5)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 444890, 519038)], fixed := 11122, parts := [(.listPrice, { steps := [(444890, 10)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 519038, 667335)], fixed := 18537, parts := [(.listPrice, { steps := [(519038, 15)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23" },
-   { name := isanName, oecd := .goodsOther, kinds := ["car"], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
+   { name := isanName, oecd := .goodsOther, kinds := [.car], occasion := .registration, regFrom := 2025, regTo := 2025, fuels := [.petrol, .diesel, .lpg, .cng, .other],
      when := [(.listPrice, 667335, VehicleTax.noBound)], fixed := 40782, parts := [(.listPrice, { steps := [(667335, 17), (1023744, 10)], den := 100 })],
      statute := "LFISAN art. 3 I tarifa (RMF 2025 Anexo 15 A, DOF 30.12.2024 + aclaración DOF 10.1.2025): cuota fija + rate on the excess, less 7 % of the price above 1 023 744.62; art. 8 II exempt to 343 900.23" }]
 
@@ -121,7 +149,7 @@ def isanF : Family :=
 /-- notes of ISAN for the rules `vs` (year `y`) -/
 def isanNotes (vs : List VehicleTax) (y : Nat) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown isanName vs g).isEmpty then ["5120 ISAN: a new car lacks its price before IVA (listPrice) or its fuel (grade C)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y && (v.kind != "car" || v.fuel == .electric || v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .hydrogen)) then ["5120 ISAN: a new vehicle other than a combustion car (camión, motorcycle, electric, hybrid or hydrogen car): LFISAN art. 5 and art. 8 other fractions not read (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y && (v.kind != .car || v.fuel == .electric || v.fuel == .hybrid || v.fuel == .pluginHybrid || v.fuel == .hydrogen)) then ["5120 ISAN: a new vehicle other than a combustion car (camión, motorcycle, electric, hybrid or hydrogen car): LFISAN art. 5 and art. 8 other fractions not read (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg && v.firstRegYear == y) then ["5120 ISAN: charged on the price before IVA; the IVA on the ISAN itself is not added (grade C)"] else [])
 
 def families : List Family := [vatF, exciseF, isanF]

@@ -148,3 +148,16 @@ def amtSafeAddBack : Filing → Int
 /-! ## Capital gains inside the AMT -/
 
 end TaxCode26.Individual.C
+
+-- B9 statute tests: begin (AMT 2026, wrong-number detection)
+/- B9 (dollars, 2026, no capital gains): IRC § 55 (b)(1)(A), (d)(1), (2), (4) as amended by Pub. L. 119-21 § 70107 (law/
+usc26_55_olrc_20261211.txt: "50 percent" for "25 percent" from 2026) with Rev. Proc. 2025-32 § 4.10 (law/rp-25-32.txt:
+exemption 90,100 unmarried / 140,200 joint, 28 % above 244,500 of taxable excess, phase-out from 500,000 / 1,000,000):
+single AMTI 500,000 -> 26 % x 244,500 + 28 % x 165,400 = 63,570 + 46,312 = 109,882; 600,000 -> exemption 90,100 - 50,000 =
+40,100, 63,570 + 28 % x 315,400 = 151,882; 612,345 -> exemption 33,927.50, 63,570 + 28 % x 333,917.50 = 157,066.90 -> 157,067;
+680,200 (exemption 0) -> 63,570 + 28 % x 435,700 = 185,566; joint 1,200,000 -> exemption 40,200, 63,570 + 28 % x 915,300 =
+319,854. -/
+-- provenance: statute (IRC § 55 (b)(1)(A), (d)(1)-(4), Rev. Proc. 2025-32 § 4.10, law/usc26_55_olrc_20261211.txt, via anchors anchor_TaxCode26_C_amtExemption_2026 / anchor_TaxCode26_C_amtBreak_2026 / anchor_TaxCode26_C_amtThreshold_2026)
+#guard [(TaxCode26.Individual.Filing.single, 500000, 109882), (.single, 600000, 151882), (.single, 612345, 157067), (.single, 680200, 185566),
+    (.mfj, 1200000, 319854)].all fun (f, amti, tmt) => TaxCode26.Individual.C.tentativeMinimumTax f amti 0 0 == tmt
+-- B9 statute tests: end

@@ -406,8 +406,8 @@ def importReturnCharges (args : List String) (input : CanonGlobal) (previous : L
 
 def ratedFamily : Family := { vatF with run := fun args input previous =>
   (importReturnCharges args input previous).filterMap fun tax =>
-    if tax.event == "basket" then craftBasket input tax
-    else if tax.event == "supplies" then craftSupplies input tax else some tax }
+    if (tax.isEvent .basket) then craftBasket input tax
+    else if (tax.isEvent .supplies) then craftSupplies input tax else some tax }
 
 inductive RiceLine where
   | native | exempt | unresolved
@@ -468,8 +468,8 @@ def riceRun (args : List String) (input : CanonGlobal) (previous : List Charge) 
       sales := if sales then riceAdjust company.sales (craftFacts input "sales") "sales" (fun item => { item with good := .food, exported := false }) else company.sales
       inputs := if purchases then riceAdjust company.inputs (craftFacts input "inputs") "inputs" (fun item => { item with good := .food, exported := false }) else company.inputs } }
   (ratedFamily.run args adjusted previous).filterMap fun tax =>
-    if (tax.event == "basket" && basketProblem) || (tax.event == "supplies" && active && businessProblem) then none
-    else if (tax.event == "basket" && basket) || (tax.event == "supplies" && active && (sales || purchases)) then some (citeRice tax)
+    if ((tax.isEvent .basket) && basketProblem) || ((tax.isEvent .supplies) && active && businessProblem) then none
+    else if ((tax.isEvent .basket) && basket) || ((tax.isEvent .supplies) && active && (sales || purchases)) then some (citeRice tax)
     else some tax
 
 def purchaserDate (text : String) : Option (Nat × Nat × Nat) := do
@@ -814,13 +814,13 @@ def invoiceRun (args : List String) (input : CanonGlobal) (previous : List Charg
   | .stated (some amount) => if amount == 0 then original else original ++
     [flatCharge .vat vat.name amount (event := "invoice VAT collected") (bearer := .consumer)
       (statute := "Wet BTW 2022 arts. 4(2)(b), 12(3)(a)-(b), 13: amount collected as VAT on a zero-rated goods export; remitted by the seller, not tax on the export price.")]
-  | .unresolved => original.filter (fun item => !(item.oecd == .vat && item.event == "supplies"))
+  | .unresolved => original.filter (fun item => !(item.oecd == .vat && (item.isEvent .supplies)))
   | .dated change usesPrior =>
     let citation := if usesPrior then "; Wet BTW arts. 4(1), 10(2), 12(1)-(2), 13, 27(1),(3): ordinary business invoice, less VAT already recognised on linked voluntary advances before this invoice month." else supplierPeriodCitation input
     let increase := change * vat.standard / BP
-    let charges := if change > 0 && input.company.sales.isEmpty && !original.any (fun item => item.oecd == .vat && item.event == "supplies") then
+    let charges := if change > 0 && input.company.sales.isEmpty && !original.any (fun item => item.oecd == .vat && (item.isEvent .supplies)) then
         original ++ [vat.businessCharge input.company vatStatute] else original
-    charges.map fun item => if item.oecd == .vat && item.event == "supplies" then
+    charges.map fun item => if item.oecd == .vat && (item.isEvent .supplies) then
       { item with
         base := item.base + change, relieved := item.relieved + change
         gross := item.gross + increase, due := item.due + increase, statute := item.statute ++ citation } else item

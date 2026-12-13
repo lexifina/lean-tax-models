@@ -69,3 +69,39 @@ def main (args : List String) : IO UInt32 := do
     return 0
   else
     TaxKernel.Global.gainsMain (fun a => do legacyMain a; pure 0) dm UkGlobal.periods UkGlobal.headings UkGlobal.gains args
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D16 2026-12-12): household lines of 2025 and 2026 with dividend, rent (above and below the £1,000
+allowance) and interest records, and company lines without and with two associated companies (as records and as a count). -/
+private def d16Probe : List CanonGlobal :=
+  ([2025, 2026].flatMap fun y => ([30000, 800].map fun r =>
+    s!"\{\"schema\":\"global/2.0\",\"entity\":\"household\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"incomes\":[\{\"kind\":\"dividend\",\"amount\":20000},\{\"kind\":\"rent\",\"amount\":{r}},\{\"kind\":\"interest\",\"amount\":3000}]}") ++
+    (["", ",\"associatedCompanies\":[{\"profit\":1000},{\"profit\":1000}]", ",\"associatedCompanies\":2"].map fun a =>
+    s!"\{\"schema\":\"global/2.0\",\"entity\":\"company\",\"year\":{y},\"id\":\"c\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40}],\"children\":[]},\"company\":\{\"turnover\":2000000,\"profit\":120000,\"payroll\":300000,\"employees\":5{a}}}"))
+  |>.filterMap fun l =>
+    match (Lean.Json.parse l).bind parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+private def d16Text (ch : Charge) : List Bool :=
+  [ch.tax == "Small profits limits shared with associated companies", ch.tax == "Income tax on dividend income (stacked on the 1.x model)",
+   ch.tax == "Income tax on property income (stacked on the 1.x model; exempt when gross rent does not exceed £1,000)"]
+
+private def d16Typed (ch : Charge) : List Bool :=
+  [ch.isId UkGlobal.ChargeIds.AssociatedCompaniesSharedLimits, ch.isId UkGlobal.ChargeIds.DividendIncomeStacked, ch.isId UkGlobal.ChargeIds.PropertyIncomeStacked]
+
+private def d16Models : List GlobalModel :=
+  let inner := UkGlobal.AssetTreatmentConcepts.dated (UkGlobal.ConsumptionTaxConcepts.dated 90000 true (UkGlobal.HouseholdConcepts.dated
+      (UkGlobal.CxxConcepts.wrap (UkGlobal.CxeConcepts.wrapD UkGlobal.MF.dated))))
+  let full := UkGlobal.OwnerLoans.wrapDated UkGlobal.OwnerLoans.params UkGlobal.OwnerLoans.params26 (UkGlobal.AugmentedProfits.dated inner)
+  [UkGlobal.model, UkGlobal.Y2026.model, inner.base] ++ inner.years ++ [full.base] ++ full.years
+
+-- provenance: property (L057 reviewer D16: on d16Probe the three typed ids select the same charges as the former text tests on every charge of every family of the base, 2026, pre-AugmentedProfits (the families it reads) and full models, and each id occurs)
+#guard d16Probe.length == 10 && d16Models.all fun m => d16Probe.all fun g =>
+  (m.families.flatMap fun f => f.run [] g []).all fun ch => d16Typed ch == d16Text ch
+#guard let cs := d16Probe.flatMap fun g => d16Models.flatMap fun m => m.families.flatMap fun f => f.run [] g []
+  [0, 1, 2].all fun i => cs.any fun ch => (d16Typed ch).getD i false
+
+end L057D16

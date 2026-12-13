@@ -87,7 +87,7 @@ def model : GlobalModel := RoGlobal.Cover.wrapModel 2026 (RoGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (RoGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end RoGlobal.Y2026
 

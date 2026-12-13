@@ -51,7 +51,7 @@ def employeePension2026 (ihss : Bool) (annualWage : Int) : Int :=
   HnTax.employeeContributionAt2025 250 ihss false annualWage
 
 /-- As `HnTax.out`, on the 2026 scale with 2026 IHSS and RAP FOVIIF employee contributions. -/
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let pensionPaid := (c.adults.zip (List.range n)).map fun (a, i) =>

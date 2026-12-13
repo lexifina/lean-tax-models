@@ -35,9 +35,9 @@ def ownerGroup (g : CanonGlobal) (j : Json) : Option Nat :=
 
 def fullYear (g : CanonGlobal) (v : Vehicle) : Bool :=
   v.months == 12 && !v.newReg && (v.firstRegYear == 0 || v.firstRegYear < g.year) &&
-  (v.heldFrom.isEmpty || (match isoYmd? v.heldFrom with
+  (v.heldFrom == .absent || (match v.heldFrom.ymd? with
     | some (y,m,d) => dayOrd y m d <= dayOrd g.year 1 1 | none => false)) &&
-  (v.heldTo.isEmpty || (match isoYmd? v.heldTo with
+  (v.heldTo == .absent || (match v.heldTo.ymd? with
     | some (y,m,d) => dayOrd y m d >= dayOrd g.year 12 31 | none => false))
 
 def paymentFactor (g : CanonGlobal) (j : Json) : Option Int :=
@@ -49,7 +49,7 @@ def paymentFactor (g : CanonGlobal) (j : Json) : Option Int :=
     | none => none
 
 def issue (g : CanonGlobal) (v : Vehicle) (j : Json) : Option String :=
-  if v.kind != "motorcycle" then some "vehicle kind outside passenger motorcycles"
+  if v.kind != .motorcycle then some "vehicle kind outside passenger motorcycles"
   else if TaxKernel.K.«foreign».bool j || (!(TaxKernel.K.«sourceCountry».str j).isEmpty && (TaxKernel.K.«sourceCountry».str j).toUpper != "CU") then
     some "vehicle situated outside the domestic scope; not modelled"
   else if TaxKernel.K.«cuVehicleUse».str j != "passengersOnly" then some "exclusive passenger-use classification not established"
@@ -85,14 +85,14 @@ def specialUse (j : Json) : Bool :=
   ["humanitarian", "ambulance", "funeral"].contains (TaxKernel.K.«cuVehicleUse».str j)
 
 def largePassengerBody (v : Vehicle) : Bool :=
-  ["bus", "minibus", "microbus", "truck"].contains v.kind
+  ([.bus, .minibus, .microbus, .truck] : List TaxKernel.Global.VehicleKind).contains v.kind
 
 def motorCargo (v : Vehicle) (j : Json) : Bool :=
-  ["truck", "motorcycle", "scooter"].contains v.kind && TaxKernel.K.«cuVehicleUse».str j == "cargo"
+  ([.truck, .motorcycle, .scooter] : List TaxKernel.Global.VehicleKind).contains v.kind && TaxKernel.K.«cuVehicleUse».str j == "cargo"
 
 def unsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zip (rawVehicles g)).flatMap fun (v,j) =>
-    if specialUse j || v.kind == "animalDrawn" || largePassengerBody v || motorCargo v j then [] else
+    if specialUse j || v.kind == .animalDrawn || largePassengerBody v || motorCargo v j then [] else
     match issue g v j with
     | none => []
     | some why => [s!"5200 {v.source}: {why}; not computed"]

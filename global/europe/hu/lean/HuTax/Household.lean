@@ -31,7 +31,7 @@ Investment and rental income of a couple are split half and half (contract).
 namespace HuTax
 open TaxKernel Lean
 
-def rawAdult (c : Canon) (i : Nat) : Json :=
+def rawAdult (c : HouseholdLine) (i : Nat) : Json :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr a) => a.getD i Json.null
   | _ => Json.null
@@ -42,7 +42,7 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
   | _ => d
 
 /-- Szja tv. §§ 50–53; NAV 100 (2025) § 2: “az éves minimálbér ... tízszeresét” / “ötvenszeresét”; active-period limits “időarányosan”, qualifying grants “megemeli”. -/
-def flatRateOverLimit (c : Canon) (j : Json) (income : Int := 0) : Bool :=
+def flatRateOverLimit (c : HouseholdLine) (j : Json) (income : Int := 0) : Bool :=
   let rev := TaxKernel.K.«huSelfRevenue».int j (-1)
   let days : Int := max 0 (min 365 (TaxKernel.K.«huActiveDays».int j 365))
   let annual := minWageFor c.year * (if TaxKernel.K.«huRetailPostOnly».bool j then 600 else 120)
@@ -56,12 +56,12 @@ def flatRateOverLimit (c : Canon) (j : Json) (income : Int := 0) : Bool :=
 when a payer under Art. pays for goods or services, except TESZOR’15 49.32.11 taxi
 transport. `kataBusinessClients` asserts a payer receipt; `huKataTaxi493211`
 asserts the narrow statutory exception. Annual receipts alone do not date the end. -/
-def kataCompanyTermination (c : Canon) (j : Json) : Bool :=
+def kataCompanyTermination (c : HouseholdLine) (j : Json) : Bool :=
   decide (c.year ≥ 2023) && strField j TaxKernel.K.«huRegime».name "atalany" == "kata" &&
     TaxKernel.K.«kataBusinessClients».bool j && !(TaxKernel.K.«huKataTaxi493211».bool j) &&
     !(TaxKernel.K.«kataRulesBefore2022».bool j)
 
-def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
+def personOf (c : HouseholdLine) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
   let regime := strField j TaxKernel.K.«huRegime».name "atalany"
   let overLimit := flatRateOverLimit c j a.selfEmployment
@@ -112,7 +112,7 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
 def gateYear (y : Nat) (p : Person) : Person :=
   if y ≥ 2025 then p else { p with mother3 := false, u30Months := 0 }
 
-def houseOf (c : Canon) (startOfYear : Bool := false) : House :=
+def houseOf (c : HouseholdLine) (startOfYear : Bool := false) : House :=
   let couple := c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false)
   let n := c.adults.length
   let split (x : Int) (i : Nat) : Int := if n ≥ 2 then (if i = 0 then half1 x else if i = 1 then half2 x else 0) else x
@@ -135,7 +135,7 @@ def personJson (p : Person) (s : Stage1) (fm fam tax tbg fc tb ss kt cs cz : Int
     ("szochoSelf", toJson ss), ("kata", toJson kt), ("capitalSzja", toJson cs), ("capitalSzocho", toJson cz),
     ("age", toJson p.age)]
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   -- `--euromod` (convention, not statute; EUROMOD "Nowcasting prices" note, Feb 2025, s. 1.3-1.4: parameters "referred
   -- in EM to 30 June"; country report HU 2022-2025 lists the § 29/A (2) increase under "Additional notes (from 1st of
   -- July 2025)"): on 30 June 2025 the January-June family-allowance amounts and no mothers-of-three exemption
@@ -180,7 +180,7 @@ def outWith (args : List String) (c : Canon) : Out :=
        -- NAV 73 (2023 and 2024) § 3.2 supplies each year's under-25 cap.
        else if c.year = 2023 || c.year = 2024 then ["tax year " ++ toString c.year ++ ": szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "HU", name := "Hungary", currency := "HUF", year := "2025", compute := out, computeWith := outWith }

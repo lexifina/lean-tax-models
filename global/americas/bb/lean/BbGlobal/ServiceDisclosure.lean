@@ -16,6 +16,6 @@ def wrap (m : GlobalModel) : GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++ extra g }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with years := d.years.map fun m => if m.year == "2026" then wrap m else m }
+  { d with years := d.years.map fun m => if (toString m.year) == "2026" then wrap m else m }
 
 end BbGlobal.ServiceDisclosure

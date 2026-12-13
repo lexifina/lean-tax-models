@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import R5Common
 import TaxKernel.WellFormed
+import OmGlobal.FamilyIds
 
 /-!
 # Oman 2025: registration fee on sales of real property (4400)
@@ -30,7 +31,7 @@ def registration : TransferDuty := { name := "رسم تسجيل عقد البي�
 theorem registration_valid : TaxKernel.Global.TransferDuty.wf registration = true := by decide
 
 def transfers : Family :=
-  { name := "4400 رسوم تسجيل التصرفات العقارية", covers := [.transactions],
+  { name := "4400 رسوم تسجيل التصرفات العقارية", id := some OmGlobal.FamilyIds.fam4400, covers := [.transactions],
     run := fun _ g _ => registration.charges g.purchases "MD 570/2025 regulation, Annex 7 item 1 (3 % of the value of the property)" }
 
 def transfersUnsupported (g : CanonGlobal) : List String :=

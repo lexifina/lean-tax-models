@@ -36,7 +36,7 @@ def basketCents (g : CanonGlobal) : Option Int :=
     let r := v.rateOf s.good
     divR .halfUp (cents * r) (BP + r)))
 
-def mark (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def mark (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   match basketCents g with
   | none =>
@@ -49,7 +49,7 @@ def mark (m : GlobalModel) (g : CanonGlobal) : Canon :=
       | _ => Json.mkObj []
     { c with raw := raw.setObjVal! TaxKernel.K.«_fiVatBasketCents».name (toJson cents) }
 
-def attach (c : Canon) (j : Json) : Json :=
+def attach (c : HouseholdLine) (j : Json) : Json :=
   match c.raw.getObjValAs? Int "_fiVatBasketCents" with
   | .error _ => j
   | .ok cents =>

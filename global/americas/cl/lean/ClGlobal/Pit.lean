@@ -18,7 +18,7 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry ClTax.country
 
 /-- The income tax of the 1.x model (impuesto único + global complementario lines). -/
-def pitOf (args : List String) (c : Canon) : Int :=
+def pitOf (args : List String) (c : HouseholdLine) : Int :=
   let o := ClTax.country.computeWith args c
   o.incomeTax + sumInts (o.surtaxes.map (·.2)) + o.localIncomeTax
 

@@ -39,7 +39,7 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
 /-- Lög nr. 39/1988 um bifreiðagjald 2. gr. (fjárhæðir L. 127/2024, from 1.1.2025), two half-year periods a year -/
 def p13isRow (n : String) (fs : List VehicleFuel) (rf rt : Nat) (w : List (VehicleAttr × Int × Int)) (fixed : Int)
     (ps : List (VehicleAttr × QtyTable)) (mx : Int := -1) : VehicleTax :=
-  { name := "Bifreiðagjald", kinds := ["car", "van", "truck", "bus"], fuels := fs, regFrom := rf, regTo := rt, when := w,   fixed := fixed, parts := ps, maxAmount := mx, dayPeriods := [("01-01", "06-30"), ("07-01", "12-31")], statute := "Lög nr. 39/1988 um bifreiðagjald " ++ n ++ "; 3. gr. (two periods, by days held)" }
+  { name := "Bifreiðagjald", kinds := [.car, .van, .truck, .bus], fuels := fs, regFrom := rf, regTo := rt, when := w,   fixed := fixed, parts := ps, maxAmount := mx, dayPeriods := [("01-01", "06-30"), ("07-01", "12-31")], statute := "Lög nr. 39/1988 um bifreiðagjald " ++ n ++ "; 3. gr. (two periods, by days held)" }
 def p13isVeh : List VehicleTax :=
   [ p13isRow "4. gr. 1. mgr. c (older than 25 years: exempt)" [] 0 1999 [] 0 [],   p13isRow "4. gr. 2. mgr. b (electric, hydrogen) and a (methane): the 2. gr. minimum" [.electric, .hydrogen, .cng] 2000 0 [] 41000 [],   p13isRow "2. gr. 1. mgr., 4. málsl.: own weight above 3 500 kg" [] 2000 0 [(.massKg, 3500, -1)] 142320
       [(.massKg, { steps := [(3500, 598)], den := 100 })] 222680,   p13isRow "2. gr. 1. mgr.: WLTP CO2 (samræmda prófunaraðferðin), up to 204 g" [] 2019 0 [] 41000 [(.co2GKm, { steps := [(204, 298)] })],   p13isRow "2. gr. 1. mgr.: NEDC CO2 (evrópska aksturslotan), up to 168 g" [] 2000 2018 [] 41000 [(.co2GKm, { steps := [(168, 362)] })] ]

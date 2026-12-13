@@ -37,7 +37,7 @@ def plan : YearPlan :=
       SyGlobal.capitalUnsupported g ++ SyGlobal.socialUnsupported2026 g ++ SyGlobal.payrollUnsupported g }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end SyGlobal.Y2026
 

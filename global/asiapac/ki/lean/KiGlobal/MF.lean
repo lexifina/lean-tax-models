@@ -19,13 +19,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -34,7 +34,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -69,14 +69,14 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025" || m.year == "2026") then ([]) else [])
+  (if (m.year == 2025 || m.year == 2026) then ([]) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -88,7 +88,7 @@ def family (m : GlobalModel) : Family :=
 
 /-- Pass an explicit global residence status to the household; adult status remains
 more specific. Missing keys preserve the existing household exactly. -/
-def residenceCanon (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def residenceCanon (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.companyOnly || KiTax.hasResidenceFlag c.raw then c else
   let raw := ["resident", "taxResident"].foldl (fun j k =>
@@ -139,7 +139,7 @@ def companyNonresidentScope (g : CanonGlobal) : List String :=
 def vatYearScope (m : GlobalModel) (g : CanonGlobal) : List String :=
   let basket := g.consumption.any (fun s => s.amount != 0)
   let sales := g.entity == .company && g.company.sales.any (fun s => s.net != 0)
-  if m.year == "2026" && (basket || sales) then
+  if m.year == 2026 && (basket || sales) then
     ["5111 VAT 2026: amended statute and rate not confirmed; a 2013-based estimate is shown (grade C)"]
   else []
 
@@ -207,25 +207,25 @@ def companyCapitalScope (g : CanonGlobal) : List String :=
 /-- Cite the read 2026 wage schedule and identify unmodelled PIT placeholders. -/
 def pit2026Citations (m : GlobalModel) (j : Json) : List Charge :=
   (m.pitCharges j).map fun ch =>
-    if ch.tax == "incomeTax" then
+    if ch.isId legacyIncomeTaxId then
       { ch with statute := "Income Tax Act 2023 Schedule 1; Kiribati Tax Division January 2026 pamphlet p.2 (ordinary wage component)" }
-    else if ch.tax == "localIncomeTax" then
+    else if ch.isId legacyLocalIncomeTaxId then
       { ch with statute := "Local income-tax treatment not separately modelled; placeholder" }
-    else if ch.tax == "employeeSocial" then
+    else if ch.isId legacyEmployeeSocialId then
       { ch with statute := "Kiribati Provident Fund: employee share 7.5 % of salary or wages (kpf.com.ki FAQ, read 2 December 2026)" }
     else ch
 
 /-- Qualify a historical withholding citation whose present application is unread. -/
 def whtCitationScope (f : Family) : Family :=
   { f with run := fun args g before => (f.run args g before).map fun ch =>
-    if ch.bearer == .withheld && ch.statute.startsWith "Income Tax Act 1990 ss. 9, 90, 117, 121:" then
+    if ch.bearer == .withheld && ch.isId KiGlobal.F3Company3.ita1990WhtId then
       { ch with statute := ch.statute ++ "; historical citation and current-year application are unverified (grade C)" }
     else ch }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map whtCitationScope ++ [family m], route := residenceCanon m,
-    pitCharges := fun j => if m.year == "2026" then pit2026Citations m j else m.pitCharges j,
+    pitCharges := fun j => if m.year == 2026 then pit2026Citations m j else m.pitCharges j,
     -- These absences have no cited provision; leave the headings unread.
     absent := m.absent.filter (fun a => !([.sscEmployer, .payroll, .propertyRecurrent, .wealth, .estate] : List Oecd).contains a.oecd),
     -- The removed absence claims make this inherited count inaccurate.
@@ -233,7 +233,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     -- Restore 2026 consumption scope notes dropped by the dated plan.
     unsupported := fun args g =>
       ((m.unsupported args g ++ gradeC m g ++ vatScope g ++ vatRegistrationScope g ++ vatYearScope m g ++ vatInputCreditScope g ++ companyNonresidentScope g ++ whtScope g ++ companyIncomeScope g ++ companyInterestScope g ++ companyCapitalScope g ++
-        (if m.year == "2026" then
+        (if m.year == 2026 then
           (KiGlobal.Consumption.unsupported args g).map (fun note => if note.startsWith "excise " then note.replace "2025" "2026" else note)
         else [])).filter (fun note => !note.startsWith "excise (Excise Tax Act) not modelled:" && !note.startsWith "insurance modelled as taxable (")) ++ exciseScope g ++ insuranceScope g }
 

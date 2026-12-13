@@ -79,4 +79,9 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 -- Art. 48 IX: 100 % offset of eligible losses brought forward against current-year profit
 #guard (is {}).citTax { profit := 1000000, turnover := 2000000, lossesForward := 400000 } == 120000
 
+-- O3C literal pins: begin
+-- provenance: statute (Code IRPP-IS art. 52-I-b 15 % royalties/services; 52-I-c bis 10 % dividends; 52-I-c 20 % interest)
+#guard ras.rules.map (·.rateBp) == [1500, 1500, 1000, 2000]
+-- O3C literal pins: end
+
 end TnGlobal

@@ -47,7 +47,7 @@ private def allocate (entity : CanonGlobal) : Except String (List (Nat × Nat)) 
     allocations := (index, amount) :: allocations
   return allocations
 
-private def route (model : GlobalModel) (entity : CanonGlobal) : Canon := Id.run do
+private def route (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine := Id.run do
   let household := model.route entity
   match allocate entity with
   | .error reason => return { household with raw := household.raw.setObjVal! marker (.str reason) }
@@ -79,7 +79,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
     pitCharges := fun result =>
       let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
-        if !["incomeTax", "localIncomeTax"].contains item.tax || detail.getObjValD TaxKernel.K.«businessIncomeSource».name == .null then some item
+        if !(item.isId legacyIncomeTaxId || item.isId legacyLocalIncomeTaxId) || detail.getObjValD TaxKernel.K.«businessIncomeSource».name == .null then some item
         else if TaxKernel.K.«businessIncomeUnpriced».bool detail then none
         else some { item with statute := item.statute ++ "; " ++ provision }
     unsupported := fun args entity => model.unsupported args entity ++ (match allocate entity with

@@ -1,4 +1,6 @@
 import FiGlobal.Pit
+import FiGlobal.FamilyIds
+import FiGlobal.ChargeIds
 
 /-!
 # FI 2025: Capital family not reached (grade C)
@@ -25,11 +27,11 @@ def p6cgReBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.
 def p6cgReTax (b : Int) : Int := (Schedule.ofList [(0, 3000), (30000, 3400)]).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "Luovutusvoittovero (pääomatulo) (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Tuloverolaki 45-50 § (capital income 30 % to EUR 30 000, 34 % above; home used two years exempt)"),  charge .pit "Luovutusvoittovero (pääomatulo) (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := "Tuloverolaki 45-50 § (capital income 30 % to EUR 30 000, 34 % above; home used two years exempt)")]
+  [charge .pit "Luovutusvoittovero (pääomatulo) (securities)" (chargeId := some FiGlobal.ChargeIds.LuovutusvoittoveroPaaomatuloSecurities) (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (onDisposal := true) (statute := "Tuloverolaki 45-50 § (capital income 30 % to EUR 30 000, 34 % above; home used two years exempt)"),  charge .pit "Luovutusvoittovero (pääomatulo) (real estate)" (chargeId := some FiGlobal.ChargeIds.LuovutusvoittoveroPaaomatuloRealEstate) (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTax (p6cgReBase g.disposals)) (event := "disposals 2025") (statute := "Tuloverolaki 45-50 § (capital income 30 % to EUR 30 000, 34 % above; home used two years exempt)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 Luovutusvoittovero (pääomatulo)", covers := [],
+  [{ name := "1100 Luovutusvoittovero (pääomatulo)", id := some FiGlobal.FamilyIds.fam1100LuovutusvoittoveroPaaomatulo, covers := [],
      run := fun args g prev =>
        p6cgCharges g }]
 

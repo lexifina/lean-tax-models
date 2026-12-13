@@ -1,6 +1,7 @@
 import UsGlobal.StateEngine26
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # United States: Delaware personal income tax, tax year 2026 (30 Del. C. ch. 11)
@@ -317,7 +318,7 @@ def charges (g : CanonGlobal) : List Charge :=
             (credit := totalCredit) (refundable := true) (level := .state)
             (statute := s!"Delaware part-year resident income tax, tax year 2026 ({cites}, §§ 1121-1124): {filing} filing, federal AGI {f.agi}, DE AGI {stAgi}, deductions {ded}, taxable {taxable}, tax {gross}, credits {totalCredit} (proration ratio applies when deSourceIncome/deSourceWages or daysInState is supplied)")]
       else
-        [charge .pit "Delaware income tax" stAgi (fun _ => taxable) (fun _ => gross)
+        [charge .pit "Delaware income tax" stAgi (chargeId := some (UsGlobal.ChargeIds.statePit .DE)) (fun _ => taxable) (fun _ => gross)
           (credit := totalCredit) (refundable := true) (level := .state)
           (statute := s!"Delaware income tax, tax year 2026 ({cites}): {filing} filing, federal AGI {f.agi}, additions {totalAdds}, subtractions {totalSubs}, DE AGI {stAgi}, deductions {ded}, taxable {taxable}, tax before credits {gross}, personal credits {ex0}, total credits {totalCredit}")]
     mainCharges ++ lumpCharges ++ nonresReCharges

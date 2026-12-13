@@ -1,4 +1,6 @@
 import UkGlobal.Pit
+import UkGlobal.FamilyIds
+import UkGlobal.ChargeIds
 
 /-!
 # United Kingdom 2025-26: income tax on `incomes[]` records (dividend, interest, rent), stacked on the 1.x model
@@ -38,19 +40,19 @@ def chargesOf (args : List String) (g : CanonGlobal) : List Charge :=
   let rent := isum ((g.incomes.filter (fun i => i.kind == .rent)).map (·.amount))
   -- ITTOIA 2005 s. 783BF-783BG: rent ≤ £1,000 is fully exempt; rent > £1,000 is stacked in full
   let rentBase := if rent ≤ propertyAllowance then 0 else rent
-  let mk (name statute : String) (add : HouseholdAdd) (base : Int) : Option Charge :=
+  let mk (name statute : String) (add : HouseholdAdd) (base : Int) (cid : Option ChargeId := none) : Option Charge :=
     if base ≤ 0 then none
     else some (flatCharge .pit name (stackedTax (pitOf args) g.household add) (base := base)
-                 (statute := statute))
+                 (statute := statute) (chargeId := cid))
   (mk "Income tax on dividend income (stacked on the 1.x model)"
       "ITA 2007 s. 19; ITTOIA 2005 Part 4 Ch. 3 (dividend income); rates and dividend allowance of the 1.x model"
-      { dividends := divs } divs).toList ++
+      { dividends := divs } divs (some UkGlobal.ChargeIds.DividendIncomeStacked)).toList ++
   (mk "Income tax on savings income (interest, stacked on the 1.x model)"
       "ITA 2007 s. 18; ITTOIA 2005 Part 4 Ch. 2 (savings income); rates and personal savings allowance of the 1.x model"
       { interest := ints } ints).toList ++
   (mk "Income tax on property income (stacked on the 1.x model; exempt when gross rent does not exceed £1,000)"
       "ITTOIA 2005 Part 3 and ss. 783BF-783BG (property income allowance £1,000: no liability when gross rent does not exceed £1,000); rates of the 1.x model"
-      { rentalIncome := rentBase } rentBase).toList
+      { rentalIncome := rentBase } rentBase (some UkGlobal.ChargeIds.PropertyIncomeStacked)).toList
 
 /-- OWN2 2026-11-29. ITTOIA 2005 s. 383 (1) (legislation.gov.uk, LH19/law/UK): "Income tax is charged on dividends and other
 distributions of a UK resident company"; s. 268 (legislation.gov.uk 2025-07-01, OWN2/law/UK): "Income tax is charged on the
@@ -59,8 +61,8 @@ household aggregates (MF.foldRecords), so the 1.x income-tax head already includ
 increment under their own names. This line takes the re-booked amount out of the 1.x head (statute "1.x model"), so the total
 counts each record once; interest records are not folded when itemized (MF.itemizedInterest) and are not moved. -/
 def withTransfer (cs : List Charge) : List Charge :=
-  let folded := cs.filter (fun c => c.tax == "Income tax on dividend income (stacked on the 1.x model)" ||
-    c.tax == "Income tax on property income (stacked on the 1.x model; exempt when gross rent does not exceed £1,000)")
+  let folded := cs.filter (fun c => c.isId UkGlobal.ChargeIds.DividendIncomeStacked ||
+    c.isId UkGlobal.ChargeIds.PropertyIncomeStacked)
   let moved := isum (folded.map (·.due))
   if moved == 0 then cs else
   cs ++ [flatCharge .pit "incomeTax: dividend and rent records re-booked under their own charges" (-moved)
@@ -68,7 +70,7 @@ def withTransfer (cs : List Charge) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 capital income (incomes[] records, stacked on the 1.x model)", covers := [],
+  [{ name := "1100 capital income (incomes[] records, stacked on the 1.x model)", id := some UkGlobal.FamilyIds.fam1100CapitalIncomeIncomesRecordsStacke, covers := [],
      run := fun args g _ => withTransfer (chargesOf args g) }]
 
 def absent : List Absent := []

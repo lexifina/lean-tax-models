@@ -1,3 +1,4 @@
+import GyGlobal.Sub
 import GyGlobal.Pit
 import GyGlobal.Consumption
 import GyGlobal.Corporate
@@ -15,6 +16,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := GyGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside GySub, reported
     families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ [GyGlobal.K3Wealth14.family25],
     absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: Reviewer R21 (NEEDS25): not levied in 2025 and 2026: PwC WWTS Guyana individual other taxes, reviewed 15.7.2025 (an archived copy 7.11.2025) and 2.6.2026, both state that Guyana does not impose inheritance, estate or gift taxes. Grade B. (reviewer F1)" }],
     notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes,
@@ -22,7 +24,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (GyTax.country.computeWith args c).toJson :=
   conservative_pit model GyTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

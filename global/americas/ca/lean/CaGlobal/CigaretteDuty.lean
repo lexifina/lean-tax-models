@@ -1,3 +1,4 @@
+import CaGlobal.Sub
 import CaGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -53,8 +54,8 @@ def declared (s : Spend) (j : Lean.Json) : Bool :=
   s.good == .cigarettes && TaxKernel.K.«caOrdinaryCigarettePackaging».bool j
 
 def facts? (g : CanonGlobal) (s : Spend) (x : SpendX) (j : Lean.Json) : Option (Int × Int × Int × Int) :=
-  if !((g.year == 2025 || g.year == 2026) && calendar g.year x.date
-      && x.sub == "standard_stamped" && !x.imported
+  if !((g.year == 2025 || g.year == 2026) && calendar g.year x.date.text
+      && CaGlobal.CaSub.ofText x.sub == CaGlobal.CaSub.«standard_stamped» && !x.imported
       && ["", "CA"].contains ((TaxKernel.K.«origin».str j).toUpper)
       && !(TaxKernel.K.«caExciseRelief».bool j)) then none else
   match wholeField? j "packageCount", wholeField? j "sticksPerPackage",
@@ -84,7 +85,7 @@ def charges (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
       match facts? g s x j with
       | some (p, n, ln, ld) =>
         [charge .excise "Federal excise duty on cigarettes" s.quantity id
-          (fun _ => divR .down (units p n ln ld * rate x.date) 100000)
+          (fun _ => divR .down (units p n ln ld * rate x.date.text) 100000)
           (event := x.sub) (bearer := .consumer)
           (statute := "Excise Act2001 s2 cigarette length,42(1)(a),43.1,45,Schedule1s1; CRA annual per-five rates: declared licensed ordinary stamped domestic packaging taxpoint, package and length facts; whole-CAD interface")]
       | none => []

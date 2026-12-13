@@ -104,7 +104,7 @@ l’engagement de réinvestir ». The qualified flag asserts the full prescribed
 def shareGainIRG (qualified : Bool) (gain : Int) : Int :=
   pos gain * (if qualified then 500 else 1500) / 10000
 
-private def residentAggregateShareGain (c : Canon) : Bool :=
+private def residentAggregateShareGain (c : HouseholdLine) : Bool :=
   c.bool? "resident" != some false && !(TaxKernel.K.«adults».arr c.raw).any (fun adult => !TaxKernel.K.«taxResident».bool adult true)
 
 structure StandardIFU where
@@ -120,7 +120,7 @@ private def activityString (facts : Lean.Json) (key : String) : String :=
 « 5%, pour les activités de production et de vente de biens »; « 12%, pour les autres activités »;
 « quel que soit le chiffre d’affaires imposable, à 30.000 DA ». The stated activity is the taxpayer's entire
 ordinary eligible, non-exempt business. Mixed activities, special bases and concessions need separate facts. -/
-def standardIFU (household : Canon) (person : Nat) : Option StandardIFU := do
+def standardIFU (household : HouseholdLine) (person : Nat) : Option StandardIFU := do
   let adult ← (TaxKernel.K.«adults».arr household.raw)[person]?
   let activity ← (adult.getObjVal? TaxKernel.K.«businessActivity».name).toOption
   let turnover := TaxKernel.K.«turnover».int activity (-1)
@@ -134,7 +134,7 @@ def standardIFU (household : Canon) (person : Nat) : Option StandardIFU := do
       | _ => none
     return { turnover, due := max 30000 (turnover * rate / 10000) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let taxableWages (a : Adult) : Int := if w5 then pos a.wages - cnasWorker a.wages else pos a.wages
   let ordinaryProfit := fun (adult : Adult) (person : Nat) => if (standardIFU c person).isSome then 0 else adult.selfEmployment

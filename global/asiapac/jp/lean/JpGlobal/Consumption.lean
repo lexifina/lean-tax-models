@@ -1,7 +1,10 @@
+import JpGlobal.Sub
+import JpGlobal.Place
 import JpGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import JpGlobal.ChargeIds
 
 /-!
 # Japan 2025: consumption tax and local consumption tax (5111), excises (5121)
@@ -61,8 +64,8 @@ def basketCharges (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
   let total := vat.basket g.consumption
   let base := isum (g.consumption.map (·.amount))
-  [charge .vat "消費税" base id (fun _ => national total) (event := "basket") (bearer := .consumer) (statute := vatStatute),
-   charge .vat "地方消費税" base id (fun _ => total - national total) (event := "basket") (level := .state)
+  [charge .vat "消費税" base id (fun _ => national total) (eventTag := some .basket) (bearer := .consumer) (statute := vatStatute),
+   charge .vat "地方消費税" base id (fun _ => total - national total) (eventTag := some .basket) (level := .state)
      (bearer := .consumer) (statute := "地方税法 第72条の83")]
 
 /-- Article 9 status facts for 2025. The base period is normally two fiscal years earlier
@@ -109,8 +112,8 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company && !g.company.sales.isEmpty && !vatStatusUnresolved g then
     let n := vatBusinessNet g
     let base := isum (g.company.sales.map (·.net))
-    [charge .vat "消費税" base id (fun _ => national n) (event := "supplies") (bearer := .consumer) (statute := vatStatute),
-     charge .vat "地方消費税" base id (fun _ => n - national n) (event := "supplies") (level := .state) (bearer := .consumer)
+    [charge .vat "消費税" base id (fun _ => national n) (eventTag := some .supplies) (bearer := .consumer) (statute := vatStatute),
+     charge .vat "地方消費税" base id (fun _ => n - national n) (eventTag := some .supplies) (level := .state) (bearer := .consumer)
        (statute := "地方税法 第72条の83")]
   else []
 
@@ -134,7 +137,7 @@ def shochuPerKl (abvBp : Int) : Int :=
 NTA 2025 Sake-no-shiori rate schedule and computed table independently confirm these values. -/
 def beerRule (sub : String) (rate : Int) (maxAbv : Int := 100000) : ExciseRule :=
   { good := .beer, sub := sub, name := "酒税（発泡性酒類）", perUnitNum := rate,
-    perUnitDen := 1000, maxAbvBp := maxAbv, validFrom := "2023-10-01", validTo := "2026-10-01",
+    perUnitDen := 1000, maxAbvBp := maxAbv, validFrom := (some (TaxKernel.Global.CalDay.ymd 2023 10 1)), validTo := (some (TaxKernel.Global.CalDay.ymd 2026 10 1)),
     statute := "所得税法等の一部を改正する等の法律（平成29年法律第4号）附則36(4),(5); https://www.shugiin.go.jp/internet/itdb_housei.nsf/html/housei/19320170331004.htm" }
 
 def beerRules : List ExciseRule :=
@@ -144,7 +147,7 @@ def beerRules : List ExciseRule :=
 
 def distilledCharges (g : CanonGlobal) : List Charge :=
   ((consumptionX g).filter (fun (s, _) => s.good == .spirits)).map (fun (s, x) =>
-    let rate := if x.sub == "shochu_continuous" || x.sub == "shochu_pot"
+    let rate := if JpGlobal.JpSub.ofText x.sub == JpGlobal.JpSub.«shochu_continuous» || JpGlobal.JpSub.ofText x.sub == JpGlobal.JpSub.«shochu_pot»
       then shochuPerKl s.abvBp else spiritsPerKl s.abvBp
     charge .excise "酒税（蒸留酒類）" s.quantity id
       (fun q => divR .down (q * rate) 1000000) (event := "spirits") (bearer := .consumer)
@@ -164,9 +167,9 @@ def extraCharges (xs : List Spend) : List Charge :=
   (xs.filter (·.good == .petrol)).map (fun s => charge .excise "地方揮発油税" s.quantity id (fun q => divR .down (q * 5200) 1000000)
       (event := "petrol") (bearer := .consumer) (statute := "租税特別措置法 第88条の8 (1) (5 200円/kl)"))
   ++ (xs.filter (·.good == .cigarettes)).flatMap (fun s =>
-      [charge .excise "道府県たばこ税" s.quantity id (fun q => divR .down (q * 1070) 1000000) (event := "cigarettes") (level := .state)
+      [charge .excise "道府県たばこ税" (chargeId := some JpGlobal.ChargeIds.tax2) s.quantity id (fun q => divR .down (q * 1070) 1000000) (event := "cigarettes") (level := .state)
          (bearer := .consumer) (statute := "地方税法 第74条の5 (千本につき1 070円)"),
-       charge .excise "市町村たばこ税" s.quantity id (fun q => divR .down (q * 6552) 1000000) (event := "cigarettes") (level := .local)
+       charge .excise "市町村たばこ税" (chargeId := some JpGlobal.ChargeIds.tax) s.quantity id (fun q => divR .down (q * 6552) 1000000) (event := "cigarettes") (level := .local)
          (bearer := .consumer) (statute := "地方税法 第468条 (千本につき6 552円)"),
        charge .excise "たばこ特別税" s.quantity id (fun q => divR .down (q * 820) 1000000) (event := "cigarettes")
          (bearer := .consumer) (statute := "平成10年法律第137号 第8条(1): 千本につき820円; https://laws.e-gov.go.jp/law/410AC0000000137")])
@@ -174,36 +177,36 @@ def extraCharges (xs : List Spend) : List Charge :=
 
 /- 地方税法附則第12条の4第1項・第3項, older private passenger cars. -/
 def jpCarTaxOldPetrolHeavy : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.petrol, .lpg], regToDate := "2019-09-30",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.petrol, .lpg], regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)),
     when := [(.engineCcm, 660, 100000), (.age, 13, 100)],
     parts := [(.engineCcm, { bands := [(0, 33900), (1001, 39600), (1501, 45400), (2001, 51700), (2501, 58600),
       (3001, 66700), (3501, 76400), (4001, 87900), (4501, 101200), (6001, 127600)] })],
     level := .state, statute := "地方税法附則第12条の3第1項第1号・第12条の4第1項及び第3項" }
 
 def jpCarTaxOldDieselHeavy : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.diesel, .other], regToDate := "2019-09-30",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.diesel, .other], regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)),
     when := [(.engineCcm, 660, 100000), (.age, 11, 100)],
     parts := [(.engineCcm, { bands := [(0, 33900), (1001, 39600), (1501, 45400), (2001, 51700), (2501, 58600),
       (3001, 66700), (3501, 76400), (4001, 87900), (4501, 101200), (6001, 127600)] })],
     level := .state, statute := "地方税法附則第12条の3第1項第2号・第12条の4第1項及び第3項" }
 
 def jpCarTaxOldPetrol : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.petrol, .lpg], regToDate := "2019-09-30",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.petrol, .lpg], regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)),
     when := [(.engineCcm, 660, 100000), (.age, 0, 13)],
     parts := [(.engineCcm, { bands := [(0, 29500), (1001, 34500), (1501, 39500), (2001, 45000), (2501, 51000),
       (3001, 58000), (3501, 66500), (4001, 76500), (4501, 88000), (6001, 111000)] })],
     level := .state, statute := "地方税法附則第12条の4第1項" }
 
 def jpCarTaxOldDiesel : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.diesel, .other], regToDate := "2019-09-30",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.diesel, .other], regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)),
     when := [(.engineCcm, 660, 100000), (.age, 0, 11)],
     parts := [(.engineCcm, { bands := [(0, 29500), (1001, 34500), (1501, 39500), (2001, 45000), (2501, 51000),
       (3001, 58000), (3501, 66500), (4001, 76500), (4501, 88000), (6001, 111000)] })],
     level := .state, statute := "地方税法附則第12条の4第1項" }
 
 def jpCarTaxOldUnincreased : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.hybrid, .pluginHybrid, .cng, .hydrogen],
-    regToDate := "2019-09-30", when := [(.engineCcm, 660, 100000)],
+  { name := "自動車税種別割", kinds := [.car], fuels := [.hybrid, .pluginHybrid, .cng, .hydrogen],
+    regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)), when := [(.engineCcm, 660, 100000)],
     parts := [(.engineCcm, { bands := [(0, 29500), (1001, 34500), (1501, 39500), (2001, 45000), (2501, 51000),
       (3001, 58000), (3501, 66500), (4001, 76500), (4501, 88000), (6001, 111000)] })],
     level := .state, statute := "地方税法附則第12条の4第1項及び第3項" }
@@ -211,22 +214,22 @@ def jpCarTaxOldUnincreased : VehicleTax :=
 
 /-- Dates in the 2019 transition year need month/day to select the statutory table. -/
 def jpCarTax2019 : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.petrol, .diesel, .hybrid],
-    regFromDate := "2019-10-01", regToDate := "2019-12-31", when := [(.engineCcm, 660, 100000)],
+  { name := "自動車税種別割", kinds := [.car], fuels := [.petrol, .diesel, .hybrid],
+    regFromDate := (some (TaxKernel.Global.CalDay.ymd 2019 10 1)), regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 12 31)), when := [(.engineCcm, 660, 100000)],
     parts := [(.engineCcm, { bands := [(0, 25000), (1001, 30500), (1501, 36000), (2001, 43500), (2501, 50000),
       (3001, 57000), (3501, 65500), (4001, 75500), (4501, 87000), (6001, 110000)] })],
     level := .state, statute := "地方税法第177条の7第1項第1号ロ・附則第12条の4第1項" }
 
 /-- 地方税法 art. 177-7 (1) 1 ロ: 自動車税種別割, private passenger cars, standard rates by displacement (cm³). -/
 def jpCarTax : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], regFrom := 2020, when := [(.engineCcm, 660, 100000)],
+  { name := "自動車税種別割", kinds := [.car], regFrom := 2020, when := [(.engineCcm, 660, 100000)],
     parts := [(.engineCcm, { bands := [(0, 25000), (1001, 30500), (1501, 36000), (2001, 43500), (2501, 50000),
       (3001, 57000), (3501, 65500), (4001, 75500), (4501, 87000), (6001, 110000)] })],
     level := .state, statute := "地方税法 第177条の7 第1項第1号ロ (自家用乗用車, 標準税率)" }
 
 /-- 地方税法 art. 463-15 (1) 2 ハ (1) (ii): 軽自動車税種別割, four-wheeled private passenger kei cars, 10,800 yen. -/
 def jpKeiTax : VehicleTax :=
-  { name := "軽自動車税種別割", kinds := ["car"], regFrom := 2016, when := [(.engineCcm, 0, 660)], fixed := 10800,
+  { name := "軽自動車税種別割", kinds := [.car], regFrom := 2016, when := [(.engineCcm, 0, 660)], fixed := 10800,
     proRata := false, level := .local, statute := "地方税法 第463条の15 第1項第2号ハ(1)(ii) (四輪乗用自家用)" }
 
 /-- Q79 prepared fix (28 Nov 2026): Tokyo electric private passenger cars. 地方税法 art. 177-7 (5): 「道府県は、第一項各号に
@@ -240,12 +243,12 @@ charges select only a car more than five years past its first-registration year 
 stays grade C (the exemption window, not decided here). Region "JP-13" (Tokyo) only: other prefectures' ordinances not read.
 No 重課 for electric cars (附則12条の4第3項 excludes 電気自動車). -/
 def jpCarTaxElectricTokyoOld : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.electric], region := "JP-13", regToDate := "2019-09-30",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.electric], region := JpGlobal.JpPlace.tokyoIso.text, regToDate := (some (TaxKernel.Global.CalDay.ymd 2019 9 30)),
     when := [(.age, 5, 1000)], fixed := 29500, level := .state,
     statute := "地方税法第177条の7第5項; 東京都主税局 税率表 乗用車 電気自動車 自家用 令和元年9月30日以前初回新規登録 29,500円; ZEV導入促進税制の免除期間経過後" }
 
 def jpCarTaxElectricTokyo : VehicleTax :=
-  { name := "自動車税種別割", kinds := ["car"], fuels := [.electric], region := "JP-13", regFromDate := "2019-10-01",
+  { name := "自動車税種別割", kinds := [.car], fuels := [.electric], region := JpGlobal.JpPlace.tokyoIso.text, regFromDate := (some (TaxKernel.Global.CalDay.ymd 2019 10 1)),
     when := [(.age, 5, 1000)], fixed := 25000, level := .state,
     statute := "地方税法第177条の7第5項; 東京都主税局 税率表 乗用車 電気自動車 自家用 令和元年10月1日以後初回新規登録 25,000円; ZEV導入促進税制の免除期間経過後" }
 
@@ -292,3 +295,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard jpKeiTax.fixed == 10800
 
 end JpGlobal.Consumption
+
+-- B6 statute tests: begin (yen, household lines read by parseGlobal; expected values by arithmetic from the anchored rate (JpGlobal/Anchors.lean) and 酒税法第23条; not the model's output)
+section B6Shochu
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- 酒税法第23条 (3): 単式 / 連続式蒸留焼酎 200,000円 a kl at 20 degrees plus 10,000円 for each degree above 20.
+   1.8 l at 25 %: 250,000 x 1.8 / 1,000 = 450; 0.72 l at 35 %: 350,000 x 0.72 / 1,000 = 252. -/
+-- provenance: statute (酒税法第23条第3項, via anchor anchor_JpGlobal_Consumption_shochuPerKl)
+#guard (JpGlobal.Consumption.distilledCharges (b6g "{\"id\":\"j\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"spirits\",\"sub\":\"shochu_pot\",\"amount\":3000,\"quantity\":1800,\"abvBp\":2500},{\"good\":\"spirits\",\"sub\":\"shochu_continuous\",\"amount\":2000,\"quantity\":720,\"abvBp\":3500}]}")).map (·.due) == [450, 252]
+end B6Shochu
+-- B6 statute tests: end

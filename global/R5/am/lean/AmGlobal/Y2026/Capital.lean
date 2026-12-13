@@ -13,7 +13,7 @@ from the code. -/
 namespace AmGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global R5Common Lean
 
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (AmGlobal.Y2026.Pit.k26.computeWith args c).toJson
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (AmGlobal.Y2026.Pit.k26.computeWith args c).toJson
 
 def capital26 : Family :=
   stackedCapital pitOf26 "Income tax on capital income and gains (routed)"

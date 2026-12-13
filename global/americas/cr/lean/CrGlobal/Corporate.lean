@@ -95,7 +95,11 @@ def associatedSplit (g : CanonGlobal) : List Charge :=
   [flatCharge .cit "Impuesto sobre las utilidades: actividad fraccionada entre sociedades vinculadas (art. 15 b))" d (base := own + other)
     (statute := "Ley 7092 art. 15 b) último párrafo; CNPT arts. 8, 12 bis: regime and tax found on the combined gross income and profit, borne by profit share")]
 
-def familiesBase0 : List Family := [{ citF with run := fun args g prev => citF.run args g prev ++ associatedSplit g }]
+/-- L057 (reviewer D16 2026-12-12): the typed identity of the 1200 family (the 2026 plan's vacuity theorem is stated for the
+family carrying it; `#guard`s in Y2026/Model.lean check it is the one family of that name). -/
+def citFamilyId : FamilyId := ⟨"CrGlobal.Corporate.cit"⟩
+
+def familiesBase0 : List Family := [{ citF with run := fun args g prev => citF.run args g prev ++ associatedSplit g, id := some citFamilyId }]
 
 def absent : List Absent :=
   []

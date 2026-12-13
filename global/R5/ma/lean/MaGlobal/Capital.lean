@@ -74,7 +74,7 @@ def netDepositTaxable (g : CanonGlobal) : Int :=
     gross - min gross (pos (TaxKernel.K.«eligibleArticle69Fees».int p))
   else 0
 
-def routeNetDeposit (g : CanonGlobal) : Canon :=
+def routeNetDeposit (g : CanonGlobal) : HouseholdLine :=
   let taxable := netDepositTaxable g
   if taxable = 0 then g.household else
     let household := g.household
@@ -91,7 +91,7 @@ def foreignCompanyInterest (g : CanonGlobal) : Bool :=
   let abroad := match p.getObjVal? TaxKernel.K.«payerResident».name with | .ok (.bool false) => true | _ => false
   g.entity != .company && TaxKernel.K.«resident».bool holder true && TaxKernel.K.«payer».str p == "company" && abroad
 
-def fixedIncomeInterest (_assess : Canon → Out) (g : CanonGlobal) : List Charge :=
+def fixedIncomeInterest (_assess : HouseholdLine → Out) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   let gross := pos g.household.interest
   let fees := min gross (pos (TaxKernel.K.«eligibleArticle69Fees».int p))
@@ -177,7 +177,7 @@ def disposalUnsupported (g : CanonGlobal) : List String :=
       ["household.capitalGains is not assessed separately; for gains not already itemised, provide a disposal with asset type, holder, proceeds and acquisition cost"]
     else [])
 
-def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (assess : Canon → Out := MaTax.out) : Family :=
+def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (assess : HouseholdLine → Out := MaTax.out) : Family :=
   { name := "1100 IR revenus fonciers, dividendes, profits fonciers", covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
@@ -193,7 +193,7 @@ def capitalAtDividendRate (dividendRateBp : Int) (dividendStatute : String) (ass
       ++ bondTax g
       ++ (props.zipIdx.map fun (d, i) =>
           charge .pit "IR profits fonciers" (d.proceeds - d.cost - d.costs) pos (fun x => divR .down (2000 * x) BP)
-            (event := s!"disposal {i + 1}") (statute := "CGI art. 73-II-F-6° (20 %); art. 144-II-1° minimum not applied")) }
+            (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "CGI art. 73-II-F-6° (20 %); art. 144-II-1° minimum not applied")) }
 
 def capital : Family := capitalAtDividendRate 1250 "CGI art. 247-XXXVII-C : 12,50% pour les montants distribués à compter du 1er janvier 2025"
 

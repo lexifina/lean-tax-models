@@ -1,3 +1,4 @@
+import GaGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import TaxKernel.WellFormed
@@ -64,11 +65,11 @@ def accises : List R4.Exc :=
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
   if x.imported then none else
-  if (s.good == .beer || s.good == .wine || s.good == .spirits) && x.sub == "statutoryExciseValue" then
+  if (s.good == .beer || s.good == .wine || s.good == .spirits) && GaGlobal.GaSub.ofText x.sub == GaGlobal.GaSub.«statutoryExciseValue» then
     let bp := if s.good == .spirits then 25 else 22
     let perL := if s.good == .beer then 20 else if s.good == .wine then 100 else 500
     some (divR .down (s.amount * bp * 10 + s.quantity * perL) 1000)
-  else if s.good == .cigarettes && x.sub == "statutoryValue20Pack" then
+  else if s.good == .cigarettes && GaGlobal.GaSub.ofText x.sub == GaGlobal.GaSub.«statutoryValue20Pack» then
     some (divR .down (s.amount * 32 * 200 + s.quantity * 250) 20000)
   else none
 

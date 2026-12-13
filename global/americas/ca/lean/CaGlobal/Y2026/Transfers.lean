@@ -35,7 +35,7 @@ def mltt26 (p : Purchase) : Int :=
   mlttMinimum (t - (if p.firstHome && !p.nonResident && p.kind == .home then min 4475 t else 0))
 
 def mlttF26 : Family :=
-  { name := "4400 Toronto Municipal Land Transfer Tax", covers := [.transactions],
+  { name := "4400 Toronto Municipal Land Transfer Tax", id := some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax, covers := [.transactions],
     run := fun _ g _ => (g.purchases.zipIdx.filter fun (p, _) => p.kind.isRealEstate && torontoLocation p.region).map fun (p, i) =>
       charge .transactions "Municipal Land Transfer Tax (Toronto)" p.price id (fun _ => mltt26 (firstHomeFacts g i "caTorontoFullFirstHomeRebate" p)) (event := s!"purchase {i + 1}")
         (level := .local) (statute := "Toronto Municipal Code ch. 760 § 760-9.2 A as amended by Council 17.12.2025, from 1.4.2026: single-family residences over $3 m 4.40 %, $4 m 5.45 %, $5 m 6.50 %, $10 m 7.55 %, $20 m 8.60 %; lower bands and § 760-9.2 B unchanged (City MLTT page, an archived copy 8.11.2026; research ca 20, reviewer H6, B; builder B14); first-time purchaser rebate max $4,475 (not re-read)") }
@@ -46,10 +46,10 @@ def mlttEarly26 : Family :=
     run := fun a g p => (mlttF.run a g p).map fun ch =>
       { ch with statute := ch.statute ++ "; 2026: the bands of § 760-9.2 A as amended 17.12.2025 apply from 1.4.2026 only (research ca 20, reviewer H6, B; builder B14)" } }
 
-def mlttVersions : Dated Family := versions [("2026-01-01", mlttEarly26), ("2026-04-01", mlttF26)]
+def mlttVersions : Dated Family := versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), mlttEarly26), ((TaxKernel.Global.CalDay.ymd 2026 4 1), mlttF26)]
 
 def mlttDated : Family :=
-  let base := Family.dated "4400 Toronto Municipal Land Transfer Tax" [.transactions] mlttVersions
+  let base := (Family.dated "4400 Toronto Municipal Land Transfer Tax" [.transactions] mlttVersions).withFamilyId CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax
   { base with run := fun args g prev =>
       let raw := (TaxKernel.K.«purchases».arr g.raw).toList
       if !(raw.any mlttConveyanceDeclared) then

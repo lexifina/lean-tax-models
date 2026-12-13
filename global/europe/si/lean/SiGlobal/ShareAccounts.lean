@@ -2,6 +2,7 @@ import TaxKernel.Global2.MultiYear
 import SiGlobal.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SiGlobal.FamilyIds
 
 /-!
 Slovenia, national ordinary individual share gains, 2025 and 2026.
@@ -99,8 +100,7 @@ def annualDue (g : CanonGlobal) : Int :=
 
 def shareCharge (c : Charge) : Bool :=
   c.oecd == .pit && c.level == .central &&
-    c.tax == "Dohodnina od dobička iz kapitala (securities)" &&
-    (c.event == "disposals 2025" || c.event == "disposals 2026")
+    c.isId SiGlobal.Capital.secGainsId  -- L057 (reviewer D11): by the id its making rule sets (was: its tax and event texts)
 
 def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   if !profile g then false else
@@ -130,10 +130,10 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1100 ordinary share annual adjustment uncomputed: requires complete verified resident accounts, raw statutory values/holding dates/classification and eligible losses without credit/carryforward; one owner, shares only, integral standard costs. Existing treatment retained."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map (fun f =>
-      if f.name == "1100 Dohodnina od dobička iz kapitala" then wrapFamily m f else f)
+      if f.id == some SiGlobal.FamilyIds.fam1100DohodninaOdDobickaIzKapitala then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }
 
 def dated (d : DatedModel) : DatedModel :=

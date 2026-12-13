@@ -67,26 +67,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -95,7 +100,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -274,7 +279,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -333,62 +338,62 @@ def geCompanyCarAnnualTax (cc : Int) (fuel : String := "") : Int :=
   else 3600
 
 def rules25 : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Income tax on business income of an individual entrepreneur",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Income tax on business income of an individual entrepreneur",
     statute := "Tax Code arts. 80(1), 81(1) (ordinary taxable income: gross income less deductions, 20 %); arts. 89(2)-(3), 90(2) (small-business status and monthly threshold rules)",
-    taxable := fun a _ => if geSmall a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Small business status: 1 % of gross income",
+    taxable := fun a _ => if geSmall a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Small business status: 1 % of gross income",
     statute := "Tax Code arts. 88-90 (small business status for gross income up to GEL 500,000; income tax 1 % of gross income)",
     taxable := fun a _ => if geSmall a then TaxKernel.K.«businessRevenue».int a else 0, acts := [.flat "Income tax (small business, 1 %)" 100] },
-  { key := "farmIncome", who := .adult, name := "Income tax on agricultural production income above GEL 200,000",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Income tax on agricultural production income above GEL 200,000",
     statute := "Tax Code art. 82(1)(ლ) (primary agricultural production exempt until 1 Jan 2028 if annual gross income ≤ GEL 200,000; 2025 text until 1 Jan 2026, extended to 2028), art. 81(1) (20 %)",
     taxable := fun a _ => let x := pos (TaxKernel.K.«farmIncome».int a); if x ≤ 200000 then 0 else x,
-    acts := [.add "selfEmployment" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Income tax and funded pension on employment termination payment",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Income tax and funded pension on employment termination payment",
     statute := "Tax Code art. 101(1) (all employment compensation/benefits are salary income, no severance exemption in art. 82), art. 81(1) (20 %); Law 3303 art. 3(6)",
     taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a),
-    acts := [.add "wages" .income] },
-  { key := "employerHousingValue", who := .adult, name := "Income tax and funded pension on employer-provided housing",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Income tax and funded pension on employer-provided housing",
     statute := "Tax Code art. 101(2)(დ) (annual market rental value of accommodation provided by employer is salary income), art. 81(1) (20 %); Law 3303 art. 3(6)",
     taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a),
-    acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Income tax on employer voluntary private pension contributions above GEL 6,000",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Income tax on employer voluntary private pension contributions above GEL 6,000",
     statute := "Tax Code art. 101(2)(თ¹) (employer voluntary private pension contributions are salary benefit), art. 82(1)(ბ⁴.ა) (exempt up to GEL 6,000/yr combined with employee contributions, from 1 Jan 2025), art. 81(1) (20 %)",
     taxable := fun a h => pos (TaxKernel.K.«employerPensionContribution».int a - pos (6000 - pos (TaxKernel.K.«pensionContributions».int h))),
     acts := [.flat "Income tax on excess employer voluntary pension contribution (20 %)" 2000] },
-  { key := "companyCarEngineCc", who := .adult, name := "Income tax on personal use of employer motor car",
+  { key := TaxKernel.K.«companyCarEngineCc», who := .adult, name := "Income tax on personal use of employer motor car",
     statute := "Tax Code art. 101(2¹)-(2³) (monthly fixed PIT × 12: electric 0, hybrid 60×12=720 GEL, <2500 cc 1,200 GEL, 2500-3500 cc 2,400 GEL, >3500 cc 3,600 GEL)",
     taxable := fun a _ =>
       let cc := TaxKernel.K.«companyCarEngineCc».int a
       if cc ≤ 0 then 0 else geCompanyCarAnnualTax cc (TaxKernel.K.«carFuelType».str a),
     acts := [.flat "Income tax on employer car benefit (art. 101(2¹))" 10000] },
-  { key := "companyCarListPrice", who := .adult, name := "Income tax on personal use of employer hybrid motor car",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Income tax on personal use of employer hybrid motor car",
     statute := "Tax Code art. 101(2¹) row 4 (hybrid car, any engine capacity: 60 GEL/mo × 12 = 720 GEL/yr), art. 101(2³) (electric: 0)",
     taxable := fun a _ =>
       if TaxKernel.K.«companyCarEngineCc».int a > 0 || TaxKernel.K.«companyCarListPrice».int a ≤ 0 then 0
       else if TaxKernel.K.«carFuelType».str a == "hybrid" then 720 else 0,
     acts := [.flat "Income tax on employer hybrid car benefit (art. 101(2¹) row 4)" 10000] },
-  { key := "employeeShareBenefit", who := .adult, name := "Income tax and funded pension on employer share benefit",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Income tax and funded pension on employer share benefit",
     statute := "Tax Code art. 101(1), (2)(გ), (2)(ი) (employer-provided shares/benefits valued at market price less employee payment; no share-scheme exemption in art. 82), art. 81(1) (20 %); Law 3303 art. 3(6)",
     taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a),
-    acts := [.add "wages" .income] },
-  { key := "wagesForWorkAbroad", who := .adult, name := "Foreign-source employment income (exempt: territorial PIT)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«wagesForWorkAbroad», who := .adult, name := "Foreign-source employment income (exempt: territorial PIT)",
     statute := "Tax Code art. 82(1)(ფ) (non-Georgian-source income of resident natural person exempt), art. 104(1)(ა); 2025 and 2026",
     taxable := fun a _ => pos (TaxKernel.K.«wagesForWorkAbroad».int a),
     acts := [.flat "Income tax on foreign-source wages (exempt)" 0] },
-  { key := "retirementLumpSum", who := .adult, name := "Income tax on voluntary private pension lump-sum withdrawal",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Income tax on voluntary private pension lump-sum withdrawal",
     statute := "Tax Code art. 82(1)(ბ⁴.გ) (one-time lump-sum withdrawal from voluntary private pension scheme subject to PIT on exempt-contribution base, unlike exempt annuity/programmed payout), art. 81(1) (20 %); 2025 and 2026",
     taxable := fun a _ => pos (TaxKernel.K.«retirementLumpSum».int a),
     acts := [.flat "Income tax on voluntary pension lump sum (20 %)" 2000] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Tax Code arts. 79(a), 80(1), 81(1), 130(1), 131(1), (5) (individual natural-person taxation; no parental attribution of minor's investment income; licensed bank interest exempt); 2025 and 2026",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own income tax",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income tax",
     statute := "Tax Code arts. 79(a), 80(1), 81(1), 101 (resident natural person and salary income)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEmployedByParent", who := .child, name := "Business deduction for wages paid to child",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEmployedByParent», who := .child, name := "Business deduction for wages paid to child",
     statute := "Tax Code art. 105(1) (documented wages paid by individual entrepreneur to employed child deductible from business income); 2025 and 2026",
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then pos (TaxKernel.K.«childEarnings».int c) else 0,
-    acts := [.sub "selfEmployment" .pit] } ]
+    acts := [.sub TaxKernel.K.«selfEmployment» .pit] } ]
 
 def rules26 : List Rule := rules25
 
@@ -403,7 +408,7 @@ def rules26 : List Rule := rules25
 #guard geCompanyCarAnnualTax 3000 "electric" == 0
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Cost basis of gratuitously acquired asset (gift or inheritance)",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost basis of gratuitously acquired asset (gift or inheritance)",
     statute := "Tax Code art. 82(4)(ბ.ბ) (gain = proceeds less market value at gratuitous receipt); 2025 and 2026",
     rw := basisRw true true true } ]
 def disp26 : List DispRule := disp25

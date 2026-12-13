@@ -189,3 +189,17 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard annualTax 10000000 true == 1925000
 
 end LkGlobal.Y2026.Req18VatFinServ
+
+-- B6 statute tests: begin (rupees, company lines dated 1 March 2026 (18 % period), value addition given net of tax; expected values by arithmetic from the anchored thresholds (LkGlobal/Anchors.lean) and the quoted VAT Act sections; not the model's output)
+/- VAT Act s. 25A (2) (d): a supplier of financial services with supplies of at most Rs 12 000 000 over 12 months is
+   not liable (not registered). Value addition 1 000 000: turnover 12 000 000 -> 0; 12 000 001 -> 18 % x 1 000 000 = 180 000. -/
+-- provenance: statute (VAT Act s. 25A (2) (d) Rs 12 000 000, via anchor anchor_LkGlobal_Y2026_Req18VatFinServ_regThresholdAnnual; 18 % to 30 June 2026)
+#guard (LkGlobal.Y2026.Req18VatFinServ.companyCharges { id := "l", year := 2026, entity := .company, household := default, company := { turnover := 12000000 }, raw := Lean.Json.mkObj [("date", "2026-03-01"), ("company", Lean.Json.mkObj [("vatFsValueAddition", 1000000), ("vatFsNetOfTax", true)])] }).map (·.due) == [0]
+#guard (LkGlobal.Y2026.Req18VatFinServ.companyCharges { id := "l", year := 2026, entity := .company, household := default, company := { turnover := 12000001 }, raw := Lean.Json.mkObj [("date", "2026-03-01"), ("company", Lean.Json.mkObj [("vatFsValueAddition", 1000000), ("vatFsNetOfTax", true)])] }).map (·.due) == [180000]
+/- s. 25C (6): no tax while the value addition of a month is at most Rs 75 000. Monthly period, turnover 20 000 000:
+   value addition 75 000 -> 0; 75 001 -> 18 % = 13 500,18 -> 13 500; 100 000 -> 18 000. -/
+-- provenance: statute (VAT Act s. 25C (6) Rs 75 000 a month, via anchor anchor_LkGlobal_Y2026_Req18VatFinServ_deMinimisMonthly)
+#guard (LkGlobal.Y2026.Req18VatFinServ.companyCharges { id := "l", year := 2026, entity := .company, household := default, company := { turnover := 20000000 }, raw := Lean.Json.mkObj [("date", "2026-03-01"), ("company", Lean.Json.mkObj [("vatFsValueAddition", 75000), ("vatFsNetOfTax", true), ("vatFsPeriod", "month")])] }).map (·.due) == [0]
+#guard (LkGlobal.Y2026.Req18VatFinServ.companyCharges { id := "l", year := 2026, entity := .company, household := default, company := { turnover := 20000000 }, raw := Lean.Json.mkObj [("date", "2026-03-01"), ("company", Lean.Json.mkObj [("vatFsValueAddition", 75001), ("vatFsNetOfTax", true), ("vatFsPeriod", "month")])] }).map (·.due) == [13500]
+#guard (LkGlobal.Y2026.Req18VatFinServ.companyCharges { id := "l", year := 2026, entity := .company, household := default, company := { turnover := 20000000 }, raw := Lean.Json.mkObj [("date", "2026-03-01"), ("company", Lean.Json.mkObj [("vatFsValueAddition", 100000), ("vatFsNetOfTax", true), ("vatFsPeriod", "month")])] }).map (·.due) == [18000]
+-- B6 statute tests: end

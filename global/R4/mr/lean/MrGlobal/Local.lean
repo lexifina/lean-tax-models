@@ -46,7 +46,7 @@ def roundFonciere (g : CanonGlobal) (items : List LocalItem) (ch : Charge) : Cha
 
 def withFonciereRounding (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map fun family =>
-      if family.name == "local taxes at the municipality's rate" then
+      if (family.id == some TaxKernel.Global.localTaxFamilyId) then
         { family with run := fun args g prior =>
             let items := mrFonciere.items g
             (family.run args g prior).map (roundFonciere g items) }
@@ -55,7 +55,7 @@ def withFonciereRounding (m : GlobalModel) : GlobalModel :=
 def withDatedFonciereRounding (m : DatedModel) : DatedModel :=
   { m with base := withFonciereRounding m.base, years := m.years.map fun model =>
       let rounded := withFonciereRounding model
-      if model.families.any (·.name == "local taxes at the municipality's rate") then
+      if model.families.any (·.id == some TaxKernel.Global.localTaxFamilyId) then
         { rounded with unsupported := fun args g =>
             let prior := model.unsupported args g
             prior ++ (mrFonciere.unknown g).filter (fun note => !prior.contains note) }

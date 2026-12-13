@@ -169,4 +169,30 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
 #guard p8wht.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 20000
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the charges on payments abroad carry the withholding's name, whichever rule applies
+(`dividendCharges` and `nonDividendCharges` are private; the 2026 plan's vacuity theorems read these). -/
+theorem dividendCharges_tax (g : CanonGlobal) : ∀ c ∈ dividendCharges g, c.tax = wht.name := by
+  intro c hc
+  simp only [dividendCharges, List.mem_map] at hc
+  obtain ⟨⟨p, i⟩, _, rfl⟩ := hc
+  split <;> (unfold Wht.chargeOf Charge.withIdOpt; repeat' split) <;> rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem nonDividendCharges_tax (g : CanonGlobal) : ∀ c ∈ nonDividendCharges g, c.tax = p8wht.name := by
+  intro c hc
+  simp only [nonDividendCharges, List.mem_map] at hc
+  obtain ⟨⟨p, i⟩, _, rfl⟩ := hc
+  split
+  · rfl
+  · repeat' split
+    all_goals (unfold Wht.chargeOf Charge.withIdOpt; repeat' split)
+    all_goals rfl
+
 end AtGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/kstg_2026-07-01.txt: "vom Gesamtbetrag der Einkünfte beschränkt Steuerpflichtiger im Sinne des § 21 beträgt für das Kalenderjahr 2023 24% und für die Kalenderjahre ab 2024 23%. Die Körperschaftsteuer vom Einkomme", quoted): 23 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 230,000 / 2,300,000
+#guard AtGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 230000
+#guard AtGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 2300000
+-- B3 statute tests: end

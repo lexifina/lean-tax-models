@@ -37,7 +37,7 @@ def transfers : Family :=
       dldBuyer.charges g.purchases "Dubai ECR 30/2013 Schedule item 1 (4 % of the sale contract), art. 3(1) (shared equally: purchaser 2 %)"
       ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
           charge .transactions "Dubai Land Department sale registration fee (seller's half)" d.proceeds pos
-            (fun x => divR .down (200 * x) BP) (event := s!"disposal {i + 1}")
+            (fun x => divR .down (200 * x) BP) (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Dubai ECR 30/2013 Schedule item 1 (4 %), art. 3(1) (shared equally: seller 2 %)")) }
 
 def transfersUnsupported (g : CanonGlobal) : List String :=

@@ -63,4 +63,12 @@ def notes (g : CanonGlobal) : List String :=
   | none =>
     ["IT: professional receipts not computed: non-general regime, foreign/exempt classification, negative gross base or IUE-credit allocation/expiry facts require separate treatment"]
 
+def o2dGl (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+
+-- provenance: statute (Ley 843 text SIN al 31.10.2026, law/bo_ley843_to_sin_al2026-10-31_20261127.txt line 21238: "ARTÍCULO 75.- Se establece una alícuota general del tres por ciento (3%)."; receipts 123457*3/100 = 3703.71 -> 3704 (half up); 123450*3/100 = 3703.5 -> 3704)
+#guard (family.run [] (o2dGl "{\"id\":\"o2d\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o2d\",\"adults\":[{\"age\":40,\"selfEmployment\":123457}]}}") []).map (·.due) == [3704]
+#guard (family.run [] (o2dGl "{\"id\":\"o2d\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"o2d\",\"adults\":[{\"age\":40,\"selfEmployment\":123450}]}}") []).map (·.due) == [3704]
 end BoGlobal.ProfessionalIT

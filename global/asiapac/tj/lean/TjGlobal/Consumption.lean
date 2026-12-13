@@ -236,7 +236,7 @@ private def retailBasket? (g : CanonGlobal) : Option (List Charge) := do
       guard (if rate == 0 then taxable == 0 else taxable >= 0 && line.amount * BP == taxable * (BP + rate))
     guard (line.amount * rate % (BP + rate) == 0)
     return line.amount * rate / (BP + rate)
-  return [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => isum amounts) (event := "basket") (bearer := .consumer)
+  return [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => isum amounts) (eventTag := some .basket) (bearer := .consumer)
     (statute := vatStatute ++ (if producer then "; Tax Code arts. 264(1)(2), 382(3), 383: domestic producer food receipt, taxable 5% or legally exempt treatment; 2025 and 2026" else "") ++
       (if exempt then "; Tax Code art. 251(1): no embedded VAT on this exempt supply or import; a subsequent domestic sale is a separate transaction" else ""))]
 
@@ -614,5 +614,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .restaurants, amount := 10700 } == 700
 #guard vat.net { turnover := 1000000, sales := [{ good := .other, net := 1000000 }] } == 0
 #guard vat.net { turnover := 1000001, sales := [{ good := .other, net := 1000001 }] } == 140000
+
+-- provenance: statute (Tax Code ed. 17.06.2026, exchange/law/TJ/tj_tc_20260617_tj.pdf sha256 871545b22cff88c9; in force 2026): art. 264(1)2) reduced rates "7 фоиз" and "5 фоиз"; art. 397 transitional standard rate 14 % for 2026
+theorem anchor_vat_rates : vat.standard = 14 * 100 ∧ vat.reduced = 7 * 100 ∧ vat.reduced2 = 5 * 100 := by decide
 
 end TjGlobal.Consumption

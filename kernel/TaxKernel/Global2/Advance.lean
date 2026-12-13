@@ -54,9 +54,9 @@ structure AdvanceRate where
   /-- above every ceiling -/
   topBp : Int
   /-- transactions dated on or after (ISO; `""`: open) -/
-  dateFrom : String := ""
+  dateFrom : Option CalDay := none
   /-- … and on or before (ISO; `""`: open) -/
-  dateTo : String := ""
+  dateTo : Option CalDay := none
   statute : String
   deriving Repr, Inhabited
 
@@ -65,7 +65,7 @@ def AdvanceRate.bpOf (r : AdvanceRate) (base : Int) : Int :=
   | some (_, b) => b
   | none => r.topBp
 
-def AdvanceRate.dated (r : AdvanceRate) : Bool := r.dateFrom != "" || r.dateTo != ""
+def AdvanceRate.dated (r : AdvanceRate) : Bool := r.dateFrom.isSome || r.dateTo.isSome
 
 /-- The rate applies on that day (`some`), or cannot be decided (`none`: dated rate, undated record). A bound that is
 not a date applies to nothing. -/
@@ -74,7 +74,7 @@ def AdvanceRate.on? (r : AdvanceRate) (day : Option Nat) : Option Bool :=
   match day with
   | none => none
   | some d =>
-    match VehicleTax.windowBound r.dateFrom, VehicleTax.windowBound r.dateTo with
+    match VehicleTax.windowBoundOf r.dateFrom, VehicleTax.windowBoundOf r.dateTo with
     | some lo, some hi =>
       some ((match lo with | none => true | some l => decide (l ≤ d)) && (match hi with | none => true | some h => decide (d ≤ h)))
     | _, _ => some false
@@ -86,7 +86,8 @@ structure AdvanceTax where
   rates : List AdvanceRate
   /-- how it is credited against the year's income tax (no default) -/
   credit : AdvanceCredit
-  /-- the crediting provision (ITO 2001 s. 147, 168) -/
+  /-- the crediting provision (ITO 2001 s. 147, 168): provenance text, appended to the charge's statute when given (L057,
+  reviewer D4 2026-12-12: the only read tests whether it is empty, to choose the text) -/
   creditStatute : String := ""
   round : Rule := {}
   deriving Repr, Inhabited
@@ -98,6 +99,8 @@ structure AdvanceItem where
   /-- the rate (`none`: dated rates and no date: grade C) -/
   rate? : Option (Option AdvanceRate)
   event : String
+  /-- L057 (reviewer D19): the item is a disposal (the seller's side) -/
+  onDisposal : Bool := false
   deriving Inhabited
 
 namespace AdvanceTax
@@ -119,7 +122,8 @@ def items (t : AdvanceTax) (g : CanonGlobal) : List AdvanceItem :=
   | .disposals ks =>
     (g.disposals.zipIdx.filter fun (d, _) => ks.contains d.kind).map fun (d, i) =>
       let j := (TaxKernel.K.«disposals».arr g.raw).toList.getD i Json.null
-      { tax := t, base := d.proceeds, rate? := pick t.rates (dayOfRecord j), event := s!"disposal {i + 1} ({d.kind.name})" }
+      { tax := t, base := d.proceeds, rate? := pick t.rates (dayOfRecord j), event := s!"disposal {i + 1} ({d.kind.name})",
+        onDisposal := true }
   | .purchases ks =>
     (g.purchases.zipIdx.filter fun (p, _) => ks.contains p.kind).map fun (p, i) =>
       let j := (TaxKernel.K.«purchases».arr g.raw).toList.getD i Json.null
@@ -168,7 +172,7 @@ def advanceCharges (cap : Int) : List AdvanceItem → List Charge
   | it :: its =>
     if it.priced then
       charge it.tax.oecd it.tax.name it.base (fun _ => it.base) (fun _ => it.gross) (credit := it.creditOf cap)
-        (refundable := true) (event := it.event) (statute := it.statute)
+        (refundable := true) (event := it.event) (statute := it.statute) (onDisposal := it.onDisposal)
       :: advanceCharges (cap - it.usedOf cap) its
     else advanceCharges cap its
 
@@ -190,6 +194,7 @@ def advanceTaxUnknown (ts : List AdvanceTax) (g : CanonGlobal) : List String :=
 
 theorem advanceCharges_nil (cap : Int) : advanceCharges cap [] = [] := rfl
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem advanceCharges_wf : ∀ (cap : Int) (its : List AdvanceItem), ∀ c ∈ advanceCharges cap its, c.WF
   | _, [] => by simp [advanceCharges]
   | cap, it :: its => by

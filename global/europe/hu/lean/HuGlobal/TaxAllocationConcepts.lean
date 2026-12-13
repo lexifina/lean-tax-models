@@ -2,6 +2,7 @@ import HuGlobal.Model
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import HuGlobal.ChargeIds
 
 /-! # Statutory allocation of corporate tax
 
@@ -17,7 +18,7 @@ def fromAdvance (g : CanonGlobal) : Bool := TaxKernel.K.«taxAllocationFromAdvan
 def active (g : CanonGlobal) : Bool := g.entity == .company && allocation g > 0
 
 def adjust (g : CanonGlobal) (c : Charge) : Charge :=
-  if c.oecd == .cit && c.tax == "Társasági adó" then
+  if c.oecd == .cit && c.isId HuGlobal.ChargeIds.TarsasagiAdo then
     let cap := divR .down (pos c.gross * 8000) 10000
     let eligible := min (pos (allocation g)) cap
     let rate := if fromAdvance g then 750 else 250

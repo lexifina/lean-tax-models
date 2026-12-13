@@ -78,7 +78,7 @@ private def householdCharges (input : CanonGlobal) (charges : List Charge) : Lis
   match basket? input with
   | none => charges
   | some result => charges.filterMap fun item =>
-    if item.oecd != .vat || item.event != "basket" then some item else if result.priced == 0 then none else
+    if item.oecd != .vat || !item.isEvent .basket then some item else if result.priced == 0 then none else
       some { item with
         base := result.spending
         relieved := result.taxableSpending
@@ -136,13 +136,13 @@ private def salesResult (input : CanonGlobal) : SupplyResult := Id.run do
     return .unresolved (some output)
   return .priced increase taxable output
 
-private def supplies (item : Charge) := item.oecd == .vat && item.event == "supplies"
+private def supplies (item : Charge) := item.oecd == .vat && item.isEvent .supplies
 
 def ordinaryEntries (input : CanonGlobal) : Bool :=
   input.entity == .company && !input.company.inputs.isEmpty && !input.company.sales.isEmpty &&
     input.company.sales.all (fun sale => sale.net ≥ 0) && input.company.inputs.all (fun purchase => purchase.net ≥ 0)
 
-def excess (item : Charge) : Bool := item.oecd == .vat && item.event == "supplies" && item.due < 0
+def excess (item : Charge) : Bool := item.oecd == .vat && item.isEvent .supplies && item.due < 0
 
 def settle (input : CanonGlobal) (item : Charge) : Option Charge :=
   if !excess item then some item

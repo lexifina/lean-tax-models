@@ -1,5 +1,6 @@
 import FiGlobal.Pit
 import TaxKernel.WellFormed
+import FiGlobal.ChargeIds
 
 /-!
 # FI 2025: Yhteisön tulovero (1200) and withholding on payments abroad
@@ -18,7 +19,7 @@ namespace FiGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Yhteisön tulovero",   sched := Schedule.flat 2000 }
+  { name := "Yhteisön tulovero", chargeId := some FiGlobal.ChargeIds.YhteisonTulovero,   sched := Schedule.flat 2000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide

@@ -2,6 +2,7 @@ import RuGlobal.G3Gains0
 import RuGlobal.HouseholdConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.FamilyIds
 
 /-! Federal property holding periods, Tax Code217.1(2)-(4), both2025/2026.
 Official source/version/hashes and full condition register: owners/RU/PROPERTY_HOLDING_SOURCE.md.
@@ -33,7 +34,7 @@ def notes (g : CanonGlobal) : List String :=
 def model (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == RuGlobal.G3Gains0.name then { f with run := fun args g prev => f.run args (adjusted g) prev } else f
+      if (f.id == some RuGlobal.FamilyIds.fam1100AgentG3) then { f with run := fun args g prev => f.run args (adjusted g) prev } else f
     unsupported := fun args g => m.unsupported args g ++ notes g }
 
 def dated (d : DatedModel) : DatedModel :=

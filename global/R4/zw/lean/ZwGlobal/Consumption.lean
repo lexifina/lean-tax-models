@@ -34,3 +34,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ["VAT 15 % in 2025 (Finance Act 2025 s. 34 raises it to 15,5 % from 1 Jan 2026); zero-rated basic foods not separable", "excises not modelled: Finance Acts 2024 and Veritas pages are held; the Income Tax Act rates (Charging Schedule) and the VAT Act were not resolved in this pass"]
 
 end ZwGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/zw_zimra_pn_4441.pdf.txt: "ry 2026 (VAT rate 15.5%) b) Work backwards to obtain the Value of Supply that result in the same Total Output Tax as in point (a) if the VAT rate was 15%. c) Add the Value of Supply for Dece", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard ZwGlobal.vatX.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard ZwGlobal.vatX.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

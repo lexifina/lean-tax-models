@@ -16,15 +16,15 @@ import TaxKernel.WellFormed
 namespace FiGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global FiGlobal.Social
 
-def c0_26 : Contribution := { c0 with sched := Schedule.flat 1710 }
+def c0_26 : Contribution := Contribution.withContribId ( { c0 with sched := Schedule.flat 1710 }) ⟨"FiGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_26_valid : TaxKernel.Contribution.wf c0_26 = true := by decide
-def c1_26 : Contribution := { c1 with sched := Schedule.flat 191 }
+def c1_26 : Contribution := Contribution.withContribId ( { c1 with sched := Schedule.flat 191 }) ⟨"FiGlobal.Social.c1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_26_valid : TaxKernel.Contribution.wf c1_26 = true := by decide
-def c2_26 : Contribution := { c2 with sched := Schedule.flat 31 }
+def c2_26 : Contribution := Contribution.withContribId ( { c2 with sched := Schedule.flat 31 }) ⟨"FiGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_26_valid : TaxKernel.Contribution.wf c2_26 = true := by decide
@@ -42,11 +42,24 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
     0 < householdForeignInsuranceWages g i "fiForeignUnemploymentInsuranceWages")).flatMap fun (a, i) =>
     (contribs26.filter (fun (c, _, _) =>
       0 < householdContributionWages g i c a.wages &&
-      (c.name != c2_26.name || unemploymentHouseholdAgeEligible g.year a.age) &&
-      (c.name != c0_26.name || pensionHouseholdAgeEligible g.year a.age) &&
-      (c.name != c1_26.name || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a,2026.
+      (!c.isContrib c2_26 || unemploymentHouseholdAgeEligible g.year a.age) &&
+      (!c.isContrib c0_26 || pensionHouseholdAgeEligible g.year a.age) &&
+      (!c.isContrib c1_26 || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a,2026.
       charge o c.name (householdContributionWages g i c a.wages) id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
+
+/-- 555/1998 18 § (1111/2025), 2026: lower rate 0,31 % "palkkasumman 2 509 500 euroon asti" (bp). -/
+def unempLowRate26 : Int := 31
+/-- 555/1998 18 § (1111/2025), 2026: "sen ylittävältä osalta 1,23 prosenttia palkasta" (bp). -/
+def unempHighRate26 : Int := 123
+/-- 555/1998 18 § (1111/2025), 2026, state enterprise: upper part 0,72 % (bp). -/
+def unempStateRate26 : Int := 72
+/-- 555/1998 18 § (1111/2025), 2026, university (558/2009): upper part 0,79 % (bp). -/
+def unempUnivRate26 : Int := 79
+/-- 555/1998 18 § (1111/2025), 2026, part owners: 0,31 % on all wages (bp). -/
+def unempPartOwnerRate26 : Int := 31
+/-- 555/1998 18 § (1111/2025), 2026: wage-bill band "2 509 500 euroon asti" (whole euros). -/
+def unempBand26 : Int := 2509500
 
 /-- Law 555/1998 section 18(1)-(4), amended by 1111/2025 from 1 January 2026.
 Official XML and complete Finnish operative quotes: owners/FI/law and FIXES.md.
@@ -57,9 +70,9 @@ def unemploymentCompany2026 (g : CanonGlobal) : Int :=
   if unemploymentSmallEmployer g then 0 else
   let wages := pos g.company.payroll
   let kind := (g.raw.getObjValAs? String "fiUnemploymentEmployerKind").toOption.getD "ordinary"
-  let upperRate := if kind == "stateEnterprise" then 72
-    else if kind == "university" then 79 else if kind == "partOwners" then 31 else 123
-  divR .down (31 * min wages 2509500 + upperRate * pos (wages - 2509500)) BP
+  let upperRate := if kind == "stateEnterprise" then unempStateRate26
+    else if kind == "university" then unempUnivRate26 else if kind == "partOwners" then unempPartOwnerRate26 else unempHighRate26
+  divR .down (unempLowRate26 * min wages unempBand26 + upperRate * pos (wages - unempBand26)) BP
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
@@ -67,9 +80,9 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
   let avg := g.company.payroll / n
   contribs26.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => if c.name == c2_26.name then unemploymentCompany2026 g else n * c.amount avg)
+      (fun _ => if c.isContrib c2_26 then unemploymentCompany2026 g else n * c.amount avg)
       (event := "payroll") (level := .social)
-      (statute := if c.name == c2_26.name then
+      (statute := if c.isContrib c2_26 then
         (if unemploymentSmallEmployer g then "555/1998 sections12a(1)(3),12b; annual coefficients1030/2019,573/2024,952/2025: verified employer-year paid wages within EUR1500; employee contribution retained under12a(2)" else "Law 555/1998 section 18(1)-(4), amended 1111/2025: 2026 employer 0.31% to 2509500 EUR, then 1.23%; state enterprise 0.72%, university 0.79%, qualifying part owners 0.31% flat") else st)
 
 set_option linter.unusedVariables false in
@@ -97,3 +110,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c2.amount 50000 == 100
 
 end FiGlobal.Y2026.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/vero_sosiaalivakuutusmaksut_20261119.txt: "minipidätys) ja työnantajan sairausvakuutusmaksu pitää periä vakuutuspalkasta. | Verohallinnolle maksettavat | 2026 | 2025 | Työnantajan sairausvakuutusmaksu | 1,91 % | 1,87 % | Vakuutetun sairausvaku", quoted; sairausvakuutusmaksu 2026 1,91 %): earnings 10,000 and 50,000, below any ceiling, bear 191 and 955
+#guard FiGlobal.Y2026.Social.c1_26.amount 10000 == 191
+#guard FiGlobal.Y2026.Social.c1_26.amount 50000 == 955
+-- provenance: statute (law/vero_sosiaalivakuutusmaksut_20261119.txt: "ee myös yrityksen osaomistajaa. Lue lisää työttömyysvakuutuksesta (tyollisyysrahasto.fi) | Työllisyysrahastolle maksettavat | 2026 | 2025 | Työnantajan osuus | 0,31 %, jos palkkoja maksettu enintään 2", quoted; työttömyysvakuutusmaksu 2026 0,31 %): earnings 10,000 and 50,000, below any ceiling, bear 31 and 155
+#guard FiGlobal.Y2026.Social.c2_26.amount 10000 == 31
+#guard FiGlobal.Y2026.Social.c2_26.amount 50000 == 155
+-- B3 social statute tests: end

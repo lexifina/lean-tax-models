@@ -123,7 +123,7 @@ def person26 (minWage : Option Int) (p : PersonIn)
     | none => 0
   { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax26 specialSector (statutoryIncome.getD stInc), s7B, s5, eobi, propertyLossSetoff, businessLossSetoff }
 
-def compute26 (c : Canon) : Out :=
+def compute26 (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let minWage := c.int? "pkMinWageMonthly"
@@ -177,11 +177,11 @@ def evidence : String :=
   "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table read for tax year 2027 in the official FBR consolidation; ITO ss.56(1),(3),58 and8(1)(c) loss rules read in both annual versions: Salary/property/final-tax exclusions, property before ordinary Business loss, and declared speculation restriction; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C Division IIB current Finance Act 2026 table: ordinary person income exceeding Rs. 500 million, 8% of the income; fertilizer-sale/qualifying Fifth Schedule Part I income exceeding Rs. 150 million, 10%; per-adult statutory-income and sector declarations with disclosed proxy limitations; s.7B/151/DivisionIIIA readbothyears: declared bank20%/NationalSavings or individualgovernmentsecurity15%, gross5million ceiling; s.5 and EOBI carried from tax year2026 and not re-read (B)"
 
 /- Salary 3 600 000: tax year 2027 316 000 + 25 % x 400 000 = 416 000 (tax year 2026: 346 000 + 30 % x 400 000 = 466 000). -/
-def h1 : Canon := { id := "p", adults := [{ age := 40, wages := 3600000 }] }
+def h1 : HouseholdLine := { id := "p", adults := [{ age := 40, wages := 3600000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h1).incomeTax = 416000 ∧ (PkTax.country.computeWith [] h1).incomeTax = 466000
 /- Salary 1 000 000: 4 000 in both years. -/
-def h0 : Canon := { id := "p", adults := [{ age := 40, wages := 1000000 }] }
+def h0 : HouseholdLine := { id := "p", adults := [{ age := 40, wages := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] h0).incomeTax = 4000 ∧ (PkTax.country.computeWith [] h0).incomeTax = 4000
 /- ITO s. 12(2A)(i), tax year 2027: age 69 uses the table; age 70 is not charged on pension income. -/
@@ -191,3 +191,29 @@ def pension70 : PersonIn := { pension69 with age := 70 }
 #guard (person26 none pension69).divI = 50000 ∧ (person26 none pension70).divI = 0
 
 end PkGlobal.Y2026.Pit
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ito2001_fbr_upto20260630_20261211.txt: "but does not amount exceeding Rs. exceed Rs. 4,100,000/- 3,200,000/- 6. Where taxable income exceeds Rs. 541,000 + 29% of the Rs. 4,100,000/- but does not amount exceeding Rs. exceed Rs. 5,600,000/- 4,100,000/- 7. Where taxable income exceeds Rs. 976,000 + 32% of the Rs. 5,600,000/- but does not amount exceeding Rs. exceed Rs. 7,000,000/- 5,600,000/- 8. Where taxable income exceeds Rs.", quoted; bands as printed: from 0: 0 %; from 600,000: 1 %; from 1,200,000: 11 %; from 2,200,000: 20 %; from 3,200,000: 25 %; from 4,100,000: 29 %; from 5,600,000: 32 %; from 7,000,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 599999 == 0
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 600000 == 0
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 600001 == 100
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 1199999 == 59999900
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 1200000 == 60000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 1200001 == 60001100
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 2199999 == 1159998900
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 2200000 == 1160000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 2200001 == 1160002000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 3199999 == 3159998000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 3200000 == 3160000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 3200001 == 3160002500
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 4099999 == 5409997500
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 4100000 == 5410000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 4100001 == 5410002900
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 5599999 == 9759997100
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 5600000 == 9760000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 5600001 == 9760003200
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 6999999 == 14239996800
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 7000000 == 14240000000
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 7000001 == 14240003500
+#guard PkGlobal.Y2026.Pit.salaried26.ticks 7700000 == 16690000000
+-- B3 band statute tests: end

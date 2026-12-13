@@ -35,7 +35,7 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
 def p11itKw (a b : Int) : QtyTable := { steps := [(0, a), (100, b)], den := 100 }
 def p11itBollo : String := "Tassa automobilistica regionale (bollo)"
 def p11itRow (lo hi a b : Int) (st : String) : VehicleTax :=
-  { name := p11itBollo, kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid], «when» := [(.euroClass, lo, hi)],   parts := [(.engineKw, p11itKw a b)], minAmount := 21, level := .local, statute := st }
+  { name := p11itBollo, kinds := [.car], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid], «when» := [(.euroClass, lo, hi)],   parts := [(.engineKw, p11itKw a b)], minAmount := 21, level := .local, statute := st }
 /-- L.449/1997 art.17(5)(b), read for 2025 and 2026: "ridotto ad un quarto"
 for electric cars after the DPR39/1953 art.20 exemption. Lazio G16786/2025
 and G17596/2026: "per il valore annuo pari ad € 2,84"; "non può essere
@@ -44,13 +44,13 @@ reporting convention is preserved. Calendar age >=6 is wholly beyond the
 five-year period; its expiry year is handled as incomplete below.
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:1997-12-27;449~art17!vig=2026-11-26 -/
 def electricQuarter : VehicleTax :=
-  { name := p11itBollo, kinds := ["car"], fuels := [.electric],
+  { name := p11itBollo, kinds := [.car], fuels := [.electric],
     «when» := [(.age, 5, VehicleTax.noBound)],
     parts := [(.engineKw, QtyTable.perUnit 71 100)], minAmount := 21, level := .local,
     statute := "L.449/1997 art.17(5)(b), DPR39/1953 art.20; Regione Lazio G16786 tariff2025 / G17596 tariff2026: electric car after five-year exemption, one quarter of 2.84 EUR/kW; final minimum21.02 EUR, reported in whole EUR" }
 
 def p11itVeh : List VehicleTax :=
-  [{ name := p11itBollo, kinds := ["car"], «when» := [(.age, 29, VehicleTax.noBound)], level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 2): cars from the 30th year after construction are exempt" },  { name := p11itBollo, kinds := ["car"], fuels := [.electric], «when» := [(.age, -1, 4)], level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 4) (D.P.R. 39/1953): electric cars, five years from first registration" },  electricQuarter,  { name := p11itBollo, kinds := ["car"], fuels := [.electric, .lpg, .cng, .hydrogen], parts := [(.engineKw, QtyTable.perUnit 284 100)],    minAmount := 21, level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 5): cars running only or also on electricity, methane, LPG or hydrogen, 2,84 EUR per kW whatever the Euro class" },  p11itRow (-1) 0 330 495 "Regione Lazio, tariffario 2025: Euro 0, 3,30 EUR per kW up to 100 kW, 4,95 EUR per kW above",  p11itRow 0 1 319 479 "Regione Lazio, tariffario 2025: Euro 1, 3,19 EUR per kW up to 100 kW, 4,79 EUR per kW above",  p11itRow 1 2 308 462 "Regione Lazio, tariffario 2025: Euro 2, 3,08 EUR per kW up to 100 kW, 4,62 EUR per kW above",  p11itRow 2 3 297 446 "Regione Lazio, tariffario 2025: Euro 3, 2,97 EUR per kW up to 100 kW, 4,46 EUR per kW above",  p11itRow 3 VehicleTax.noBound 284 426 "Regione Lazio, tariffario 2025: Euro 4, 5, 6, 2,84 EUR per kW up to 100 kW, 4,26 EUR per kW above"]
+  [{ name := p11itBollo, kinds := [.car], «when» := [(.age, 29, VehicleTax.noBound)], level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 2): cars from the 30th year after construction are exempt" },  { name := p11itBollo, kinds := [.car], fuels := [.electric], «when» := [(.age, -1, 4)], level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 4) (D.P.R. 39/1953): electric cars, five years from first registration" },  electricQuarter,  { name := p11itBollo, kinds := [.car], fuels := [.electric, .lpg, .cng, .hydrogen], parts := [(.engineKw, QtyTable.perUnit 284 100)],    minAmount := 21, level := .local,    statute := "Regione Lazio, tariffario 2025, esenzioni 5): cars running only or also on electricity, methane, LPG or hydrogen, 2,84 EUR per kW whatever the Euro class" },  p11itRow (-1) 0 330 495 "Regione Lazio, tariffario 2025: Euro 0, 3,30 EUR per kW up to 100 kW, 4,95 EUR per kW above",  p11itRow 0 1 319 479 "Regione Lazio, tariffario 2025: Euro 1, 3,19 EUR per kW up to 100 kW, 4,79 EUR per kW above",  p11itRow 1 2 308 462 "Regione Lazio, tariffario 2025: Euro 2, 3,08 EUR per kW up to 100 kW, 4,62 EUR per kW above",  p11itRow 2 3 297 446 "Regione Lazio, tariffario 2025: Euro 3, 2,97 EUR per kW up to 100 kW, 4,46 EUR per kW above",  p11itRow 3 VehicleTax.noBound 284 426 "Regione Lazio, tariffario 2025: Euro 4, 5, 6, 2,84 EUR per kW up to 100 kW, 4,26 EUR per kW above"]
 
 /-- 2025 fix (builder 5, research reviewer I c2025/it.json entry 11, superbollo part): addizionale erariale della tassa
 automobilistica. D.L. 98/2011 art. 23 c. 21 (as amended by D.L. 201/2011 art. 16 c. 1): 20 euro per kW above 185 kW
@@ -62,7 +62,7 @@ DM7October2011 art.1(4): "dovuta in misura integrale" on first registration;
 ACI official guide: "Il superbollo è dovuto per anni solari e non è frazionabile".
 No monthly proration applies in either 2025 or 2026. -/
 def sbTax : VehicleTax :=
-  { name := "Addizionale erariale della tassa automobilistica (superbollo)", kinds := ["car"],
+  { name := "Addizionale erariale della tassa automobilistica (superbollo)", kinds := [.car],
     «when» := [(.engineKw, 185, VehicleTax.noBound)],
     parts := [(.engineKw, { steps := [(0, 0), (185, 2000)], den := 100 })],
     ageFactors := [(6, 6000), (11, 3000), (16, 1500), (21, 0)], level := .central, proRata := false,
@@ -78,7 +78,7 @@ that five-year period are resolved here; its expiry year is not reclassified.
 https://aci.gov.it/approfondimento/guida-al-bollo-auto/informazioni-utili-per-tutti-gli-automobilisti/bollo-auto-addizionale-erariale-dal-2012-veicoli-oltre-185-kw-superbollo/
 Source versions, original words and hashes: owners/IT/SUPERBOLLO_SCOPE_EVIDENCE.md. -/
 def sbElectricExempt (year : Nat) (v : Vehicle) : Bool :=
-  v.kind == "car" && v.fuel == .electric && v.firstRegYear != 0 &&
+  v.kind == .car && v.fuel == .electric && v.firstRegYear != 0 &&
     v.firstRegYear <= year && year < v.firstRegYear + 5
 
 def sbF : Family :=
@@ -113,7 +113,7 @@ def bolloScopeNotes (g : CanonGlobal) : List String :=
 /-- The annual year-only representation cannot establish the first taxable
 period in the exemption's expiry year. No full annual amount is substituted. -/
 def electricExpiryYear (g : CanonGlobal) (v : Vehicle) : Bool :=
-  v.kind == "car" && v.fuel == .electric && v.firstRegYear != 0 &&
+  v.kind == .car && v.fuel == .electric && v.firstRegYear != 0 &&
     g.year == v.firstRegYear + 5
 
 def electricPeriodNotes (g : CanonGlobal) : List String :=
@@ -128,7 +128,7 @@ facts describe that statutory relief; the fuel enum alone is insufficient.
 Lazio G16786/2025 and G17596/2026: annual "€2,84", final minimum "€21,02".
 Sources, quoted originals and conditions: owners/IT/GAS_QUARTER_EVIDENCE_C13.md. -/
 def exclusiveGasEligible (v : Vehicle) (j : Lean.Json) : Bool :=
-  v.kind == "car" && (v.fuel == .lpg || v.fuel == .cng) &&
+  v.kind == .car && (v.fuel == .lpg || v.fuel == .cng) &&
     TaxKernel.K.«itExclusiveGasHomologation».bool j && TaxKernel.K.«itGasDirectiveCompliant».bool j
 
 def gasPeriodIncomplete (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
@@ -157,6 +157,13 @@ def bolloNotes26 (g : CanonGlobal) (ns : List String) : List String :=
     ns.filter (fun s => !s.startsWith "5200 bollo 2026: the region of Roma")) ++
   bolloScopeNotes g ++ electricPeriodNotes g ++ gasPeriodNotes g
 
+/-- D.Lgs. 174/2024, Allegato, art. 74 c. 1: «applicando l'aliquota del 3 per cento all'ammontare dei ricavi tassabili»
+(in force from 29.11.2024; 2026 text unchanged in the italy-law mirror); basis points. -/
+def dstRateBp : Int := 300
+/-- D.Lgs. 174/2024, Allegato, art. 64 c. 1: «ricavi ovunque realizzati non inferiore a 750 milioni di euro» in the
+preceding calendar year; whole euros. -/
+def dstWorldThreshold : Int := 750000000
+
 /-- 2 Dec 2026. Imposta sui servizi digitali: D.Lgs. 5 novembre 2024, n. 174, Allegato (testo unico dei tributi erariali
 minori; Normattiva, read 2 Dec 2026), artt. 62-74, which took over L. 145/2018 art. 1 commi 35-50. Art. 64 (text in force
 from 1.1.2025): taxable persons are businesses with digital-service revenue in Italy that «singolarmente o a livello di
@@ -173,8 +180,8 @@ def dstF : Family :=
       let world : Int := match co.getObjValAs? Int "worldwideRevenuePreviousYear" with
         | .ok x => x
         | .error _ => g.company.turnover
-      if it ≤ 0 || world < 750000000 then [] else
-        [flatCharge .goodsOther "Imposta sui servizi digitali (3 %)" (divR .halfUp (300 * it) BP) (base := it)
+      if it ≤ 0 || world < dstWorldThreshold then [] else
+        [flatCharge .goodsOther "Imposta sui servizi digitali (3 %)" (divR .halfUp (dstRateBp * it) BP) (base := it)
           (statute := "D.Lgs. 174/2024, Allegato, artt. 64 (ricavi ovunque realizzati non inferiori a 750 milioni di euro nell'anno precedente), 74 (3 per cento dei ricavi tassabili)")] }
 
 set_option linter.unusedVariables false in

@@ -62,24 +62,47 @@ def p10whti : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem p10whti_valid : TaxKernel.Global.Wht.wf p10whti = true := by decide
 
-/-- Tax Code (Special Part) art. 172 (2026, controlled debt): debt to a founder or participant holding more than 20 %
-(resident individuals included) is controlled; interest on it is deducted only up to interest / K, where
-K = controlled debt / (equity x the lender's share x 3), or x 1 for producers of excisable goods; with equity at or below
-zero nothing is deducted. company.profit is after company.interestExpense; the excess is added back. Inputs on company:
-byLenderOwnershipPct (> 20), debt, equity, byExcisableProducer. 2026. -/
+/-- Tax Code (Special Part) art. 172 (2026 text, pravo.by copy 11.12.2026, `by/law/nk_osob_pravo_20261211.txt`):
+debt to a founder or participant holding "не менее чем 20 процентами" (at least 20 %) is controlled (п. 2.1); the limit
+applies when controlled debt is "в три и более раза (... подакцизные товары, – более, чем в один раз)" equity (п. 1);
+K = (Кз / Ск) / 3, or Кз / Ск for producers of excisable goods (п. 2.4); interest is deducted only up to interest / K
+(п. 3); with equity at or below zero nothing is deducted (п. 1). The lender's share decides only whether the debt is
+controlled; it is not a factor of K. Not modelled: the п. 4 exclusion (banks, insurers, lessors with rent above 50 %),
+the service-cost part of п. 2.3, the bank-lender exclusion of п. 2.1. company.profit is after company.interestExpense;
+the excess is added back. Inputs on company: byLenderOwnershipPct (>= 20), debt (controlled debt), equity,
+byExcisableProducer. 2026. -/
 def byControlledDebtAddBack (g : CanonGlobal) : Int :=
   if g.year != 2026 then 0 else
   let co := g.raw.getObjValD TaxKernel.K.«company».name
   let ie := pos (TaxKernel.K.«interestExpense».int co)
   let share := TaxKernel.K.«byLenderOwnershipPct».int co
   let debt := pos (TaxKernel.K.«debt».int co)
-  if ie == 0 || share <= 20 || debt == 0 then 0 else
+  if ie == 0 || share < 20 || debt == 0 then 0 else
   let eq := TaxKernel.K.«equity».int co
   if eq <= 0 then ie else
   let mult : Int := if TaxKernel.K.«byExcisableProducer».bool co then 1 else 3
-  let cap := eq * (min share 100) * mult  -- K = debt * 100 / cap
+  let cap := eq * 100 * mult  -- K = debt * 100 / cap = (Кз / Ск) / mult
   if debt * 100 <= cap then 0 else
   pos (ie - divR .down (ie * cap) (debt * 100))
+
+/-- Exact-value tests of art. 172 (2026). Case A: lender holds exactly 20 % ("не менее чем 20 процентами" makes it
+controlled), equity 987 654, controlled debt 4 444 443 (4.5 x equity), interest 123 456, ordinary producer:
+K = (4 444 443 / 987 654) / 3 = 1.5; limit = 123 456 / 1.5 = 82 304; add-back 123 456 - 82 304 = 41 152.
+Case B: same with lender at 19 %: not controlled, add-back 0. Case C: excisable producer, debt 1 481 481 (1.5 x
+equity), interest 123 456: K = 1.5, add-back 41 152. Case D: ordinary producer, debt exactly 3 x equity (2 962 962):
+K = 1, limit = interest, add-back 0. -/
+def ctlG (share debt : Int) (exc : Bool) : CanonGlobal :=
+  { id := "t", year := 2026, entity := .company, household := { id := "t" },
+    raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("interestExpense", (123456 : Int)), ("byLenderOwnershipPct", share),
+      ("debt", debt), ("equity", (987654 : Int)), ("byExcisableProducer", exc)])] }
+-- provenance: statute (НК особенная часть ст. 172 п. 1, пп. 2.1, 2.4, п. 3; 2026 text; arithmetic above)
+#guard byControlledDebtAddBack (ctlG 20 4444443 false) == 41152
+-- provenance: statute (НК ст. 172 пп. 2.1: below 20 % the debt is not controlled)
+#guard byControlledDebtAddBack (ctlG 19 4444443 false) == 0
+-- provenance: statute (НК ст. 172 пп. 2.4: K = Кз / Ск for producers of excisable goods)
+#guard byControlledDebtAddBack (ctlG 55 1481481 true) == 41152
+-- provenance: statute (НК ст. 172 п. 1, п. 3: at 3 x equity K = 1, the limit equals the interest)
+#guard byControlledDebtAddBack (ctlG 100 2962962 false) == 0
 
 set_option linter.unusedVariables false in
 def families : List Family :=

@@ -1,3 +1,4 @@
+import BiGlobal.Sub
 import BiTax.Legacy
 import BiGlobal.Consumption
 import BiGlobal.Corporate
@@ -16,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry BiTax.country) with
+    inputNotes := BiGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside BiSub, reported
     families := [vat, excise, corporate, divWht, intWht, gains, inssPension, inssRisks], unsupported,
     notes := ["Burundi 2025 (R4): Loi n°1/14 du 24 décembre 2020 (impôts sur les revenus) and Loi n°1/10 du 16 novembre 2020 (TVA) with the LF 2025/2026 derogations (budget year July 2025 - June 2026); LF 2021/22-2024/25 not held"] } : GlobalModel).withCustoms [tariff]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (BiTax.country.computeWith args c).toJson :=
   conservative_pit model BiTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

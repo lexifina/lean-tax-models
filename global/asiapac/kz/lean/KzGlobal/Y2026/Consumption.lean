@@ -143,3 +143,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.net { turnover := 43250000, sales := [{ good := .other, net := 43250000 }] } == 0
 #guard vat.net { turnover := 100000000, sales := [{ good := .other, net := 100000000 }], inputs := [{ good := .other, net := 20000000 }] } == 12800000
 end KzGlobal.Y2026.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/kz_taxcode_adilet_20261211.txt: "| 500 теңге /литр 100% спирта | 8. | из 2205, 2206, 2208 | Алкогольная продукция (кроме вин, вина наливом (виноматериала), пива и пивного напитка) | 2 805 теңге /литр 100 % спирта | 9. | из 2204", quoted; 2805 теңге / литр 100 % спирта, алкогольная продукция): 1,000 l at 40 % vol = 400 l of pure alcohol x 2805 = 1,122,000
+#guard (KzGlobal.Y2026.Consumption.excise26.rates[0]!).specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 1122000
+-- provenance: statute (law/kz_taxcode_adilet_20261211.txt: "08 | Алкогольная продукция (кроме вин, вина наливом (виноматериала), пива и пивного напитка) | 2 805 теңге /литр 100 % спирта | 9. | из 2204 | Вино | 38 теңге /литр | 10. | из 2204 | Вино нали", quoted; 38 теңге / литр, вино): 1,000 litres x 38 = 38,000
+#guard (KzGlobal.Y2026.Consumption.excise26.rates[1]!).specific { good := .wine, amount := 0, quantity := 1000000 } == 38000
+-- B4 excise statute tests: end

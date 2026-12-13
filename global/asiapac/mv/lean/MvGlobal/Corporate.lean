@@ -24,7 +24,7 @@ theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
 
 def citStatute : String := "Income Tax Act (Law 25/2019) (company rates)"
 
-private def bankCit : CorpRegime :=
+def bankCit : CorpRegime :=
   { cit with sched := Schedule.flat 2500 }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -130,5 +130,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000 } == 100
 #guard wht.amount { kind := .dividend, amount := 1000 } == 100
 #guard wht.amount { kind := .rent, amount := 1000 } == 100
+
+-- provenance: statute (ITA s. 8 bank rate «%25 (ފަންސަވީސް އިންސައްތަ)»: 1,234,568 x 25 % = 308,642 exactly)
+#guard bankCit.citTax { profit := 1234568 } == 308642
+-- provenance: statute (ITA s. 55 (ހ) (1)-(5) «%10»: 1,234,567 x 10 % = 123,456.7 -> 123,456 for each kind)
+#guard [IncomeKind.dividend, .interest, .royalty, .rent, .services].all fun k => wht.amount { kind := k, amount := 1234567 } == 123456
+private def coRun (s : String) : List Int :=
+  let g := match Lean.Json.parse s with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+  (families.foldl (fun acc f => acc ++ f.run [] g acc) []).map (·.due)
+
+-- provenance: statute (ITA s. 71 (ޅ) (2) «ޓެކްސް-އެބިޓްޑާ ގެ %30 (ތިރީސް އިންސައްތަ)»: profit 1,000,000, interest 900,000, tax-EBITDA 1,900,000; cap 1,900,000 x 30 % = 570,000; add-back 900,000 - 570,000 = 330,000; taxable 1,330,000; tax (1,330,000 - 500,000) x 15 % = 124,500)
+#guard coRun "{\"id\": \"c\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"company\", \"company\": {\"profit\": 1000000, \"interestExpense\": 900000, \"ebitda\": 1900000}}" == [124500]
 
 end MvGlobal.Corporate

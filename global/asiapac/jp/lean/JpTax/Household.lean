@@ -42,13 +42,25 @@ structure Adult where
   /-- Final ordinary employment-insurance membership throughout the calendar year.
       insured/excluded; all wages are ordinary employment wages under the existing
       twelve-instalment payment convention. Eligibility is not inferred from wages. -/
-  employmentInsuranceStatus : String := ""
+  employmentInsuranceStatus : EmpInsStatus := .unstated
   deriving Repr, Inhabited
 
 structure Child where
   age : Int
   wages : Int := 0
   deriving Repr, Inhabited
+
+/-- L057 (reviewer D6 2026-12-12, vendored 1.x copy): who claims the spouse and the children (`jpSpouseClaimant`), was a String compared with "higher" /
+"lower"; `best` (the default) and `other` (any other text, kept and reported in `unsupported`) compute the cheapest
+election, as before. -/
+inductive SpouseClaimant where
+  | best | higher | lower | other (text : String)
+  deriving Repr, BEq, Inhabited
+def SpouseClaimant.ofString : String → SpouseClaimant
+  | "best" => .best | "higher" => .higher | "lower" => .lower | s => .other s
+-- provenance: regression (as for EmpInsStatus)
+#guard ["best", "higher", "lower", "", "Higher"].all fun s =>
+  (SpouseClaimant.ofString s == .higher) == (s == "higher") && (SpouseClaimant.ofString s == .lower) == (s == "lower")
 
 structure Household where
   id : String
@@ -68,7 +80,7 @@ structure Household where
   singleParentMother : Bool := true
   taxSpouseEquivalent : Bool := false
   /-- `jpSpouseClaimant`: "best" (default), "higher" or "lower" (see `compute`) -/
-  spouseClaimant : String := "best"
+  spouseClaimant : SpouseClaimant := .best
   /-- Final resident-tax attribution of each under-16 dependant, in child order (地方税法23条4項・292条4項). -/
   residentTaxClaimants : List (Option Nat) := []
   /-- `jptax --oecd` (convention mode, never the default): the OECD's flat social-insurance rates (`socialOecd`) and its
@@ -224,15 +236,21 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
     sepNational := sepN, sepFukko := sepF, sepLocal := sepLocal,
     idecoIgnored := left,
     unsupported :=
+      (h.adults.filterMap fun a => match a.employmentInsuranceStatus with
+        | .other s => some s!"jpEmploymentInsuranceStatus \"{s}\" is not one of insured / excluded: no declared status matched (the ordinary-worker estimate decides)"
+        | _ => none) ++
+      (match h.spouseClaimant with
+        | .other s => [s!"jpSpouseClaimant \"{s}\" is not one of best / higher / lower: the cheapest election computed"]
+        | _ => []) ++
       (if h.ordinaryEmployeeEstimate && !h.oecd && !h.fullTimeOfficer && (h.year == 2025 || h.year == 2026) &&
-          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != "insured" && a.employmentInsuranceStatus != "excluded")
+          h.adults.any (fun a => a.wages > 0 && a.employmentInsuranceStatus != EmpInsStatus.insured && a.employmentInsuranceStatus != EmpInsStatus.excluded)
         then ["Ordinary-worker estimate: employment-insurance membership is assumed where no final status is supplied. Wages alone do not establish membership under Employment Insurance Act arts. 4 and 6."] else []) ++
       (if (List.range n).any (fun i =>
             let a := h.adults.getD i default
             !insuredAdult h a && decide (a.wages + a.selfEmployment > 0) && decide (a.age < 60) &&
             !dependantCovered h i)
         then [if h.socialPaid.any (· > 0) then "Actual supplied national-pension payments enter the social-insurance deduction; other non-employee contributions and payments require further facts" else if (h.year == 2025 || h.year == 2026) && !h.oecd && !h.fullTimeOfficer &&
-          h.adults.any (fun a => a.employmentInsuranceStatus == "insured" && a.wages > 0 && !insuredAdult h a)
+          h.adults.any (fun a => a.employmentInsuranceStatus == EmpInsStatus.insured && a.wages > 0 && !insuredAdult h a)
           then "Employment-insurance membership is separate from health and pension membership. Reported employment premiums enter the social-insurance deduction; national health and pension contributions require their own membership and payment facts." else "国民年金・国民健康保険 for adults who are not insured employees (not modelled; their 社会保険料控除 is 0)"]
         else []) ++
       (if h.adults.any (fun a => decide (a.age ≥ 65) && decide (a.pension > 0))
@@ -255,8 +273,8 @@ adult. -/
 def compute (h : Household) : Result :=
   let total (r : Result) : Int := r.incomeTax + r.fukkoTotal + r.localTax
   let hi := computeClaim h false
-  if !(h.married && h.adults.length = 2) || h.spouseClaimant == "higher" then hi
-  else if h.spouseClaimant == "lower" then computeClaim h true true
+  if !(h.married && h.adults.length = 2) || h.spouseClaimant == SpouseClaimant.higher then hi
+  else if h.spouseClaimant == SpouseClaimant.lower then computeClaim h true true
   else
     [computeClaim h true false, computeClaim h false true, computeClaim h true true].foldl
       (fun best r => if total r < total best then r else best) hi

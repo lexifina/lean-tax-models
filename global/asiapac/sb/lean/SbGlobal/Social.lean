@@ -36,7 +36,7 @@ import TaxKernel.KeyRead
     - `< 6` days worked in month (s. 13(1)(a)(ii)): input flag (`sbNpfPayrollMonths` on adult);
       equal-month annual estimate assumes ordinary full-month employment (`≥ 6` days).
     - First Schedule item 1 ("Any child under the age of fourteen years"): modelled (`a.age ≥ 14`;
-      omitted age defaults to 40 in `TaxKernel.Canon`).
+      omitted age defaults to 40 in `TaxKernel.HouseholdLine`).
     - First Schedule items 2–3 (outworkers; detained persons): not modelled.
     - s. 2 reimbursement exclusion from wages & voluntary excess contributions: not modelled.
 -/

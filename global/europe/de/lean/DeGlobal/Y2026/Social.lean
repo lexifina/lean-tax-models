@@ -2,6 +2,7 @@ import DeGlobal.Social
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import DeGlobal.FamilyIds
 
 /-!
 # Germany 2026: 2200/3000 employer contributions
@@ -23,7 +24,7 @@ namespace DeGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global DeGlobal.Social
 
 -- Y2026: ceilings 101 400 € (RV, AV, Umlage) and 69 750 € (KV, PV), SvBezGrV 2026
-def c0 : Contribution := { DeGlobal.Social.c0 with ceiling := 101400 }
+def c0 : Contribution := Contribution.withContribId ( { DeGlobal.Social.c0 with ceiling := 101400 }) ⟨"DeGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
@@ -31,19 +32,19 @@ theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
 -- SGB V § 242a (2), BMG-Bekanntmachung of 7.11.2025 (BAnz AT 10.11.2025 B7): durchschnittlicher Zusatzbeitragssatz
 -- 2,9 % (the figure this model's 2026 employee side already uses, Y2026/Pit/Years.lean); § 249 (1): half each.
 -- Employer share 7,3 % + 1,45 % = 8,75 %.
-def c1 : Contribution := { DeGlobal.Social.c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 875, ceiling := 69750 }
+def c1 : Contribution := Contribution.withContribId ( { DeGlobal.Social.c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 875, ceiling := 69750 }) ⟨"DeGlobal.Social.c1_2025"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
-def c2 : Contribution := { DeGlobal.Social.c2 with ceiling := 69750 }
+def c2 : Contribution := Contribution.withContribId ( { DeGlobal.Social.c2 with ceiling := 69750 }) ⟨"DeGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
-def c3 : Contribution := { DeGlobal.Social.c3 with ceiling := 101400 }
+def c3 : Contribution := Contribution.withContribId ( { DeGlobal.Social.c3 with ceiling := 101400 }) ⟨"DeGlobal.Social.c3"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
-def c4 : Contribution := { DeGlobal.Social.c4 with ceiling := 101400 }
+def c4 : Contribution := Contribution.withContribId ( { DeGlobal.Social.c4 with ceiling := 101400 }) ⟨"DeGlobal.Social.c4"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
@@ -61,7 +62,7 @@ def minijobAnnual : Int := 12 * 603
 /-- AAG § 7 (1)+(2), § 1 (1), § 3 (1): U1 rate 0,8 Prozent for 2026 (changed from 1,1 %).
 Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26, SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768):
 "01.01.2026 ... U1 ... 0,8 Prozent". U2 unchanged at 0,22 %. -/
-def mU1_26 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2026)", sched := Schedule.flat 80 }
+def mU1_26 : Contribution := Contribution.withContribId ( { name := "Umlage U1 (geringfügige Beschäftigung, 2026)", sched := Schedule.flat 80 }) ⟨"DeGlobal.Y2026.Social.mU1_26"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem mU1_26_valid : TaxKernel.Contribution.wf mU1_26 = true := by decide
@@ -96,9 +97,9 @@ def employerAmount2026 (c : Contribution) (w : Int) (rvExempt : Bool := false)
     (avExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents26 w
-    if c.name == c4.name then
+    if c.isContrib c4 then
       divR .down (c.sched.topRate * totalBase) (100 * BP)
-    else if (rvExempt && c.name == c0.name) || (avExempt && c.name == c3.name) then
+    else if (rvExempt && c.isContrib c0) || (avExempt && c.isContrib c3) then
       -- SGB VI§172(1), DRV GRA§172(02Feb2024)§7.2: half RV on BE for
       -- an RV-exempt ordinary employee after the retirement age.
       -- Sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
@@ -120,7 +121,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
       -- AAG §§ 3(1), 7(1): confirmed nonparticipation removes only this employer's U1.
-      DeGlobal.Social.minijobHouseholdCharges (minijob26.filter (fun (c, _) => c.name != mU1_26.name || householdU1Applies g i))
+      DeGlobal.Social.minijobHouseholdCharges (minijob26.filter (fun (c, _) => !c.isContrib mU1_26 || householdU1Applies g i))
         a.wages s!"adult {i + 1}"
     else
     -- SGB V §5(5), SGB XI §20: the same confirmed principal status
@@ -132,7 +133,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       | .ok (.bool b) => b && a.pension ≤ 0
       | _ => incomeEstimate
     (contribs.filter (fun (c, _, _) => !principal ||
-      (c.name != c1.name && c.name != c2.name))).map fun (c, o, st) =>
+      (!c.isContrib c1 && !c.isContrib c2))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => employerAmount2026 c x (a.age ≥ 67 && a.pension > 0) (a.age ≥ 67)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -143,7 +144,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let cs := if avg ≤ minijobAnnual then
     -- AAG §§ 1, 3, 7, 11: company U1/U2 are calculated once by
     -- MinijobLevies from the confirmed statutory participation flags.
-    (minijob26.filter (fun (c, _) => c.name != mU1_26.name && c.name != DeGlobal.Social.mU2.name)).map
+    (minijob26.filter (fun (c, _) => !c.isContrib mU1_26 && !c.isContrib DeGlobal.Social.mU2)).map
       (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
@@ -152,7 +153,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (event := "payroll") (level := .social) (statute := st)
 
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := (DeGlobal.Social.families.head?.map (·.covers)).getD [.sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some DeGlobal.FamilyIds.fam22003000EmployerContributions, covers := (DeGlobal.Social.families.head?.map (·.covers)).getD [.sscEmployer],
      run := fun _ g _ => householdCharges g ++ accidentCharges g ++ companyCharges g }]
 
 -- 2026 values and the boundary: wages 120 000 €: RV 9,3 % × 101 400 = 9 430,20 (2025: × 96 600 = 8 983,80)
@@ -171,3 +172,21 @@ def families : List Family :=
 #guard decide (7000 ≤ minijobAnnual) && !decide (7000 ≤ DeGlobal.Social.minijobAnnual)
 
 end DeGlobal.Y2026.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/svbezgrv_2026_20261211.txt, SvBezGrV 2026 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 101 400 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2026 auf 69 750 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 101,400; earnings above 101,400 add nothing, 101,399 counts less
+#guard DeGlobal.Y2026.Social.c0.ticks 101401 == DeGlobal.Y2026.Social.c0.ticks 101400 && DeGlobal.Y2026.Social.c0.ticks 202800 == DeGlobal.Y2026.Social.c0.ticks 101400
+#guard decide (DeGlobal.Y2026.Social.c0.ticks 101399 < DeGlobal.Y2026.Social.c0.ticks 101400)
+-- provenance: statute (law/svbezgrv_2026_20261211.txt, SvBezGrV 2026 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 101 400 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2026 auf 69 750 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 101,400; earnings above 101,400 add nothing, 101,399 counts less
+#guard DeGlobal.Y2026.Social.c3.ticks 101401 == DeGlobal.Y2026.Social.c3.ticks 101400 && DeGlobal.Y2026.Social.c3.ticks 202800 == DeGlobal.Y2026.Social.c3.ticks 101400
+#guard decide (DeGlobal.Y2026.Social.c3.ticks 101399 < DeGlobal.Y2026.Social.c3.ticks 101400)
+-- provenance: statute (law/svbezgrv_2026_20261211.txt, SvBezGrV 2026 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 101 400 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2026 auf 69 750 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 101,400; earnings above 101,400 add nothing, 101,399 counts less
+#guard DeGlobal.Y2026.Social.c4.ticks 101401 == DeGlobal.Y2026.Social.c4.ticks 101400 && DeGlobal.Y2026.Social.c4.ticks 202800 == DeGlobal.Y2026.Social.c4.ticks 101400
+#guard decide (DeGlobal.Y2026.Social.c4.ticks 101399 < DeGlobal.Y2026.Social.c4.ticks 101400)
+-- provenance: statute (law/svbezgrv_2026_20261211.txt, SvBezGrV 2026 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 101 400 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2026 auf 69 750 Euro festgesetzt" (KV: SGB V § 223 (3), PV: SGB XI § 55 (2) take the § 6 (7) limit), quoted): ceiling 69,750; earnings above 69,750 add nothing, 69,749 counts less
+#guard DeGlobal.Y2026.Social.c1.ticks 69751 == DeGlobal.Y2026.Social.c1.ticks 69750 && DeGlobal.Y2026.Social.c1.ticks 139500 == DeGlobal.Y2026.Social.c1.ticks 69750
+#guard decide (DeGlobal.Y2026.Social.c1.ticks 69749 < DeGlobal.Y2026.Social.c1.ticks 69750)
+-- provenance: statute (law/svbezgrv_2026_20261211.txt, SvBezGrV 2026 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 101 400 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2026 auf 69 750 Euro festgesetzt" (KV: SGB V § 223 (3), PV: SGB XI § 55 (2) take the § 6 (7) limit), quoted): ceiling 69,750; earnings above 69,750 add nothing, 69,749 counts less
+#guard DeGlobal.Y2026.Social.c2.ticks 69751 == DeGlobal.Y2026.Social.c2.ticks 69750 && DeGlobal.Y2026.Social.c2.ticks 139500 == DeGlobal.Y2026.Social.c2.ticks 69750
+#guard decide (DeGlobal.Y2026.Social.c2.ticks 69749 < DeGlobal.Y2026.Social.c2.ticks 69750)
+-- B4 contribution ceiling statute tests: end

@@ -1,5 +1,7 @@
 import CaGlobal.Pit
 import TaxKernel.WellFormed
+import CaGlobal.FamilyIds
+import CaGlobal.ChargeIds
 
 /-!
 # Canada 2025 (Ontario): federal and Ontario corporate income tax, Part XIII withholding (1200)
@@ -25,25 +27,25 @@ open TaxKernel TaxKernel.Global AmerCommon CaGlobal
 def isCcpc (co : Company) : Bool := co.flags.contains "ccpc"
 
 def federal (co : Company) : CorpRegime :=
-  { name := "Federal corporate income tax",
+  { name := "Federal corporate income tax", chargeId := some CaGlobal.ChargeIds.FederalCorporateIncomeTax,
     sched := if isCcpc co then Schedule.ofList [(0, 900), (500000, 1500)] else Schedule.flat 1500 }
 
 def ontario (co : Company) : CorpRegime :=
-  { name := "Ontario corporate income tax",
+  { name := "Ontario corporate income tax", chargeId := some CaGlobal.ChargeIds.OntarioCorporateIncomeTax,
     sched := if isCcpc co then Schedule.ofList [(0, 320), (500000, 1150)] else Schedule.flat 1150 }
 
 def wht : Wht :=
   { name := "Part XIII tax", rules := [
-    { kind := .dividend, rateBp := 2500, statute := "ITA s. 212 (2): 25 %" },
-    { kind := .royalty, rateBp := 2500, statute := "ITA s. 212 (1) (d): 25 %" },
-    { kind := .interest, rateBp := 2500, statute := "ITA s. 212 (1) (b): 25 % (non-arm's-length interest only)" },
-    { kind := .services, rateBp := 2500, statute := "ITA s. 212 (1) (a): 25 % on a management or administration fee or charge (non-arm's-length; s. 212 (4))" }] }
+    { kind := .dividend, rateBp := 2500, chargeId := some CaGlobal.ChargeIds.PartXiii, statute := "ITA s. 212 (2): 25 %" },
+    { kind := .royalty, rateBp := 2500, chargeId := some CaGlobal.ChargeIds.PartXiii, statute := "ITA s. 212 (1) (d): 25 %" },
+    { kind := .interest, rateBp := 2500, chargeId := some CaGlobal.ChargeIds.PartXiii, statute := "ITA s. 212 (1) (b): 25 % (non-arm's-length interest only)" },
+    { kind := .services, rateBp := 2500, chargeId := some CaGlobal.ChargeIds.PartXiii, statute := "ITA s. 212 (1) (a): 25 % on a management or administration fee or charge (non-arm's-length; s. 212 (4))" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def citF : Family :=
-  { name := "1200 federal and Ontario CIT, Part XIII", covers := [.cit, .incomeOther],
+  { name := "1200 federal and Ontario CIT, Part XIII", id := some CaGlobal.FamilyIds.fam1200FederalAndOntarioCitPartXiii, covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let co := g.company

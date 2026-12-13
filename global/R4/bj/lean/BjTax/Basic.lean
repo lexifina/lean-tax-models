@@ -53,7 +53,7 @@ def ortbYearN (w n : Int) : Int := sumInts (months.map fun m => ortb m (monthOfN
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard itsYearN 3000000 12 = itsYear 3000000 ∧ ortbYearN 3000000 12 = ortbYear 3000000 ∧ cnssYearN 3000000 12 = cnssYear 3000000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws : List (Int × Int) := c.adults.zipIdx.map fun (a, i) =>
     let n := intField ((TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null) "monthsPaid" 12
     (a.wages, if n < 1 || n > 12 then 12 else n)

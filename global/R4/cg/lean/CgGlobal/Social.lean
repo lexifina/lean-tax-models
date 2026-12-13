@@ -38,8 +38,8 @@ def cnssPensionT : CanonGlobal := { id := "c", entity := .company, household := 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((cnssPension.run [] cnssPensionT []).map (·.due)) == [1152000]
 
-def fncAcpe : Family :=
-  R4.payrollCapFamily .payroll "Fonds national de construction 2 % and ACPE/FONEA 0,5 % (employer, up to 1 200 000 F a month)" 250 (14400000) "CLEISS 'Les cotisations au Congo' (1 Jan 2023); the instruments (CGI tome 1, ACPE texts) not read [text version: CLEISS edition 'au 1er janvier 2023', the latest edition held (no 2025 edition reached: flag)]" (level := .central)
+def fncAcpe : Family := Family.withFamilyId (
+  R4.payrollCapFamily .payroll "Fonds national de construction 2 % and ACPE/FONEA 0,5 % (employer, up to 1 200 000 F a month)" 250 (14400000) "CLEISS 'Les cotisations au Congo' (1 Jan 2023); the instruments (CGI tome 1, ACPE texts) not read [text version: CLEISS edition 'au 1er janvier 2023', the latest edition held (no 2025 edition reached: flag)]" (level := .central)) ⟨"CgGlobal.fncAcpe"⟩
 
 def fncAcpeT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 28800000, employees := 1 } }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -60,3 +60,21 @@ def socialNotes (g : CanonGlobal) : List String :=
 #guard socialNotes { cnssPensionT with company := { payroll := 0 } } == []
 
 end CgGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Loi n° 47-2024 (LF 2025) art. 9 (CNSS employer total 20,28 %, read); branch split and ceilings from CLEISS 'Les cotisations au Congo' (1 Jan 2023, R4/fetch/clei; rate 10.03 % + 2.25 %, ceiling monthly 600 000 a month x 12 = 7,200,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CgGlobal.cnssPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 71999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [8841598772]
+#guard ((CgGlobal.cnssPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 72000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [8841600000]
+#guard ((CgGlobal.cnssPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 72000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [8841600000]
+-- provenance: statute (Décret n° 2024-133 art. 2 (4,55 % de la masse salariale brute, no ceiling); Loi n° 47-2024 (LF 2025) art. 9 (rate); rate 4,55 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((CgGlobal.camu.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [45500]
+#guard ((CgGlobal.camu.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4550000000]
+-- provenance: statute (Loi n° 47-2024 (LF 2025) art. 9; ceiling from CLEISS 'Les cotisations au Congo' (2023); rate 8 %, ceiling monthly 1 200 000 a month x 12 = 14,400,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CgGlobal.cnssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 143999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [11519999200]
+#guard ((CgGlobal.cnssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 144000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [11520000000]
+#guard ((CgGlobal.cnssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 144000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [11520000000]
+-- provenance: statute (CLEISS 'Les cotisations au Congo' (1 Jan 2023); the instruments (CGI tome 1, ACPE texts) not read [text version: CLEISS edition 'au 1er janvier 2023', the lates; rate 2,5 %, ceiling monthly 1 200 000 a month x 12 = 14,400,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CgGlobal.fncAcpe.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 143999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3599999750]
+#guard ((CgGlobal.fncAcpe.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 144000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3600000000]
+#guard ((CgGlobal.fncAcpe.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 144000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3600000000]
+-- B2 payroll tests: end

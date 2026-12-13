@@ -47,15 +47,21 @@ def isWorkplaceHealth (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
   let hasMp := TaxKernel.K.«krMonthlyPay».int g.raw > 0 || TaxKernel.K.«krMonthlyPay».int g.household.raw > 0
   a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 (g.year : Int) a.wages (adultMonthlyHours g k) hasMp)
 
+/-- 고용노동부고시 제2025-91호 (2026): "사업종류별 요율: 평균 1.41%" (law/moel_notice_2025-91_iac_rates_2026.html). -/
+def iacIndustryAvgBp2026 : Int := 141
+/-- 고용노동부고시 제2025-91호 (2026): "출퇴근재해 요율(전 업종 동일): 0.06%". -/
+def iacCommuteBp2026 : Int := 6
+
 /-- 산재보험료율 (basis points): 고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 §§13①2·13⑤, 14③·14⑦
     (held `owners/KR/sources/ei_iac_collection_act_285369.html.gz`, lsiSeq=285369, sha256 `fdf19682...`).
     고용노동부고시 제2024-77호 (2025, admRulSeq=2100000251996, sha256 `87c35ade...`) & 제2025-91호 (2026, admRulSeq=2100000271450, sha256 `f59311da...`):
     사업종류별 평균 1.41 % (`141` bp, overridable via `krIacIndustryRateBp`) + 출퇴근재해 전 업종 0.06 % (`6` bp) = 1.47 % (`147` bp). -/
+
 def iacRateBp (g : CanonGlobal) : Int :=
   let ov := TaxKernel.K.«krIacIndustryRateBp».int g.raw
   let ovH := TaxKernel.K.«krIacIndustryRateBp».int g.household.raw
-  let ind := if ov > 0 then ov else if ovH > 0 then ovH else 141
-  ind + 6
+  let ind := if ov > 0 then ov else if ovH > 0 then ovH else iacIndustryAvgBp2026
+  ind + iacCommuteBp2026
 
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],

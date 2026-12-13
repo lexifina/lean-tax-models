@@ -20,7 +20,7 @@ namespace CnmoGlobal.Customs
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "MO", vatBp := 0,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.MO), vatBp := 0,
     lines := [
       { hs := "090121", adValoremBp := 0, statute := "0901.21 (national lines 09012100): 0.0%" },
       { hs := "100630", adValoremBp := 0, statute := "1006.30 (national lines 10063010, 10063020, 10063090): 0.0%" },

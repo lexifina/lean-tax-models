@@ -10,16 +10,16 @@ open Lean TaxKernel TaxKernel.Global
 def personalStatus (record : Json) : Option Bool :=
   (record.getObjVal? TaxKernel.K.«mhUSContractor».name).toOption.bind (fun value => value.getBool?.toOption)
 
-def taxFor (later : Bool) (household : Canon) (worker : Adult) (qualifies : Bool) : Int :=
+def taxFor (later : Bool) (household : HouseholdLine) (worker : Adult) (qualifies : Bool) : Int :=
   if later then
     (MhTax26.person ((household.str? "mhExemption2026").getD "bandsOnGross") qualifies true worker).tax
   else
     (MhTax.person ((household.str? "mhReading").getD "certification") qualifies true worker).tax
 
-def wageLine (model : GlobalModel) (args : List String) (household : Canon) : Json :=
+def wageLine (model : GlobalModel) (args : List String) (household : HouseholdLine) : Json :=
   let previous := model.pit args household
   let common := (household.bool? "mhUSContractor").getD false
-  let later := model.year == "2026"
+  let later := model.year == 2026
   let workers := household.adults.zip (TaxKernel.K.«adults».arr household.raw).toList
   let difference := workers.foldl (fun total (worker, record) =>
     match personalStatus record with

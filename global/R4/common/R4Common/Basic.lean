@@ -146,7 +146,7 @@ theorem MinTax.amount_le_cap (m : MinTax) (co : Company) (h : 0 ≤ m.cap) : m.a
 def citCharge (r : CorpRegime) (m : MinTax) (co : Company) (statute : String) (credit : Int := 0) (step : Int := 1) :
     Charge :=
   charge .cit r.name (r.beforeLosses co) (fun _ => taxableStep r step co) (fun _ => corpTax r m co step) credit
-    (statute := statute)
+    (statute := statute) (chargeId := r.chargeId)
 
 /-- Corporate family: the CIT (with its minimum), the statutory withholding on payments abroad, and any extra
 company charges the country writes (`extra`). -/

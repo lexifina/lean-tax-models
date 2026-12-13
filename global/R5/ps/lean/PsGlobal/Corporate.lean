@@ -111,4 +111,9 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard ((it { flags := ["telecom"] }).citTax { profit := 1000000 }) == 200000
 #guard ((it {}).citTax (agriRelief { profit := 1000000, flags := ["agriculture"] })) == 105000
 
+-- provenance: statute (law/ps_maqam_itl_dl8_2011_139.txt, DL 8/2011 art. 31(2): "خصم بنسبة (10%) من المبلغ كضريبة مقطوعة ونهائية"; art. 16(5) as replaced by DL 4/2014: dividends 10 % at source): 10 % of 123,450 = 12,345 for each kind
+#guard psWht.amount { kind := .dividend, amount := 123450 } == 12345
+#guard psWht.amount { kind := .interest, amount := 123450 } == 12345
+#guard psWht.amount { kind := .services, amount := 123450 } == 12345
+
 end PsGlobal

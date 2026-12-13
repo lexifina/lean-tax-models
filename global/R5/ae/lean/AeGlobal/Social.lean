@@ -198,3 +198,13 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard (match Json.parse "{\"aePrivatePension\":{\"monthlySalary\":20000,\"contributionMonths\":12}}" with | .ok j => privateEmployerPension? 2026 "57" 30 j == some (240000, 36000) | .error _ => false)
 
 end AeGlobal
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in this module's docstring; not the model's output)
+-- provenance: statute (FDL 57/2023 art. 5(2) and MR 1/2024 art. 9(1)(c): contribution salary «(3,000)» to «(70,000)» a month; MR 1/2024 art. 11: employer «(15%)» at «(20,000) درهم فصاعدا», «(12.5%)» below, quoted): annual 24,000 (floor 36,000) / 228,000 / 240,000 / 840,000 / 1,000,000 (ceiling 840,000)
+#guard AeGlobal.gpssa57Due 24000 == 4500
+#guard AeGlobal.gpssa57Due 36000 == 4500
+#guard AeGlobal.gpssa57Due 228000 == 28500
+#guard AeGlobal.gpssa57Due 240000 == 36000
+#guard AeGlobal.gpssa57Due 840000 == 126000
+#guard AeGlobal.gpssa57Due 1000000 == 126000
+-- B2 statute tests: end

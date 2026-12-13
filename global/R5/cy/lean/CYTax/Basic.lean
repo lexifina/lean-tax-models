@@ -168,7 +168,7 @@ def singleParent (single : Bool) (n : Nat) (fam : Int) (year : Nat := 2025) : In
   else 0
 
 /-- The household's taxpayers, in cents, from the raw input line. -/
-def people (c : Canon) : List Person :=
+def people (c : HouseholdLine) : List Person :=
   let adults : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
@@ -182,7 +182,7 @@ def people (c : Canon) : List Person :=
       g := share "capitalGains" idx, c := share "charitable" idx, pc := share "pensionContributions" idx,
       ex := strOf a "cyFirstEmployment" }
 
-def optsOf (args : List String) (c : Canon) : Opts :=
+def optsOf (args : List String) (c : HouseholdLine) : Opts :=
   { statuteSI := args.contains "--statute-si", nonDom := args.contains "--non-dom" || boolOf c.raw "cyNonDom",
     year := if c.year ≥ 2022 && c.year ≤ 2024 then c.year else 2025 }
 
@@ -193,7 +193,7 @@ def familyIncome (ps : List Person) : Int :=
 
 def sumBy (l : List PersonOut) (f : PersonOut → Int) : Int := l.foldl (fun a x => a + f x) 0
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let o := optsOf args c
   let ps := people c
   let rs := ps.map (person o)
@@ -224,7 +224,7 @@ def outWith (args : List String) (c : Canon) : Out :=
         ["HRDA fee for self-employed from 6 April 2026: insurable-earnings ceiling and earning period not computed (Κ.Δ.Π. 128/2026 regs. 5(3), 11)"] else []) ++
       (if o.year < 2025 then ["tax year " ++ toString o.year ++ ": SI rates and ceiling, child and single-parent benefit amounts and limits are year-specific; SDC rates and the art. 8(21Α)/(23Α) statuses use the 2025 text (the 23Α threshold changed in 2022)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "CY", name := "Cyprus", currency := "EUR", year := "2025", compute := out, computeWith := outWith }

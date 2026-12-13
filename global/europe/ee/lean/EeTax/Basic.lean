@@ -26,8 +26,8 @@ def euros (c : Int) : Int := divR .halfUp c 100
 def familyBenefits (y : Nat) (n : Nat) (singleUnrecorded : Bool) : Int :=
   let ca := (List.range n).foldl (fun acc i => acc + (if i < 2 then childAllowance12For y else childAllowance3)) 0
   let lf := if n ≥ 7 then largeFamily7For y else if n ≥ 3 then largeFamily3to6For y else 0
-  let sp := if singleUnrecorded then singleParentFor y * n else 0
-  12 * (ca + lf + sp)
+  let sp := if singleUnrecorded then singleParentAnnualFor y * n else 0
+  12 * (ca + lf) + sp
 
 /-- KoPS § 66(1) ("Kohustusliku kogumispensioni makset ei pea tasuma isikud, kes on sündinud enne 1983. aasta
 1. jaanuari") and § 7(3) ("Makse tasumise kohustus tekib kohustatud isiku 18-aastaseks saamisele järgneva aasta
@@ -41,7 +41,7 @@ def optBoolField (j : Json) (k : String) : Option Bool :=
   | .ok b => some b
   | .error _ => none
 
-def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : List PIn :=
+def adultIns (c : HouseholdLine) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : List PIn :=
   let n := c.adults.length
   let sh (x : Int) (i : Nat) : Int := if n ≤ 1 then cents x else if i = 0 then cents (half1 x) else cents (half2 x)
   (c.adults.zipIdx).map fun (a, i) =>
@@ -71,7 +71,7 @@ maksustatavat tulu, võib mahaarvamiste kasutamata jääva osa ... oma maksustat
 abikaasa"). The spouse exemption (married couples): 2160 euro less the spouse's income, if the couple's income is at
 most 50 400 euro, and not more than 50 400 less the couple's § 12 gross taxable income (`incomeTaxable`, § 23^4(3)
 "50 400 euro ja abikaasade kogu maksustatava tulu vahe"). -/
-def withExtras (c : Canon) (ins : List PIn) : List PIn :=
+def withExtras (c : HouseholdLine) (ins : List PIn) : List PIn :=
   if !(hasFamilyExemptions c.year) then ins else
   let o := ins.map person
   let tulu := o.map (·.tulu)
@@ -101,12 +101,12 @@ def sumBy (l : List POut) (f : POut → Int) : Int := l.foldl (fun a o => a + f 
 /-- Optional input `monthlyWages`: the first adult's twelve monthly wage payments (euros) from the payer holding
 the exemption application (§ 42(1)-(2)); the output then shows the withholding, the annual tax on those wages alone
 and the settlement on the return (refund > 0, bill < 0). -/
-def monthlyList (c : Canon) : Option (List Int) :=
+def monthlyList (c : HouseholdLine) : Option (List Int) :=
   match c.raw.getObjVal? TaxKernel.K.«monthlyWages».name with
   | .ok (.arr a) => some (a.toList.filterMap fun j => match j.getInt? with | .ok i => some i | _ => none)
   | _ => none
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let p2Opt := c.int? "pillar2Rate"
   let paYears := ((c.int? "pensionAgeYears").getD (pensionAgeYears : Int)).toNat
   let board := (c.bool? "boardMember").getD false
@@ -120,7 +120,7 @@ def out (c : Canon) : Out :=
   let single := c.adults.length == 1
   let unrec := single && (c.bool? "otherParentUnrecorded").getD false
   let ben := familyBenefits c.year nKids unrec
-  let spIfElig := if single then 12 * singleParentFor c.year * nKids else 0
+  let spIfElig := if single then singleParentAnnualFor c.year * nKids else 0
   let cit := citOnDividend (cents c.dividends)
   -- withholding: wages paid evenly over 12 months by one payer holding the exemption application
   let wh := (ins.zip outs).foldl (fun acc (p, _) => acc + (if p.pensionAge then 0 else evenWithheld p.p2Rate p.wages)) 0
@@ -151,3 +151,63 @@ def out (c : Canon) : Out :=
 def country : Country := { code := "EE", name := "Estonia", currency := "EUR", year := "2025", compute := out }
 
 end EeTax
+
+-- B2 statute tests: begin (expected values hand-computed from the provisions quoted in EeTax/Params.lean, in cents; not the model's output)
+-- provenance: statute (TuMS § 23(1)-(2), 2025: "maksuvaba tulu 7848 eurot" ... "Kui tulu on suurem kui 14 400 eurot ... 7848 – 7848 / 10 800 × (tulu summa – 14 400) ... ei või olla väiksem kui null"; § 4(1) "22%", quoted): interest only, tulu 14 399 / 14 400 / 14 401,50 / 19 800 / 25 200 / 25 201,50 eurot
+#guard (EeTax.person { interest := 1439900 }).tax == 144122
+#guard (EeTax.person { interest := 1440000 }).tax == 144144
+#guard (EeTax.person { interest := 1440150 }).exemption == 784691
+#guard (EeTax.person { interest := 1440150 }).tax == 144201
+#guard (EeTax.person { interest := 1980000 }).exemption == 392400
+#guard (EeTax.person { interest := 1980000 }).tax == 349272
+#guard (EeTax.person { interest := 2520000 }).tax == 554400
+#guard (EeTax.person { interest := 2520150 }).tax == 554433
+-- provenance: statute (TuMS § 23^5(1): pension age "maksuvaba tulu 9312 eurot", not withdrawn with income, quoted): pension 9 312 / 9 313 / 20 000 eurot
+#guard (EeTax.person { pensionAge := true, pension := 931200 }).tax == 0
+#guard (EeTax.person { pensionAge := true, pension := 931300 }).tax == 22
+#guard (EeTax.person { pensionAge := true, pension := 2000000 }).tax == 235136
+-- provenance: statute (TuMS § 23(1) redaction 118122025017, in force 1.1.2026: "maksuvaba tulu 8400 eurot", § 23(2)-(5) "Kehtetu"; § 4(1) 22 %, quoted): 2026, 20 000 and 30 000 eurot, no taper
+#guard (EeTax.person { interest := 2000000, year2026 := true, year := 2026 }).tax == 255200
+#guard (EeTax.person { interest := 3000000, year2026 := true, year := 2026 }).tax == 475200
+-- provenance: statute (TuMS § 28^2(1): §§ 26-27 deductions "kokku kuni 1200 eurot ... kuid mitte rohkem kui 50% ... maksustatavast tulust", quoted): the 50 % limit and the 1 200 euro cap at their boundary
+#guard (EeTax.person { interest := 200000, gifts := 150000 }).dedGifts == 100000
+#guard (EeTax.person { interest := 240000, gifts := 150000 }).dedGifts == 120000
+#guard (EeTax.person { interest := 1000000, gifts := 119999 }).dedGifts == 119999
+#guard (EeTax.person { interest := 1000000, gifts := 120000 }).dedGifts == 120000
+#guard (EeTax.person { interest := 1000000, gifts := 120001 }).dedGifts == 120000
+-- provenance: statute (TuMS § 28(2): III pillar "kuni 15% ulatuses ... maksustatavast tulust ..., kuid mitte rohkem kui 6000 eurot", quoted): income 39 999 / 40 000 / 50 000 eurot, contribution 10 000 eurot
+#guard (EeTax.person { interest := 3999900, pillar3 := 1000000 }).dedP3 == 599985
+#guard (EeTax.person { interest := 4000000, pillar3 := 1000000 }).dedP3 == 600000
+#guard (EeTax.person { interest := 5000000, pillar3 := 1000000 }).dedP3 == 600000
+-- provenance: statute (TuMS § 39^1: residential rent "maha 20%", quoted): rent 10 000 eurot -> 8 000 eurot taxable
+#guard (EeTax.person { rent := 1000000 }).incomeTaxable == 800000
+-- provenance: statute (VV määrus RT I 24.09.2024, 4 § 1(1): "Kindlustatu töötuskindlustusmakse määr aastatel 2025–2028 on 1,6 protsenti"; KoPS § 9(1): "Makse määr on 2%", quoted): wages 10 000 eurot
+#guard (EeTax.person { wages := 1000000 }).ui == 16000
+#guard (EeTax.person { wages := 1000000 }).p2 == 20000
+-- provenance: statute (SMS § 2(1) p5: FIE base "mitte rohkem kui maksustamisperioodi kuude töötasu alammäära 10-kordselt summalt aastas" (minimum wage 886 eurot in 2025; 886 Jan-Mar and 946 eurot from 1.4.2026); § 7(1) "33 protsenti"; TuMS § 14(5^3) "jagatakse ... 1,33-ga", quoted): 2025 ceiling 10 x 12 x 886 = 106 320 eurot reached at a profit of 141 405,60 eurot; profit 1,33 euro below / at / above
+#guard (EeTax.fie false 14140427 2025).2.1 == 10631900
+#guard (EeTax.fie false 14140427 2025).1 == 3508527
+#guard (EeTax.fie false 14140560 2025).2.1 == 10632000
+#guard (EeTax.fie false 14140560 2025).1 == 3508560
+#guard (EeTax.fie false 14140693 2025).2.1 == 10632000
+#guard (EeTax.fie false 14140693 2025).1 == 3508560
+#guard (EeTax.fie false 20000000 2026).2.1 == 11172000
+#guard (EeTax.fie false 20000000 2026).1 == 3686760
+-- provenance: statute (TuMS § 4(1^1): distribution "jagatakse ... arvuga 0,78" at 22 %, i.e. 22/78 of the net distribution, quoted): 78 000 eurot -> 22 000 eurot
+#guard EeTax.citOnDividend 7800000 == 2200000
+-- provenance: statute (PHS § 17(3) "esimese ja teise lapse kohta on 80 eurot. Kolmanda ja iga järgmise lapse kohta ... 100 eurot"; § 19(3) "Üksikvanema lapse toetuse suurus on 80 eurot"; § 21(2)-(3) "kolme kuni kuut last ... 450 eurot", "seitset või enamat ... 650 eurot" (2024-2025; 2023: 650 / 850; 2022: child 60, 300 / 400), quoted): a year = 12 months
+#guard EeTax.familyBenefits 2025 1 false == 96000
+#guard EeTax.familyBenefits 2025 2 false == 192000
+#guard EeTax.familyBenefits 2025 3 false == 852000
+#guard EeTax.familyBenefits 2025 6 false == 1212000
+#guard EeTax.familyBenefits 2025 7 false == 1572000
+#guard EeTax.familyBenefits 2025 1 true == 192000
+#guard EeTax.familyBenefits 2023 3 false == 1092000
+#guard EeTax.familyBenefits 2023 7 false == 1812000
+#guard EeTax.familyBenefits 2022 3 false == 624000
+-- provenance: statute (PHS § 19(3) "Üksikvanema lapse toetuse suurus on 100 eurot", RT I, 11.07.2026, 8, in force 1.9.2026; 80 eurot before): 2026 = 12 x 80 child allowance + 8 x 80 + 4 x 100; 2027 = 12 x 80 + 12 x 100; 2 children 2026 = 2 x (12 x 80 + 1040)
+#guard EeTax.familyBenefits 2026 1 true == 200000
+#guard EeTax.familyBenefits 2026 2 true == 400000
+#guard EeTax.familyBenefits 2027 1 true == 216000
+#guard EeTax.familyBenefits 2026 1 false == 96000
+-- B2 statute tests: end

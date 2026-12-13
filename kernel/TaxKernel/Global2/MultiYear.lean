@@ -55,7 +55,7 @@ def kernelVersionWht : String := "TaxKernel 2.13.3 (2026-11-22)"
 /-- A withholding placeholder whose statute a year's citation extended: bearer withheld, due 0, statute
 `noWhtRule ++ "; …"`. -/
 def Charge.yearPlaceholder (c : Charge) : Bool :=
-  c.bearer == .withheld && c.due == 0 && (noWhtRule ++ "; ").isPrefixOf c.statute
+  c.bearer == .withheld && c.due == 0 && c.isId noWhtRuleId
 
 /-- Such a charge with the placeholder statute back; every other charge as it is. -/
 def Charge.unciteWht (c : Charge) : Charge :=
@@ -83,7 +83,7 @@ theorem Charge.unciteWht_unreadWht (c : Charge) (h : c.yearPlaceholder = true) :
   have h' := h
   simp only [Charge.yearPlaceholder, Bool.and_eq_true] at h'
   simp only [Charge.unciteWht, h, ↓reduceIte, Charge.unreadWht, Bool.and_eq_true]
-  exact ⟨⟨h'.1.1, by simp⟩, h'.1.2⟩
+  exact ⟨⟨h'.1.1, h'.2⟩, h'.1.2⟩
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Restoring placeholders never changes an amount. -/
@@ -110,14 +110,23 @@ inductive FamilyYear where
   | replace (fs : List Family)
   | repealed (evidence : String)
   | unknown
+  /-- L057 (reviewer D12 2026-12-12): the 2025 family rewritten for the year **from itself**: `forYear` hands the plan the
+  family the arm is keyed to (`YearPlan.familiesOf`), so the plan never looks that family up again by its name. Replaces
+  the generated `.replace ((m.families.filter (·.name == n)).map g)`, the same list `[g f]` whenever one family of `m`
+  bears the name (`FamilyYear.rework_eq_replace`; each converted plan `#guard`s that its reworked names are unique). -/
+  | rework (g : Family → Family)
 
 /-- What the 1.x PIT is in another tax year. -/
 inductive PitYear where
   | same (evidence : String)
-  | line (pit : List String → Canon → Json) (evidence : String)
+  | line (pit : List String → HouseholdLine → Json) (evidence : String)
   | unknown
 
-/-- A tax year's plan for a 2025 model. -/
+/-- A tax year's plan for a 2025 model. `families` is keyed by the 2025 family's `name` (L058, reviewer D4 2026-12-12: the
+key is the `Family` identifier of the 200 models, not a typed one); a name the plan does not match, misspelt included,
+reads as `.unknown`, which is not silent: every tax the family would charge is listed `"…: <year> not modelled
+(grade C)"` (`forYear_unknown_listed`). `year` (L012) is the dispatch key of the plan: the year's model answers exactly the lines of that
+year (`GlobalModel.forYear_year`, `DatedModel.forLine`). -/
 structure YearPlan where
   year : Nat
   pit : PitYear := .unknown
@@ -148,6 +157,20 @@ def YearPlan.familiesOf (p : YearPlan) (f : Family) : List Family :=
   | .replace fs => fs
   | .repealed _ => []
   | .unknown => []
+  | .rework g => [g f]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D12): a reworked family is the plan's rewrite of exactly the family it is keyed to. -/
+theorem YearPlan.familiesOf_rework (p : YearPlan) (f : Family) (g : Family → Family)
+    (h : p.families f.name = .rework g) : p.familiesOf f = [g f] := by
+  simp [YearPlan.familiesOf, h]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D12): `.rework g` is the generated `.replace ((m.families.filter (·.name == f.name)).map g)` whenever
+`f` is the one family of `m` with its name. -/
+theorem FamilyYear.rework_eq_replace (fs : List Family) (f : Family) (g : Family → Family)
+    (h : fs.filter (·.name == f.name) = [f]) : (fs.filter (·.name == f.name)).map g = [g f] := by
+  simp [h]
 
 def YearPlan.isUnknown (p : YearPlan) (f : Family) : Bool :=
   match p.families f.name with | .unknown => true | _ => false
@@ -164,7 +187,7 @@ def GlobalModel.pitTaxes (m : GlobalModel) (args : List String) (g : CanonGlobal
 /-- **The model of another tax year** (module doc). -/
 def GlobalModel.forYear (m : GlobalModel) (p : YearPlan) : GlobalModel :=
   { m with
-    year := toString p.year,
+    year := p.year,
     pit := match p.pit with
       | .same _ => m.pit
       | .line f _ => f
@@ -185,7 +208,20 @@ def GlobalModel.forYear (m : GlobalModel) (p : YearPlan) : GlobalModel :=
       ++ (((m.families.filter p.isUnknown).flatMap (fun f => (f.run args g []).map (notModelledLine · p.year))).eraseDups) }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem GlobalModel.forYear_year (m : GlobalModel) (p : YearPlan) : (m.forYear p).year = toString p.year := rfl
+theorem GlobalModel.forYear_year (m : GlobalModel) (p : YearPlan) : (m.forYear p).year = p.year := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L058 (reviewer D4 2026-12-12): a 2025 family the plan does not match by name (`.unknown`) charges nothing in the year
+and each tax it would charge is listed as not modelled in the year's `unsupported`. -/
+theorem forYear_unknown_listed (m : GlobalModel) (p : YearPlan) (f : Family) (args : List String) (g : CanonGlobal)
+    (hf : f ∈ m.families) (hu : p.isUnknown f = true) (c : Charge) (hc : c ∈ f.run args g []) :
+    p.familiesOf f = [] ∧ notModelledLine c p.year ∈ (m.forYear p).unsupported args g := by
+  constructor
+  · unfold YearPlan.familiesOf; unfold YearPlan.isUnknown at hu; split at hu <;> simp_all
+  · simp only [GlobalModel.forYear, List.mem_append]
+    right
+    rw [List.mem_eraseDups]
+    exact List.mem_flatMap.mpr ⟨f, List.mem_filter.mpr ⟨hf, hu⟩, List.mem_map.mpr ⟨c, hc, rfl⟩⟩
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- 2.13.3: a year's families are the plan's families with their cited placeholders restored. -/
@@ -206,7 +242,7 @@ structure DatedModel where
   years : List GlobalModel := []
 
 def DatedModel.forYear (dm : DatedModel) : YearModels := fun y =>
-  if y == 2025 then some dm.base else dm.years.find? (fun m => m.year == toString y)
+  if y == 2025 then some dm.base else dm.years.find? (fun m => m.year == y)
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem DatedModel.forYear_2025 (dm : DatedModel) : dm.forYear 2025 = some dm.base := rfl

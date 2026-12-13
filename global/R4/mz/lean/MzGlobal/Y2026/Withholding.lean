@@ -31,7 +31,7 @@ def depSaving26 (a : Adult) (i : Nat) (rent : Int) (d : Nat) : Int :=
     supplied in the input (CIRPS art. 18 n.º 6; AT CIRPS Guide Q. 45, Q. 55).
     Chooses the adult with the largest dependant tax reduction, breaking ties by
     higher wages, then higher self-employment income, then lowest adult index. -/
-def depClaimantIdx (c : Canon) : Nat :=
+def depClaimantIdx (c : HouseholdLine) : Nat :=
   let r := c.rentalIncome
   let rent := if r ≤ 0 then r else if c.year ≥ 2026 then r else r - r * 30 / 100
   let indexed := c.adults.zip (List.range c.adults.length)
@@ -49,7 +49,7 @@ def depClaimantIdx (c : Canon) : Nat :=
 /-- 2026 non-wage IRPS assessment matching `MzTax.otherTax`, crediting dependants only
     to `depIdx` (when that adult has no wages) so no dependant is claimed more than once
     across spouses or income categories (CIRPS art. 18 n.º 6). -/
-def otherTax26 (c : Canon) (depIdx : Nat) : Int :=
+def otherTax26 (c : HouseholdLine) (depIdx : Nat) : Int :=
   let r := c.rentalIncome
   let rent := if r ≤ 0 then r else if c.year ≥ 2026 then r else r - r * 30 / 100
   let annual := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
@@ -58,7 +58,7 @@ def otherTax26 (c : Canon) (depIdx : Nat) : Int :=
   annual + pos c.interest * 10 / 100 +
     pos c.dividends * (if (c.bool? "dividendsListed").getD false then 10 else 20) / 100
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let old := MzTax.out c
   let depIdx := depClaimantIdx c
   let it := sumInts ((c.adults.zip (List.range c.adults.length)).map fun (a, i) =>

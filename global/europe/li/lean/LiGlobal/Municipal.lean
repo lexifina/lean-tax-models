@@ -17,7 +17,7 @@ private def place (name : String) : String :=
   | "nendeln" | "eschen-nendeln" => "eschen"
   | normalized => normalized
 
-private def fieldPlace (household : Canon) (key : String) : String :=
+private def fieldPlace (household : HouseholdLine) (key : String) : String :=
   place ((household.str? key).getD "")
 
 private def present (raw : Json) (key : String) : Bool :=
@@ -25,7 +25,7 @@ private def present (raw : Json) (key : String) : Bool :=
   | .null | .str "" | .arr #[] => false
   | _ => true
 
-private def location (household : Canon) : String :=
+private def location (household : HouseholdLine) : String :=
   let named := fieldPlace household "municipality"
   if named.isEmpty then fieldPlace household "region" else named
 
@@ -36,11 +36,11 @@ private def outsideOrdinaryResidence (raw : Json) : Bool :=
       let country := (strField raw key).trimAscii.toString.toUpper
       !country.isEmpty && country != "LI")
 
-def limitedResidence (entity : CanonGlobal) (household : Canon) : Bool :=
+def limitedResidence (entity : CanonGlobal) (household : HouseholdLine) : Bool :=
   entity.entity == .household &&
     (entity.raw :: household.raw :: (TaxKernel.K.«adults».arr household.raw).toList).any outsideOrdinaryResidence
 
-private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+private def route (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine :=
   let household := model.route entity
   let limited := limitedResidence entity household
   let household := if limited || present household.raw "_liMunicipalLimited" then
@@ -50,7 +50,7 @@ private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
     { household with raw := household.raw.setObjVal! TaxKernel.K.«municipalAllocation».name (.str "property situs") }
   else household
 
-def decideFor (year : String) (household : Canon) : Decision :=
+def decideFor (year : String) (household : HouseholdLine) : Decision :=
   let raw := household.raw
   let town := location household
   let region := fieldPlace household "region"
@@ -97,7 +97,7 @@ def decideFor (year : String) (household : Canon) : Decision :=
     | "2026", "triesen" => .assessed 150 "Triesen GR 16/26, 17.11.2026: 150 % for Steuerjahr 2026"
     | _, _ => .unsupported "annual rate not established for this municipality (SteG Art. 75 Abs. 3)"
 
-private def stateRappen (household : Canon) (result : Json) : Int :=
+private def stateRappen (household : HouseholdLine) (result : Json) : Int :=
   let adults := household.adults
   let combined := household.married && adults.length == 2
   if combined || adults.length == 1 then
@@ -124,7 +124,7 @@ def wrap (model : GlobalModel) : GlobalModel :=
     pit := fun args household =>
       let result := model.pit args household
       if TaxKernel.K.«payrollUnpriced».bool (result.getObjValD TaxKernel.K.«detail».name) || TaxKernel.K.«pensionUnpriced».bool (result.getObjValD TaxKernel.K.«detail».name) then result else
-      match decideFor model.year household with
+      match decideFor (toString model.year) household with
       | .legacy => result
       | .sourceOnly => updatePit result 0 "SteG Art. 75 Abs. 2: Steuerabzug nach Art. 25" false
       | .unsupported reason => updatePit result 0 reason true
@@ -136,11 +136,11 @@ def wrap (model : GlobalModel) : GlobalModel :=
     pitCharges := fun result =>
       let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
-        if item.tax != "localIncomeTax" || !present detail "municipalSource" then some item
+        if !item.isId legacyLocalIncomeTaxId || !present detail "municipalSource" then some item
         else if TaxKernel.K.«municipalUnpriced».bool detail then none
         else some { item with statute := TaxKernel.K.«municipalSource».str detail }
     unsupported := fun args entity => model.unsupported args entity ++
-      (if entity.companyOnly then [] else match decideFor model.year (route model entity) with
+      (if entity.companyOnly then [] else match decideFor (toString model.year) (route model entity) with
         | .unsupported reason => ["Gemeindezuschlag: " ++ reason]
         | _ => []) }
 

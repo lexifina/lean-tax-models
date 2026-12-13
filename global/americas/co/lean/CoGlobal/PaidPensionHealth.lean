@@ -47,13 +47,13 @@ def integerField (j : Json) (key : String) : Option Int :=
     then some (n.mantissa / denominator) else none
   | _ => none
 
-def selected (c : Canon) : Bool :=
+def selected (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
     (c.bool? "coPensionHealthPaidScopeConfirmed").getD false
 
-def paid (c : Canon) : Option Int := integerField c.raw "coPensionMandatoryHealthActuallyPaid"
+def paid (c : HouseholdLine) : Option Int := integerField c.raw "coPensionMandatoryHealthActuallyPaid"
 
-def qualified (c : Canon) (minimumAnnual healthAssessment : Int) : Bool :=
+def qualified (c : HouseholdLine) (minimumAnnual healthAssessment : Int) : Bool :=
   selected c && (c.bool? "coOrdinaryPensionTwelveMonths").getD false &&
     (paid c).isSome && (paid c).getD 0 % 12 == 0 &&
     (paid c).getD 0 <= healthAssessment &&
@@ -66,7 +66,7 @@ def qualified (c : Canon) (minimumAnnual healthAssessment : Int) : Bool :=
 
 def uvt (year : Nat) : Int := if year == 2026 then 52374 else 49799
 
-def revise (c : Canon) (minimumAnnual healthAssessment : Int) (p : CoTax.Person)
+def revise (c : HouseholdLine) (minimumAnnual healthAssessment : Int) (p : CoTax.Person)
     (tariff : Int → Int) : CoTax.Person :=
   if !qualified c minimumAnnual healthAssessment then p else
   let pension := pos (c.adult1.pension - (paid c).getD 0 - 12 * 1000 * uvt c.year)
@@ -77,7 +77,7 @@ def revise (c : Canon) (minimumAnnual healthAssessment : Int) (p : CoTax.Person)
   let divDiscount := min discount grossTax
   { p with pension, tax, divDiscount }
 
-def notes (c : Canon) (minimumAnnual healthAssessment : Int) : List String :=
+def notes (c : HouseholdLine) (minimumAnnual healthAssessment : Int) : List String :=
   if !selected c then [] else if !qualified c minimumAnnual healthAssessment then
     ["Pension health paid INCR uncomputed: one resident ordinary eligible pension, twelve equal whole-COP monthly receipts/payments, current-year actual mandatory SGSSS remittance proof and no duplicate reimbursement/claim required. Explicit nonnegative integer actual payment must not exceed the health assessment. Prior PIT and contributions retained; actual payment not inferred."]
   else

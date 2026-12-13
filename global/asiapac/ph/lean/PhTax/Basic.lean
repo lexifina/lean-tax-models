@@ -81,7 +81,7 @@ def contributions (wages : Int) : Int :=
 #guard pagibigMonth 10000 = 200 ∧ pagibigMonth 50000 = 200 ∧ pagibigMonth 1500 = 15
 #guard contributions 600000 = 12 * (1750 + 1250 + 200)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let idx := List.range c.adults.length
   let n : Int := c.adults.length
@@ -109,3 +109,33 @@ def country : Country := { code := "PH", name := "Philippines", currency := "PHP
 theorem sched_progressive : sched.progressive = true := by decide
 
 end PhTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/train/p03.txt: "..........scssscnsses conccneseseee o% “Over P250,000 but not over P400,000 ........._ 20% of the excess over P250,000 “Over P400,000 but not over P800,000.......... P80,000 + 25% of the excess over P400,000 “Over P800,000 but not over P2,000,000 ......._ P130,000 + 30% of the excess over P800,000 “Over P2,000,000 but not over P8,000,000..... 490,000 + 32% of the excess over P2,000,000 s", quoted; bands as printed: from 0: 0 %; from 250,000: 15 %; from 400,000: 20 %; from 800,000: 25 %; from 2,000,000: 30 %; from 8,000,000: 35 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PhTax.sched.ticks 249999 == 0
+#guard PhTax.sched.ticks 250000 == 0
+#guard PhTax.sched.ticks 250001 == 1500
+#guard PhTax.sched.ticks 399999 == 224998500
+#guard PhTax.sched.ticks 400000 == 225000000
+#guard PhTax.sched.ticks 400001 == 225002000
+#guard PhTax.sched.ticks 799999 == 1024998000
+#guard PhTax.sched.ticks 800000 == 1025000000
+#guard PhTax.sched.ticks 800001 == 1025002500
+#guard PhTax.sched.ticks 1999999 == 4024997500
+#guard PhTax.sched.ticks 2000000 == 4025000000
+#guard PhTax.sched.ticks 2000001 == 4025003000
+#guard PhTax.sched.ticks 7999999 == 22024997000
+#guard PhTax.sched.ticks 8000000 == 22025000000
+#guard PhTax.sched.ticks 8000001 == 22025003500
+#guard PhTax.sched.ticks 8800000 == 24825000000
+-- B3 band statute tests: end
+
+-- B6 statute tests: begin (pesos, 2026; expected values by arithmetic from the anchored cap (PhTax/Anchors.lean) and the quoted NIRC provisions; not the model's output)
+/- NIRC Sec. 32 (B) (7) (e): 13th-month pay and other benefits excluded up to 90 000; Sec. 24 (A) (2) (2023 on): 25 %
+   between 800 000 and 2 000 000. Pay 1 200 000 (taxable income stays in the 25 % band): excluding 50 000 saves 12 500;
+   90 000 saves 22 500; 150 000 is capped at 90 000: 22 500. -/
+-- provenance: statute (NIRC Sec. 32 (B) (7) (e) 90 000, via anchor anchor_PhTax_benefitsCap; Sec. 24 (A) (2) 25 %)
+#guard (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }] }).incomeTax - (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }], raw := Lean.Json.mkObj [("benefits13", 50000)] }).incomeTax == 12500
+#guard (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }] }).incomeTax - (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }], raw := Lean.Json.mkObj [("benefits13", 90000)] }).incomeTax == 22500
+#guard (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }] }).incomeTax - (PhTax.out { id := "p", year := 2026, adults := [{ wages := 1200000 }], raw := Lean.Json.mkObj [("benefits13", 150000)] }).incomeTax == 22500
+-- B6 statute tests: end

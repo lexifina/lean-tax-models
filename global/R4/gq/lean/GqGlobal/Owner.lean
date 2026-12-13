@@ -1,3 +1,5 @@
+import GqGlobal.Sub
+import GqGlobal.Place
 import GqGlobal.MF
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -59,7 +61,7 @@ def rentInBusiness (g : CanonGlobal) (i : Nat) : Bool :=
 /-- Articles 114(1), 115(1), 117(1): domestic ordinary net rent records are
 additive to the canonical net-rent aggregate. Foreign records require their
 own nexus/treaty-credit treatment and are listed without a charge here. -/
-def foldRentRecords (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRentRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let rent := sumInts ((g.incomes.zipIdx.filter (fun (r, i) =>
     r.kind == .rent && !r.foreign && !(rentInBusiness g i))).map (fun (r, _) => r.amount))
   if rent == 0 then c else
@@ -95,7 +97,7 @@ def ibiCadastralTotal (g : CanonGlobal) (owner : Nat) : Int :=
 /-- Ordinary urban Malabo/Bata treatment requires a declared locality. Other
 localities need art. 211's provincial/district/urban-district classification. -/
 def ibiPlaceKnown (a : Asset) : Bool :=
-  a.region.toLower == "malabo" || a.region.toLower == "bata"
+  GqGlobal.GqPlace.ofText a.region == GqGlobal.GqPlace.malabo || GqGlobal.GqPlace.ofText a.region == GqGlobal.GqPlace.bata
 
 /-- Article 213(1): "30% de la suma de los valores del terreno y de la
 construcción"; art. 214(1): "0,05% sobre la base liquidable". The inherited
@@ -164,7 +166,7 @@ def wealthOwnerNotes (g : CanonGlobal) : List String :=
 /-- Forward the existing raw disposal facts to the household PIT component.
 Top-level records take precedence; a 1.x household retains its own records.
 No new confirmation input is required for an ordinary complete sale. -/
-def foldPropertySales (g : CanonGlobal) (c : Canon) : Canon :=
+def foldPropertySales (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let records := TaxKernel.K.«disposals».arr g.raw
   if records.isEmpty then c else
     { c with raw := c.raw.setObjVal! TaxKernel.K.«disposals».name (.arr records) }
@@ -185,7 +187,7 @@ def pensionRecordExempt (g : CanonGlobal) (r : Income) (i : Nat) : Int :=
   | none => 0
   | some j => min (pos r.amount) (pos (TaxKernel.K.«gqStateSocialSecurityPensionAmount».int j))
 
-def foldPensionRecords (g : CanonGlobal) (c : Canon) : Canon :=
+def foldPensionRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   if !(g.incomes.any (fun r => r.kind == .pension && !r.foreign &&
       r.person < c.adults.length && r.amount > 0)) then c else
   let data := c.adults.zipIdx.map fun (a, i) =>
@@ -230,7 +232,7 @@ def nonresidentCapitalSource : String :=
 /-- Preserve the MF-folded capital amounts and the parsed record facts needed
 by arts. 103-105. This route replaces any raw internal metadata; company-only
 entities retain their existing corporate computation. -/
-def capitalRecordFacts (g : CanonGlobal) (c : Canon) : Canon :=
+def capitalRecordFacts (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let records := (g.incomes.filter fun r => r.kind == .interest || r.kind == .dividend).map fun r =>
     Lean.Json.mkObj [("kind", Lean.toJson r.kind.name), ("amount", Lean.toJson r.amount),
       ("person", Lean.toJson r.person), ("foreign", Lean.toJson r.foreign),
@@ -315,7 +317,7 @@ def mediaSupplySub (g : CanonGlobal) (key : String) (i : Nat) : String :=
 
 def mediaBasket (g : CanonGlobal) : List Spend :=
   (consumptionX g).map fun (s, x) =>
-    if s.good == .newspapers && x.sub == "advertising" then { s with good := .other } else s
+    if s.good == .newspapers && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«advertising» then { s with good := .other } else s
 
 def mediaCompany (g : CanonGlobal) : Company :=
   { g.company with
@@ -368,7 +370,7 @@ def invoiceVatCharge (v : Vat) (co : Company) (statute : String) : Charge :=
     charge .vat v.name (sumInts (co.sales.map (fun s => s.net))) id
       (fun _ => v.outputTax co.sales -
         divR .down (v.inputTax co.inputs * v.proRataBp co.sales) BP)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := statute ++ "; Ley 1/2024 arts.137-138: ordinary registered company invoices remain subject to VAT independently of turnover; declared aggregate unchanged; held BOE https://jonesandsacristan.es/assets/uploads/leytributaria.pdf, SHA256 442b86ac45004267dccc187db57c95492b197ea5cb559391a8026c52e5416b27; fixed 2025 carried on 2026, amendments unverified")
   else v.businessCharge co statute
 
@@ -389,7 +391,7 @@ importación de libros escolares". Actual schoolTextbook is a product class;
 it is not a general confirmation flag. Other books preserve their ordinary
 class. Fixed 2025 carried on 2026, consolidation unverified. -/
 def textbookRecords (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (s, x) => s.good == .books && x.sub == "schoolTextbook") ||
+  (consumptionX g).any (fun (s, x) => s.good == .books && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«schoolTextbook») ||
   (g.company.sales.zipIdx.any fun (s, i) =>
     s.good == .books && mediaSupplySub g "sales" i == "schoolTextbook") ||
   (g.company.inputs.zipIdx.any fun (s, i) =>
@@ -397,8 +399,8 @@ def textbookRecords (g : CanonGlobal) : Bool :=
 
 def textbookBasket (g : CanonGlobal) : List Spend :=
   (consumptionX g).map fun (s, x) =>
-    if (s.good == .newspapers && x.sub == "advertising") ||
-        (s.good == .books && x.sub != "schoolTextbook") then
+    if (s.good == .newspapers && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«advertising») ||
+        (s.good == .books && GqGlobal.GqSub.ofText x.sub != GqGlobal.GqSub.«schoolTextbook») then
       { s with good := .other } else s
 
 def textbookCompany (g : CanonGlobal) : Company :=
@@ -454,13 +456,13 @@ Generic bottled/mineral water and business use are not inferred.
 Fixed 2025 carried on 2026, consolidation unverified. -/
 def pipedWaterRecords (g : CanonGlobal) : Bool :=
   g.entity == .household && (consumptionX g).any
-    (fun (s, x) => s.good == .water && x.sub == "pipedWater")
+    (fun (s, x) => s.good == .water && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«pipedWater»)
 
 def pipedWaterBasket (g : CanonGlobal) : List Spend :=
   (consumptionX g).map fun (s, x) =>
-    if (s.good == .water && x.sub != "pipedWater") ||
-        (s.good == .newspapers && x.sub == "advertising") ||
-        (s.good == .books && x.sub != "schoolTextbook") then
+    if (s.good == .water && GqGlobal.GqSub.ofText x.sub != GqGlobal.GqSub.«pipedWater») ||
+        (s.good == .newspapers && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«advertising») ||
+        (s.good == .books && GqGlobal.GqSub.ofText x.sub != GqGlobal.GqSub.«schoolTextbook») then
       { s with good := .other } else s
 
 def householdPipedWaterVat : Vat :=
@@ -492,11 +494,11 @@ def energyDrinkRate : R4.Exc :=
     minAbvBp := -1, maxAbvBp := 99, statute := energyDrinkSource }
 
 def energyDrinkRecords (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "energyDrink")
+  (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«energyDrink»)
 
 def energyDrinkCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
-    if s.good == .nonAlcoholic && x.sub == "energyDrink" then
+    if s.good == .nonAlcoholic && GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«energyDrink» then
       if s.quantity <= 0 || s.abvBp < 0 || s.abvBp >= 100 then [] else
         R4.exciseCharges [energyDrinkRate] [s] (strList g.raw "importedGoods")
     else R4.exciseCharges GqGlobal.accises [s] (strList g.raw "importedGoods")
@@ -504,7 +506,7 @@ def energyDrinkCharges (g : CanonGlobal) : List Charge :=
 def energyDrinkNotes (g : CanonGlobal) : List String :=
   if !(energyDrinkRecords g) then [] else
   (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic &&
-      x.sub == "energyDrink" && (s.quantity <= 0 || s.abvBp < 0 || s.abvBp >= 100)) then
+      GqGlobal.GqSub.ofText x.sub == GqGlobal.GqSub.«energyDrink» && (s.quantity <= 0 || s.abvBp < 0 || s.abvBp >= 100)) then
     ["5121 energy drink: positive physical volume and nonalcoholic strength below one degree required under Ley1/2024 arts.171,176(3)(b); missing/inconsistent facts not priced"] else []) ++
   ["5121 actual energy drink30% plus100FCFA/litre under Ley1/2024 art.176(3)(b); inherited tax-inclusive retail reconstruction retained, customs/ex-factory valuation and margins under175 not separately established; traveller/private-gift/transit exceptions not modelled; fixed2025 carried on2026, consolidation unread"]
 
@@ -513,19 +515,19 @@ def withOwner (m : GlobalModel) : GlobalModel :=
     absent := m.absent.filter (fun a => a.oecd != .estate),
     route := fun g => if g.companyOnly then m.route g else capitalRecordFacts g (foldPropertySales g (foldPensionRecords g (foldRentRecords g (m.route g)))),
     families := m.families.map fun f =>
-      if f.name.endsWith "INSESO employer contribution (21,5 % of wages, all branches, no ceiling)" then
+      if f.isFamily GqGlobal.inseso then
         { f with run := fun args g p => (f.run args g p).map fun c => { c with statute := insesoSource } }
-      else if f.name == "1200 Impuesto sobre Sociedades" then
+      else if f.isFamily GqGlobal.corporate then
         { f with run := fun args g p => (f.run args g p).map fun c =>
-          if c.statute.startsWith "Ley 1/2024 IRCM (15 % non-residents, per the preamble)" then
+          if c.isId GqGlobal.ircmNonResidentId then
             { c with statute := nonresidentCapitalSource } else c }
-      else if f.name == "4400 Impuesto sobre Transmisiones Patrimoniales (inmuebles)" then
+      else if f.isFamily GqGlobal.itp then
         { f with run := fun _ g _ => itpCharges g }
-      else if f.name.startsWith "4100 Impuesto sobre Bienes Inmuebles, urban property" then
+      else if f.isFamily GqGlobal.ibi then
         { f with run := fun _ g _ => ibiCharges g }
-      else if f.name == "4200 Impuesto sobre el Patrimonio" then
+      else if f.isFamily GqGlobal.patrimonio then
         { f with run := fun _ g _ => wealthOwnerCharges g }
-      else if f.name == "5111 Impuesto sobre el Valor Añadido" then
+      else if f.isFamily GqGlobal.vat then
         { f with run := fun args g p =>
           if pipedWaterRecords g then pipedWaterVatCharges g
           else if textbookRecords g then textbookVatCharges g
@@ -538,7 +540,7 @@ def withOwner (m : GlobalModel) : GlobalModel :=
               [GqGlobal.vatX.basketCharge g.consumption "Ley 1/2024 art. 155 (15 %; 5 %; 0 %)"]) ++
             [invoiceVatCharge GqGlobal.vatX g.company "Ley 1/2024 art. 155 (15 %; 5 %; 0 %)"]
           else f.run args g p }
-      else if f.name == "5121 Impuestos especiales al consumo" then
+      else if f.isFamily GqGlobal.excise then
         { f with run := fun args g p =>
           (if energyDrinkRecords g then energyDrinkCharges g else f.run args g p) ++ telecomCharges g }
       else f,
@@ -562,3 +564,14 @@ def dated : DatedModel :=
     years := GqGlobal.MF.dated.years.map withOwner }
 
 end GqGlobal.Owner
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (L057 reviewer D16: on the MF models withOwner rewrites (2025 and every year) and on the base and 2026 models, the typed family tests select exactly the families the former name tests did, and each family occurs)
+#guard ([GqGlobal.model, GqGlobal.Y2026.model, GqGlobal.MF.dated.base] ++ GqGlobal.MF.dated.years).all fun m =>
+  (m.families.all fun f => f.isFamily GqGlobal.inseso == f.name.endsWith "INSESO employer contribution (21,5 % of wages, all branches, no ceiling)" &&
+    f.isFamily GqGlobal.ibi == f.name.startsWith "4100 Impuesto sobre Bienes Inmuebles, urban property") &&
+  m.families.any (·.isFamily GqGlobal.inseso) && m.families.any (·.isFamily GqGlobal.ibi)
+
+end L057D16

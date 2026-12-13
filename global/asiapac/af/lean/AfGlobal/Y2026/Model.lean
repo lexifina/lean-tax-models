@@ -42,7 +42,7 @@ def plan : YearPlan :=
     unsupported := fun args g => AfGlobal.Consumption.unsupported args g ++ AfGlobal.Other.unsupported args g ++ AfGlobal.Y2026.Cit.notes g }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end AfGlobal.Y2026
 

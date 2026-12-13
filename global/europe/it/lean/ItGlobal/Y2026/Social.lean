@@ -16,7 +16,7 @@ import TaxKernel.WellFormed
 namespace ItGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { ItGlobal.Social.c0 with ceiling := 122295 }
+def c0 : Contribution := Contribution.withContribId ( { ItGlobal.Social.c0 with ceiling := 122295 }) ⟨"ItGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
@@ -25,7 +25,7 @@ def ev26 : String := "; 2026: massimale 122.295 (INPS circ. 6/2026 § 6), rates 
 
 def contribs : List (Contribution × Oecd × String) :=
   ItGlobal.Social.contribs.map fun (c, o, st) =>
-    ((if c.name == ItGlobal.Social.c0.name then c0 else c), o, st ++ ev26)
+    ((if c.isContrib ItGlobal.Social.c0 then c0 else c), o, st ++ ev26)
 
 /-- D.Lgs. 148/2015 art. 13(1)-(2), unchanged text effective 24 September 2015,
 held official versions for 1 July 2025 and 26 November 2026:
@@ -48,6 +48,10 @@ def declaredCigoRate (g : CanonGlobal) : Option Int :=
 def declaredCigoStatute : String :=
   "D.Lgs.148/2015 art.13(1)-(2), in force 2026: declared final covered industry and worker grade; previous-year mean headcount in thousandths; ordinary employer CIGO on assessable remuneration. New-company first-month and changing annual classifications are not inferred."
 
+/-- D.Lgs. 148/2015 art. 23 c. 1: «0,90 per cento ... di cui 0,60 per cento a carico dell'impresa»; basis points. -/
+def cigsEmployerRateBp : Int := 60
+/-- D.Lgs. 148/2015 art. 20 c. 1: «mediamente più di quindici dipendenti»; thousandths of an employee. -/
+def cigsMinMeanMilli : Int := 15000
 /-- D.Lgs. 148/2015 art. 20(3-bis)-(3-ter), version effective 1 January 2025,
 and art. 23(1)-(1-bis), version effective 1 January 2022, read in both 2025 and
 2026 official Normattiva texts. Article 23: "0,90 per cento ... di cui lo 0,30
@@ -60,18 +64,18 @@ the paragraph 3-ter exception. The preceding six-month mean is in thousandths.
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2015-09-14;148~art20!vig=2026-07-01
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2015-09-14;148~art23!vig=2026-07-01 -/
 def declaredSchemeRate (g : CanonGlobal) (c : Contribution) : Option Int :=
-  if c.name == ItGlobal.Social.c2.name then declaredCigoRate g
-  else if c.name != ItGlobal.Social.c1.name || g.year != 2026 then none
+  if c.isContrib ItGlobal.Social.c2 then declaredCigoRate g
+  else if !c.isContrib ItGlobal.Social.c1 || g.year != 2026 then none
   else
     let scope := (g.raw.getObjValAs? String "itCigsScope").toOption.getD ""
     let mean := (g.raw.getObjValAs? Int "itCigsPriorSixMonthMeanMilliEmployees").toOption.getD (-1)
-    if scope == "article20_3ter" then some 60
+    if scope == "article20_3ter" then some cigsEmployerRateBp
     else if scope == "solidarityFund" then some 0
-    else if scope == "ordinary" && mean >= 0 then some (if mean > 15000 then 60 else 0)
+    else if scope == "ordinary" && mean >= 0 then some (if mean > cigsMinMeanMilli then cigsEmployerRateBp else 0)
     else none
 
 def declaredSchemeStatute (c : Contribution) : String :=
-  if c.name == ItGlobal.Social.c2.name then declaredCigoStatute
+  if c.isContrib ItGlobal.Social.c2 then declaredCigoStatute
   else "D.Lgs.148/2015 arts.20(3-bis)-(3-ter),23(1)-(1-bis), in force 2026: declared final CIGS scope; prior-six-month mean in thousandths; ordinary employer share 0.60% on assessable remuneration. Scope transitions and additional contributions are not inferred."
 
 /-- Decreto-legge 30 aprile 2026, n. 62 (hirings from 1 January to 31 December 2026): «l'esonero dal versamento dei
@@ -109,7 +113,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     applyRelief26 (reliefCap26 g i) <| contribs.map fun (c, o, st) =>
       match declaredSchemeRate g c with
-      | some rate => charge o (if c.name == ItGlobal.Social.c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) a.wages pos
+      | some rate => charge o (if c.isContrib ItGlobal.Social.c2 then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) a.wages pos
           (fun x => divR .down (rate * x) BP) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := declaredSchemeStatute c)
       | none => ItGlobal.Social.wageComponent g i a.wages c o st
@@ -119,10 +123,10 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let n : Int := max 1 (g.company.employees : Int)
   contribs.map fun (c, o, st) =>
     match declaredSchemeRate g c with
-    | some rate => charge o (if c.name == ItGlobal.Social.c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) g.company.payroll pos
+    | some rate => charge o (if c.isContrib ItGlobal.Social.c2 then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) g.company.payroll pos
         (fun x => divR .down (rate * x) BP) (event := "payroll") (level := .social)
         (statute := declaredSchemeStatute c)
-    | none => if c.name == ItGlobal.Social.c2.name then
+    | none => if c.isContrib ItGlobal.Social.c2 then
         charge o (if n > 50 then "Contributo ordinario CIGO (imprese industriali oltre 50 dipendenti)" else "Contributo ordinario CIGO (imprese industriali fino a 50 dipendenti)")
           g.company.payroll pos (fun bill => divR .down (bill * (if n > 50 then 200 else 170)) BP)
           (event := "payroll") (level := .social)

@@ -107,3 +107,27 @@ def HH.whIn (h : HH) (i : Nat) : WhIn :=
 def HH.whIn0 (h : HH) : WhIn := h.whIn 0
 
 end ESTax26
+
+-- O2C tests (13 Dec 2026), RIRPF as in force 2026 (`law/rirpf_boe_20261211.txt`, sha256 77da0d3120bc0632).
+/- art. 83.3 e): «que tengan más de dos descendientes ... 600 euros»: with wages 45.678,91 € (no art. 83.3 d) reduction,
+   rendimiento above 19.747,5) the base with three descendants is 600 € (60.000 cents) below the base with two. -/
+-- provenance: statute (RIRPF art. 83.3 e))
+#guard (ESTax26.withholding { wages := 4567891, sit := 3, nd := 2, minPF := 0, year := 2026 }).base
+     - (ESTax26.withholding { wages := 4567891, sit := 3, nd := 3, minPF := 0, year := 2026 }).base == 60000
+/- art. 85.4: retribución ≤ 35.200 € -> cuota ≤ 43 % of (retribución - art. 81 límite). Situation 3, no descendants,
+   límite 15.876 €; wages 16.000 €, mínimo 0: the uncapped cuota (19 % of a base near 5.850 € ≈ 1.111 €) exceeds the cap
+   43 % x 124 € = 53,32 € = 4300 x 12.400 = 53.320.000 ticks (cent x bp). Situation 2, two descendants, límite 19.262 €:
+   at 35.200,00 € the cap 4300 x 1.593.800 = 6.853.340.000 ticks binds (uncapped ≈ 4.225,5 + 30 % x 10.712 ≈ 7.439 €);
+   at 35.200,01 € the cap no longer applies, so the cuota is above 43 % of the excess. -/
+-- provenance: statute (RIRPF art. 85.4; art. 81.1 límites 15.876 and 19.262)
+#guard (ESTax26.withholding { wages := 1600000, sit := 3, nd := 0, minPF := 0, year := 2026 }).cuotaTicks == 53320000
+#guard (ESTax26.withholding { wages := 3520000, sit := 2, nd := 2, minPF := 0, year := 2026 }).cuotaTicks == 6853340000
+#guard (ESTax26.withholding { wages := 3520001, sit := 2, nd := 2, minPF := 0, year := 2026 }).cuotaTicks > 4300 * (3520001 - 1926200)
+/- art. 81.1 situación 2.ª: «cónyuge no obtenga rentas superiores a 1.500 euros anuales»: married couple, spouse wages
+   1.500,00 € -> situación 2; 1.500,01 € -> situación 3. -/
+private def o2cCouple (s : String) : TaxKernel.HouseholdLine :=
+  match Lean.Json.parse ("{\"id\":\"w\",\"year\":2026,\"married\":true,\"adults\":[{\"age\":45,\"wages\":31234.56},{\"age\":44,\"wages\":" ++ s ++ "}]}") with
+  | .ok j => match TaxKernel.parseCanon j with | .ok c => c | .error _ => default
+  | .error _ => default
+-- provenance: statute (RIRPF art. 81.1 situación 2.ª)
+#guard ["1500", "1500.01"].map (fun s => ((ESTax26.toHH (o2cCouple s)).whIn 0).sit) == [2, 3]

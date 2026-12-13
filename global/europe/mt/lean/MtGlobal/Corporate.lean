@@ -94,7 +94,7 @@ def families : List Family :=
        (if g.entity == .company then p8wht2.charges g.company else []) },
    { name := "1200 Withholding on services paid abroad (none)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then (p12svc.charges g.company).filter (fun c => c.statute != noWhtRule) else []) }]
+       (if g.entity == .company then (p12svc.charges g.company).filter (fun c => !c.isId noWhtRuleId) else []) }]
 
 def absent : List Absent :=
   []

@@ -50,15 +50,15 @@ and abroad for study in the 12 months before; ст. 5: the job conditions are me
 ст. 1: the contribution base (employees and employers) "је зарада умањена за 70%" (minimum and maximum bases as for any
 wage). Input (adult): `rs_newlySettled` (the conditions of ст. 1-4, 7-9 met), `rs_newlySettledCategory` 1 | 2 (ст. 4,
 default 1); the ст. 5 / ст. 6 wage test is applied to each of the twelve months. -/
-def adultRaw (c : Canon) (i : Nat) : Lean.Json := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
+def adultRaw (c : HouseholdLine) (i : Nat) : Lean.Json := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
 
 def newlySettledJ (j : Lean.Json) (w : Int) : Bool :=
   RsGlobal.Y2026.Req59NewlySettled.pitEligibleJ j Lean.Json.null w
 
-def newlySettled (c : Canon) (i : Nat) (w : Int) : Bool :=
+def newlySettled (c : HouseholdLine) (i : Nat) (w : Int) : Bool :=
   RsGlobal.Y2026.Req59NewlySettled.pitEligible c i w
 
-def newlySettledSsc (c : Canon) (i : Nat) (w : Int) : Bool :=
+def newlySettledSsc (c : HouseholdLine) (i : Nat) (w : Int) : Bool :=
   RsGlobal.Y2026.Req59NewlySettled.sscEligible c i w
 
 /-- 30 % of an amount (the 70 % reduction), half up. -/
@@ -68,14 +68,14 @@ def salaryTaxNsWithPen (w pen : Int) : Int :=
   RsGlobal.Y2026.Req59NewlySettled.salaryTaxNsWithPen w pen
 
 /-- The salary tax of adult `i` (чл. 15в when it applies). -/
-def salaryTaxFor (c : Canon) (i : Nat) (w pen : Int) : Int :=
+def salaryTaxFor (c : HouseholdLine) (i : Nat) (w pen : Int) : Int :=
   if newlySettled c i w then salaryTaxNsWithPen w pen else salaryTaxWithPen w pen
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard salaryTaxNsWithPen 5300000 0 == 146676
 
 /-- Allocate household `pensionContributions` across wage-earning adults (ZPDG art. 21a(1)(2) applies only to payroll-withheld contributions from wages). -/
-def penForAdult (c : Canon) (i : Nat) : Int :=
+def penForAdult (c : HouseholdLine) (i : Nat) : Int :=
   let p := pos c.pensionContributions
   if p == 0 then 0
   else
@@ -85,7 +85,7 @@ def penForAdult (c : Canon) (i : Nat) : Int :=
     | k1 :: k2 :: _ => if i == k1 then half1 p else if i == k2 then half2 p else 0
     | [] => 0
 
-def workingTimeBp? (c : Canon) : Option Int :=
+def workingTimeBp? (c : HouseholdLine) : Option Int :=
   match c.int? "rs_workingTimeBp" with
   | some bp => some (min BP (max 0 bp))
   | none => if c.bool? "rs_fullTime" == some true then some BP else none
@@ -105,7 +105,7 @@ def contrib (floorBp? : Option Int) (w : Int) : Int :=
   if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth floorBp? (monthOf w m))
 
 /-- Y2026: employee contributions of adult `i` (Закон о доприносима чл. 15а: 30 % of the wage when чл. 15в applies). -/
-def contribFor (floorBp? : Option Int) (c : Canon) (i : Nat) (w : Int) : Int :=
+def contribFor (floorBp? : Option Int) (c : HouseholdLine) (i : Nat) (w : Int) : Int :=
   if w ≤ 0 then 0 else
   if newlySettledSsc c i w then sumInts (months.map fun m => contribMonth floorBp? (thirty (monthOf w m)))
   else contrib floorBp? w
@@ -130,7 +130,7 @@ def annualTaxSplit (A earnedNet otherNet : Int) (under40 : Bool) (deps : Int) : 
 def annualTax (A netInc : Int) (under40 : Bool) (deps : Int) : Int :=
   annualTaxSplit A netInc 0 under40 deps
 
-def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : Int :=
+def annualTotal (A : Int) (floorBp? : Option Int) (c : HouseholdLine) (rentT : Int) : Int :=
   let rentNetTotal := pos (divR .halfUp (pos c.rentalIncome * (BP - rentCosts)) BP - rentT)
   let rentFor (i : Nat) : Int :=
     if c.adults.length ≥ 2 then (if i == 0 then half1 rentNetTotal else if i == 1 then half2 rentNetTotal else 0)
@@ -166,7 +166,7 @@ Income test (чл. 30 ст. 1 т. 1): monthly net income per family member ≤ c
 Eligible children (чл. 26 ст. 1, 7): up to 4 children under age 19.
 Single-parent family (чл. 28, 31, 33): `c.adults.length == 1 && !c.married` uses +20 % cenzus (чл. 31 ст. 2;
 opt-in `"rs_singleParent30"` for +30 % under чл. 31 ст. 1) and +30 % monthly benefit (чл. 33 ст. 2). -/
-def decijiDodatak26 (c : Canon) (netAnnual : Int) : Int :=
+def decijiDodatak26 (c : HouseholdLine) (netAnnual : Int) : Int :=
   let members : Int := (c.adults.length + c.children.length : Int)
   let eligibleCount : Int := min 4 ((c.children.filter (fun ch => ch.age < 19)).length : Int)
   if c.adults.isEmpty || eligibleCount ≤ 0 || members ≤ 0 then 0
@@ -183,7 +183,7 @@ def decijiDodatak26 (c : Canon) (netAnnual : Int) : Int :=
       subPeriod 6 ddCenzusJul26 ddCenzusSp20Jul26 ddCenzusSp30Jul26 ddAmountJul26 ddAmountSp30Jul26
     divR .halfUp totalPara 100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let floorBp? := workingTimeBp? c
   let sal := sumInts (c.adults.zipIdx.map fun (a, i) => salaryTaxFor c i a.wages (penForAdult c i))
@@ -264,3 +264,44 @@ def country : Country :=
 #guard (out { id := "dd6", adults := [{ age := 45, wages := 300000 }], children := [{ age := 20 }] }).benefits == 0
 
 end RsTax26
+
+-- B5 statute tests: begin (dinars a month, 2026; expected values by arithmetic from the anchored bases and rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Zakon o doprinosima za obavezno socijalno osiguranje čl. 37 / 38 with the 2026 notices: najniža mesečna osnovica 51.297 dinara, najviša 732.820 dinara, via anchors anchor_RsTax26_minMonthlyBase_2026, anchor_RsTax26_maxMonthlyBase_2026; čl. 44: employee PIO 14 %, health 5,15 %, unemployment 0,75 %, each rounded to the dinar): monthly pay 40 000 / 51 297 / 100 000 / 732 820 / 800 000
+#guard RsTax26.contribBaseMonth none 40000 == 51297
+#guard RsTax26.contribMonth none 40000 == 10209
+#guard RsTax26.contribBaseMonth none 51297 == 51297
+#guard RsTax26.contribMonth none 51297 == 10209
+#guard RsTax26.contribBaseMonth none 100000 == 100000
+#guard RsTax26.contribMonth none 100000 == 19900
+#guard RsTax26.contribBaseMonth none 732820 == 732820
+#guard RsTax26.contribMonth none 732820 == 145831
+#guard RsTax26.contribBaseMonth none 800000 == 732820
+#guard RsTax26.contribMonth none 800000 == 145831
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (dinars, 2026 annual net family income; expected values by arithmetic from the anchored 2026 census and amounts (RsGlobal/Anchors.lean) and the quoted ЗФППСД articles; not the model's output)
+/- Дечији додатак 2026 (ЗФППСД чл. 26, 30, 31, 33): Jan-Mar census 13 247,48 a member a month, amount 4 415,83 a child;
+   Apr-Jun (Уредба Сл. гласник РС 30/2026) census 18 000,00, single parent +20 % 21 600,00 / +30 % 23 400,00, amount
+   4 415,83, single parent +30 % 5 740,56; Jul-Dec census 18 468,00 (single parent 22 161,60 / 24 008,40), amount 4 530,64
+   (single parent 5 889,83). Income test: net income / 12 / members <= census.
+   Couple + 2 children (4 members): net 864 000 (18 000 a member a month): Apr-Jun and Jul-Dec:
+     3 x 2 x 4 415,83 + 6 x 2 x 4 530,64 = 26 494,98 + 54 367,68 = 80 862,66 -> 80 863; net 864 001: Jul-Dec only, 54 368;
+     net 886 464 (Jul census): 54 368; 886 465: 0.
+   Single parent + 1 child (2 members): net 518 400 (21 600): 3 x 5 740,56 + 6 x 5 889,83 = 17 221,68 + 35 338,98 = 52 560,66
+     -> 52 561; 518 401: 35 339; opting for +30 %: net 561 600 (23 400): 52 561; 561 601: 35 339. -/
+-- provenance: statute (ЗФППСД чл. 30-31, 33 with Уредба Сл. гласник РС 30/2026 (from 1.4.2026), via anchors anchor_RsTax26_ddCenzusApr26 / _ddCenzusSp20Apr26 / _ddCenzusSp30Apr26 / _ddAmountApr26 / _ddAmountSp30Apr26)
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, married := true, adults := [{}, {}], children := [{ age := 5 }, { age := 10 }] } 864000 == 80863
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, married := true, adults := [{}, {}], children := [{ age := 5 }, { age := 10 }] } 864001 == 54368
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, married := true, adults := [{}, {}], children := [{ age := 5 }, { age := 10 }] } 886464 == 54368
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, married := true, adults := [{}, {}], children := [{ age := 5 }, { age := 10 }] } 886465 == 0
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, adults := [{}], children := [{ age := 5 }] } 518400 == 52561
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, adults := [{}], children := [{ age := 5 }] } 518401 == 35339
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, adults := [{}], children := [{ age := 5 }], raw := Lean.Json.mkObj [("rs_singleParent30", Lean.Json.bool true)] } 561600 == 52561
+#guard RsTax26.decijiDodatak26 { id := "r", year := 2026, adults := [{}], children := [{ age := 5 }], raw := Lean.Json.mkObj [("rs_singleParent30", Lean.Json.bool true)] } 561601 == 35339
+/- Monthly cap of the voluntary pension contribution withheld from pay that is not taxed (Закон о порезу на доходак
+   грађана чл. 21а став 2, Сл. гласник РС 6/2026, 05 број 43-441/2026): 8 449 in January 2026 (notice of 2025), 8 677 from February 2026. -/
+-- provenance: statute (ЗПДГ чл. 21а став 2 with Сл. гласник РС 6/2026, via anchor anchor_RsTax26_pensionExemptFebDec_2026)
+#guard RsTax26.pensionCapMonth 1 == 8449
+#guard RsTax26.pensionCapMonth 2 == 8677
+#guard RsTax26.pensionCapMonth 12 == 8677
+-- B6 statute tests: end

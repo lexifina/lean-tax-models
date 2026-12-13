@@ -32,7 +32,7 @@ The callback supplies the separately published year's amounts; no amount table c
 namespace CaCwbStatus
 open TaxKernel Lean
 
-def adult (c : Canon) (i : Nat) : Json :=
+def adult (c : HouseholdLine) (i : Nat) : Json :=
   ((TaxKernel.K.«adults».arr c.raw).toList).getD i Json.null
 
 def above (j : Json) (key : String) (bound : Int) (inclusive : Bool := false) : Bool :=
@@ -43,20 +43,20 @@ def above (j : Json) (key : String) (bound : Int) (inclusive : Bool := false) : 
   | _ => false
 
 /-- The raw JSON of child `k` (`null` when the household was built without raw input: no child flags declared). -/
-def rawChild (c : Canon) (k : Nat) : Json :=
+def rawChild (c : HouseholdLine) (k : Nat) : Json :=
   ((TaxKernel.K.«children».arr c.raw).toList).getD k Json.null
 
 /-- Some child of the household lives with the adult (s. 122.7(1) "eligible individual" (c)): the children are the
 typed `c.children`; the raw input can only flag one as not resident. (Before 11 Dec the children were counted from
 the raw input alone, so a household built without raw JSON had no resident child and a single parent got the
 single CWB.) -/
-def residentChild (c : Canon) (spouses : Bool) (i : Nat) : Bool :=
+def residentChild (c : HouseholdLine) (spouses : Bool) (i : Nat) : Bool :=
   (spouses || i == 0) &&
     (List.range c.children.length).any (fun k =>
       !TaxKernel.K.«caCwbNotResidentChild».bool (rawChild c k)) &&
     !TaxKernel.K.«caCwbNoResidentChild».bool (adult c i)
 
-def dependant (c : Canon) (spouses : Bool) (i : Nat) : Bool :=
+def dependant (c : HouseholdLine) (spouses : Bool) (i : Nat) : Bool :=
   residentChild c spouses i &&
     c.children.zipIdx.any (fun (child, k) =>
       let j := rawChild c k
@@ -64,7 +64,7 @@ def dependant (c : Canon) (spouses : Bool) (i : Nat) : Bool :=
       !TaxKernel.K.«caCwbNotResidentChild».bool j &&
       (child.age < 18 || TaxKernel.K.«caCwbEligibleDependant».bool j))
 
-def eligible (c : Canon) (spouses : Bool) (i : Nat) : Bool :=
+def eligible (c : HouseholdLine) (spouses : Bool) (i : Nat) : Bool :=
   let a := adult c i
   let age := (c.adults.getD i {}).age
   (age >= 19 || spouses || residentChild c spouses i) &&
@@ -73,9 +73,9 @@ def eligible (c : Canon) (spouses : Bool) (i : Nat) : Bool :=
     !above a "caCwbPrisonPeriodDays" 90 true &&
     !(above a "caCwbFullTimeStudyWeeks" 13 && !dependant c spouses i)
 
-def filed (c : Canon) (i : Nat) : Bool := !TaxKernel.K.«caCwbNoReturnFiled».bool (adult c i)
+def filed (c : HouseholdLine) (i : Nat) : Bool := !TaxKernel.K.«caCwbNoReturnFiled».bool (adult c i)
 
-def calculate (c : Canon) (spouses : Bool) (wi ani : List Int) (fallback : Int)
+def calculate (c : HouseholdLine) (spouses : Bool) (wi ani : List Int) (fallback : Int)
     (formula : Bool → List Int → List Int → Int) : Int :=
   if c.year != 2025 && c.year != 2026 then fallback else
   let es := (List.range wi.length).filter (eligible c spouses)

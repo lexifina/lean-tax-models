@@ -36,7 +36,7 @@ theorem gst_valid : TaxKernel.Global.Vat.wf gst = true := by decide
 def gstStatute : String :=
   "GST Act of Bhutan 2020 as amended by the GST (Amendment) Act 2025, from 1.1.2026: Schedule I para 1 (5 %), Schedule II (threshold Nu 5,000,000), s57 equality; annualturnover registration proxy, Schedule IV A paras 2, 5, 10, 11 (residential rent, financial services, education, health exempt)"
 
-def btGst : DatedVat := { periods := [{ start := "2026-01-01", vat := gst, statute := gstStatute }] }
+def btGst : DatedVat := { periods := [{ start := some (TaxKernel.Global.CalDay.ymd 2026 1 1), vat := gst, statute := gstStatute }] }
 
 /-- Read GST Act s57(1),(3): registration at turnover equalto5000000.
 The annualturnover proxy does not represent sixmonth/futureturnover registration or registration dates. -/
@@ -71,20 +71,20 @@ def validDate26 (date : String) : Bool :=
   | _ => false
 
 def classifiedBasket (s : Spend) (c : CustomsX) : Bool :=
-  s.good == .food || exemptAll26.contains (hsDigits c.hsRaw) || exemptAdded26.contains (hsDigits c.hsRaw)
+  s.good == .food || exemptAll26.contains (c.hsRaw.digits) || exemptAdded26.contains (c.hsRaw.digits)
 
 def commodityOutcome (s : Spend) (x : SpendX) (c : CustomsX) : CustomsOutcome :=
   if !classifiedBasket s c then .none else
-  if !validDate26 x.date then .unknown "commodity purchase date is invalid or outside 2026" else
-  let hs := hsDigits c.hsRaw
+  if !validDate26 x.date.text then .unknown "commodity purchase date is invalid or outside 2026" else
+  let hs := c.hsRaw.digits
   let law := "GST Act 2020 as amended in 2025, Schedule I para.1 and Schedule IV(C); BTC " ++ hs
   if exemptAll26.contains hs then .due s.amount 0 (law ++ "; exempt throughout 2026") else
   if exemptAdded26.contains hs then
-    if x.date == "" then
+    if x.date == TaxKernel.Global.DateIn.absent then
       let before := divR .down (pos s.amount * 137) 365
       .due s.amount (divR .down (before * 500) 10500)
         (law ++ "; 26 June 2026 Addendum para.3: exempt from 18 May; undated annual basket convention allocates 137/365 before commencement")
-    else if (dayOfYear? 2026 x.date).getD 0 ≥ 137 then
+    else if (dayOfYear? 2026 x.date.text).getD 0 ≥ 137 then
       .due s.amount 0 (law ++ "; 26 June 2026 Addendum para.3: exempt from 18 May")
     else .due s.amount (divR .down (pos s.amount * 500) 10500)
       (law ++ "; ordinary 5% before 18 May 2026")
@@ -130,7 +130,7 @@ def supplyDate (g : CanonGlobal) (j : Lean.Json) : Except String String :=
 def supplyClass (g : CanonGlobal) (s : Supply) (j : Lean.Json) (isSale : Bool) : Except String RateClass := do
   let date ← supplyDate g j
   if isSale && s.exported then return .zero
-  let hs := hsDigits (CustomsX.ofJson j).hsRaw
+  let hs := (CustomsX.ofJson j).hsRaw.digits
   if exemptAll26.contains hs then return .exempt
   if exemptAdded26.contains hs then
     if date == "" then throw "dated business amount required for a commodity whose exemption starts 18 May 2026"
@@ -225,7 +225,7 @@ def businessCharges26 (g : CanonGlobal) : List Charge :=
   match businessAmount g with
   | .error _ => []
   | .ok tax => [flatCharge .vat "Goods and services tax" tax
-      (base := isum (g.company.sales.map (·.net))) (event := "supplies") (bearer := .consumer)
+      (base := isum (g.company.sales.map (·.net))) (eventTag := some .supplies) (bearer := .consumer)
       (statute := "GST Act 2020 as amended in 2025 ss.17,32-37,57, Schedule I/IV/V; GST Rules 2026 rr.55-60: direct attribution, exact common-input fraction and period de minimis; net balance before refund/carry-forward timing")]
 
 def businessNotes26 (g : CanonGlobal) : List String :=

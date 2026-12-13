@@ -2,6 +2,7 @@ import CnGlobal.MF
 import TaxKernel.Global.LineGuard
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnGlobal.FamilyIds
 
 /-!
 China, national, NEEQ share transfers. 财税〔2018〕137号I:
@@ -108,17 +109,17 @@ def citation (origin : String) : String :=
     "财税〔2018〕137号I: verified ordinary market-acquired nonoriginal NEEQ cash lot after firstlisting,temporary full income exemption from2018-11-01,2025/2026"
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map fun f =>
-      if f.name != "1100 capital gains" then f else
+      if f.id != some CnGlobal.FamilyIds.fam1100CapitalGains then f else
       { f with run := fun args g previous =>
           match profile g with
           | none => f.run args g previous
           | some (gain,rate,origin) =>
-              (f.run args g previous).filter (fun c => !(c.oecd == .pit && c.event == "disposal 1")) ++
+              (f.run args g previous).filter (fun c => !(c.oecd == .pit && c.disposal == some 0)) ++
               [charge .pit "个人所得税（新三板股票转让）" gain (if rate == 0 then fun _ => 0 else id)
-                (fun base => base*rate/100) (event := "disposal 1") (level := .central) (statute := citation origin)] }
+                (fun base => base*rate/100) (event := "disposal 1") (disposal := some 0) (level := .central) (statute := citation origin)] }
     unsupported := fun args g => m.unsupported args g ++
       (if (profile g).isSome then [explanation] else []) }
 

@@ -24,13 +24,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -39,7 +39,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -74,14 +74,33 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
+
+/-- MQ3 (12 Dec 2026, law fix): TCA 1997 s. 28(3) as amended by Financial Resolution No. 3 (Dáil Éireann, 6 October 2026;
+Provisional Collection of Taxes Act 1927; Finance (No. 2) Bill 2026 s. 41): land and buildings disposed of on or after
+7 October 2026 bear 31 % (from the 2026 key; sale date `IeGlobal.Capital.p6cgSaleDate`: the disposal's `"date"`, else the
+line's event date). A loss on either side reduces the other side's gains (s. 31); losses and the EUR 1,270 exemption go
+to the 33 % gains first (most beneficial order, assumed). Lines with no such disposal compute exactly as before. -/
+def landCharges (g : CanonGlobal) : List Charge :=
+  let sel : Disposal → Bool := fun d => d.kind.isRealEstate && !(d.kind == .home && d.mainHome)
+  let gs := isum ((g.disposals.filter sel).map (·.gain))
+  let split := decide (2026 ≤ g.year) && g.disposals.zipIdx.any (fun (d, i) => sel d && IeGlobal.Capital.p6cgNew g i)
+  if !split then
+    (if 0 < gs then [charge .pit "Capital gains tax on land and buildings (33 %)" gs (fun y => pos (y - 1270)) (fun y => pct 3300 y) (event := "disposals of land and buildings") (onDisposal := true) (statute := "TCA 1997 s. 28, 31 (33 %), s. 601 (annual exemption EUR 1,270), s. 604 (principal private residence)")] else [])
+  else
+    let (a, b) := IeGlobal.Capital.p6cgSplit sel g
+    let a1 := if b < 0 then a + b else a
+    let b1 := if a < 0 then b + a else b
+    let e2 := pos (1270 - pos a1)
+    (if 0 < a1 then [charge .pit "Capital gains tax on land and buildings (33 %)" a1 (fun y => pos (y - 1270)) (fun y => pct IeTax26.cgtRate y) (event := "disposals of land and buildings") (onDisposal := true) (statute := "TCA 1997 s. 28, 31 (33 %: disposals to 6.10.2026), s. 601 (annual exemption EUR 1,270), s. 604 (principal private residence)")] else [])
+    ++ (if 0 < b1 then [charge .pit "Capital gains tax on land and buildings (31 %)" b1 (fun y => pos (y - e2)) (fun y => pct IeTax26.cgtRateFrom7Oct2026 y) (event := "disposals of land and buildings from 7.10.2026") (onDisposal := true) (statute := "TCA 1997 s. 28(3) as amended by Financial Resolution No. 3 of 6.10.2026 (31 %: disposals on or after 7.10.2026; Finance (No. 2) Bill 2026 s. 41), s. 31, s. 601 (annual exemption EUR 1,270 less the part the 33 % gains used), s. 604 (principal private residence)")] else [])
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then ((let gs := isum ((g.disposals.filter fun d => d.kind.isRealEstate && !(d.kind == .home && d.mainHome)).map (·.gain)); if 0 < gs then [charge .pit "Capital gains tax on land and buildings (33 %)" gs (fun y => pos (y - 1270)) (fun y => pct 3300 y) (event := "disposals of land and buildings") (statute := "TCA 1997 s. 28, 31 (33 %), s. 601 (annual exemption EUR 1,270), s. 604 (principal private residence)")] else [])) else [])
+  landCharges g
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -123,7 +142,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, dividend, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend

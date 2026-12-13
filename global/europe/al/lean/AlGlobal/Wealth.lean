@@ -43,11 +43,17 @@ def ordinaryScope25 (g : CanonGlobal) : Bool :=
     (tx.1.relation == .sibling || tx.1.relation == .unrelated) && tx.1.prior.isEmpty &&
     (tx.2.assetKind == some .deposits || tx.2.assetKind == some .home))
 
+/-- Ligji 29/2023 neni 60 (7) (b): "deri në 5 000 000 lekë për tatimpagues për pasuritë e paluajtshme dhe deri në
+1 000 000 lekë për pasuritë e luajtshme"; neni 60 (9): "është 15%, pa zbritjen e ndonjë kostoje". -/
+def immovableLimit : Int := 5000000
+def movableLimit : Int := 1000000
+def ratePct : Int := 15
+
 def ordinaryCharges25 (g : CanonGlobal) : List Charge :=
   (transfersX g).map fun (t, x) =>
     let value := pos t.statutoryValue
-    let limit := if x.assetKind == some .home then 5000000 else 1000000
-    let due := if t.relation == .sibling || value ≤ limit then 0 else value * 15 / 100
+    let limit := if x.assetKind == some .home then immovableLimit else movableLimit
+    let due := if t.relation == .sibling || value ≤ limit then 0 else value * ratePct / 100
     let event := if t.kind == .gift then "gift 1" else "inheritance 1"
     charge .estate "Tatimi mbi trashëgiminë dhe dhuratat" value id (fun _ => due)
       (event := event)
@@ -78,5 +84,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6trash.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 0
 #guard p6trash.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 0
 #guard p6trash.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 0
+
+-- O3C literal pins: begin
+-- provenance: statute (law/AL_income_29_2023.txt sha256 73ae478714cc8e5f, offset 123425, Ligji 29/2023 neni 60 (9): "është 15%, pa zbritjen e ndonjë kostoje"; neni 60 (7)(b) movable limit 1 000 000): gift of deposits 7 654 321 from an unrelated donor: 15 % x 7 654 321 = 1 148 148.15 -> 1 148 148
+#guard (ordinaryCharges25 { id := "o3c", year := 2026, household := { id := "o3c" }, transfers := [{ kind := .gift, value := 7654321, relation := .unrelated }], raw := Lean.Json.mkObj [("transfers", Lean.Json.arr #[Lean.Json.mkObj [("kind", "gift"), ("value", 7654321), ("relation", "unrelated"), ("assetKind", "deposits")]])] }).map (·.due) == [1148148]
+-- O3C literal pins: end
 
 end AlGlobal.Wealth

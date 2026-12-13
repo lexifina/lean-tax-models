@@ -68,7 +68,7 @@ def rules (year : String) : List StackRule :=
 
 def family (m : GlobalModel) : Family :=
   { name := "1100 additional ordinary earned income", covers := [],
-    run := fun args g _ => stackCharges m.pit m.route (rules m.year) args (selected g) }
+    run := fun args g _ => stackCharges m.pit m.route (rules (toString m.year)) args (selected g) }
 
 def notes (g : CanonGlobal) : List String :=
   if g.entity == .company || !selectedYear g then [] else
@@ -80,7 +80,7 @@ def notes (g : CanonGlobal) : List String :=
     ["Additional wages receive annual income-tax treatment; employee/employer social contribution bases, affiliation, gratification exclusions and monthly minimums for these income records are not computed."] else [])
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families ++ [family m],
     unsupported := fun args g =>
@@ -93,7 +93,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
       (if complete then prior.filter (fun s =>
         s != "additional income items other than interest, dividends and rent: not taxed by this family")
        else prior) ++ notes g ++
-      stackUnknown m.pit m.route (rules m.year) args (selected g) }
+      stackUnknown m.pit m.route (rules (toString m.year)) args (selected g) }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

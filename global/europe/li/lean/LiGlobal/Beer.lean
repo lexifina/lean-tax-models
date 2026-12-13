@@ -1,6 +1,7 @@
 import LiGlobal.F2Excise2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LiGlobal.FamilyIds
 
 namespace LiGlobal.Beer
 open TaxKernel TaxKernel.Global Lean
@@ -84,7 +85,7 @@ private def results (g : CanonGlobal) : List (String × Except String Charge) :=
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun family => if family.name != F2Excise2.name then family else
+    families := model.families.map fun family => if (family.id != some LiGlobal.FamilyIds.fam5121VerbrauchssteuernSchweizerRechtZo) then family else
       { family with run := fun args g previous => family.run args g previous ++ (results g).filterMap (·.2.toOption) }
     unsupported := fun args g =>
       let previous := model.unsupported args g

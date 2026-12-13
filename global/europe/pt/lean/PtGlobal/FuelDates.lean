@@ -109,14 +109,14 @@ def points : List Point :=
 def active (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && (consumptionX g).all (fun sx =>
     if sx.1.good == .petrol || sx.1.good == .diesel then
-      dateYear? sx.2.date == some g.year && (dayOfYear? g.year sx.2.date).isSome
+      dateYear? sx.2.date.text == some g.year && (dayOfYear? g.year sx.2.date.text).isSome
     else true)
 
 def charges (g : CanonGlobal) : List Charge :=
   if !active g then [] else
   (consumptionX g).flatMap fun sx =>
     if sx.1.good != .petrol && sx.1.good != .diesel then [] else
-    let key := dateKey sx.2.date
+    let key := dateKey sx.2.date.text
     match points.reverse.find? (fun r => decide (r.start <= key)) with
     | none => []
     | some r =>

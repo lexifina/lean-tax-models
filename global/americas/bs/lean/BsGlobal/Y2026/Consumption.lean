@@ -1,3 +1,4 @@
+import BsGlobal.Sub
 import BsGlobal.Model
 import TaxKernel.Global2
 import TaxKernel.WellFormed
@@ -42,7 +43,7 @@ def vatEarlyOrdinary : Vat :=
 theorem vatEarlyOrdinary_valid : TaxKernel.Global.Vat.wf vatEarlyOrdinary = true := by decide
 
 def foodQualified (s : Spend) (x : SpendX) : Bool :=
-  s.good == .food && ["foodStoreUnpreparedWheat", "foodStoreUnpreparedRice", "foodStoreUnpreparedBovine0201", "foodStoreUnpreparedFish0302", "foodStoreUnpreparedPoultry0207", "foodStoreUnpreparedMilk0401", "foodStoreUnpreparedPotatoes0701", "foodStoreUnpreparedTomatoes0702", "foodStoreUnpreparedAlliums0703", "foodStoreUnpreparedBrassicas0704"].contains x.sub
+  s.good == .food && [BsGlobal.BsSub.«foodStoreUnpreparedWheat», BsGlobal.BsSub.«foodStoreUnpreparedRice», BsGlobal.BsSub.«foodStoreUnpreparedBovine0201», BsGlobal.BsSub.«foodStoreUnpreparedFish0302», BsGlobal.BsSub.«foodStoreUnpreparedPoultry0207», BsGlobal.BsSub.«foodStoreUnpreparedMilk0401», BsGlobal.BsSub.«foodStoreUnpreparedPotatoes0701», BsGlobal.BsSub.«foodStoreUnpreparedTomatoes0702», BsGlobal.BsSub.«foodStoreUnpreparedAlliums0703», BsGlobal.BsSub.«foodStoreUnpreparedBrassicas0704»].contains (BsGlobal.BsSub.ofText x.sub)
 
 /-! Official Acts No. 45 of 2025 ss. 1(3), 22(f), No. 4 of 2026 ss. 1(2), 2, 4:
 from 1 April 2026 the Fourth Schedule's medical Part II is Part I, and s. 6(1)(b)
@@ -50,8 +51,8 @@ no longer requires sale unprepared in a food store. Before that date the older
 condition is asserted by the explicit input sub fact. -/
 def medicalQualified (s : Spend) (x : SpendX) (late : Bool) : Bool :=
   s.good == .medicines &&
-    (x.sub == "foodStoreUnpreparedMedicalPartII" ||
-     (late && x.sub == "medicalPartII"))
+    (BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII» ||
+     (late && BsGlobal.BsSub.ofText x.sub == BsGlobal.BsSub.«medicalPartII»))
 
 def ev26 : String := "PublishedVAT(Amendment)Act4/2026ss1(2),2,3,4:assent23March,effective1April; SecondSchedulePartI(19),II(10),III:listedunpreparedfoodby/importedbyafoodstore; wheat10.01/rice10.06/bovine02.01/fish03.02/poultry02.07/milk04.01/potatoes07.01/tomatoes07.02/alliums07.03/brassicas07.04read; standard10%VATAct6(1)(c)"
 
@@ -68,16 +69,16 @@ def vatLate : Family :=
       (if exemptItems.isEmpty then [] else [vat26.basketCharge exemptItems ev26]) ++
       (if g.entity == .company && !g.company.sales.isEmpty then [vatOrdinary.businessCharge g.company (ev26 ++ "; companyfoodstoreeligibilitynotprovided:standardrate")] else []) }
 
-def vatVersions : Dated Family := versions [("2026-01-01", vatEarly), ("2026-04-01", vatLate)]
+def vatVersions : Dated Family := versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), vatEarly), ((TaxKernel.Global.CalDay.ymd 2026 4 1), vatLate)]
 
 /-- EachbasketdatecontrolstheApriltransition; undatedqualifiedbasketsarespreadacrosstheAprilboundary. -/
 def foodPeriods26 : DatedVat :=
   { periods := [{ vat := vat, statute := ev26 ++ "; before 1 April 2026: 5 %" },
-                { start := "2026-04-01", vat := vat26, statute := ev26 ++ "; from 1 April 2026: exempt" }] }
+                { start := some (TaxKernel.Global.CalDay.ymd 2026 4 1), vat := vat26, statute := ev26 ++ "; from 1 April 2026: exempt" }] }
 
 def medicalPeriods26 : DatedVat :=
   { periods := [{ vat := vatOrdinary, statute := ev26 ++ "; before 1 April 2026: ordinary 10 %" },
-                { start := "2026-04-01", vat := BsGlobal.Consumption.vatMedical,
+                { start := some (TaxKernel.Global.CalDay.ymd 2026 4 1), vat := BsGlobal.Consumption.vatMedical,
                   statute := ev26 ++ "; from 1 April 2026: listed medical 5 %" }] }
 
 def vatByLine : Family :=
@@ -85,8 +86,8 @@ def vatByLine : Family :=
     run := fun a g p =>
       ((consumptionX g).flatMap fun sx =>
         let food := foodQualified sx.1 sx.2
-        let medLate := sx.1.good == .medicines && sx.2.sub == "medicalPartII"
-        match dayOfYear? g.year sx.2.date with
+        let medLate := sx.1.good == .medicines && BsGlobal.BsSub.ofText sx.2.sub == BsGlobal.BsSub.«medicalPartII»
+        match dayOfYear? g.year sx.2.date.text with
         | none =>
           if food then foodPeriods26.basketChargesOf g.year [sx]
           else if medLate then medicalPeriods26.basketChargesOf g.year [sx]
@@ -187,12 +188,12 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard vat26.embedded { good := .electricity, amount := 1100 } == 0
 #guard vat26.embedded { good := .medicines, amount := 1100 } == 100
 #guard medicalQualified { good := .medicines, amount := 1100 }
-  { sub := "foodStoreUnpreparedMedicalPartII" } false
+  { sub := BsGlobal.BsSub.«foodStoreUnpreparedMedicalPartII».text } false
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard !medicalQualified { good := .medicines, amount := 1100 }
-  { sub := "medicalPartII" } false
+  { sub := BsGlobal.BsSub.«medicalPartII».text } false
 #guard medicalQualified { good := .medicines, amount := 1100 }
-  { sub := "medicalPartII" } true
+  { sub := BsGlobal.BsSub.«medicalPartII».text } true
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard vatVersions.wellFormed
 

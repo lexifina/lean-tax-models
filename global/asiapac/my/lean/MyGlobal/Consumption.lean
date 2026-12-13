@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import MyGlobal.FamilyIds
 
 /-!
 # Malaysia 2025: service tax (Act 807); qualified manufacturer/import sales tax (Act 806)
@@ -65,7 +66,7 @@ def myLkmSt : String := "JPJ guideline on LKM rates (amended after Budget 2009),
 /-- Private saloon cars, petrol / diesel: individual (AB) or company (AC) rates. -/
 def myLkmCar (company : Bool) : VehicleTax :=
   { name := if company then "Lesen kenderaan motor (motokar saloon, syarikat)" else "Lesen kenderaan motor (motokar saloon, individu)",
-    kinds := ["car"], fuels := [.petrol, .diesel],
+    kinds := [.car], fuels := [.petrol, .diesel],
     parts := [(.engineCcm,
       if company then { bands := [(0, 20), (1001, 110), (1201, 140), (1401, 180), (1601, 400)],
                         steps := [(1600, 80), (1800, 100), (2000, 300), (2500, 750), (3000, 1350)], den := 100 }
@@ -75,7 +76,7 @@ def myLkmCar (company : Bool) : VehicleTax :=
 
 /-- Motorcycles above 150 cc (1.1.1 ii); 150 cc and below: rate not stated (unmatched, C). -/
 def myLkmMoto : VehicleTax :=
-  { name := "Lesen kenderaan motor (motosikal)", kinds := ["motorcycle"], when := [(.engineCcm, 150, VehicleTax.noBound)],
+  { name := "Lesen kenderaan motor (motosikal)", kinds := [.motorcycle], when := [(.engineCcm, 150, VehicleTax.noBound)],
     parts := [(.engineCcm, { bands := [(151, 30), (201, 50), (251, 180), (501, 250), (801, 350)] })],
     statute := myLkmSt ++ "1.1.1 ii (above 150 cc)" }
 
@@ -140,7 +141,7 @@ def salesTaxBusinessCharges (g : CanonGlobal) : List Charge :=
   let due := if salesTaxStatus g == "unregisteredBelowThreshold" then 0 else
     isum ((salesTaxSupplies g).map fun j => divR .down (nonnegField j "net" * (salesTaxRate j).getD 0) BP)
   [charge .salesTax "Sales tax (Act 806)" net id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := salesTaxSource)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := salesTaxSource)]
 
 def salesTaxImports (g : CanonGlobal) : List Lean.Json :=
   (TaxKernel.K.«consumption».arr g.raw).toList.filter (fun j => TaxKernel.K.«salesTaxEvent».str j != "")
@@ -213,7 +214,7 @@ def salesTaxUnsupported (g : CanonGlobal) : List String :=
     ["5112 grade C: commercial import needs selected HS, ordinary territory, valid2025 event/invoice dates and s9(2)customs value plus actual customs/excise duties payable; special/low-value/traveller regimes unpriced"] else [])
 
 def families : List Family :=
-  [{ name := "5126 Service tax (Act 807)", covers := [.goodsOther, .useOfGoods],
+  [{ name := "5126 Service tax (Act 807)", id := some MyGlobal.FamilyIds.fam5126ServiceTaxAct807, covers := [.goodsOther, .useOfGoods],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [{ vat.basketCharge g.consumption vatStatute with oecd := .goodsOther }])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [{ vat.businessCharge g.company vatStatute with oecd := .goodsOther }] else [])

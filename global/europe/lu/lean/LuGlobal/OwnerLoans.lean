@@ -46,6 +46,20 @@ def forMonths (l : Loan) (r : Int) : Int := pos (l.principal * r * l.months / 12
 def settledWithin (l : Loan) (n : Int) (wo : Bool := true) : Bool :=
   decide (0 ≤ n) && ((decide (0 ≤ l.repaidIn) && decide (l.repaidIn ≤ n)) || (wo && l.writtenOff))
 
+/-- L057 (reviewer D5 2026-12-12): where an owner amount is booked; was a String path ("dividend", "interest", "wages",
+"pension", "privateCompanyLoan", "adult:<key>"). `label` is the text the booking helper `addInc` writes. -/
+inductive BookAs where
+  | none | wages | pension | selfEmployment | dividend | interest | privateCompanyLoan
+  | adultField (key : TaxKernel.InputKey)
+  deriving Repr
+instance : Inhabited BookAs := ⟨.none⟩
+def BookAs.label : BookAs → String
+  | .none => "" | .wages => "wages" | .pension => "pension" | .selfEmployment => "selfEmployment"
+  | .dividend => "dividend" | .interest => "interest" | .privateCompanyLoan => "privateCompanyLoan"
+  | .adultField k => "adult:" ++ k.name
+def BookAs.isNone : BookAs → Bool
+  | .none => true | _ => false
+
 /-- The statute's rules for one year. Every rule is off by default. -/
 structure P where
   /-- company: a tax on a loan to the owner, as a share (bp) of the principal -/
@@ -68,7 +82,7 @@ structure P where
   coBikContribTax : String := ""
   coBikContribStatute : String := ""
   /-- owner: the principal of a loan to the owner is income of this kind ("dividend", "interest", "wages"; "": none) -/
-  deemedAs : String := ""
+  deemedAs : BookAs := .none
   /-- ... unless repaid within this many months after the year end (-1: no such relief) -/
   deemedReliefMonths : Int := -1
   /-- ... only the part of the loans to the owner (together) above this amount -/
@@ -80,15 +94,15 @@ structure P where
   bikRateBp : Int := -1
   /-- no benefit where the principal (all loans together) is at most this -/
   bikThreshold : Int := 0
-  bikAs : String := "wages"
+  bikAs : BookAs := .wages
   bikStatute : String := ""
   /-- owner: a loan from the owner at less than this rate: the difference is the owner's income (`imputedAs`) -/
   imputedRateBp : Int := -1
-  imputedAs : String := "interest"
+  imputedAs : BookAs := .interest
   imputedThreshold : Int := 0
   imputedStatute : String := ""
   /-- owner: the principal written off is income of this kind ("": none) -/
-  writeOffAs : String := ""
+  writeOffAs : BookAs := .none
   writeOffStatute : String := ""
   /-- owner: the heads the owner's charges move under (empty: all) -/
   ownHeads : List Oecd := []
@@ -178,15 +192,15 @@ def ownerAdds (p : P) (g : CanonGlobal) : List (Nat × String × Int) × List St
   ads.zipIdx.foldl (fun (acc : List (Nat × String × Int) × List String) (a, i) =>
     let ls := loansIn a
     if ls.isEmpty then acc else
-    let dm := if p.deemedAs == "" then 0 else pos (
+    let dm := if p.deemedAs.isNone then 0 else pos (
       isum ((ls.filter (fun l => l.toOwner && !l.writtenOff && !(settledWithin l p.deemedReliefMonths false))).map (·.principal))
       - p.deemedThreshold)
     let bk := bikOf p ls
     let tot := isum ((ls.filter (! ·.toOwner)).map (·.principal))
     let im := if decide (p.imputedRateBp < 0) || decide (tot ≤ p.imputedThreshold) then 0 else
       isum ((ls.filter (! ·.toOwner)).map (fun l => forMonths l (pos (p.imputedRateBp - l.rateBp))))
-    let wo := if p.writeOffAs == "" then 0 else isum ((ls.filter (fun l => l.toOwner && l.writtenOff)).map (·.principal))
-    let adds := [(i, p.deemedAs, dm), (i, p.bikAs, bk), (i, p.imputedAs, im), (i, p.writeOffAs, wo)].filter (fun (_, k, x) => k != "" && x != 0)
+    let wo := if p.writeOffAs.isNone then 0 else isum ((ls.filter (fun l => l.toOwner && l.writtenOff)).map (·.principal))
+    let adds := [(i, p.deemedAs.label, dm), (i, p.bikAs.label, bk), (i, p.imputedAs.label, im), (i, p.writeOffAs.label, wo)].filter (fun (_, k, x) => k != "" && x != 0)
     let sts := (if dm != 0 then [p.deemedStatute] else []) ++ (if bk != 0 then [p.bikStatute] else []) ++
       (if im != 0 then [p.imputedStatute] else []) ++ (if wo != 0 then [p.writeOffStatute] else [])
     (acc.1 ++ adds, acc.2 ++ sts)) ([], [])
@@ -221,7 +235,7 @@ def wrap (p : P) (m : GlobalModel) : GlobalModel := { m with families := m.famil
 
 def wrapDated (p25 p26 : P) (d : DatedModel) : DatedModel :=
   { base := wrap p25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap p26 m else wrap p25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap p26 m else wrap p25 m) }
 
 
 /-! ## Luxembourg (statutes checked 30 Nov 2026: loi du 4 décembre 1967 concernant l'impôt sur le revenu (L.I.R.),
@@ -239,7 +253,7 @@ art_97; both in the wording in force since 1969, unchanged in 2025 and 2026)
   owner above the market rate: the statute gives no rate. -/
 
 def params : P :=
-  { writeOffAs := "dividend",
+  { writeOffAs := .dividend,
     writeOffStatute := "L.I.R. art. 164, alinéa 3 (a shareholder loan waived by the company is a hidden profit distribution), art. 97, alinéa 1er, n° 1 (taxed on the shareholder as income from shares)" }
 
 def params26 : P := params

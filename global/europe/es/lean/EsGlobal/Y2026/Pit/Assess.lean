@@ -184,4 +184,7 @@ def liquidate (r : Ret) : Liq :=
 
 def Liq.total (l : Liq) : Int := l.stateTax + l.madridTax
 
+-- provenance: statute (LIRPF art. 52.1 "1.500 euros" + "8.500 euros anuales" de contribuciones empresariales, "30 por 100" de rendimientos netos; art. 69.1 donativos base "10 por 100 de la base liquidable"; Ley 49/2002 art. 19.1 80 % hasta 250 euros, 40 % resto. Self-employed 10,000,037 cents, own 300,000 + employer 900,000: limit min(1,200,000, 150,000 + min(850,000, 900,000) = 1,000,000, 30 % x 10,000,037 = 3,000,011) = 1,000,000; blg = 9,000,037; donation base min(2,000,000, 10 % x 9,000,037 = 900,003.7 -> 900,004); deduction 80 % x 25,000 = 20,000 + 40 % x 875,004 = 350,001.6 -> 350,002; total 370,002, half state 185,001, half regional 185,001)
+#guard (let l := liquidate { members := [{ selfEmp := 10000037, pensionContrib := 300000, employerPlan := 900000, charitable := 2000000, year := 2026 }], minEst := 0, minMad := 0, year := 2026 }; (l.redPP, l.blg, l.donEst, l.donAut)) == (1000000, 9000037, 185001, 185001)
+
 end ESTax26

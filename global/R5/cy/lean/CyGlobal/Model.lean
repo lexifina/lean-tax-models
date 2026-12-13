@@ -18,9 +18,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   | .ok c => _root_.outJson (CYTax.country.computeWith args c)
   | .error e => Json.mkObj [("id", Json.str ((j.getObjValAs? String "id").toOption.getD "")), ("error", Json.str e)]
 
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
-def base : GlobalModel := GlobalModel.ofLine "CY" "Cyprus" "EUR" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "CY" "Cyprus" "EUR" 2025 pitLine
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := consumptionUnsupported g ++ corporateUnsupported g ++ capitalUnsupported g ++ socialUnsupported g ++ transfersUnsupported g
 
@@ -30,7 +30,7 @@ def model : GlobalModel :=
     notes := ["Cyprus 2025, kernel 2.0 (global/R5/cy); statutes cited per charge"] }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c.raw := rfl
 
 end CyGlobal

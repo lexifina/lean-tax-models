@@ -39,15 +39,15 @@ def has (j : Json) (k : String) : Bool :=
   | .error _ => false
 
 /-- c. 62 s. 6 (k), tax year 2026 amounts (TIR 26-6): the credit for property tax payments `pay` and total income `ti`. -/
-def credit (filing : String) (ti pay : Int) : Int :=
-  let lim := if filing == "mfj" then 115000 else if filing == "hoh" then 96000 else 77000
+def credit (filing : StateEngine26.StFiling) (ti pay : Int) : Int :=
+  let lim := if filing == UsGlobal.StateEngine26.StFiling.mfj then 115000 else if filing == UsGlobal.StateEngine26.StFiling.hoh then 96000 else 77000
   if ti > lim then 0 else min 2890 (pos (pay - divR .halfUp (pos ti) 10))
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard credit "single" 54300 7500 == 2070
-#guard credit "single" 39300 9000 == 2890
-#guard credit "single" 79300 10000 == 0
-#guard credit "single" 29300 5000 == 2070
+#guard credit UsGlobal.StateEngine26.StFiling.single 54300 7500 == 2070
+#guard credit UsGlobal.StateEngine26.StFiling.single 39300 9000 == 2890
+#guard credit UsGlobal.StateEngine26.StFiling.single 79300 10000 == 0
+#guard credit UsGlobal.StateEngine26.StFiling.single 29300 5000 == 2070
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw

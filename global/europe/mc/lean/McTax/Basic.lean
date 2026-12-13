@@ -60,7 +60,7 @@ def car (w : Int) : Int := toEuros (carTicks w)
 def unemp (w : Int) : Int := toEuros (unempTicks w)
 def cmrc (w : Int) : Int := toEuros (cmrcTicks w)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let a := sumInts (ws.map car); let u := sumInts (ws.map unemp); let m := sumInts (ws.map cmrc)
   let uns :=

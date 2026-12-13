@@ -19,9 +19,9 @@ def pitLine (args : List String) (j : Json) : Json :=
       ({ o with detail := o.detail ++ [TaxKernel.Out.dStr "convention2" "EUROMOD (--euromod): CR SE 2.6.6 Table 2.28"] }).toJson
     else (k.computeWith args c).toJson
 
-def base : GlobalModel := GlobalModel.ofLine "SE" "Sweden" "SEK" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "SE" "Sweden" "SEK" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end SeGlobal

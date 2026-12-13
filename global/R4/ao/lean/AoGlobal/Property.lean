@@ -24,7 +24,7 @@ def ipRenda : Family :=
       else
         let let1 : Asset := { kind := .realEstate, value := 0, annualValue := g.household.rentalIncome }
         let g2 : CanonGlobal := { g with assets := [let1] }
-        base ++ (ipRendaRaw.run a g2 p).map (fun c => { c with event := "household rent" }) }
+        base ++ (ipRendaRaw.run a g2 p).map (fun c => { c with event := ChargeEvent.householdRent.label, eventTag := some .householdRent }) }
 
 def ipRendaT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1000000 }, { kind := .realEstate, value := 0, annualValue := 10000 }, { kind := .vehicle, value := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -43,6 +43,13 @@ def ipDetencao : Family :=
 def ipDetencaoT : CanonGlobal := { id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 3000000 }, { kind := .home, value := 5500000 }, { kind := .home, value := 10000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ipDetencao.run [] ipDetencaoT []).map (·.due)) == [3000, 5000, 25000]
+
+-- provenance: statute (CIP Lei n.º 20/20 art. 9.º n.º 4 (40 % deduction) and art. 16.º n.º 4 (25 %): 1 234 567 x 60 % = 740 740 (floor); x 25 % = 185 185)
+#guard ((ipRendaRaw.run [] ({ id := "h", household := { id := "h" }, assets := [{ kind := .realEstate, value := 0, annualValue := 1234567 }] } : CanonGlobal) []).map (·.due)) == [185185]
+-- provenance: statute (CIP Lei n.º 20/20 art. 18.º: 'é de 2 %'; 2 % x 1 234 567 = 24 691.34 -> 24 691)
+#guard ((ipTransmissao.run [] ({ id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1234567 }] } : CanonGlobal) []).map (·.due)) == [24691]
+-- provenance: statute (CIP Lei n.º 20/20 art. 16.º n.º 1 table: 4 321 987 x 0,1 % = 4 321; 7 654 321 (above 6 m): 0,5 % x excess over 5 000 000 = 0,5 % x 2 654 321 = 13 271.6 -> 13 271)
+#guard ((ipDetencao.run [] ({ id := "h", household := { id := "h" }, assets := [{ kind := .home, value := 4321987 }, { kind := .home, value := 7654321 }] } : CanonGlobal) []).map (·.due)) == [4321, 13271]
 
 def propertyNotes (g : CanonGlobal) : List String :=
   []

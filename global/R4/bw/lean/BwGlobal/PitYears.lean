@@ -56,7 +56,7 @@ def sched25 : Schedule :=
 -- provenance: property (well-formedness of the parameter record)
 theorem sched25_valid : TaxKernel.Schedule.wf sched25 = true := by decide
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n == 1 then x else if i == 0 then half1 x else half2 x
   let incomes := (c.adults.zip (List.range c.adults.length)).map fun (a,i) =>

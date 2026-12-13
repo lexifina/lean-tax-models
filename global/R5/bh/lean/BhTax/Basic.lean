@@ -32,7 +32,7 @@ namespace BhTax
 open TaxKernel
 
 def pct (rate base : Int) : Int := divR .down (rate * pos base) 10000
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 /-- art. 17: 4,000 dinars a month. -/
 def ceiling : Int := 4000 * 12
@@ -50,7 +50,7 @@ def unemployment : Contribution := Contribution.flatCapped "unemployment" unempl
 -- provenance: property (well-formedness of the parameter record)
 theorem unemployment_valid : TaxKernel.Contribution.wf unemployment = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   let oa := if nat = "national" then sumInts (c.adults.map fun a => oldAge.amount a.wages) else 0
   let un := sumInts (c.adults.map fun a => unemployment.amount a.wages)

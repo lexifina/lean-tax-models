@@ -4,6 +4,7 @@ import ClGlobal.Shared.StatutoryOps
 import ClGlobal.Y2026.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ClGlobal.FamilyIds
 
 /-!
 # Chile: Régimen Pro Pyme turnover-history, passive-income & related-entity reader (`ClGlobal.SharedWiring`)
@@ -118,7 +119,7 @@ def evaluateCl (g : CanonGlobal) : ClProPymeOutcome :=
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name != "1200 primera categoría, impuesto adicional" then f else
+      if f.id != some ClGlobal.FamilyIds.fam1200PrimeraCategoriaImpuestoAdicional then f else
       { f with run := fun args g prev =>
           match evaluateCl g with
           | .eligible cashBase =>

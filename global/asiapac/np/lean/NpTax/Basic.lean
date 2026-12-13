@@ -155,10 +155,10 @@ SHA256 73bc8c4461cd94de6539b858cb81dd52b98a3b28c8aca8502c31cc2e9308bda8) ss. 4(1
 mandate enlistment and contributions of formal employers and workers.
 For FY 2082/83 (tax year key 2026, `defaultSsf = true`), wage earners default to SSF participation unless
 `npSSF = false` is stated. For FY 2081/82 (tax year key 2025, `defaultSsf = false`), prior behavior is preserved. -/
-def ssfEnabled (defaultSsf : Bool) (c : Canon) : Bool :=
+def ssfEnabled (defaultSsf : Bool) (c : HouseholdLine) : Bool :=
   (c.bool? "npSSF").getD (defaultSsf && c.adults.any (·.wages > 0))
 
-def ssfContributionWith (defaultSsf : Bool) (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
+def ssfContributionWith (defaultSsf : Bool) (rateBp : Int) (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   if ssfEnabled defaultSsf c && a.wages > 0 then
     match c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2") with
     | some basic => divR .down (rateBp * min (pos basic) (pos a.wages)) BP
@@ -172,18 +172,18 @@ def ssfContributionWith (defaultSsf : Bool) (rateBp : Int) (c : Canon) (i : Nat)
       | _ => divR .down (rateBp * pos a.wages) BP -- Procedure 2075 s.25: stated wages denote basic pay.
   else 0
 
-def ssfContribution (rateBp : Int) (c : Canon) (i : Nat) (a : Adult) : Int :=
+def ssfContribution (rateBp : Int) (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   ssfContributionWith false rateBp c i a
 
 -- Procedure 2075 s.25: "आधारभूत पारिश्रमिकबाट ११ प्रतिशत" (total employee SSF).
-def ssfEmployee (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1100 c i a
+def ssfEmployee (c : HouseholdLine) (i : Nat) (a : Adult) : Int := ssfContribution 1100 c i a
 -- Procedure 2075 s.19(1): "श्रमिकले सञ्चयकोष वापत गर्ने १० प्रतिशत योगदान".
-def ssfEmployeeRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1000 c i a
+def ssfEmployeeRetirement (c : HouseholdLine) (i : Nat) (a : Adult) : Int := ssfContribution 1000 c i a
 -- Procedure 2075 s.19(1): "जम्मा १८.३३ प्रतिशत रकम" paid by the employer to retirement.
 -- Unamended s.19(1) applies in FY2081/82 and FY2082/83; ITA s.8(2)(च) includes it in employment income.
-def ssfEmployerRetirement (c : Canon) (i : Nat) (a : Adult) : Int := ssfContribution 1833 c i a
+def ssfEmployerRetirement (c : HouseholdLine) (i : Nat) (a : Adult) : Int := ssfContribution 1833 c i a
 
-def computeWithSsfDefault (defaultSsf : Bool) (c : Canon) : Out :=
+def computeWithSsfDefault (defaultSsf : Bool) (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let female (i : Nat) := c.str? (if i = 0 then "npSex1" else "npSex2") == some "female"
   let ssf := ssfEnabled defaultSsf c
@@ -245,11 +245,11 @@ def computeWithSsfDefault (defaultSsf : Bool) (c : Canon) : Out :=
        then ["SSF input convention: without npBasicSalary1/npBasicSalary2, stated wages of an enrolled earner are treated as wholly basic remuneration"]
        else []))
 
-def compute (c : Canon) : Out := computeWithSsfDefault false c
+def compute (c : HouseholdLine) : Out := computeWithSsfDefault false c
 
 /-- FY 2082/83 (tax year key 2026): statutory mandatory SSF default for wage earners (Act 2074 ss. 4(1), 7, 19(1), 20(1);
 Procedure 2075 ss. 19(1), 25; ITA 2058 ss. 8(2)(च), 63, Schedule 1 para 1(1)(क)/(2)(क) provisos). -/
-def compute26 (c : Canon) : Out := computeWithSsfDefault true c
+def compute26 (c : HouseholdLine) : Out := computeWithSsfDefault true c
 
 def country : Country :=
   { code := "NP", name := "Nepal (income year 2081/82)", currency := "NPR", year := "2081/82 (2024-25)", compute := compute }
@@ -272,14 +272,14 @@ theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 
 -- FY 2082/83 (2026) SSF default vs opt-out and FY 2081/82 (2025) preservation guards (5,000,000 NPR wage).
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (let c : Canon := { id := "np26-ssf-default", adults := [{ wages := 5000000 }] }
+#guard (let c : HouseholdLine := { id := "np26-ssf-default", adults := [{ wages := 5000000 }] }
         let o := country26.computeWith [] c
         (o.incomeTax, o.employeeSocial) == (1622435, 550000))
-#guard (let c : Canon := { id := "np26-ssf-optout", adults := [{ wages := 5000000 }], raw := Lean.Json.mkObj [("npSSF", Lean.toJson false)] }
+#guard (let c : HouseholdLine := { id := "np26-ssf-optout", adults := [{ wages := 5000000 }], raw := Lean.Json.mkObj [("npSSF", Lean.toJson false)] }
         let o := compute26 c
         (o.incomeTax, o.employeeSocial) == (1460000, 0))
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (let c : Canon := { id := "np25-ssf-preserved", adults := [{ wages := 5000000 }] }
+#guard (let c : HouseholdLine := { id := "np25-ssf-preserved", adults := [{ wages := 5000000 }] }
         let o := compute c
         (o.incomeTax, o.employeeSocial) == (1460000, 0))
 

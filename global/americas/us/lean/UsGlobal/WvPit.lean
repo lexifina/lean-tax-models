@@ -200,19 +200,42 @@ def wvSb1Charges (y : Nat) (obj : Json) : List Charge :=
     (credit := cr) (refundable := true) (level := .state)
     (statute := s!"W. Va. Code § 11-13MM-5: refundable 50% small business personal property tax credit ({cr} on {ppt}); {y}")]
 
-/-- `W. Va. Code §§ 11-24-12, 21A-2C-4`: Schedule J Military Incentive Credit (employer hiring credit). -/
+/-- `W. Va. Code §§ 11-24-12, 21A-2C-4`: Schedule J Military Incentive Credit (employer hiring credit).
+`§ 21A-2C-4(b)`: per employee, on the "employee's wage base ... the first $5,000 in wages or compensation actually paid":
+(1) economically disadvantaged Vietnam era / Korean conflict veteran "thirty percent of the employee's wage base";
+(2) disabled veteran "a percentage equal to the percentage of disability ... multiplied by the employee's wage base"
+    (VA service-connected disability %, input `vaDisabilityPct`, else `disabilityPct`);
+(3) WV National Guard / reserve member "twenty-five percent of the employee's wage base".
+Conditions: one-year continuous employment and the eligibility tests of § 21A-2C-3 are not modelled (the wage inputs
+are taken as wages of qualifying employees). The inputs carry no employee count, so each category is treated as one
+employee ($5,000 wage base per category); with several employees this gives less than the law allows. -/
+def wvScheduleJWageBase : Int := 5000
+def wvScheduleJVetPct : Int := 30
+def wvScheduleJGuardPct : Int := 25
+
 def wvScheduleJCharges (y : Nat) (obj : Json) : List Charge :=
   let wStd := pos (TaxKernel.K.«militaryIncentiveWages».int obj)
   let wDis := pos (TaxKernel.K.«disabledVetWages».int obj)
   let wNg := pos (TaxKernel.K.«nationalGuardWages».int obj)
   if wStd + wDis + wNg <= 0 then [] else
-  let cStd := min 5000 (divR .halfUp (wStd * 25) 100)
-  let cDis := min 7000 (divR .halfUp (wDis * 35) 100)
-  let cNg := divR .halfUp (wNg * 25) 100
+  let disPct : Int :=
+    if TaxKernel.K.«vaDisabilityPct».hasEntry obj then min 100 (pos (TaxKernel.K.«vaDisabilityPct».int obj))
+    else min 100 (pos (TaxKernel.K.«disabilityPct».int obj))
+  let cStd := divR .halfUp (min wStd wvScheduleJWageBase * wvScheduleJVetPct) 100
+  let cDis := divR .halfUp (min wDis wvScheduleJWageBase * disPct) 100
+  let cNg := divR .halfUp (min wNg wvScheduleJWageBase * wvScheduleJGuardPct) 100
   let cr := cStd + cDis + cNg
   [charge .pit "West Virginia Military Incentive Credit (Schedule J)" (wStd + wDis + wNg) id (fun _ => 0)
     (credit := cr) (refundable := false) (level := .state)
-    (statute := s!"W. Va. Code §§ 11-24-12, 21A-2C-4: Schedule J employer Military Incentive Credit entitlement {cr} (25% standard max $5,000, 35% disabled max $7,000, 25% Guard); {y}")]
+    (statute := s!"W. Va. Code §§ 11-24-12, 21A-2C-4(b): Schedule J employer Military Incentive Credit {cr} (30% / disability {disPct}% / 25% of the first $5,000 wage base per employee); {y}")]
+
+/- Exact-value checks of the credit entitlement (shown in the statute text; as a nonrefundable credit on a zero-gross charge it applies as 0 here, as before), by hand from § 21A-2C-4(b): veteran wages 12,345 -> base 5,000 x 30% = 1,500;
+disabled veteran wages 3,333 at 70% -> 2,333.1 -> 2,333; Guard wages 7,777 -> 5,000 x 25% = 1,250; all three -> 5,083. -/
+-- provenance: statute (W. Va. Code § 21A-2C-4(b)(1)-(3): "thirty percent", "percentage of disability", "twenty-five percent" of "the first $5,000 in wages"; law/wv_code_21a-2c-4_gl_20261213.md)
+#guard ((UsGlobal.WvPit.wvScheduleJCharges 2026 (Lean.Json.mkObj [("militaryIncentiveWages", Lean.toJson (12345:Int))])).map (fun c => (((c.statute.splitOn "Military Incentive Credit 1500 (").length > 1 : Bool), c.credit))) == [(true, (0:Int))]
+#guard ((UsGlobal.WvPit.wvScheduleJCharges 2026 (Lean.Json.mkObj [("disabledVetWages", Lean.toJson (3333:Int)), ("vaDisabilityPct", Lean.toJson (70:Int))])).map (fun c => (((c.statute.splitOn "Military Incentive Credit 2333 (").length > 1 : Bool), c.credit))) == [(true, (0:Int))]
+#guard ((UsGlobal.WvPit.wvScheduleJCharges 2026 (Lean.Json.mkObj [("nationalGuardWages", Lean.toJson (7777:Int))])).map (fun c => (((c.statute.splitOn "Military Incentive Credit 1250 (").length > 1 : Bool), c.credit))) == [(true, (0:Int))]
+#guard ((UsGlobal.WvPit.wvScheduleJCharges 2026 (Lean.Json.mkObj [("militaryIncentiveWages", Lean.toJson (12345:Int)), ("disabledVetWages", Lean.toJson (3333:Int)), ("vaDisabilityPct", Lean.toJson (70:Int)), ("nationalGuardWages", Lean.toJson (7777:Int))])).map (fun c => (((c.statute.splitOn "Military Incentive Credit 5083 (").length > 1 : Bool), c.credit))) == [(true, (0:Int))]
 
 /-- `W. Va. Code §§ 11-13MM-3, 11-13MM-4`: Refundable Disabled Veteran Real Property Tax Credit (DV-1, 100%)
 and Motor Vehicle Property Tax Adjustment Credit (MV-1, 100%). -/
@@ -235,7 +258,7 @@ def wvDvMvCharges (y : Nat) (h : Json) : List Charge :=
   cDv ++ cMv
 
 /-- `W. Va. Code §§ 11-13-2d, 11-13-2e, 11-13-2o`: West Virginia Public Utility Business and Occupation Tax (2026).
-- `§ 11-13-2d(a)`: gross income rates: street/electric railway 1.4% (140 bp), water 4.4% (440 bp, excl. municipal),
+- `§ 11-13-2d(a)`: gross income rates: street/electric railway 0 from 1 Jan 2017 (§ 11-13-2d(e): "no person engaging ... in the service or business of street and interurban and electric railways is subject to the tax"; the 1.4% of (a)(1) no longer applies), water 4.4% (440 bp, excl. municipal),
   natural gas 4.29% (429 bp; exempt if separately metered for chemical mfg hydrogen/CO), toll bridge 4.29% (429 bp),
   other public utility 2.86% (286 bp); railroad, pipeline, telephone, telegraph, water carrier, motor carrier excluded (0%).
 - `§ 11-13-2e(a)`: gas storage business $0.05 per net dekatherm injected or withdrawn (adjusted by storage utilization index if supplied).
@@ -251,7 +274,7 @@ def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
     if !TaxKernel.K.«wvUtilityGrossIncome».hasEntry obj then [] else
     let ut := (TaxKernel.K.«wvUtilityType».str obj).toLower
     let rateBp : Int :=
-      if ut == "streetrailway" || ut == "street_railway" || ut == "electricrailway" then 140
+      if ut == "streetrailway" || ut == "street_railway" || ut == "electricrailway" then 0
       else if ut == "water" then 440
       else if ut == "naturalgas" || ut == "natural_gas" || ut == "gas" then
         if TaxKernel.K.«chemicalMfgExemptGas».bool obj then 0 else 429
@@ -284,6 +307,25 @@ def wvUtilityBoCharges (y : Nat) (obj : Json) : List Charge :=
     [charge .excise "West Virginia public utility business and occupation tax (electric sales)" kwh id (fun _ => due) (level := .state)
       (statute := s!"W. Va. Code § 11-13-2o(b)(2): out-of-state electric sales B&O tax {tenThousandths}/10000 $/kWh on {kwh} kWh: {due}; {y}")]
   cGross ++ cStorage ++ cCap ++ cKwh
+
+/- Exact-value checks of the public utility B&O tax (2026), worked by hand from the statute (half-up to the dollar):
+gross 1,234,567: water 4.4% = 54,320.948 -> 54,321; natural gas 4.29% = 52,962.9243 -> 52,963; toll bridge 4.29% -> 52,963;
+other public utility 2.86% = 35,308.6162 -> 35,309; street railway 0 (§ 11-13-2d(e), from 1 Jan 2017).
+Gas storage 123,457 Dth x 5¢ = 6,172.85 -> 6,173. Capacity 12,345 kW x $22.78 = 281,219.10 -> 281,219; with FGD x $20.70 = 255,541.50 -> 255,542.
+Out-of-state kWh 1,234,567 x 0.19¢ = 2,345.6773 -> 2,346; large manufacturing x 0.05¢ = 617.2835 -> 617. -/
+-- provenance: statute (W. Va. Code § 11-13-2d(a)(2),(4),(5),(6) and (e): "four and four-tenths percent", "four and twenty-nine hundredths percent", "two and eighty-six hundredths percent"; law/wv_code_11-13-2d_gl_20261213.md)
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvUtilityGrossIncome", Lean.toJson (1234567:Int)), ("wvUtilityType", Lean.toJson "water")])).map (·.due)) == [54321]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvUtilityGrossIncome", Lean.toJson (1234567:Int)), ("wvUtilityType", Lean.toJson "naturalgas")])).map (·.due)) == [52963]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvUtilityGrossIncome", Lean.toJson (1234567:Int)), ("wvUtilityType", Lean.toJson "tollbridge")])).map (·.due)) == [52963]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvUtilityGrossIncome", Lean.toJson (1234567:Int)), ("wvUtilityType", Lean.toJson "other")])).map (·.due)) == [35309]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvUtilityGrossIncome", Lean.toJson (1234567:Int)), ("wvUtilityType", Lean.toJson "streetrailway")])).map (·.due)) == [0]
+-- provenance: statute (W. Va. Code § 11-13-2e(a): "5¢ multiplied by the sum of ... the net number of dekatherms"; law/wv_code_11-13-2e_gl_20261213.md)
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvGasStorageDekatherms", Lean.toJson (123457:Int))])).map (·.due)) == [6173]
+-- provenance: statute (W. Va. Code § 11-13-2o: "$22.78 multiplied by the taxable generating capacity", "$20.70 multiplied by", "nineteen hundredths of one cent times the kilowatt hours", large manufacturing rate; law/wv_code_11-13-2o_gl_20261213.md)
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvElectricCapacityKw", Lean.toJson (12345:Int))])).map (·.due)) == [281219]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvElectricCapacityKw", Lean.toJson (12345:Int)), ("flueGasDesulfurization", Lean.toJson true)])).map (·.due)) == [255542]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvElectricOutOfStateKwh", Lean.toJson (1234567:Int))])).map (·.due)) == [2346]
+#guard ((UsGlobal.WvPit.wvUtilityBoCharges 2026 (Lean.Json.mkObj [("wvElectricOutOfStateKwh", Lean.toJson (1234567:Int)), ("largeManufacturing200kKwh", Lean.toJson true)])).map (·.due)) == [617]
 
 /-- `W. Va. Code § 29-3E-7(a)`: West Virginia Fireworks Safety Fee (Form FSF-200, 2026).
 12% (1200 bp) on retail sales of consumer fireworks in West Virginia, in addition to consumers sales tax. -/
@@ -655,3 +697,29 @@ def wvNotes (g : CanonGlobal) : List String :=
   else []
 
 end UsGlobal.WvPit
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored W. Va. Code § 11-21-4j rates (UsGlobal/Anchors.lean); not the model's output)
+section B7Wv
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- W. Va. Code § 11-21-4j (tax years from 2026): 2.11 % to $10,000, 2.81 % to $25,000, 3.16 % to $40,000, 4.22 % to
+   $60,000, 4.58 % above. § 11-21-18: a trust's taxable income on this scale: 10,000 -> 211;
+   60,025 -> 211 + 421.50 + 474 + 844 + 1.145 = 1,951.645, to the whole dollar 1,952; 85,000 -> 1,950.50 + 4.58 % x 25,000 (1,145) =
+   3,095.50 (half up 3,096). § 11-21-51a: a nonresident composite return at the top rate plus the $50 processing fee:
+   100,000 -> 4,580 + 50 = 4,630. § 11-21-71a: nonresident pass-through withholding at the top rate: 100,000 -> 4,580. -/
+-- provenance: statute (W. Va. Code §§ 11-21-4j, 11-21-18, via anchor anchor_UsGlobal_WvPit_wvTax_2026)
+#guard ((UsGlobal.WvPit.wvCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WV\",\"entityType\":\"trust\",\"taxableIncome\":10000,\"adults\":[{\"age\":40}]}}")).filter (·.tax == "West Virginia fiduciary income tax")).map (·.due) == [211]
+#guard ((UsGlobal.WvPit.wvCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WV\",\"entityType\":\"trust\",\"taxableIncome\":60025,\"adults\":[{\"age\":40}]}}")).filter (·.tax == "West Virginia fiduciary income tax")).map (·.due) == [1952]
+#guard ((UsGlobal.WvPit.wvCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WV\",\"entityType\":\"trust\",\"taxableIncome\":85000,\"adults\":[{\"age\":40}]}}")).filter (·.tax == "West Virginia fiduciary income tax")).map (·.due) == [3096]
+-- provenance: statute (W. Va. Code §§ 11-21-4j (d), 11-21-51a, 11-21-71a, via anchor anchor_UsGlobal_WvPit_wvTopRateBp)
+#guard ((UsGlobal.WvPit.wvCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WV\",\"nonresident\":true,\"compositeReturn\":true,\"wvSourceIncome\":100000,\"adults\":[{\"age\":40}]}}")).filter (·.tax == "West Virginia nonresident composite income tax (IT-140NRC)")).map (·.due) == [4630]
+#guard ((UsGlobal.WvPit.wvCharges (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WV\",\"nonresident\":true,\"wvSourcePassThroughIncome\":100000,\"adults\":[{\"age\":40}]}}")).filter (·.tax == "West Virginia nonresident pass-through entity withholding")).map (·.due) == [4580]
+-- provenance: statute (W. Va. Code § 11-8-6 aggregate levy caps 50¢ / $1 / $1.50 / $2 per $100 assessed; § 11-3-1(a) assessment at sixty percent; law/wv_code_11-8-6_gl_20261213.md, law/wv_code_11-3-1_gl_20261213.md). Class I assessed 123,457 x 0.50% = 617.285 -> 617; Class II 123,457 x 1% = 1,234.57 -> 1235; Class III 123,457 x 1.5% = 1,851.855 -> 1852; Class IV market 205,762 x 60% = 123,457.2 -> 123,457 assessed x 2% = 2,469.14 -> 2469 (half-up)
+#guard ((UsGlobal.WvPit.wvPropertyTaxCharges 2026 (Lean.Json.mkObj [("wvPropertyAssessedValue", Lean.toJson (123457:Int)), ("wvPropertyClass", Lean.toJson "I")]) 4).map (·.due)) == [617]
+#guard ((UsGlobal.WvPit.wvPropertyTaxCharges 2026 (Lean.Json.mkObj [("wvPropertyAssessedValue", Lean.toJson (123457:Int)), ("wvPropertyClass", Lean.toJson "II")]) 4).map (·.due)) == [1235]
+#guard ((UsGlobal.WvPit.wvPropertyTaxCharges 2026 (Lean.Json.mkObj [("wvPropertyAssessedValue", Lean.toJson (123457:Int)), ("wvPropertyClass", Lean.toJson "III")]) 4).map (·.due)) == [1852]
+#guard ((UsGlobal.WvPit.wvPropertyTaxCharges 2026 (Lean.Json.mkObj [("wvPropertyMarketValue", Lean.toJson (205762:Int)), ("wvPropertyClass", Lean.toJson "IV")]) 1).map (·.due)) == [2469]
+end B7Wv
+-- B7 statute tests: end

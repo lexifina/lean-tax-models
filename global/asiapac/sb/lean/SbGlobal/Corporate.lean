@@ -22,9 +22,15 @@ Source: Inland Revenue Division, Income Tax Act (Cap. 123), reprint as in force 
 namespace SbGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/-- L057 (reviewer D15 2026-12-12): typed ids of the company income tax charges and of the non-resident withholding
+charges (every rule of `wht`, `miningWht` and `managementWht`; a payment no rule matches carries the kernel's
+`noWhtRuleId`): the 2026 plan's drop of these taxes from the stamp-duty family selects them by id. -/
+def citId : ChargeId := ⟨"SbGlobal.Corporate.cit"⟩
+def whtId : ChargeId := ⟨"SbGlobal.Corporate.wht"⟩
+
 def cit : CorpRegime :=
   { name := "Income tax on companies",
-    sched := Schedule.flat 3000 }
+    sched := Schedule.flat 3000, chargeId := some citId }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
@@ -162,22 +168,22 @@ private def bonusIssueAssessments (entity : CanonGlobal) : List (Except String C
 
 def wht : Wht :=
   { name := "Non-resident withholding tax (Cap. 123 s. 34, s. 36)", rules := [
-      { kind := .dividend, rateBp := 3000, statute := "Income Tax Act (Cap. 123) s. 36 (1) (b), s. 33 (1) (30 %)" },
-      { kind := .interest, rateBp := 1500, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (i) (15 cents in the dollar)" },
-      { kind := .royalty, rateBp := 1500, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (iii) (15 cents in the dollar)" },
-      { kind := .services, rateBp := 2000, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (ii) professional services (20 %)" }] }
+      { kind := .dividend, rateBp := 3000, statute := "Income Tax Act (Cap. 123) s. 36 (1) (b), s. 33 (1) (30 %)", chargeId := some whtId },
+      { kind := .interest, rateBp := 1500, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (i) (15 cents in the dollar)", chargeId := some whtId },
+      { kind := .royalty, rateBp := 1500, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (iii) (15 cents in the dollar)", chargeId := some whtId },
+      { kind := .services, rateBp := 2000, statute := "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (ii) professional services (20 %)", chargeId := some whtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 private def miningWht : Wht :=
-  { wht with rules := WhtRule.zero .dividend "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (xiii): dividends paid by an approved mining company (zero)" :: wht.rules }
+  { wht with rules := { WhtRule.zero .dividend "Income Tax Act (Cap. 123) s. 34, Sixth Schedule (xiii): dividends paid by an approved mining company (zero)" with chargeId := some whtId } :: wht.rules }
 
 -- provenance: property (well-formedness of the parameter record)
 private theorem miningWht_valid : TaxKernel.Global.Wht.wf miningWht = true := by decide
 
 private def managementWht : Wht :=
-  { wht with rules := [{ kind := .other, rateBp := 3500, statute := "Income Tax Act (Cap. 123) ss. 34, 38 (1)–(3), Sixth Schedule (xiv): income from management services (35 cents in the dollar)" }] }
+  { wht with rules := [{ kind := .other, rateBp := 3500, statute := "Income Tax Act (Cap. 123) ss. 34, 38 (1)–(3), Sixth Schedule (xiv): income from management services (35 cents in the dollar)", chargeId := some whtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 private theorem managementWht_valid : TaxKernel.Global.Wht.wf managementWht = true := by decide

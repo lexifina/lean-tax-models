@@ -53,9 +53,9 @@ def alk20260703 : AlkAmounts :=
     spirits := 22279277, -- “2207.20 ...”; “22.08 ... damıtım yoluyla elde edilen alkollü içkiler” 2.227,9277 TL
     raki := 19803822 }   -- “2208.90.48.00.11 Rakı”; “2208.90.71.00.11 Rakı” 1.980,3822 TL
 
-def alkWindows26 : List (String × String × AlkAmounts × String) :=
-  [("", "2026-07-03", alk10799, "CK 10799 art. 2 (1), (2); Law 4760 art. 12(3) before TÜİK 3/7/2026 announcement"),
-   ("2026-07-03", "", alk20260703, "GİB list III(A) 3/7/2026, Law 4760 art. 12(3), TÜİK June Yİ-ÜFE +16,09 % announced 3/7/2026")]
+def alkWindows26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × AlkAmounts × String) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 7 3)), alk10799, "CK 10799 art. 2 (1), (2); Law 4760 art. 12(3) before TÜİK 3/7/2026 announcement"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 7 3)), none, alk20260703, "GİB list III(A) 3/7/2026, Law 4760 art. 12(3), TÜİK June Yİ-ÜFE +16,09 % announced 3/7/2026")]
 
 def biraCharges26 (g : CanonGlobal) : List Charge :=
   biraChargesW alkWindows26 g
@@ -88,8 +88,8 @@ def alcoholCharges26 (g : CanonGlobal) : List Charge :=
 /-! ## (III) (B) cigarettes -/
 
 def tobacco26 : List ExciseRule :=
-  [sigara "" "2026-07-03" 4500 19750 172720 "CK 10799 45 %, asgari 1,9750, maktu 17,2720 (12 (3) off Jan-Jun 2026, CK 10799 art. 2 (2))",
-   sigara "2026-07-03" "" 4200 22953 237404 "CK 11489 42 %, asgari 2,2953, maktu 23,7404 from 3/7/2026 (12 (3) off Jul-Dec 2026, art. 2)"]
+  [sigara none (some (TaxKernel.Global.CalDay.ymd 2026 7 3)) 4500 19750 172720 "CK 10799 45 %, asgari 1,9750, maktu 17,2720 (12 (3) off Jan-Jun 2026, CK 10799 art. 2 (2))",
+   sigara (some (TaxKernel.Global.CalDay.ymd 2026 7 3)) none 4200 22953 237404 "CK 11489 42 %, asgari 2,2953, maktu 23,7404 from 3/7/2026 (12 (3) off Jul-Dec 2026, art. 2)"]
 
 -- 20 sticks at 100 TL: to 2/7/2026 17,272 + max(45, 39,5) = 62,27; from 3/7/2026 the minimum 2,2953 × 20 + 23,7404 = 69,65
 -- binds (23,7404 + 42 = 65,74); 2025 (24/10/2025, CK 10520): 16 + 45 = 61
@@ -104,20 +104,20 @@ def tobacco26 : List ExciseRule :=
 /-! ## (I) fuels -/
 
 /-- petrol `(validFrom, validTo, 95 oktan, 98 oktan)` in 1/10000 TL per litre; CK10995 windows are appended from GİB notices -/
-def benzinWindows26 : List (String × String × Int × Int × String) :=
-  [("", "2026-03-05", 148277, 155437, "CK 10799; 12 (5) off Jan-Jun 2026"),
-   ("2026-10-01", "2026-11-01", 79000, 89000, "CK 11822 art. 1, 2 (to 31/10/2026)"),
-   ("2026-11-01", "2026-12-01", 113600, 123600, "CK 11822 art. 1, 2 (1/11-30/11/2026)"),
-   ("2026-12-01", "", 148277, 155437, "CK 11822 art. 1, 2 (from 1/12/2026)")]
+def benzinWindows26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × Int × Int × String) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 3 5)), 148277, 155437, "CK 10799; 12 (5) off Jan-Jun 2026"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 10 1)), (some (TaxKernel.Global.CalDay.ymd 2026 11 1)), 79000, 89000, "CK 11822 art. 1, 2 (to 31/10/2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 11 1)), (some (TaxKernel.Global.CalDay.ymd 2026 12 1)), 113600, 123600, "CK 11822 art. 1, 2 (1/11-30/11/2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 12 1)), none, 148277, 155437, "CK 11822 art. 1, 2 (from 1/12/2026)")]
 
 /-- motorin `(validFrom, validTo, amount, source)`; CK10995 windows are appended from GİB notices -/
-def motorinWindows26 : List (String × String × Int × String) :=
-  [("", "2026-03-05", 139006, "CK 10799; 12 (5) off Jan-Jun 2026"),
-   ("2026-08-13", "2026-09-01", 0, "CK 11606 art. 1 (13/8-31/8/2026)"),
-   ("2026-09-01", "2026-10-01", 30000, "CK 11606 art. 1 (September 2026)"),
-   ("2026-10-01", "2026-11-01", 60000, "CK 11606 art. 1 (October 2026)"),
-   ("2026-11-01", "2026-12-01", 90000, "CK 11606 art. 1 (November 2026)"),
-   ("2026-12-01", "", 120000, "CK 11606 art. 1 (December 2026; 13,9006 from 1/1/2027)")]
+def motorinWindows26 : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × Int × String) :=
+  [(none, (some (TaxKernel.Global.CalDay.ymd 2026 3 5)), 139006, "CK 10799; 12 (5) off Jan-Jun 2026"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 8 13)), (some (TaxKernel.Global.CalDay.ymd 2026 9 1)), 0, "CK 11606 art. 1 (13/8-31/8/2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 9 1)), (some (TaxKernel.Global.CalDay.ymd 2026 10 1)), 30000, "CK 11606 art. 1 (September 2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 10 1)), (some (TaxKernel.Global.CalDay.ymd 2026 11 1)), 60000, "CK 11606 art. 1 (October 2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 11 1)), (some (TaxKernel.Global.CalDay.ymd 2026 12 1)), 90000, "CK 11606 art. 1 (November 2026)"),
+   ((some (TaxKernel.Global.CalDay.ymd 2026 12 1)), none, 120000, "CK 11606 art. 1 (December 2026; 13,9006 from 1/1/2027)")]
 
 def fuelRules26 : List ExciseRule :=
   (benzinWindows26.flatMap fun (f, t, b95, b98, src) =>
@@ -133,7 +133,7 @@ def fuelRules26 : List ExciseRule :=
 /-- a dated line has at most one applicable duty; an undated line has no established period -/
 def fuelCharges26 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s, x) =>
-    if (dayOfYear? g.year x.date).isSome then
+    if (dayOfYear? g.year x.date.text).isSome then
       let ms := fuelRules26.filter (·.appliesTo g.year s x)
       (ms.take 1).map (·.toCharge g.year s x)
     else []
@@ -156,7 +156,7 @@ def fuelCharges26 (g : CanonGlobal) : List Charge :=
 /-- a fuel line with no established dated amount in the CK10995 period, or with no date -/
 def slidingScale (year : Nat) (s : Spend) (x : SpendX) : Bool :=
   (s.good == .petrol || s.good == .diesel) && decide (0 < s.quantity) &&
-    match dayOfYear? year x.date with
+    match dayOfYear? year x.date.text with
     | some d => decide (startDay year "2026-03-05" ≤ d) &&
         decide (d < startDay year (if s.good == .petrol then "2026-10-01" else "2026-08-13")) &&
         !(fuelRules26.any (·.appliesTo year s x))
@@ -170,9 +170,22 @@ def otv26 : List ExciseRule :=
 def consumption26 : Family :=
   { name := "5111 KDV, 5121 ÖTV", covers := [.vat, .excise],
     run := fun a g p =>
-      ((TrGlobal.consumption.run a g p).filter fun ch => !ch.tax.startsWith "Özel Tüketim Vergisi").map
+      ((TrGlobal.consumption.run a g p).filter fun ch => ch.oecd != .excise).map
         (fun ch => { ch with statute := ch.statute ++ kdvEvidence26 })
       ++ exciseRuleCharges otv26 g ++ exciseRuleCharges tobacco26 g ++ alcoholCharges26 g ++ fuelCharges26 g }
+
+/-- L057 (reviewer D14 2026-12-12): consumption inputs for the typed-drop guard below: every good, a household and a company
+selling it, 2025 and 2026 (60 lines, all parsed). -/
+private def d14Probe : List TaxKernel.Global.CanonGlobal :=
+  (["food", "nonAlcoholic", "beer", "wine", "spirits", "cigarettes", "tobaccoOther", "clothing", "electricity", "gas", "petrol", "diesel", "heatingOil", "restaurants", "other"].flatMap fun good =>
+    [2025, 2026].flatMap fun y => ["household", "company"].map fun e =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"{e}\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"company\":\{\"turnover\":1300000,\"profit\":200000,\"sales\":[\{\"good\":\"{good}\",\"net\":100000}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":200000,\"quantity\":100000,\"abvBp\":{if good == "beer" then 500 else if good == "spirits" then 4000 else if good == "wine" then 1200 else 0}}]}").filterMap fun l =>
+    match (Lean.Json.parse l).bind TaxKernel.Global.parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+-- provenance: property (L057 reviewer D14: on d14Probe the typed excise test (kernel ExciseRule.toCharge_oecd, filter_excise_eq_prefix) and the tax-prefix test it replaced agree on every charge of the family; the probe makes excise charges)
+#guard d14Probe.length == 60 && ([TrGlobal.consumption]).all (fun f => d14Probe.all fun g => (f.run [] g []).all fun ch => (ch.oecd == .excise) == (["Özel Tüketim Vergisi"].any fun t => ch.tax.startsWith t)) && ([TrGlobal.consumption]).any (fun f => d14Probe.any fun g => (f.run [] g []).any (·.oecd == .excise))
 
 def consumptionUnsupported26 (g : CanonGlobal) : List String :=
   consumptionUnsupported g
@@ -180,10 +193,23 @@ def consumptionUnsupported26 (g : CanonGlobal) : List String :=
     ["ÖTV list (I) fuels: an event date and a supported GİB CK10995 product class are needed to select the applicable official duty; the missing or unmatched amount is not computed"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-09-30" }
-#guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := "2026-10-01" }
-#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-12" }
-#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-08-13" }
-#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := "2026-03-03" }
+#guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 9 30)) }
+#guard !slidingScale 2026 { good := .petrol, amount := 100, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 10 1)) }
+#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 8 12)) }
+#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 8 13)) }
+#guard !slidingScale 2026 { good := .diesel, amount := 100, quantity := 1000 } { date := (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2026 3 3)) }
 
 end TrGlobal.Y2026
+
+-- B9 statute tests: begin (ÖTV (III) (A) 2026 at large quantities, wrong-number detection)
+/- B9: the existing 2026 guards use 1 litre of beer and 0.7 litre of spirits, so the kuruş of each amount round away (5 x
+12,4849 = 62,42 -> 62). ÖTV Law 4760 list (III) (A) amounts by CK 10799 art. 2 (1) to 2/7/2026 (law/ck10799_ocr.txt: beer
+12,4849 TL per degree-litre, 22.08 spirits 1.919,1384 TL and rakı 1.705,9025 TL per litre of alcohol) and by GİB's list of
+3/7/2026 (law/gib_otv3a_list_03072026_20261211.txt: 14,4937; 2.227,9277; 1.980,3822): 1 000 000 litres of beer at 5 % ->
+5 000 000 degree-litres -> 62 424 500 / 72 468 500; of spirits at 40 % -> 400 000 l of alcohol -> 767 655 360 / 891 171 080;
+of rakı at 45 % -> 450 000 l -> 767 656 125 / 891 171 990 (TL, the asgari amounts; rounded down). -/
+-- provenance: statute (Law 4760 list (III) (A), CK 10799 art. 2 (1), GİB list III(A) 3/7/2026, law/ck10799_ocr.txt, law/gib_otv3a_list_03072026_20261211.txt)
+#guard [0, 1].map (fun i => (TrGlobal.biraAsgari26 (TrGlobal.Y2026.alkWindows26.getD i default)).dutyOn { good := .beer, amount := 1, quantity := 1000000000, abvBp := 500 } {}) == [62424500, 72468500]
+#guard [0, 1].map (fun i => ((TrGlobal.ickiIn26 (TrGlobal.Y2026.alkWindows26.getD i default)).getD 7 default).dutyOn { good := .spirits, amount := 1, quantity := 1000000000, abvBp := 4000 } {}) == [767655360, 891171080]
+#guard [0, 1].map (fun i => ((TrGlobal.ickiIn26 (TrGlobal.Y2026.alkWindows26.getD i default)).getD 6 default).dutyOn { good := .spirits, amount := 1, quantity := 1000000000, abvBp := 4500 } { sub := "raki" }) == [767656125, 891171990]
+-- B9 statute tests: end

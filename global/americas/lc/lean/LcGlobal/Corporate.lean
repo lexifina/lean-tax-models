@@ -53,3 +53,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 0
 
 end LcGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ird_a-z_of_taxes_2025-09-07.txt: "the commencement of this Act - (i) for income year 2003-33% (ii) for income year 2004 – 32% (iii) for income year 2005 and subsequent income years – 30% (b) The rates specified in items (i)", quoted): 30 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 300,000 / 3,000,000
+#guard LcGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 300000
+#guard LcGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 3000000
+-- B3 statute tests: end

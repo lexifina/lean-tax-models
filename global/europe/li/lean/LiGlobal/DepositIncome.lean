@@ -68,14 +68,14 @@ private def assessment (year : String) (entity : CanonGlobal) : Except String (O
   if year != "2026" then throw "2025 annual rate under SteG Art. 5 not verified from the enacted Finanzgesetz"
   return some total
 
-private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+private def route (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine :=
   let household := model.route entity
-  let status := match assessment model.year entity with
+  let status := match assessment (toString model.year) entity with
     | .ok none => Json.null | .ok (some amount) => toJson amount | .error reason => .str (issue reason)
   if status == .null && missing household.raw marker then household else
     { household with raw := household.raw.setObjVal! marker status }
 
-private def rated (year : String) (household : Canon) (result : Json) : Json := Id.run do
+private def rated (year : String) (household : HouseholdLine) (result : Json) : Json := Id.run do
   let status := household.raw.getObjValD marker
   if status == .null then return result
   let notes := (TaxKernel.K.«unsupported».arr result).filter fun val => !(val.getStr?.toOption.getD "").startsWith "wealth tax (Sollertrag"
@@ -100,19 +100,19 @@ private def rated (year : String) (household : Canon) (result : Json) : Json := 
     return ((result.setObjVal! TaxKernel.K.«localIncomeTax».name .null).setObjVal! TaxKernel.K.«detail».name detail).setObjVal! TaxKernel.K.«unsupported».name (.arr (notes.push (.str reason)))
 
 def wrap (model : GlobalModel) : GlobalModel :=
-  { model with route := route model, pit := fun args household => rated model.year household (model.pit args household)
+  { model with route := route model, pit := fun args household => rated (toString model.year) household (model.pit args household)
                pitCharges := fun result => (model.pitCharges result).filterMap fun line =>
-                 if (result.getObjValD TaxKernel.K.«detail».name).getObjValD TaxKernel.K.«depositSollertrag».name == .null || !["incomeTax", "localIncomeTax"].contains line.tax then some line
-                 else if result.getObjValD line.tax == .null then none else some { line with statute := line.statute ++ "; " ++ source }
+                 if (result.getObjValD TaxKernel.K.«detail».name).getObjValD TaxKernel.K.«depositSollertrag».name == .null || !(line.isId legacyIncomeTaxId || line.isId legacyLocalIncomeTaxId) then some line
+                 else if result.getObjValD (if line.isId legacyIncomeTaxId then TaxKernel.K.«incomeTax» else TaxKernel.K.«localIncomeTax»).name == .null then none else some { line with statute := line.statute ++ "; " ++ source }
                unsupported := fun args entity =>
                  let notes := model.unsupported args entity
-                 match assessment model.year entity with
+                 match assessment (toString model.year) entity with
                  | .ok none => notes
                  | .error reason => (notes.filter fun text => !text.startsWith "4200 Net wealth tax:") ++ [issue reason]
                  | .ok (some _) =>
                    let household := route model entity
                    if (model.pit args household).getObjValD TaxKernel.K.«incomeTax».name == .null then notes ++ [issue "dependent income assessment not established"]
-                   else match Municipal.decideFor model.year household with
+                   else match Municipal.decideFor (toString model.year) household with
                      | .legacy => notes ++ ["Gemeindezuschlag: verified competent municipality and annual surcharge required for the combined assessment"]
                      | _ => notes }
 

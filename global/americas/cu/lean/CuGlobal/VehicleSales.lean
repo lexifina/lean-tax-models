@@ -107,7 +107,7 @@ def charges (g : CanonGlobal) : List Charge :=
       let rate := if priorSales g d j == some 0 then 400 else 800
       [charge .pit "Impuesto sobre Ingresos Personales (venta eventual de vehículo)" d.proceeds
         (fun p => max p (TaxKernel.K.«assessed».int j)) (fun b => divR .down (rate * b) BP)
-        (event := s!"disposal {n + 1}") (statute := statute g)]
+        (event := s!"disposal {n + 1}") (onDisposal := true) (statute := statute g)]
 
 def unsupportedDisposal (g : CanonGlobal) (d : Disposal) (n : Nat) : List String :=
   if !active d (rawDisposal g n) then [] else

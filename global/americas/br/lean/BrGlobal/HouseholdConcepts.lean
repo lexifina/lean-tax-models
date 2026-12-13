@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -404,7 +409,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -454,7 +459,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey  -- L058/L057 (reviewer D4): a declared key, was a String
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -481,7 +486,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end BrGlobal.HouseholdConcepts
 
@@ -536,38 +541,40 @@ def brStdAt (cap : Int) : Json → Json → Int := fun h _ =>
   pos (min cap (bp ti 2000) - inss - ci - 2275 * ((TaxKernel.K.«children».arr h).toList).length)
 
 def brRules (sm : Int) : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Indenização por despedida",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Indenização por despedida",
     statute := "Lei 7.713/1988 art. 6º V (isenta a indenização e o aviso prévio pagos por despedida ou rescisão do contrato de trabalho, até o limite da lei trabalhista)",
     taxable := fun a _ => TaxKernel.K.«terminationPayment».int a, acts := [] },
-  { key := "employerPensionContribution", who := .adult, name := "Contribuição do empregador a previdência complementar",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Contribuição do empregador a previdência complementar",
     statute := "LC 109/2001 art. 69 § 1º; Lei 9.250/1995 art. 4º V (contribuições do empregador a entidade de previdência complementar não sofrem incidência tributária ou previdenciária no aporte; tributação no resgate)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [] },
-  { key := "businessRevenue", who := .adult, name := "Rendimento do trabalho não assalariado (carnê-leão, livro caixa)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Rendimento do trabalho não assalariado (carnê-leão, livro caixa)",
     statute := "Lei 7.713/1988 art. 8º; Lei 8.134/1990 art. 6º (despesas escrituradas em livro caixa); Lei 8.212/1991 art. 21 (contribuinte individual 20 %)",
     taxable := fun a _ => if mei a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Microempreendedor individual (valor fixo mensal)",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Microempreendedor individual (valor fixo mensal)",
     statute := "LC 123/2006 art. 18-A §§ 1º, 3º V, 7º III a-b, 9º, 10 e 11 (limite anual R$ 81.000; excesso até 20 %, R$ 97.200, mantém enquadramento no ano da ocorrência com desenquadramento em 1º de janeiro do ano subsequente; valores fixos mensais: INSS 5 % do salário mínimo, R$ 1.518 em 2025 e R$ 1.621 em 2026 (Decreto 12.797/2025), ICMS R$ 1, ISS R$ 5)",
     taxable := fun a _ => if mei a then 12 * (bp sm 500 + 6) else 0,
     acts := [.levy .sscSelf .entity .social "DAS-MEI (valor fixo)" 10000] },
-  { key := "tuitionPaid", who := .household, name := "Dedução de despesas com instrução",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Dedução de despesas com instrução",
     statute := "Lei 9.250/1995 art. 8º II b (despesas com instrução do contribuinte e dependentes, até R$ 3.561,50 por pessoa); deduzida da base de cálculo anual (art. 8º: rendimentos tributáveis, inclusive aluguéis e pensões; não os de tributação exclusiva ou isentos); a declaração completa substitui o desconto simplificado (art. 10: 20 % dos rendimentos tributáveis, até R$ 16.754,34; R$ 17.640,00 a partir de 2026, Lei 15.270/2025)",
     taxable := fun h _ => min (TaxKernel.K.«tuitionPaid».int h) (3561 * (1 + ((TaxKernel.K.«children».arr h).toList).length)), acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent"],
     std := some (brStdAt (if sm ≥ 1600 then 17640 else 16754)) },
-  { key := "childEarnings", who := .child, name := "IRPF do filho sobre rendimentos do trabalho",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "IRPF do filho sobre rendimentos do trabalho",
     statute := "Lei 7.713/1988 art. 2º, art. 7º (rendimentos do trabalho assalariado)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "foreignDividends", who := .adult, name := "IRPF sobre rendimentos do capital aplicado no exterior",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«foreignDividends», who := .adult, name := "IRPF sobre rendimentos do capital aplicado no exterior",
     statute := "Lei 14.754/2023 art. 2º caput e § 1º (os rendimentos do capital aplicado no exterior ficam sujeitos ao IRPF no ajuste anual à alíquota de 15 % sobre a parcela anual dos rendimentos, sem dedução da base de cálculo), art. 3º § 1º II (rendimentos: a remuneração das aplicações financeiras no exterior, incluídos lucros e dividendos)",
     taxable := fun a _ => pos (TaxKernel.K.«foreignDividends».int a),
     acts := [.flat "IRPF 15 % (rendimentos do capital aplicado no exterior)" 1500] } ]
 
 def rules25 : List Rule := brRules 1518
-def rules26 : List Rule := brRules 1621
+/-- 2026 monthly minimum wage in reais (Decreto 12.797/2025; INSS 2026 table first band 'Até R$ 1.621,00'). -/
+def salMinReais26 : Int := 1621
+def rules26 : List Rule := brRules salMinReais26
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "Custo de bens recebidos por herança ou doação",
+  { key := TaxKernel.K.«acquiredBy», name := "Custo de bens recebidos por herança ou doação",
     statute := "Lei 9.532/1997 art. 23 (os bens podem ser transferidos pelo valor constante da declaração do de cujus ou doador; sem opção pelo valor de mercado, o custo é o do transmitente)",
     rw := basisRw false false false } ]
 
@@ -575,7 +582,7 @@ def disp26 : List DispRule := disp25
 
 /-! A sole inherited home interest satisfying the Sao Paulo family residence conditions; the full property value is separately supplied. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Inherited family residence value",
     statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado DICAR 88/2024, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-DICAR-88-de-2024.aspx (2025 UFESP R$37.02; whole property not above 5,000 UFESP)",
     rw := fun _ xs => xs.map (fun j =>
       let home := pos (TaxKernel.K.«qualifyingHomeValue».int j)
@@ -590,7 +597,7 @@ def transfer25 : List TransferRule := [
         if kind == "" then j'.setObjVal! TaxKernel.K.«assetKind».name (Json.str "home") else j'
       else j) } ]
 def transfer26 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Inherited family residence value",
     statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado SRE 15/2025, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-SRE-15-de-2025.aspx (2026 UFESP R$38.42; whole property not above 5,000 UFESP)",
     rw := fun _ xs => xs.map (fun j =>
       let home := pos (TaxKernel.K.«qualifyingHomeValue».int j)

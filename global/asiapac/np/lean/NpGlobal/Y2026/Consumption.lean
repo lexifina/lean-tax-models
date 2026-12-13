@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import NpGlobal.FamilyIds
 
 /-! Selected Nepal FA2083 VAT changes. Actualgazettepp2/23/24/26/37 read:
 art55(1)(a) adds VAT7(1kha)5% for resident-platform ridesharing and finalconsumer
@@ -72,7 +73,7 @@ def statute : String :=
   "FA2083 actualgazettepp2/23/24/26/37: art55(10) Schedule1Group2 trader-to-trader electricity and householdmonthly50units exempt from14July; art55(1)(a)/VAT7(1kha) qualifiedhouseholdexcess and resident-platformrideshare5% from17July. ActualIRD2083bookletp7 otherbusiness13%. Original13% standardrate and14-16July generalrate retained, carried forward, 2026 unverified. Declaredtaxableamount/net needed aboveexemptunits; fullinvoice fallback qualified. Supplierregistration/inputcredit/allocation not established."
 
 def family : Family :=
-  { name := "5111 Value added tax", covers := [.vat],
+  { name := "5111 Value added tax", id := some NpGlobal.FamilyIds.fam5111ValueAddedTax, covers := [.vat],
     run := fun _ g _ =>
       let xs := g.consumption.zipIdx.map fun (s, i) =>
         spend g s ((TaxKernel.K.«consumption».arr g.raw).toList.getD i Lean.Json.null)
@@ -91,5 +92,11 @@ def notes (g : CanonGlobal) : List String :=
    "NP rideshare5% requires sub=rideSharing and declared npResidentOperator=true, perline date from17July; othertransport remains broadoldexemption, carried forward, 2026 unverified",
    "NP finalelectricitysupplier inputcredit prohibition is stated in actualIRD2083bookletp7, operativeVATRules text/commencement unread: genericinputcredit/prorata is retained unverified here. Registrationthreshold/otherSchedule1 categories and latermultiratenotices not verified"] ++
   NpGlobal.Consumption.unsupported [] g
+
+-- provenance: statute (VAT Act 2052 s.7(1) as amended to FA 2082, IRD consolidation: "करको दर तेह्र प्रतिशतको एकल दर हुनेछ" (13 %);
+--   FA 2083 s.55 (gazette p.23 OCR) new s.7(1kha): electricity supply to final consumers "पाँच प्रतिशतका दरले" (5 %)).
+--   Tax-inclusive 154,923 = 137,100 x 1.13 -> VAT 17,823; 246,435 = 234,700 x 1.05 -> VAT 11,735.
+#guard vat.embedded { good := .clothing, amount := 154923 } == 17823
+#guard vat.embedded { good := .electricity, amount := 246435 } == 11735
 
 end NpGlobal.Y2026.ConsumptionRead

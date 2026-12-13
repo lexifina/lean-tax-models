@@ -127,7 +127,7 @@ def person (pRate : Int) (wage se interest rent pension dividends : Int) (deps :
   { incr, grossGeneral := gross, exempt25 := ex25, depDed, limited, depExtra, general, pension := pens,
     dividends := divs, tax := pos (t - min disc t), divDiscount := min disc t, social }
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let oecd := args.contains "--oecd"
   let pRate := if oecd then oecdPensionTenthBp else pensionRateEmployeeTenthBp
   let w5 := !oecd && (c.bool? "w5Contrib").getD true
@@ -173,3 +173,45 @@ def country : Country :=
     year := "2025", compute := out [], computeWith := out }
 
 end CoTax26
+
+-- B4 unit-scaled statute tests: begin (expected values: arithmetic on the band starts / rates printed in the law and the unit value fixed by the DIAN resolution / decreto supremo, both quoted; not the model's output)
+-- provenance: statute (law/et/estatuto_tributario_obj_20.transcription.txt: "ET art. 241 table (image estatuto_tributario_obj_20.gif): 0-1090 0%; >1090-1700 19%; >1700-4100 28% + 116 UVT; >4100-8670 33% + 788 UVT; >8670-18970 35% + 2296 UVT; >18970-31000 37% + 5901 UVT; >31000 39% + 10352 UVT", quoted; unit value law/dian_res_0238_2025.txt: "Fijar en cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374) el valor de la Unidad de Valor Tributario -UVT que regirá durante el año 2026", quoted): the law's row formula at each start x 52,374 pesos - 1 / = / + 1 (an exact upper endpoint stays in its row: "hasta") and 10 % above 31,000 UVT; the tax is within half a peso of the exact amount (ticks = 10,000 x pesos)
+#guard (10000 * CoTax26.tax241Y 2026 57087659 - 0).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 57087660 - 0).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 57087661 - 1900).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 89035799 - 60701464100).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 89035800 - 60701466000).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 89035801 - 60753842800).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 214733399 - 412707117200).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 214733400 - 412707120000).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 214733401 - 412707123300).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 454082579 - 1202559410700).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 454082580 - 1202559414000).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 454082581 - 1202507043500).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 993534779 - 3090589736500).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 993534780 - 3090589740000).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 993534781 - 3090589743700).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 1623593999 - 5421808850300).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 1623594000 - 5421808854000).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 1623594001 - 5421756483900).natAbs ≤ 5000
+#guard (10000 * CoTax26.tax241Y 2026 1785953400 - 6054958140000).natAbs ≤ 5000
+-- B4 unit-scaled statute tests: end
+
+-- B6 statute tests: begin (pesos, tax year 2026, UVT $52.374 (Res. DIAN 000238/2025 art. 1); expected values by arithmetic from the anchored UVT (CoGlobal/Anchors.lean) and ET art. 241; not the model's output)
+/- ET art. 241 (UVT): 0 to 1 090: 0 %; > 1 090 to 1 700: 19 % of the excess over 1 090; > 1 700 to 4 100: 28 % of the
+   excess over 1 700 + 116 UVT. 1 090 UVT = 57 087 660; 1 700 UVT = 89 035 800; 116 UVT = 6 075 384.
+   57 087 660: 0; + 100: 19; 1 400 UVT (73 323 600): 310 x 19 % = 58,9 UVT = 3 084 828,6 -> 3 084 829;
+   1 700 UVT (upper endpoint of the 19 % row): 610 x 19 % = 115,9 UVT = 6 070 146,6 -> 6 070 147;
+   1 700 UVT + 100: 6 075 384 + 28 = 6 075 412; 3 000 UVT (157 122 000): 6 075 384 + 28 % x 68 086 200 = 25 139 520 -/
+-- provenance: statute (ET art. 241 with the 2026 UVT, via anchor anchor_CoTax26_uvtFor_2026)
+#guard CoTax26.tax241Y 2026 57087660 == 0
+#guard CoTax26.tax241Y 2026 57087760 == 19
+#guard CoTax26.tax241Y 2026 73323600 == 3084829
+#guard CoTax26.tax241Y 2026 89035800 == 6070147
+#guard CoTax26.tax241Y 2026 89035900 == 6075412
+#guard CoTax26.tax241Y 2026 157122000 == 25139520
+/- The UVT conversion itself (uY): 1 090 UVT = 57 087 660; 1 700 UVT = 89 035 800 pesos in 2026. -/
+-- provenance: statute (Res. DIAN 000238/2025 art. 1 UVT $52.374, via anchor anchor_CoTax26_uvtFor_2026)
+#guard CoTax26.uY 2026 1090 == 57087660
+#guard CoTax26.uY 2026 1700 == 89035800
+-- B6 statute tests: end

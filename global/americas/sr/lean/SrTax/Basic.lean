@@ -61,7 +61,7 @@ def aov (a : Adult) : Int :=
 #guard aov { age := 40, wages := 120000 } = 4608   -- (120,000 - 4,800) x 4 %
 #guard aov { age := 60, wages := 120000 } = 0
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.map person
   let w5 := (c.bool? "w5Contrib").getD true
   let prem := if w5 then sumInts (c.adults.map aov) else 0

@@ -202,7 +202,7 @@ def shareGainFamily : Family :=
         let gain := pos (d.proceeds - divR .down (basisBp * d.cost) BP)
         [charge .pit (if d.kind == .listedShares then "Schedule D individual listed-share gain" else "Schedule D individual share or bond gain") gain id
           (fun x => divR .down (rateBp * pos x) BP)
-          (event := if d.kind == .listedShares then "disposal 1 (listedShares)" else if d.kind == .bonds then "disposal 1 (bonds)" else "disposal 1 (unlistedShares)")
+          (event := if d.kind == .listedShares then "disposal 1 (listedShares)" else if d.kind == .bonds then "disposal 1 (bonds)" else "disposal 1 (unlistedShares)") (onDisposal := true)
           (statute := if early then "Proclamation 979/2016 art. 59(2)(b),(3),(7)(c); 30% before 7 August 2025 under 1395/2025 art. 4(2)" else "Proclamation 979/2016 art. 59 as amended by 1395/2025 art. 2(23), new art. 61(2)-(3),(7); from 7 August 2025 under art. 4(2)")]
       else [] }
 

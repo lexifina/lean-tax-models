@@ -26,7 +26,9 @@ def familyYear (n : String) : FamilyYear :=
     .same "state, FBiH and RS law-repo act lists 2025-26 screened (state: only the VAT supplement 20/25 and its rulebook 45/26 touch tax rates or bases;; state, FBiH and RS law-repo act lists 2025-26 screened (state: only the VAT supplement 20/25 and its rulebook 45/26 touch tax rates or bases; (Reviewer R15; builder B13, B)"
   | "1200 Porez po odbitku (usluge, FBiH) (pass 9)" =>
     .same "FBiH CIT law not amended 2025-26. (Reviewer R15; builder B13, B)"
-  | "5121 Akcize (Zakon o akcizama u BiH) (reviewer F1)" => .same "unchanged in 2026: no amendment of the Zakon o akcizama u BiH in the state lists 2025-26; PwC 23.9.2026 \"no significant changes to tax rates or base calculation rules\" (reviewer R15, B) (reviewer F1)"
+  | "5121 Akcize (Zakon o akcizama u BiH) (reviewer F1)" =>
+    -- 2026: Odluka UIO SG BiH 79/25 (minimalna akciza na cigarete 188,50 KM/1.000 komada from 1.1.2026)
+    .replace [BaGlobal.F1Excise2.family26]
   | "2200 employer contributions (gap pass)" =>
     .replace [BaGlobal.Y2026.Social.family26]
   | "5111 Porez na dodanu vrijednost" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
@@ -79,6 +81,16 @@ def prometNotes26 (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((prometNekretnina26.run [] { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 250000 }] } []).map (·.due)) == [12500]
 
+/-- Kanton Sarajevo, SN KS 28/18 čl. 17 (2): movables are charged « ako je pojedinačna vrijednost veća od 5.000 KM ». -/
+def poklonThreshold26 : Int := 5000
+/-- SN KS 28/18 čl. 21 (2): « Porez na poklone plaća se po stopi od 10% » (percent). -/
+def poklonRate26 : Int := 10
+/-- SN KS 28/18 čl. 21 (1): « Porez na nasljeđe plaća se po stopi od 8% » (percent). -/
+def naslijedeRate26 : Int := 8
+
+-- provenance: statute (law/ks_sn28-18_zakon_promet_nekretnina_naslijede_pokloni.txt, sha256 7bb285b788947a45; čl. 17 (2) « veća od 5.000 KM »; čl. 21 (1) « po stopi od 8% »; čl. 21 (2) « po stopi od 10% »)
+theorem anchor_BaGlobal_Y2026_poklon26_o5c : (poklonThreshold26, poklonRate26, naslijedeRate26) = (5000, 10, 8) := by decide
+
 /-- Zakon o porezu na promet nekretnina i porezu na naslijeđe i poklone (Službene novine Kantona Sarajevo 28/18).
 Član 17 (2): the tax falls also on movables, «uključujući i gotov novac, novčana potraživanja i vrijednosne papire
 ako je pojedinačna vrijednost veća od 5.000 KM»; član 18: the taxpayer is the individual who inherits or receives
@@ -94,11 +106,20 @@ def poklon26 : Family :=
       let region := TaxKernel.K.«region».str g.household.raw (TaxKernel.K.«region».str g.raw)
       if !baSarajevo region then [] else
       g.transfers.zipIdx.filterMap fun (t, i) =>
-        if [Relation.child, .spouse, .parent, .charity].contains t.relation || t.value ≤ 5000 then none else
+        if [Relation.child, .spouse, .parent, .charity].contains t.relation || t.value ≤ poklonThreshold26 then none else
         let gift := t.kind != .inheritance
         some (charge .estate (if gift then "Porez na poklone (10 %)" else "Porez na naslijeđe (8 %)") t.value id
-          (fun v => divR .down ((if gift then 10 else 8) * v) 100) (event := s!"transfer {i + 1}") (level := .state)
+          (fun v => divR .down ((if gift then poklonRate26 else naslijedeRate26) * v) 100) (event := s!"transfer {i + 1}") (level := .state)
           (statute := "Zakon o porezu na promet nekretnina i porezu na naslijeđe i poklone (Sl. novine Kantona Sarajevo 28/18) čl. 17 (2), 18, 20 (1), 21, 22 (2)")) }
+
+/- SN KS 28/18 čl. 21 (2) 10 %, čl. 21 (1) 8 %, čl. 17 (2) only above 5.000 KM; recipient unrelated, household in the Canton
+   (no region = the Canton). Gift 123 457: 10 % = 12 345,7, rounded down 12 345; inheritance 123 457: 8 % = 9 876,56 -> 9 876;
+   gift 5 000: not above 5.000 KM, no tax; gift 5 001: 500,1 -> 500. -/
+-- provenance: statute (SN KS 28/18 čl. 17 (2) « veća od 5.000 KM », čl. 21 (1) « po stopi od 8% », (2) « po stopi od 10% »)
+#guard (poklon26.run [] { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 123457, relation := .unrelated }] } []).map (·.due) == [12345]
+#guard (poklon26.run [] { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 123457, relation := .unrelated }] } []).map (·.due) == [9876]
+#guard (poklon26.run [] { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 5000, relation := .unrelated }] } []).map (·.due) == []
+#guard (poklon26.run [] { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 5001, relation := .unrelated }] } []).map (·.due) == [500]
 
 def model : GlobalModel :=
   { BaGlobal.model.forYear plan with
@@ -107,7 +128,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- BA 6 (builder B14): services of a non-resident individual: the .same withholding family books the cited 0 in 2026
 def ba6Line : CanonGlobal := { id := "c", household := { id := "c" }, entity := .company, company := { paymentsAbroad := [{ kind := .services, amount := 1000000, toCompany := false }] } }

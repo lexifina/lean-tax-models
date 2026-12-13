@@ -1,3 +1,4 @@
+import CnhkGlobal.Sub
 import CnhkGlobal.Pit
 import CnhkGlobal.Corporate
 import CnhkGlobal.Capital
@@ -14,6 +15,7 @@ open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
+    inputNotes := CnhkGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside CnhkSub, reported
     families := Corporate.families ++ Capital.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Other.families,
     absent := Corporate.absent ++ Capital.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Other.notes,
@@ -22,7 +24,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- No 1.x model: the PIT line is the 2025/26 salaries tax (`pitLine`, `Salaries.lean`), on every household. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = pitLine args c := rfl
 
 end CnhkGlobal

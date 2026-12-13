@@ -255,3 +255,14 @@ def teateYearY (y : Int) (ages : List Int) (shotoku deps : Int) : Int :=
 theorem teate2024_example : teateYearY 2024 [6, 11] 4000000 3 = 9 * 20000 + 3 * 20000 := by decide
 
 end JpTax26
+
+-- B7 statute tests: begin (yen a month, from April 2026; expected values by arithmetic from the anchored 児童扶養手当法施行令 amounts (JpGlobal/Anchors.lean); not the model's output)
+/- 児童扶養手当法施行令 第2条の4 (version 20260401): 基本額 48,050 円, 加算額 11,350 円; 全部支給 to 所得 690,000 円, 支給停止 from
+   2,080,000 円 (no 扶養親族等); 一部支給: 基本額 less (所得 - 690,000) x 0.0264029, 加算額 less (所得 - 690,000) x 0.0040719,
+   each rounded to 10 yen, plus 10 yen (第3項).
+   One child, 所得 689,999: 48,050; 790,000: 100,000 x 0.0264029 = 2,640.29 -> 2,640 + 10 = 2,650, 48,050 - 2,650 = 45,400.
+   Two children, 790,000: 45,400 + (11,350 - (407.19 -> 410 + 10 = 420)) = 45,400 + 10,930 = 56,330. 所得 2,080,000: 0. -/
+-- provenance: statute (児童扶養手当法施行令 第2条の4 第1項-第3項, via anchors anchor_JpTax26_fuyoStop / anchor_JpTax26_fuyoFY2026_a / anchor_JpTax26_fuyoFY2026_b)
+#guard [JpTax26.fuyoMonthly JpTax26.fuyoFY2026 1 689999 [], JpTax26.fuyoMonthly JpTax26.fuyoFY2026 1 790000 [],
+  JpTax26.fuyoMonthly JpTax26.fuyoFY2026 2 790000 [], JpTax26.fuyoMonthly JpTax26.fuyoFY2026 1 2080000 []] == [48050, 45400, 56330, 0]
+-- B7 statute tests: end

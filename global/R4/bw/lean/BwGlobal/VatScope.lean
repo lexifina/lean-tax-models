@@ -47,12 +47,12 @@ def scopedFamily (f : Family) : Family :=
 def scopedModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == "5111 Value Added Tax" then scopedFamily f else f,
+      if f.isFamily BwGlobal.vat then scopedFamily f else f,
     unsupported := fun args g => m.unsupported args g ++
       (if ambiguousBasket g then ["VAT on generic food is unsupported: product, preparation and applicable period need verification"] else []) ++
       (if ambiguousCompany g then ["Company VAT is unsupported when food inputs or sales lack product, preparation or applicable-period facts"] else []) }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with years := d.years.map fun m => if m.year == "2026" then scopedModel m else m }
+  { d with years := d.years.map fun m => if (toString m.year) == "2026" then scopedModel m else m }
 
 end BwGlobal.VatScope

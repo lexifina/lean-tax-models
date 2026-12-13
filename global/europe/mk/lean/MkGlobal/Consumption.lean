@@ -1,3 +1,4 @@
+import MkGlobal.Sub
 import MkGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -221,23 +222,23 @@ def cigarCharges (g : CanonGlobal) : List Charge :=
 
 def tobaccoMassClass (spend : Spend) (facts : SpendX) : Option (String × String) :=
   if spend.good != .tobaccoOther || facts.massG <= 0 then none else
-    match facts.sub with
-    | "fineCutTobacco" => some ("Акциза (фино сецкан тутун)", "80(2), 85-а(3)")
-    | "otherSmokingTobacco" => some ("Акциза (друг тутун за пушење)", "80(3), 85-а(4)")
-    | "waterpipeTobacco" => some ("Акциза (тутун за водено луле)", "80(1)(3), 85-а(4)")
-    | "snuffTobacco" => some ("Акциза (тутун за шмркање)", "80(4), 85-а(5)")
-    | "chewingTobacco" => some ("Акциза (тутун за џвакање)", "80(5), 85-а(5)")
+    match MkGlobal.MkSub.ofText facts.sub with
+    | .«fineCutTobacco» => some ("Акциза (фино сецкан тутун)", "80(2), 85-а(3)")
+    | .«otherSmokingTobacco» => some ("Акциза (друг тутун за пушење)", "80(3), 85-а(4)")
+    | .«waterpipeTobacco» => some ("Акциза (тутун за водено луле)", "80(1)(3), 85-а(4)")
+    | .«snuffTobacco» => some ("Акциза (тутун за шмркање)", "80(4), 85-а(5)")
+    | .«chewingTobacco» => some ("Акциза (тутун за џвакање)", "80(5), 85-а(5)")
     | _ => none
 
 def tobaccoSpecificInput (spend : Spend) (facts : SpendX) (year : Nat) : Option (String × Int × Int × Int × String) :=
   if spend.good != .tobaccoOther then none else
-    match facts.sub with
-    | "heatedTobacco" =>
+    match MkGlobal.MkSub.ofText facts.sub with
+    | .«heatedTobacco» =>
       if 0 < facts.massG then
         some ("Акциза (несогорлив тутунски производ)", facts.massG, if year == 2026 then 5050 else 4700, 1000,
           "80(6), 82(8), 85-а(6), 124-а(5)")
       else none
-    | "eLiquid" =>
+    | .«eLiquid» =>
       if 0 < spend.quantity then
         some ("Акциза (течност за електронска цигара)", spend.quantity, if year == 2026 then 36 else 34, 10,
           "80(7), 82(10), 85-а(7), 124-а(6)")
@@ -269,9 +270,9 @@ def lubricantExciseCharges (g : CanonGlobal) : List Charge :=
         (statute := s!"Закон за акцизите чл. 92(1), {article} ({g.year}), Службен весник 108/2019")
 
 def intermediateAlcoholRules : List ExciseRule :=
-  [{ good := .other, sub := "intermediateAlcohol", name := "Акциза (меѓупроизводи)", perUnitNum := 33,
+  [{ good := .other, sub := MkGlobal.MkSub.«intermediateAlcohol».text, name := "Акциза (меѓупроизводи)", perUnitNum := 33,
      minAbvBp := 120, maxAbvBp := 1499, statute := "Закон за акцизите чл. 56(7), 57(1)(4), 58(4)(1), 59(1)(4), Службен весник 108/2019" },
-   { good := .other, sub := "intermediateAlcohol", name := "Акциза (меѓупроизводи)", perUnitNum := 55,
+   { good := .other, sub := MkGlobal.MkSub.«intermediateAlcohol».text, name := "Акциза (меѓупроизводи)", perUnitNum := 55,
      minAbvBp := 1499, maxAbvBp := 2200, statute := "Закон за акцизите чл. 56(7), 57(1)(4), 58(4)(2), 59(1)(4), Службен весник 108/2019" }]
 
 def intermediateAlcoholRule (year : Nat) (spend : Spend) (facts : SpendX) : Option ExciseRule :=
@@ -304,7 +305,7 @@ def excNotes (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (spend, facts) => spend.good == .other && facts.massG <= 0 &&
       (lubricantExciseRate facts.sub).isSome) then
       ["5121 lubricant excise (чл. 93): supply positive net mass in grams for the declared tariff code"] else [])
-  ++ (if (consumptionX g).any (fun (spend, facts) => facts.sub == "intermediateAlcohol" &&
+  ++ (if (consumptionX g).any (fun (spend, facts) => MkGlobal.MkSub.ofText facts.sub == MkGlobal.MkSub.«intermediateAlcohol» &&
       (intermediateAlcoholRule g.year spend facts).isNone) then
       ["5121 intermediate beverage excise (чл. 56(7), 58(4)): use good other, finished beverage volume and strength above 1.2% through 22%"] else [])
   ++ (if hasPetroleumCoke g then

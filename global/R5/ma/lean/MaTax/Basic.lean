@@ -88,7 +88,7 @@ def pensionReduction (taxDue niTotal niPension : Int) : Int :=
 /-- Art. 74-I: 500 per dependant, total at most 3,000. -/
 def familyReduction (n : Nat) : Int := min 3000 (500 * n)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let a1 := c.adult1
   let kids := c.childrenUnder 28
   let basic := !((c.bool? "maPensionComplementary").getD false)

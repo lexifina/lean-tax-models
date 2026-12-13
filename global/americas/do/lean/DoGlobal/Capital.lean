@@ -57,7 +57,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.entity != .company && g.incomes.any fun i => (!i.foreign && (i.kind == .wages || i.kind == .pension)) || (i.foreign && i.kind != .interest && i.kind != .dividend)) "additional income items (wages/pension records, or foreign-source non-investment items outside CT art. 269): not taxed here"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on additional household income (stackedTax)" args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on additional household income (stackedTax)" args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- gain 1,000,000 on no other income: 79,776 + 25 % x (1,000,000 - 867,123) = 112,995

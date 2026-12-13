@@ -134,7 +134,7 @@ def famAllowance (oecd : Bool) (age : Nat) (yr : Nat := 2025) : Int :=
 
 /-! ## The household -/
 
-def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
+def personOf (o : Opts) (c : HouseholdLine) (i : Nat) (a : Adult) : Person :=
   let k := toString (i + 1)
   let ahv := ahvWageRp a.age a.wages + ahvSelfRp a.age a.selfEmployment
   let bvg := match c.int? ("bvg" ++ k) with
@@ -145,7 +145,7 @@ def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
 
 /-- Säule 3a cap of a person (BVV 3 Art. 7 Abs. 1). -/
-def p3aCap (c : Canon) (i : Nat) (p : Person) : Int :=
+def p3aCap (c : HouseholdLine) (i : Nat) (p : Person) : Int :=
   let earn := p.wage + p.self
   if earn ≤ 0 then 0 else
   let noFund := (c.bool? ("noFund" ++ toString (i + 1))).getD (p.bvgRp = 0 && p.buyIn = 0)
@@ -153,7 +153,7 @@ def p3aCap (c : Canon) (i : Nat) (p : Person) : Int :=
   if noFund then min F.p3aWithout (earn / 5) else F.p3aWith
 
 /-- The household's `pensionContributions` go to Säule 3a, adult 1 first, each up to their cap. -/
-def allocate3a (c : Canon) (ps : List Person) : List Person :=
+def allocate3a (c : HouseholdLine) (ps : List Person) : List Person :=
   let rec go (i : Nat) (left : Int) : List Person → List Person
     | [] => []
     | p :: rest =>
@@ -202,7 +202,7 @@ or else, as non-employed (Art. 19 Abs. 1bis), a taxable income of at most 45 360
 def famzgEntitled (earnings : List Int) (taxableIncome : Int) (nKids : Nat) : Bool :=
   nKids > 0 && (earnings.any (fun e => decide (e ≥ famzgMinIncome)) || decide (taxableIncome ≤ famzgNonEarnerMax))
 
-def out (o : Opts) (c : Canon) : Out :=
+def out (o : Opts) (c : HouseholdLine) : Out :=
   let cv : Conv := { berufBeforeBvg := o.oecd, insLiteral := o.insLiteral }
   let ps0 := (c.adults.zipIdx).map fun (a, i) => personOf o c i a
   let ps := allocate3a c ps0

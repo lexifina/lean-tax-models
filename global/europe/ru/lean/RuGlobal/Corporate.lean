@@ -53,11 +53,14 @@ def p8wht : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
 
+/-- L057 (reviewer D11): the typed identity of the ordinary profit-tax charge (LossLimit selects it by this id). -/
+def citId : ChargeId := ⟨"ru.cit"⟩
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Налог на прибыль организаций", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
+       (if g.entity == .company then [(cit.citCharge g.company citStatute).withId citId] else []) },
    { name := "1200 Налог у источника (иностранные организации) (pass 8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
@@ -89,3 +92,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p8wht.ruleFor { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 }).isNone
 
 end RuGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/nkrf284_legalacts_wb20250814.txt: "здел VIII. Федеральные налоги | Глава 25. Налог на прибыль организаций --> Статья 284. Налоговые ставки 1. Налоговая ставка устанавливается в размере 25 процентов, если иное не установлено н", quoted): 25 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 250,000 / 2,500,000
+#guard RuGlobal.Corporate.cit.citTax { profit := 1000000, turnover := 0 } == 250000
+#guard RuGlobal.Corporate.cit.citTax { profit := 10000000, turnover := 0 } == 2500000
+-- B3 statute tests: end

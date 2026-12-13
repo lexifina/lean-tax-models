@@ -1,3 +1,4 @@
+import LvGlobal.Sub
 import LvGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -94,11 +95,14 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
     (fun _ => cigaretteDue 1316 1719 s) (event := "cigarettes") (bearer := .consumer)
     (statute := "Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025; https://likumi.lv/ta/id/81066-par-akcizes-nodokli")
 
+/-- Par akcīzes nodokli 6. panta otrā daļa: alus is a drink whose alcohol "pārsniedz 0,5 tilpumprocentus"; 0,5 % vol = 50 bp. -/
+def beerAbvThresholdBp : Int := 50
+
 private def outsideAlcoholicBeer (g : CanonGlobal) (s : Spend) (index : Nat) : Bool :=
   if (g.year != 2025 && g.year != 2026) || s.good != .beer then false else
   match ((TaxKernel.K.«consumption».arr g.raw)[index]?.getD Lean.Json.null).getObjVal? TaxKernel.K.«abvBp».name with
   | .ok (.num strength) =>
-    decide (0 ≤ strength.mantissa ∧ strength.mantissa ≤ 50 * (10 : Int) ^ strength.exponent)
+    decide (0 ≤ strength.mantissa ∧ strength.mantissa ≤ beerAbvThresholdBp * (10 : Int) ^ strength.exponent)
   | _ => false
 
 def exciseBasket (g : CanonGlobal) : List (Spend × SpendX) :=
@@ -106,16 +110,19 @@ def exciseBasket (g : CanonGlobal) : List (Spend × SpendX) :=
     if outsideAlcoholicBeer g line.1 index then none else some line
 
 private def plainCoffee (s : Spend) (x : SpendX) : Bool :=
-  s.good == .food && (x.sub == "coffeeGreen" || x.sub == "coffeeRoasted")
+  s.good == .food && (LvGlobal.LvSub.ofText x.sub == LvGlobal.LvSub.«coffeeGreen» || LvGlobal.LvSub.ofText x.sub == LvGlobal.LvSub.«coffeeRoasted»)
 
 private def coffeeYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
+
+/-- Par akcīzes nodokli 15. pants (2): kafijai (par 100 kilogramiem) 142,29 euro, i.e. 14229 cents per 100 kg. -/
+def coffeeRate : Int := 14229
 
 def coffeeCharges (g : CanonGlobal) : List Charge :=
   if !coffeeYear g then [] else
   (consumptionX g).filterMap fun (s, x) =>
     if plainCoffee s x && decide (0 < x.massG) then
       some (charge .excise "Akcīzes nodoklis (kafija)" x.massG id
-        (fun mass => divR .down (mass * 14229) 10000000) (event := x.sub) (bearer := .consumer)
+        (fun mass => divR .down (mass * coffeeRate) 10000000) (event := x.sub) (bearer := .consumer)
         (statute := "Par akcīzes nodokli 6. pants (2), 15. pants (2): kafijai (par 100 kilogramiem) 142,29 euro"))
     else none
 
@@ -125,12 +132,12 @@ private def coffeeNotes (g : CanonGlobal) : List String :=
   (if items.any (fun (s, x) => plainCoffee s x && decide (x.massG < 0)) then
     ["kafija: net mass (massG) missing or invalid"] else [])
   ++ (if items.any (fun (s, x) => s.good == .food &&
-    ["coffeeHusks", "coffeeExtract", "coffeeProducts"].contains x.sub) then
+    [LvGlobal.LvSub.«coffeeHusks», LvGlobal.LvSub.«coffeeExtract», LvGlobal.LvSub.«coffeeProducts»].contains (LvGlobal.LvSub.ofText x.sub)) then
     ["kafija: scope or taxable mass of this subtype not determined"] else [])
 
 def alcoholLineExcise (year : Nat) (early late fallback : Excise) (s : Spend) (x : SpendX) : Excise :=
   if s.good != .beer && s.good != .wine && s.good != .spirits then fallback else
-  match dateKey? x.date with
+  match dateKey? x.date.text with
   | none => fallback
   | some key =>
     let month := key / 100 % 100
@@ -208,3 +215,10 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 236
 
 end LvGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/akcizes_2025-07-01.txt: "odokli: 1) no 2024. gada 1. marta līdz 2025. gada 28. februārim — 122 euro par 100 litriem; 2) no 2025. gada 1. marta līdz 2026. gada 28. februārim — 134 euro par 100 litriem; 3) no 2026. gada", quoted; 134 euro par 100 litriem, 1 March 2025 to 28 February 2026, wine): 1,000 litres x 1.34 = 1,340.00
+#guard (LvGlobal.Consumption.excise.rates[4]!).specific { good := .wine, amount := 0, quantity := 1000000 } == 1340
+-- provenance: statute (law/akcizes_2025-07-01.txt: "4. gada 1. marta līdz 2025. gada 28. februārim — 1862 euro par 100 litriem absolūtā spirta; 2) no 2025. gada 1. marta līdz 2026. gada 28. februārim — 1955 euro par 100 litriem absolūtā spirta; 3", quoted; 1955 euro par 100 litriem absolūtā spirta, 1 March 2025 to 28 February 2026): 1,000 l at 40 % vol = 400 l of pure alcohol x 19.55 = 7,820.00
+#guard (LvGlobal.Consumption.excise.rates[5]!).specific { good := .spirits, amount := 0, quantity := 1000000, abvBp := 4000 } == 7820
+-- B4 excise statute tests: end

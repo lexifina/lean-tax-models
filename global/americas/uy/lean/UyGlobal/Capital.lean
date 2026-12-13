@@ -1,4 +1,5 @@
 import UyGlobal.Pit
+import UyGlobal.ChargeIds
 
 /-!
 # UY 2025: capital income and gains of households (1100), stacked on the 1.x model
@@ -31,10 +32,10 @@ open TaxKernel TaxKernel.Global AmerCommon UyGlobal
 def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
 
 /-- One charge per taxable disposal: base = the price, relieved = the taxable gain, due = `tax d`. -/
-def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax : Disposal → Int) (g : CanonGlobal) : List Charge :=
+def cgtCharges (name statute : String) (taxable : Disposal → Bool) (gain tax : Disposal → Int) (g : CanonGlobal) (chargeId : Option ChargeId := none) : List Charge :=
   if g.entity == .company then [] else
   (g.disposals.zipIdx.filter fun (d, _) => taxable d).map fun (d, i) =>
-    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (statute := statute)
+    charge .pit name d.proceeds (fun _ => gain d) (fun _ => tax d) (event := s!"disposal {i + 1}") (disposal := some i) (statute := statute) (chargeId := chargeId)
 
 /-- Not charged by this family: listed shares (art. 38 E), bonds (art. 38 A), deposits, pension funds, the main home (art. 38 L, grade C). -/
 def taxable (d : Disposal) : Bool :=
@@ -50,7 +51,7 @@ def taxOf (d : Disposal) : Int := divR .down (1200 * gainOf d) BP
 
 def cgF : Family :=
   { name := "1100 IRPF incrementos patrimoniales (T.O. DGI Título 7 arts. 26-37)", covers := [.pit],
-    run := fun _ g _ => cgtCharges "IRPF Categoría I: incrementos patrimoniales (12 %)" "T.O. DGI 2023 Título 7 art. 29 (price less the costo fiscal actualizado by the UI, plus the seller's ITP; non-rural property acquired before 1.7.2007: optionally 15 % of the price), art. 32 (other transmissions: same rules; goods acquired before Ley 18.083: optionally 20 % of the price), art. 37 (restantes rentas 12 %)" taxable gainOf taxOf g }
+    run := fun _ g _ => cgtCharges "IRPF Categoría I: incrementos patrimoniales (12 %)" (chargeId := some UyGlobal.ChargeIds.IrpfIncrementosPatrimoniales12) "T.O. DGI 2023 Título 7 art. 29 (price less the costo fiscal actualizado by the UI, plus the seller's ITP; non-rural property acquired before 1.7.2007: optionally 15 % of the price), art. 32 (other transmissions: same rules; goods acquired before Ley 18.083: optionally 20 % of the price), art. 37 (restantes rentas 12 %)" taxable gainOf taxOf g }
 
 def families : List Family := [capF, cgF]
 
@@ -71,7 +72,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := iassNote g 
   ++ when (g.disposals.any fun d => d.kind == .listedShares || d.kind == .bonds) "listed shares held over 12 months: ordinary net gain routed to the 1.x line unless household.uyCapitalGainExempt records an art. 38 E exemption; shorter listed holdings and public-debt bonds are not charged by this family")
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- 1,000,000 - 600,000 x 1.2 - 20,000 = 260,000; 12 % = 31,200

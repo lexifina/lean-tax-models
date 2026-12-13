@@ -4,6 +4,7 @@ import TaxKernel.Global2.Attributes
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import CnGlobal.ChargeIds
 
 /-!
 # China 2025: enterprise income tax and withholding on non-resident enterprises (1200)
@@ -29,7 +30,7 @@ namespace CnGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 /-- The regime before the rate (taxable profit only; same fields as `cit`). -/
-def base : CorpRegime := { name := "企业所得税 (enterprise income tax)", sched := Schedule.flat 2500, participationBp := 10000 }
+def base : CorpRegime := { name := "企业所得税 (enterprise income tax)", chargeId := some CnGlobal.ChargeIds.enterpriseIncomeTax, sched := Schedule.flat 2500, participationBp := 10000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem base_valid : TaxKernel.Global.CorpRegime.wf base = true := by decide
@@ -41,7 +42,7 @@ def smallLowProfit (co : Company) : Bool :=
 def rateOf (co : Company) : Int := if smallLowProfit co then 500 else if co.flags.contains "hnte" then 1500 else 2500
 
 def cit (co : Company) : CorpRegime :=
-  { name := "企业所得税 (enterprise income tax)",
+  { name := "企业所得税 (enterprise income tax)", chargeId := some CnGlobal.ChargeIds.enterpriseIncomeTax,
     sched := Schedule.flat (rateOf co),
     participationBp := 10000 }
 
@@ -80,16 +81,22 @@ def royaltyIndCharges (co : Company) : List Charge :=
     else none
 
 
+/-- L057 (reviewer D5 2026-12-12): one-off or continuous labour (`cnLabourMode`; the reader admits no other); was a String. -/
+inductive LabourMode where
+  | oneOff | continuous
+  deriving Repr, BEq, DecidableEq, Inhabited
+
 /-- IITLaw2018 arts1,2(2),3(1),6(1)(2)/6(2),9,11(3),tableI note2;
 2018Reg arts3(1),6(2),14(1),18: “在中国境内提供劳务”, “减除百分之二十”,
 “同一项目连续性收入…一个月内取得的收入为一次”. National, both2025/2026.
 Complete classified domestic-payer receipts; source/condition review:
 owners/CN/NONRESIDENT_LABOUR_REVIEW.md. -/
+-- L057 (D5): the recipient and the event / project are input identifiers (`TaxKernel.Global.RecordId`), compared for equality only.
 structure LabourReceipt where
   amount : Int
-  recipient : String
-  mode : String
-  groupId : String
+  recipient : TaxKernel.Global.RecordId
+  mode : LabourMode
+  groupId : TaxKernel.Global.RecordId
   month : Int
   first : Nat
 
@@ -122,7 +129,7 @@ def labourReceipt (g : CanonGlobal) (j : Lean.Json) (k : Nat) : Option LabourRec
   let groupId := if mode == "oneOff" then TaxKernel.K.«cnLabourEvent».str j else TaxKernel.K.«cnLabourProject».str j
   let nonblank := fun (s : String) => s.toList.any (fun c => !c.isWhitespace)
   if !nonblank recipient || !nonblank groupId || !(["oneOff", "continuous"].contains mode) then none else pure ()
-  some { amount, recipient, mode, groupId, month := if mode == "continuous" then day / 100 else 0, first := k }
+  some { amount, recipient := ⟨recipient⟩, mode := if mode == "oneOff" then .oneOff else .continuous, groupId := ⟨groupId⟩, month := if mode == "continuous" then day / 100 else 0, first := k }
 
 def labourReceipts (g : CanonGlobal) : List LabourReceipt :=
   (labourPaymentRecords g).filterMap fun (j, k) => labourReceipt g j k

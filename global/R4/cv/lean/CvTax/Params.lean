@@ -48,4 +48,8 @@ def capitalRate : Int := 2000
 englobamento". Reading: category C = property (rental) income. -/
 def rentalRate : Int := 1000
 
+/-- Art. 6.º 2: "Estão isentas as pensões referidas na alínea a) do número 1 do artigo 4.º até ao montante anual de
+960.000$00". Annual pension exemption (2026 key). -/
+def pensionExemption : Int := 960000
+
 end CvTax

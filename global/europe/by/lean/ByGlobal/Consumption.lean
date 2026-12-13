@@ -126,15 +126,19 @@ def byStatute (yr : Int) : String :=
   else
     "BelarusTaxCode112/118.1.2-3,6,13,28,40/118.3/122.2-4,8-9;heldPravo14June2025;qualifieddomesticcategories-and-established20percentoptions https://pravo.by/document/?guid=3871&p0=Hk0900071"
 
+/-- L057 (reviewer D9): the VAT lines of the Tax Code art. 112-122 computation below (`byStatute`), which the 2026 model
+keeps without its note; typed, never printed (`Charge.toJson_withIdOpt`). -/
+def byCode112VatId : ChargeId := ⟨"by.vat.code112"⟩
+
 def byCharges (g : CanonGlobal) : List Charge :=
   (if byBasketReady g && !g.consumption.isEmpty then
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((byBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := byStatute g.year)] else []) ++
+      (eventTag := some .basket) (bearer := .consumer) (statute := byStatute g.year) |>.withId byCode112VatId] else []) ++
   (if g.entity == .company && byBusinessReady g && !g.company.sales.isEmpty then
     [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
       (fun _ => isum ((byBusinessAmounts g).map (·.getD 0)))
-      (event := "supplies") (bearer := .consumer) (statute := byStatute g.year)] else [])
+      (eventTag := some .supplies) (bearer := .consumer) (statute := byStatute g.year) |>.withId byCode112VatId] else [])
 
 set_option linter.unusedVariables false in
 def familiesLegacy : List Family :=
@@ -148,10 +152,10 @@ def families : List Family :=
     { family with run := fun es g rs =>
       let old := family.run es g rs
       (old.filter (fun c => c.oecd != .vat ||
-        (c.event == "basket" && !byBasketActive g) ||
-        (c.event == "supplies" && !byBusinessActive g))) ++
-      ((byCharges g).filter (fun c => (c.event == "basket" && byBasketActive g) ||
-        (c.event == "supplies" && byBusinessActive g))) }
+        (c.isEvent .basket && !byBasketActive g) ||
+        (c.isEvent .supplies && !byBusinessActive g))) ++
+      ((byCharges g).filter (fun c => (c.isEvent .basket && byBasketActive g) ||
+        (c.isEvent .supplies && byBusinessActive g))) }
 
 def absent : List Absent := []
 

@@ -27,13 +27,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -42,7 +42,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -77,8 +77,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10, D11): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- Annual contribuinte individual INSS contribution (reais) for year `yr` (2025 or 2026),
 matching `BrGlobal.Social.ciAnnual` / `BrGlobal.Y2026.Social.ciAnnual26` (Lei 8.212/1991 arts. 21, 28 III, §§ 3º e 5º). -/
@@ -93,7 +93,7 @@ Lei 9.250/1995 art. 8º, II, "d". Evaluated through `BrTax.decl` / `BrGlobal.Y20
 legislação") is compared against, never stacked with, the art. 8º II "d" deduction; and
 (2) in 2026, the art. 11-A annual reduction (Lei 15.270/2025) stays on gross "rendimentos tributáveis
 sujeitos ao ajuste anual" rather than on post-deduction income. -/
-def pitWithCi (yr : String) (c : Canon) (ci1 ci2 : Int) : Int :=
+def pitWithCi (yr : String) (c : HouseholdLine) (ci1 ci2 : Int) : Int :=
   let n := c.nChildren
   let a1 := c.adult1
   let prev1 := (if yr == "2026" then BrGlobal.Y2026.inssAnnual26 a1.wages else BrTax.inssAnnual a1.wages) + pos ci1 * 100
@@ -120,15 +120,15 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let extraRent := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
   let c := if extraRent == 0 then c0 else { c0 with rentalIncome := c0.rentalIncome + extraRent }
   if !c.adults.any (fun a => 0 < a.selfEmployment) then [] else
-  let ci1 := if 0 < c.adult1.selfEmployment then ciAnnualFor m.year c.adult1 else 0
-  let ci2 := match c.adult2? with | some a2 => if 0 < a2.selfEmployment then ciAnnualFor m.year a2 else 0 | none => 0
-  let p0 := pitWithCi m.year c 0 0
-  let p1 := pitWithCi m.year c ci1 0
-  let p2 := pitWithCi m.year c ci1 ci2
+  let ci1 := if 0 < c.adult1.selfEmployment then ciAnnualFor (toString m.year) c.adult1 else 0
+  let ci2 := match c.adult2? with | some a2 => if 0 < a2.selfEmployment then ciAnnualFor (toString m.year) a2 else 0 | none => 0
+  let p0 := pitWithCi (toString m.year) c 0 0
+  let p1 := pitWithCi (toString m.year) c ci1 0
+  let p2 := pitWithCi (toString m.year) c ci1 ci2
   let d1 := p1 - p0
   let d2 := p2 - p1
   let st := "Lei 9.250/1995 art. 8º, II, d (contribuições para a Previdência Social), art. 10 (desconto simplificado substitui todas as deduções)" ++
-    (if m.year == "2026" then " e art. 11-A (Lei 15.270/2025: redução anual sobre rendimentos tributáveis)" else "")
+    (if m.year == 2026 then " e art. 11-A (Lei 15.270/2025: redução anual sobre rendimentos tributáveis)" else "")
   (if 0 < ci1 && d1 != 0 then [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d1 (event := "adult 1") (statute := st) (base := ci1)] else [])
   ++ (if 0 < ci2 && d2 != 0 then [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d2 (event := "adult 2") (statute := st) (base := ci2)] else [])
 

@@ -63,7 +63,7 @@ def model : GlobalModel := RsGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (RsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }] } } []).map (·.due) == [61560, 31704] -- ZDOSO чл. 36, 40(1): twelve monthly minimum bases (2026 PIO published 51.297 динара).
 #guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }], raw := Lean.Json.mkObj [("rs_fullTime", Lean.Json.bool true)] } } []).map (·.due) == [61560, 31704]
 #guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 10000000 }] } } []).map (·.due) == [879384, 452880]

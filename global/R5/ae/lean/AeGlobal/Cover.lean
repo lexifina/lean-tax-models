@@ -34,11 +34,11 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
@@ -51,7 +51,7 @@ def keyed (g : CanonGlobal) : Bool := flag g TaxKernel.K.«freeZone» || TaxKern
 def adjust (g : CanonGlobal) : CanonGlobal :=
   let p := g.company.profit - pos (ci g "preRegimeGain")
   if qfzp g then setProfit g 0 else setProfit g p
-def extra (_ : List String → Canon → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
+def extra (_ : List String → HouseholdLine → Json) (_ : List String) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || !(qfzp g) then [] else
   -- 2 Dec 2026: Cabinet Decision 100/2023 art. 3 (1) (d) (Ministry of Finance text read): Qualifying Income includes
   -- «Any other income provided that the Qualifying Free Zone Person satisfies the de minimis requirements under

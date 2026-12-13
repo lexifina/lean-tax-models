@@ -52,7 +52,7 @@ def excise26 (e : Excise) : Family :=
   { consumption26 with run := fun a g p => consumption26.run a g p ++ GeGlobal.aqciziChargesFor e g ev26 ++ GeGlobal.wineAndFermentedCharges ev26 g ++ GeGlobal.cigarCharges ev26 g ++ GeGlobal.massExciseCharges fuel26 g }
 
 def consumptionDated : Family :=
-  Family.dated "5111 დღგ, 5121 აქციზი" [.vat, .excise] (versions [("2026-01-01", excise26 aqcizi26a), ("2026-03-02", excise26 aqcizi26b)])
+  Family.dated "5111 დღგ, 5121 აქციზი" [.vat, .excise] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), excise26 aqcizi26a), ((TaxKernel.Global.CalDay.ymd 2026 3 2), excise26 aqcizi26b)])
 
 def consumptionFamilies : List Family := [consumptionDated]
 
@@ -77,5 +77,8 @@ def exciseNote (g : CanonGlobal) : List String :=
 #guard aqcizi26b.duty { good := .beer, amount := 30, quantity := 10000, abvBp := 500 } == 6
 #guard (fuel26.getD 2 default).dutyOn { good := .heatingOil, amount := 3000, quantity := 1190000 } { massG := 1000000 } == 400
 #guard (fuel26.getD 3 default).dutyOn { good := .tobaccoOther, amount := 200, quantity := 0 } { massG := 1000 } == 30
+
+-- provenance: statute (Tax Code art. 188(1) HS 2402 20 2.75 GEL per 20 + art. 188(1¹)(ა) 20 %, Law 1296 of 17.12.2025 from 2.3.2026; floor(123000*275/2000000)=16, floor(2000*12345/10000)=2469; 2485)
+#guard (aqcizi26b.rates.getD 2 default).duty { good := .cigarettes, amount := 12345, quantity := 123000 } == 2485
 
 end GeGlobal.Y2026

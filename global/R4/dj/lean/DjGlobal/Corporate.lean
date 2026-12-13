@@ -69,4 +69,13 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["2008 profit and minimum-tax figures are carried; the 2025/2026 amendment chain is not fully consolidated", "Historical CGI59 uses previous-year turnover; the model uses current turnover and current law needs confirmation", "Services and royalty rates are carried from 2024; dividend payment dates and withholding exceptions need confirmation"] ++
   (if g.company.paymentsAbroad.any (fun p => p.kind == .interest) then ["1200: tax treatment of interest paid abroad not established"] else [])
 
+/- Wrong-number pins (O9B, 13 Dec 2026). CGI 2008 (held law/dj_cgi_2008.txt, sha256 cb682bce315ce0ec) art. 75 (1) (offset 48161):
+   «toute fraction de revenus inférieurs à 1.000 FD est négligée»; rate 25 % (LF 2024 art. 26, kept 2026):
+   royalty 1,234,567 -> 1,234,000 × 25 % = 308,500. art. 56 (offset 39333): «toute fraction de bénéfice inférieur à
+   1.000 FD est négligée», 25 %: profit 12,345,678 -> 12,345,000 × 25 % = 3,086,250 (IMF 1 % × 100,000,000 = 1,000,000 lower). -/
+-- provenance: statute (CGI art. 75 (1), (2) as LF 2024 art. 26; hand arithmetic above)
+#guard (DjGlobal.whtR.charges (DjGlobal.withholdingPayments { paymentsAbroad := [{ kind := .royalty, amount := 1234567 }] })).map (·.due) == [308500]
+-- provenance: statute (CGI art. 56 (1), (2), 60, 61; hand arithmetic above)
+#guard (DjGlobal.corporate.run [] { id := "t", entity := .company, household := { id := "t" }, company := { profit := 12345678, turnover := 100000000 } } []).map (·.due) == [3086250]
+
 end DjGlobal

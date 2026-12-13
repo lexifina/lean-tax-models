@@ -1,5 +1,6 @@
 import R4Common
 import TaxKernel.WellFormed
+import MrGlobal.ChargeIds
 
 /-!
 # Mauritania 2025: corporate income tax (1200) and withholding (generated from `R4/specs/mr.json`)
@@ -15,7 +16,7 @@ namespace MrGlobal
 open TaxKernel TaxKernel.Global
 
 def citR : CorpRegime :=
-  { name := "Impôt sur les sociétés", sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
+  { name := "Impôt sur les sociétés", chargeId := some MrGlobal.ChargeIds.ImpotSurLesSocietes, sched := Schedule.flat 2500, lossFull := -1, lossExcessBp := 10000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
@@ -40,9 +41,9 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
-def corporate : Family :=
+def corporate : Family := Family.withFamilyId (
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI version officielle mars 2023 arts. 7(3), 51(1) : régime du bénéfice réel normal" (step := 10)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI version officielle mars 2023 arts. 7(3), 51(1) : régime du bénéfice réel normal" (step := 10)] ++ whtR.charges g.company }) ⟨"MrGlobal.corporate"⟩
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

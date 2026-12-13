@@ -10,7 +10,7 @@ amounts. What was tried and what would unlock a model: `vc/PROGRESS.md` and `vc/
 namespace VcTax
 open TaxKernel
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   Out.make c "VC" "XCD" 0 (detail := [Out.dStr "status" "unsupported: no accessible statute (tier C)"])
     (unsupported := ["no accessible statute"])
 

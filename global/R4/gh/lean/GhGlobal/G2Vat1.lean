@@ -31,7 +31,7 @@ def vat25_0 : Vat := { name := "Communication Service Tax (5 %)", standard := 50
 theorem vat25_0_valid : TaxKernel.Global.Vat.wf vat25_0 = true := by decide
 
 def dv25 : DatedVat :=
-  { periods := [{ start := "", vat := vat25_0, statute := "Communication Service Tax Act 2008 (Act 754) as amended: 5 % of charges for electronic communication services other than private electronic communication services (Deloitte Ghana Highlights 2025 and 2026)" }] }
+  { periods := [{ start := none, vat := vat25_0, statute := "Communication Service Tax Act 2008 (Act 754) as amended: 5 % of charges for electronic communication services other than private electronic communication services (Deloitte Ghana Highlights 2025 and 2026)" }] }
 
 def charges25 (g : CanonGlobal) : List Charge := (dv25.basketCharges g).map fun c => { c with oecd := .other }
 def family25 : Family := { name := name, covers := [.other], run := fun _ g _ => charges25 g }
@@ -43,7 +43,7 @@ def vat26_0 : Vat := { name := "Communication Service Tax (5 %)", standard := 50
 theorem vat26_0_valid : TaxKernel.Global.Vat.wf vat26_0 = true := by decide
 
 def dv26 : DatedVat :=
-  { periods := [{ start := "", vat := vat26_0, statute := "Communication Service Tax Act 2008 (Act 754) as amended: 5 % of charges for electronic communication services other than private electronic communication services (Deloitte Ghana Highlights 2025 and 2026)" }] }
+  { periods := [{ start := none, vat := vat26_0, statute := "Communication Service Tax Act 2008 (Act 754) as amended: 5 % of charges for electronic communication services other than private electronic communication services (Deloitte Ghana Highlights 2025 and 2026)" }] }
 
 def charges26 (g : CanonGlobal) : List Charge := (dv26.basketCharges g).map fun c => { c with oecd := .other }
 def family26 : Family := { name := name, covers := [.other], run := fun _ g _ => charges26 g }

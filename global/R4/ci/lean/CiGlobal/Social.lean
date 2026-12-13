@@ -103,3 +103,17 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end CiGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://ww; rate 7,7 %, ceiling 40 500 000 a year = 40,500,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CiGlobal.cnpsRetraite.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 404999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [31184999230]
+#guard ((CiGlobal.cnpsRetraite.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 405000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [31185000000]
+#guard ((CiGlobal.cnpsRetraite.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 405000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [31185000000]
+-- provenance: statute (Code de prévoyance sociale art. 23 (loi n° 99-477 du 2 août 1999); CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986 du 21 décembre 2022, https://ww; rate 5 % + 0.75 % + 2 %, ceiling 900 000 a year = 900,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((CiGlobal.cnpsPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8999990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [697499225]
+#guard ((CiGlobal.cnpsPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 9000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [697500000]
+#guard ((CiGlobal.cnpsPfAt.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 9000010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [697500000]
+-- provenance: statute (CGI (DGI online edition cgici.com, V2025) art. 134 4°, 143, 146 as amended by loi n° 2024-1109 du 18 déc. 2024 (annexe fiscale 2025) art. 16-2, 16-3; rate 2,8 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((CiGlobal.contribEmployeur.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [28000]
+#guard ((CiGlobal.contribEmployeur.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3456790]
+-- B2 payroll tests: end

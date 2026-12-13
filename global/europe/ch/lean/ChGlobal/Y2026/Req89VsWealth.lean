@@ -230,6 +230,15 @@ private def art60UpperBounds : List (Int × Int) :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard art60UpperBounds.all (fun (u, want) => cantonTax false 100 u == want)
 
+-- provenance: statute (expected values = numbers printed in the in-force text: StG VS Art. 60 Abs. 1, SGS 642.1 version 3446 in force from 1.1.2026, law/vs_stg_642-1_v3446_2026_20261127.txt + ARCHIVE_INDEX)
+/-- StG VS (SGS 642.1) Art. 60 Abs. 1, version 3446 in force from 1 January 2026 (lex.vs.ch): the upper limit of each wealth class and
+the "Steuer" printed for it, the 24 classes 1'000 bis 10'000 ... 1'901'000 bis 2'000'000; "2'001'000 und mehr 3.0" per mille.
+Private definition: anchored here, not in Anchors.lean; with it the guard above checks `cantonTax` against the statute. -/
+theorem anchor_ChGlobal_Y2026_Req89VsWealth_art60UpperBounds :
+    art60UpperBounds = [(10000, 10), (20000, 24), (30000, 39), (50000, 75), (100000, 170), (200000, 380), (300000, 600), (400000, 840), (500000, 1100), (600000, 1356), (700000, 1624), (800000, 1904), (900000, 2196), (1000000, 2500), (1100000, 2805), (1200000, 3120), (1300000, 3445), (1400000, 3780), (1500000, 4125), (1600000, 4480), (1700000, 4845), (1800000, 5220), (1900000, 5605), (2000000, 6000)] ∧
+    cantonTax false 100 2500000 = 2500000 * 3 / 1000 := by
+  decide
+
 -- 2. Verify top open bracket (> 2'000'000 at 3.0‰) and sub-1'000 floor (Art. 60 Abs. 2)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard cantonTax false 100 2500000 == 7500
@@ -295,3 +304,14 @@ private def mkVsExample (extra : List (String × Json) := []) : CanonGlobal :=
   | .error _ => false
 
 end ChGlobal.Y2026.Req89VsWealth
+
+-- B6 statute tests: begin (CHF, 2026; expected values by arithmetic from the anchored deduction (ChGlobal/Anchors.lean) and the Loi fiscale VS; not the model's output)
+/- Loi fiscale VS art. 59 al. 1: 90 000 off for couples and persons with the child deduction, 45 000 otherwise (and for
+   cohabitants); art. 60 al. 2: taxable wealth rounded down to 1 000. Deposits of 500 500:
+   single: 455 500 -> 455 000; married: 410 500 -> 410 000; single with a child: 410 000; cohabitant with a child: 455 000. -/
+-- provenance: statute (Loi fiscale VS art. 59 al. 1, via anchor anchor_ChGlobal_Y2026_Req89VsWealth_art59Deduction; art. 60 al. 2)
+#guard ChGlobal.Y2026.Req89VsWealth.taxableWealth { id := "v", year := 2026, household := { id := "v" }, assets := [{ kind := .deposits, value := 500500 }] } == 455000
+#guard ChGlobal.Y2026.Req89VsWealth.taxableWealth { id := "v", year := 2026, household := { id := "v", married := true, adults := [{}, {}] }, assets := [{ kind := .deposits, value := 500500 }] } == 410000
+#guard ChGlobal.Y2026.Req89VsWealth.taxableWealth { id := "v", year := 2026, household := { id := "v", children := [{ age := 5 }] }, assets := [{ kind := .deposits, value := 500500 }] } == 410000
+#guard ChGlobal.Y2026.Req89VsWealth.taxableWealth { id := "v", year := 2026, household := { id := "v", children := [{ age := 5 }] }, assets := [{ kind := .deposits, value := 500500 }], raw := Lean.Json.mkObj [("vsConcubinage", Lean.Json.bool true)] } == 455000
+-- B6 statute tests: end

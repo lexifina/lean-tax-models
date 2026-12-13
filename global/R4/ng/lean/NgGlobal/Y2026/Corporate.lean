@@ -147,4 +147,12 @@ def cit (co : Company) : Int := R4.corpTax (pick26 co).1 (pick26 co).2 co 1
 #guard ((corporate.run [] { id := "x81", year := 2026, entity := .company, household := { id := "x81", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int))])] } []).map (·.due)) == [22, 2560000]
 #guard ((corporate.run [] { id := "x81cap", year := 2026, entity := .company, household := { id := "x81cap", year := 2026 }, company := { profit := 64000000, turnover := 320000000 }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossBroughtForward", Lean.toJson (63999924 : Int)), ("lossSetAgainst", Lean.toJson (14000000 : Int))])] } []).map (·.due)) == [15000000, 2560000]
 
+
+-- provenance: statute (NTA 2025 s. 201 small company: "gross turnover of N100,000,000 or less" and "total fixed assets not exceeding N250,000,000"; s. 57(2)(b) N50,000,000,000: notes are emitted exactly beyond these limits; 3 fixed notes otherwise)
+#guard (unsupported { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 100000000, assets := 250000001 } }).length == 4
+#guard (unsupported { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 100000000, assets := 250000000 } }).length == 3
+#guard (unsupported { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 100000001, assets := 250000001 } }).length == 3
+#guard (unsupported { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 50000000000 } }).length == 4
+#guard (unsupported { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 49999999999 } }).length == 3
+
 end NgGlobal.Y2026.Corporate

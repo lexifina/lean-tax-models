@@ -1,3 +1,4 @@
+import KnGlobal.Place
 import KnGlobal.Model
 import KnGlobal.Y2026.PitLine
 import TaxKernel.Global2
@@ -65,8 +66,11 @@ def seContribution (annual selected : Int) : Int :=
   let cat := if selected > 0 then (if selected ≥ 1350 then 1350 else max 100 (min 1200 (selected / 100 * 100))) else seCategory (pos annual / 52)
   divR .down (cat * 52 * 1000) BP
 
--- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+-- provenance: statute (SS self-employed regs Sch. 2 Part One: 80,000/52 = 1,538 -> L $135 x 52 = 7,020; 30,000/52 = 576 -> E $50 x 52 = 2,600; 5,000/52 = 96 -> A $20 x 52 = 1,040; selected $400 -> C $40 x 52 = 2,080)
 #guard seContribution 80000 0 == 7020 ∧ seContribution 30000 0 == 2600 ∧ seContribution 5000 0 == 1040 ∧ seContribution 80000 400 == 2080
+
+-- provenance: statute (SS self-employed regs Sch. 2 Part One: annual 70,200 / 52 = 1,350 -> L $135 x 52 = 7,020; 70,199 / 52 = 1,349.98 -> K $120 x 52 = 6,240; selected Special $100 -> $10 x 52 = 520; selected 1,349 -> K 6,240; selected 1,350 -> L 7,020)
+#guard seContribution 70200 0 == 7020 && seContribution 70199 0 == 6240 && seContribution 0 100 == 520 && seContribution 0 1349 == 6240 && seContribution 0 1350 == 7020
 
 def selfEmployedFamily26 : Family :=
   { name := "2300 Social Security (self-employed)", covers := [.sscSelf],
@@ -80,7 +84,10 @@ def selfEmployedFamily26 : Family :=
           (event := s!"adult {i + 1}") (level := .social)
           (statute := "Social Security Act Cap. 22.10 s. 19 (5), self-employed persons regulations reg. 7 (3) (a) and Schedule 2 Part One: one tenth of the selected category of weekly income ($200 to $1,350), 52 weeks")) }
 
-/-- Property tax on a residence (2 Dec 2026). Property Tax Act, 2006 (No. 13 of 2006; Inland Revenue Department,
+-- provenance: statute (SS Act s. 19(5): self-employed persons over sixteen and under sixty-two are insured: ages 16 and 62 nil, ages 17 and 61 at 80,000 -> L $135 x 52 = 7,020 each)
+#guard ((selfEmployedFamily26.run [] { id := "h", household := { id := "h", adults := [{ age := 16, selfEmployment := 80000 }, { age := 17, selfEmployment := 80000 }, { age := 61, selfEmployment := 80000 }, { age := 62, selfEmployment := 80000 }] } } []).map (·.due)) == [7020, 7020]
+
+/- Property tax on a residence (2 Dec 2026). Property Tax Act, 2006 (No. 13 of 2006; Inland Revenue Department,
 sknird.com, read 2 Dec 2026): tax on the market value of land and of improvements, payable by the owner on the
 valuation list; s. 7: «The sum of eighty thousand dollars shall be deducted in each year from the valuation of an
 improvement that is a building ... [that] is a residential use property». Rates under s. 49 as the Department's
@@ -89,6 +96,15 @@ property tax page gives them: residential, St. Kitts building 0.002 and land 0.0
 asset's `landValue`; the rest of the assessed (else market) value is the building. Without `landValue` the whole
 value is taken as the building. An asset whose `region` is Nevis takes the Nevis rates; otherwise St. Kitts. The
 stamp duty on a conveyance (Stamps Act Cap. 20.40, 10 %) is «to be paid by the vendor», so a buyer bears none. -/
+/-- Property Tax Act, 2006 s. 7: deduction from a residential building's valuation (dollars). -/
+def resBuildingDeduction : Int := 80000
+/-- St. Kitts residential rate, land and building alike: 0.002 (per 1,000: 2). -/
+def stKittsResPerMille : Int := 2
+/-- Nevis residential land rate 0.0075 (per 100,000: 750). -/
+def nevisResLandPer100k : Int := 750
+/-- Nevis residential building rate 0.00156 (per 100,000: 156). -/
+def nevisResBuildingPer100k : Int := 156
+
 def knAssetJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null
 
 def propertyTax26 : Family :=
@@ -99,15 +115,18 @@ def propertyTax26 : Family :=
         if a.kind != .home then none else
         let v := pos a.statutoryValue
         let land := min v (pos (TaxKernel.K.«landValue».int (knAssetJson g i)))
-        let building := pos (v - land - 80000)
-        let nevis := a.region == "Nevis" || a.region == "nevis"
-        let due := if nevis then divR .down (land * 750 + building * 156) 100000 else divR .down ((land + building) * 2) 1000
+        let building := pos (v - land - resBuildingDeduction)
+        let nevis := KnGlobal.KnPlace.ofText a.region == KnGlobal.KnPlace.nevis || KnGlobal.KnPlace.ofText a.region == KnGlobal.KnPlace.nevis
+        let due := if nevis then divR .down (land * nevisResLandPer100k + building * nevisResBuildingPer100k) 100000 else divR .down ((land + building) * stKittsResPerMille) 1000
         if due ≤ 0 then none else
         some (flatCharge .propertyRecurrent "Property tax (residential land and building)" due (event := s!"asset {i + 1}") (base := v)
           (statute := "Property Tax Act, 2006 ss. 7, 49, 50: residential building above 80,000 dollars and land; St. Kitts 0.002 / 0.002, Nevis 0.00156 / 0.0075")) }
 
--- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+-- provenance: official-example (IRD property tax page: market value 140,000, land 20,000 x 0.002 = 40, building (120,000 - 80,000) x 0.002 = 80; total 120)
 #guard ((propertyTax26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"landValue\":20000}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 140000 }] } []).map (·.due)) == [120]
+
+-- provenance: statute (Property Tax Act 2006 s. 7 and IRD rates, Nevis residential: land 23,456 x 0.0075 = 175.92; building 187,654 - 23,456 - 80,000 = 84,198 x 0.00156 = 131.34888; total 307.26888 -> 307)
+#guard ((propertyTax26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"landValue\":23456}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 187654, region := "Nevis" }] } []).map (·.due)) == [307]
 
 /-- Stamp duty on a licence granted under the Aliens Land Holding Regulation Act. Stamps Act,
 Cap. 20.40 (Revision Date 31 Dec 2020) ss. 97, 98(2) and Schedule (Substituted by Act 6 of 1980):
@@ -121,7 +140,7 @@ def knPurchaseJson (g : CanonGlobal) (i : Nat) : Lean.Json := (TaxKernel.K.«pur
 def knAlienLicenceDuty (v : Int) : Int :=
   if v ≤ 0 then 0 else max 750 (divR .down (10 * v) 100)
 
--- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+-- provenance: statute (Stamps Act Cap. 20.40 Schedule: 10 % of the value of the land or $750 whichever is the greater: 10 % x 500,000 = 50,000; 10 % x 5,000 = 500 < 750)
 #guard knAlienLicenceDuty 500000 == 50000 ∧ knAlienLicenceDuty 5000 == 750 ∧ knAlienLicenceDuty 0 == 0
 
 def alienLandLicence26 : Family :=
@@ -147,7 +166,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end KnGlobal.Y2026
 

@@ -20,26 +20,26 @@ def items (g : CanonGlobal) : List Json := (TaxKernel.K.«incomes».arr g.raw).t
 
 def current (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
-def personKnown (c : Canon) (j : Json) : Bool :=
+def personKnown (c : HouseholdLine) (j : Json) : Bool :=
   let valid := match j.getObjVal? TaxKernel.K.«person».name with
     | .error _ => true
     | _ => AdTax.relativeWhole j "person" true
   valid && TaxKernel.K.«person».nat j < c.adults.length
 
-def known (c : Canon) (j : Json) : Bool :=
+def known (c : HouseholdLine) (j : Json) : Bool :=
   TaxKernel.K.«kind».str j == "other" &&
   ["spouseCompensation", "maintenance"].contains (TaxKernel.K.«adReceiptClass».str j) &&
   AdTax.relativeWhole j "amount" true && personKnown c j && !TaxKernel.K.«adReceiptUnresolved».bool j
 
-def resident (c : Canon) (j : Json) : Bool :=
+def resident (c : HouseholdLine) (j : Json) : Bool :=
   boolField ((TaxKernel.K.«adults».arr c.raw).getD (TaxKernel.K.«person».nat j) Json.null) "taxResident" true
 
-def taxableFor (g : CanonGlobal) (c : Canon) (i : Nat) : Int :=
+def taxableFor (g : CanonGlobal) (c : HouseholdLine) (i : Nat) : Int :=
   isum ((items g).map fun j =>
     if known c j && resident c j && TaxKernel.K.«person».nat j == i &&
       TaxKernel.K.«adReceiptClass».str j == "spouseCompensation" then TaxKernel.K.«amount».int j else 0)
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if !current g || g.entity == .company || !(items g).any tagged then c else
   let projection := c.adults.zipIdx.map fun (_,i) => Json.mkObj [("amount", toJson (taxableFor g c i))]

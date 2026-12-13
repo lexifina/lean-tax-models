@@ -3,6 +3,7 @@ import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # United States: state personal income taxes of Illinois (and, later, OH MI IN NC GA VA MD AZ)
@@ -250,7 +251,7 @@ def ilCharges (g : CanonGlobal) : List Charge :=
   | none => []
   | some r =>
     let ptetNote := if r.ptetCr > 0 then s!", 201 (p) (4) (refundable PTET credit {r.ptetCr})" else ""
-    [charge .pit "Illinois income tax" r.allocable (fun _ => r.net) (fun _ => r.tax)
+    [charge .pit "Illinois income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .IL)) r.allocable (fun _ => r.net) (fun _ => r.tax)
       (credit := r.nonref + r.eic + r.ctc + r.ptetCr) (refundable := true) (level := .state)
       (statute := s!"35 ILCS 5/201 (b) (5.4) (4.95 %), 203 (a) (federal AGI {r.agi}; additions (A), (D-15); subtractions (E), (F), (L), (N), (W), (Y), (Z), (HH)), 204 (b), (c), (d), (g) (basic amount {ilBasicAmount g.year} a person and dependent, $1,000 aged / blind, none above $250,000/$500,000 AGI; exemption {r.exemption}), Article 3 (nonresident allocation), 208, 201 (m), 225, 234 (nonrefundable {r.nonref}), 212 (20 % of the federal EITC, ages 18-24 and 65+ included: {r.eic}), 244 (40 % of it with a child under 12: {r.ctc}){ptetNote}; tax years 2025, 2026")]
 

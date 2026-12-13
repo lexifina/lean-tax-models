@@ -1,5 +1,6 @@
 import NaGlobal.Model
 import TaxKernel.Global2.MultiYear
+import NaGlobal.FamilyIds
 
 /-! # Namibia 2026: annual motor vehicle licence fees (5200, new in the 2026 model). Builder 3, sixth session.
 The 2025 model has no family for these fees (grade C; FIXES_2025 row). Research (`y2026/research/na.json` entry 8):
@@ -19,10 +20,10 @@ def stA : String := "Road Fund Administration Act 18 of 1999 s. 18 (1) (c); GN 7
 def stB : String := "Road Fund Administration Act 18 of 1999 s. 18 (1) (c); RFA annual licence fee table effective 1.8.2026: "
 
 def moto (fee : Int) (st : String) : VehicleTax :=
-  { name := "Annual motor vehicle licence fee (motorcycle)", kinds := ["motorcycle"], fixed := fee, proRata := false,
+  { name := "Annual motor vehicle licence fee (motorcycle)", kinds := [.motorcycle], fixed := fee, proRata := false,
     statute := st ++ s!"motorcycles N${fee}" }
 def car (lo hi fee : Int) (st : String) : VehicleTax :=
-  { name := s!"Annual motor vehicle licence fee (car, tare {lo + 1}-{hi} kg)", kinds := ["car"], when := [(.massKg, lo, hi)],
+  { name := s!"Annual motor vehicle licence fee (car, tare {lo + 1}-{hi} kg)", kinds := [.car], when := [(.massKg, lo, hi)],
     fixed := fee, proRata := false, statute := st ++ s!"cars {lo + 1}-{hi} kg tare N${fee}" }
 
 def feesA : List VehicleTax :=
@@ -33,12 +34,12 @@ def feesB : List VehicleTax :=
    car 1500 2000 1092 stB, car 2000 3000 1812 stB, car 3000 4000 3324 stB]
 
 def famA : Family :=
-  { name := "5200 annual motor vehicle licence fees", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges feesA g (firstOnly := true) }
+  { name := "5200 annual motor vehicle licence fees", id := some NaGlobal.FamilyIds.fam5200VehicleLicenceFees, covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges feesA g (firstOnly := true) }
 def famB : Family :=
-  { name := "5200 annual motor vehicle licence fees", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges feesB g (firstOnly := true) }
+  { name := "5200 annual motor vehicle licence fees", id := some NaGlobal.FamilyIds.fam5200VehicleLicenceFees, covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges feesB g (firstOnly := true) }
 
 def vehicleFamilies26 : List Family :=
-  [Family.dated "5200 annual motor vehicle licence fees" [.useOfGoods] (versions [("2026-01-01", famA), ("2026-08-01", famB)])]
+  [(Family.dated "5200 annual motor vehicle licence fees" [.useOfGoods] (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), famA), ((TaxKernel.Global.CalDay.ymd 2026 8 1), famB)])).withFamilyId NaGlobal.FamilyIds.fam5200VehicleLicenceFees]
 
 def vehicleUnsupported26 (g : CanonGlobal) : List String :=
   if g.vehicles.isEmpty then [] else

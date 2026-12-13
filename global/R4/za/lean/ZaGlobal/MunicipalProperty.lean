@@ -1,3 +1,4 @@
+import ZaGlobal.ChargeIds
 import TaxKernel.Global2.Property
 import TaxKernel.Global2.Gains
 import TaxKernel.Keys
@@ -115,7 +116,8 @@ def charges (year : Nat) (g : CanonGlobal) : List Charge :=
   | .ok a =>
       [charge .propertyRecurrent taxName a.value (fun _ => a.taxable)
         ({ bands := [{ rateNum := a.rate }], rateDen := 1000000 } : PropRate).due
-        (event := "property") (level := .local) (bearer := .entity) (statute := statute year)]
+        (event := "property") (level := .local) (bearer := .entity) (statute := statute year)
+        (chargeId := some ZaGlobal.ChargeIds.CapeTownRates)]
 
 def notes (year : Nat) (g : CanonGlobal) : List String :=
   match assess year g with
@@ -140,13 +142,13 @@ def wrap (year : Nat) (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with
     base := wrap 2025 d.base
-    years := d.years.map fun m => if m.year == "2026" then wrap 2026 m else m }
+    years := d.years.map fun m => if (toString m.year) == "2026" then wrap 2026 m else m }
 
 /-- Policy definition of financial year:1July through30June; scoped to this family. -/
 def headingPeriods (old : HeadingPeriods) : HeadingPeriods :=
-  old ++ [{ key := 2025, oecd := "4100", family := some taxName,
+  old ++ [{ key := 2025, oecd := TaxKernel.Global.Oecd.propertyRecurrent, family := some taxName, familyIds := [ZaGlobal.ChargeIds.CapeTownRates],
               annualFrom := 20250701, annualTo := 20260630 },
-          { key := 2026, oecd := "4100", family := some taxName,
+          { key := 2026, oecd := TaxKernel.Global.Oecd.propertyRecurrent, family := some taxName, familyIds := [ZaGlobal.ChargeIds.CapeTownRates],
               annualFrom := 20260701, annualTo := 20270630 }]
 
 end ZaGlobal.MunicipalProperty

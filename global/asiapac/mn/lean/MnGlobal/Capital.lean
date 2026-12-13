@@ -86,22 +86,28 @@ def fam0 : Family :=
         capItem "ХХОАТ үйл ажиллагааны орлого (10 %)" "ХХОАТ гадаадын үйл ажиллагааны орлого (10 %)"
           "PIT law (2019) arts. 8.1, 15.1, 21.2.4 (10 % of net business income)" "PIT law (2019) arts. 6.1, 8.1, 15.1, 21.2.4 (10 % worldwide)" i k) }
 
+/-- PIT law (2019) art. 21.2.1: "энэ хуулийн 17.1.1-д заасан орлогын дүнд 2 хувиар" (basis points; in force 2026). -/
+def pitRealEstateRateBp : Int := 200
+
+/-- PIT law (2019) art. 21.2.3: "энэ хуулийн 19.1.2-т заасан орлогын дүнд 40 хувиар" (basis points; in force 2026). -/
+def pitLotteryRateBp : Int := 4000
+
 def propF : Family :=
   { name := "1100 PIT on immovable property sales", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else (g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
-      charge .pit "ХХОАТ үл хөдлөх хөрөнгө борлуулсан (2 %)" d.proceeds pos (fun b => divR .down (200 * b) BP) (event := s!"disposal {i + 1}") (statute := "PIT law (2019) arts. 10.1.1, 17.1.1, 21.2.1 (2 % of gross proceeds)") }
+      charge .pit "ХХОАТ үл хөдлөх хөрөнгө борлуулсан (2 %)" d.proceeds pos (fun b => divR .down (pitRealEstateRateBp * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "PIT law (2019) arts. 10.1.1, 17.1.1, 21.2.1 (2 % of gross proceeds)") }
 
 def secF : Family :=
   { name := "1100 PIT on securities and share disposals", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => d.kind.isShares || d.kind == .bonds).map fun (d, i) =>
-        charge .pit "ХХОАТ хувьцаа, үнэт цаас борлуулсан (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (statute := "PIT law (2019) arts. 10.1.4, 17.1.3, 21.2.4 (10 % of net gain)") }
+        charge .pit "ХХОАТ хувьцаа, үнэт цаас борлуулсан (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "PIT law (2019) arts. 10.1.4, 17.1.3, 21.2.4 (10 % of net gain)") }
 
 def otherDispF : Family :=
   { name := "1100 PIT on movable property and intangibles disposals", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => d.kind == .vehicle || d.kind == .business || d.kind == .other).map fun (d, i) =>
-        charge .pit "ХХОАТ хөдлөх болон биет бус хөрөнгө борлуулсан (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (statute := "PIT law (2019) arts. 10.1.2, 10.1.3, 17.1.2, 21.2.4 (10 % of net gain)") }
+        charge .pit "ХХОАТ хөдлөх болон биет бус хөрөнгө борлуулсан (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "PIT law (2019) arts. 10.1.2, 10.1.3, 17.1.2, 21.2.4 (10 % of net gain)") }
 
 def isPlayerLottery (r : Lean.Json) : Bool :=
   let kindOk := match readKey r TaxKernel.K.«kind».name (readKindVal .gambling) with | .text "lottery" => true | _ => false
@@ -115,7 +121,7 @@ def lotteryCharges (g : CanonGlobal) : List Charge :=
       if !isPlayerLottery r then none else
       match TaxKernel.K.«winnings».readNum r with
       | .num w => if w > 0 then some (charge .pit "ХХОАТ хонжворт сугалааны орлого (40 %)" w pos
-          (fun b => divR .down (4000 * b) BP) (event := s!"gambling {idx + 1}") (level := .central)
+          (fun b => divR .down (pitLotteryRateBp * b) BP) (event := s!"gambling {idx + 1}") (level := .central)
           (statute := "PIT law (2019) arts. 12.1.2, 19.1.2, 21.2.3 (40 % of gross lottery winnings)")) else none
       | _ => none
   | _ => []

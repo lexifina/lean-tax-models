@@ -15,6 +15,12 @@ from `y2026/build/b1/zw_cfg.json`.
 | 5111 VAT | changed (A): 15 % -> 15,5 % from 1.1.2026 (Finance Act 2025 s. 34) | `Y2026.Consumption` |
 | 1200 CIT | unchanged (A) | |
 | stamp duty, ZINARA, dividends | unknown (research C) | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 3 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): in 1 `.replace` arm(s) of year families the tax-prefix drop was vacuous and is gone (1 generated wrapper(s) now `.replace (LIST)`): each dropped tax is made only in defs those families do not reach (agentD12/vac4.py), so the filter kept every charge.
 -/
 
 namespace ZwGlobal.Y2026
@@ -30,13 +36,10 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Value Added Tax" => .replace ((ZwGlobal.Y2026.consumptionFamilies26).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Vehicle licence fee (ZINARA, 12 months, by mass)"].any fun t => ch.tax.startsWith t) })
-  | "1200 Corporate income tax" => .replace ((ZwGlobal.model.families.filter (·.name == "1200 Corporate income tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Vehicle licence fee (ZINARA, 12 months, by mass)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Income Tax Act [Chapter 23:06] / Finance Act [Chapter 23:04] Schedule to Chapter I Part II company rate 25 % not amended by Finance Act 2025 (No. 7 of 2025; s. 5-6 add only IFC expatriate / BKPO 15 % items, s. 4 a sports-expenditure credit s. 13C from 1.1.2026, not modelled) (research F: Finance Act 2025 (No. 7 of 2025), Veritas copy held from the 2025 build; ZIMRA PN 05, 07, 08 of 2026 via the Internet Archive: A)" } })
-  | "4400 Stamp duty on the registration of acquisitions of immovable property (Item 6 (1) marginal bands)" => .replace ((ZwGlobal.model.families.filter (·.name == "4400 Stamp duty on the registration of acquisitions of immovable property (Item 6 (1) marginal bands)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Vehicle licence fee (ZINARA, 12 months, by mass)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Finance Act 2025 (No. 7 of 2025) does not amend Finance Act ss. 15, 17, 19 or Chapter II, and its Income Tax Act schedule amendments touch only definitions; a 2026 Finance Act not screened (reviewer M3, B)" } })
-  | "1100 Resident shareholders' tax on dividends (15 %; 10 % on listed securities)" => .replace ((ZwGlobal.model.families.filter (·.name == "1100 Resident shareholders' tax on dividends (15 %; 10 % on listed securities)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Vehicle licence fee (ZINARA, 12 months, by mass)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Finance Act 2025 (No. 7 of 2025) does not amend Finance Act ss. 15, 17, 19 or Chapter II, and its Income Tax Act schedule amendments touch only definitions; a 2026 Finance Act not screened (reviewer M3, B)" } })
+  | "5111 Value Added Tax" => .replace (ZwGlobal.Y2026.consumptionFamilies26)
+  | "1200 Corporate income tax" => .same "Income Tax Act [Chapter 23:06] / Finance Act [Chapter 23:04] Schedule to Chapter I Part II company rate 25 % not amended by Finance Act 2025 (No. 7 of 2025; s. 5-6 add only IFC expatriate / BKPO 15 % items, s. 4 a sports-expenditure credit s. 13C from 1.1.2026, not modelled) (research F: Finance Act 2025 (No. 7 of 2025), Veritas copy held from the 2025 build; ZIMRA PN 05, 07, 08 of 2026 via the Internet Archive: A)"
+  | "4400 Stamp duty on the registration of acquisitions of immovable property (Item 6 (1) marginal bands)" => .same "Finance Act 2025 (No. 7 of 2025) does not amend Finance Act ss. 15, 17, 19 or Chapter II, and its Income Tax Act schedule amendments touch only definitions; a 2026 Finance Act not screened (reviewer M3, B)"
+  | "1100 Resident shareholders' tax on dividends (15 %; 10 % on listed securities)" => .same "Finance Act 2025 (No. 7 of 2025) does not amend Finance Act ss. 15, 17, 19 or Chapter II, and its Income Tax Act schedule amendments touch only definitions; a 2026 Finance Act not screened (reviewer M3, B)"
   | "5200 Vehicle licence fees (ZINARA; annual, by vehicle mass, in US$)" =>
     .same "ZINARA licensing page (IA 21.10.2026) still applies SI 67 of 2024 with the same US$ index by mass (reviewer M5, B)"
   | _ => .unknown
@@ -50,6 +53,9 @@ def plan : YearPlan :=
     notes := ["Zimbabwe 2026: kernel 2.10.0 dated model; family statuses in ZwGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
     unsupported := fun args g => ZwGlobal.Y2026.consumptionNotes26 g ++ ZwGlobal.corporateNotes g ++ ZwGlobal.otherNotes g ++ droppedNotes args g }
+
+/-- Finance Act [Chapter 23:04] s. 38: "twenty United States cents for each United States dollar of the capital gain" (20 per 100). -/
+def cgtRatePct : Int := 20
 
 /-- Capital gains tax on a household's stated capital gains (2 Dec 2026). Capital Gains Tax Act [Chapter 23:01]
 s. 6: «There shall be charged, levied and collected ... a capital gains tax in respect of the capital gains, as
@@ -67,7 +73,7 @@ def capitalGainsTax26 : Family :=
       if g.entity == .company then [] else
       let cg := max (TaxKernel.K.«capitalGains».int g.household.raw) (TaxKernel.K.«capitalGains».int g.raw)
       if cg ≤ 0 then [] else
-      [flatCharge .pit "Capital gains tax (20 % of the capital gain)" (divR .down (20 * cg) 100) (base := cg)
+      [flatCharge .pit "Capital gains tax (20 % of the capital gain)" (divR .down (cgtRatePct * cg) 100) (base := cg)
         (statute := "Capital Gains Tax Act [Chapter 23:01] s. 6; Finance Act [Chapter 23:04] s. 38 (b): 20 % of the capital gain on a specified asset acquired after 22 February 2019")] }
 
 def model : GlobalModel :=
@@ -76,8 +82,13 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (ZwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard ZwGlobal.model.families.all fun f => (f.name == ZwGlobal.stampImmovable.name) == f.isFamily ZwGlobal.stampImmovable
+#guard model.families.all fun f => (f.name == ZwGlobal.stampImmovable.name) == f.isFamily ZwGlobal.stampImmovable
+#guard ZwGlobal.model.families.all fun f => (f.name == ZwGlobal.zinara.name) == f.isFamily ZwGlobal.zinara
+#guard model.families.all fun f => (f.name == ZwGlobal.zinara.name) == f.isFamily ZwGlobal.zinara
 end ZwGlobal.Y2026
 
 namespace ZwGlobal

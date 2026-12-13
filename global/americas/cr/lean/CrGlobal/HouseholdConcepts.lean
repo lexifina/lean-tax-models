@@ -67,26 +67,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -95,7 +100,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -274,7 +279,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -320,49 +325,49 @@ open TaxKernel TaxKernel.Global Lean
 /-! ## CR: Ley 7092 del Impuesto sobre la Renta -/
 
 def rules25 : List Rule := [
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on investment income",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on investment income",
     statute := "Ley 7092 del Impuesto sobre la Renta (each individual is taxed on its own income; no rule attributes a minor's income to the parents)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Ley 7092 del Impuesto sobre la Renta (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerPensionContribution", who := .adult, name := "Excess employer voluntary pension contribution (> 10 % of gross wages)",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Excess employer voluntary pension contribution (> 10 % of gross wages)",
     statute := "Ley 7983 art. 71 (SINALEVI v145867): employer contributions to the voluntary complementary pension regime are exempt from ISR and social charges up to 10 % of gross salary; the excess is taxable employment income",
     taxable := fun a _ => pos (pos (TaxKernel.K.«employerPensionContribution».int a) - bp (pos (TaxKernel.K.«wages».int a)) 1000),
-    acts := [.add "wages" .income] },
-  { key := "employerHousingValue", who := .adult, name := "Employer-provided housing (salario en especie)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Employer-provided housing (salario en especie)",
     statute := "Ley 7092 art. 32 c) (SINALEVI v148972): 'Otros ingresos o beneficios similares ... incluyendo el salario en especie'",
     taxable := fun a _ => pos (TaxKernel.K.«employerHousingValue».int a),
-    acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "Statutory termination indemnity (Código de Trabajo, exempt)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Statutory termination indemnity (Código de Trabajo, exempt)",
     statute := "Ley 7092 art. 35 c) (SINALEVI v148972): 'No serán gravados con este impuesto ... otras indemnizaciones que se perciban de acuerdo con las disposiciones del Código de Trabajo'",
     taxable := fun _ _ => 0,
     acts := [] },
-  { key := "employeeShareBenefit", who := .adult, name := "Employee share / option benefit (salario en especie)",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Employee share / option benefit (salario en especie)",
     statute := "Ley 7092 art. 32 a), b), c) (SINALEVI v148972): 'Sueldos, sobresueldos, salarios, premios, bonificaciones, gratificaciones... Otros ingresos o beneficios similares ... incluyendo el salario en especie' (no tax-favoured share-option scheme)",
     taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a),
-    acts := [.add "wages" .income] },
-  { key := "farmIncome", who := .adult, name := "Individual agricultural income (Title I lucrative activity)",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Individual agricultural income (Title I lucrative activity)",
     statute := "Ley 7092 arts. 1, 2, 15 c) (SINALEVI v148972): individual farming profits are taxed under Title I lucrative activities (no general individual agricultural exemption in art. 3)",
     taxable := fun a _ => pos (TaxKernel.K.«farmIncome».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "retirementLumpSum", who := .adult, name := "Complementary pension regime benefit / lump sum (exempt)",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Complementary pension regime benefit / lump sum (exempt)",
     statute := "Ley 7983 art. 71 bis (Ley N.° 9324 del 3 de septiembre de 2015, SINALEVI v145867): 'Las prestaciones o los beneficios derivados del Régimen Obligatorio y Voluntario de Pensiones Complementarias, previstos en esta ley, estarán exentos de toda clase de tributos'; Ley 7092 art. 28 bis inc. 1 (early-withdrawal clawback under art. 73 not modelled)",
     taxable := fun _ _ => 0,
     acts := [] },
-  { key := "businessRevenue", who := .adult, name := "Individual business net profit (ordinary Title I regime)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Individual business net profit (ordinary Title I regime)",
     statute := "Ley 7092 arts. 7 y 15 c) (SINALEVI v83/148972): 'La renta neta es el resultado de deducir de la renta bruta los costos y gastos útiles, necesarios y pertinentes para producir la utilidad o beneficio' (Régimen de Tributación Simplificada arts. 71-76 taxes purchases by activity decree, not modelled when simplifiedRegime=true)",
     taxable := fun a _ => if TaxKernel.K.«simplifiedRegime».bool a then 0 else pos (pos (TaxKernel.K.«businessRevenue».int a) - pos (TaxKernel.K.«businessCosts».int a)),
-    acts := [.add "selfEmployment" .income] },
-  { key := "homeLoanInterest", who := .household, name := "Personal home mortgage interest (non-deductible)",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Personal home mortgage interest (non-deductible)",
     statute := "Ley 7092 arts. 9 b), 32 y 33 (SINALEVI v83/148972): 'No son deducibles de la renta bruta: ... b) Los costos o gastos que no hayan tenido su origen en el negocio, actividad u operación que dé lugar a rentas gravadas'; salary tax applies on total monthly remuneration with only art. 34 credits",
     taxable := fun _ _ => 0,
     acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Investment loan interest (non-deductible)",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Investment loan interest (non-deductible)",
     statute := "Ley 7092 arts. 29 (3), 29 bis y 30 bis (1)(b) (SINALEVI v83/148972): movable capital income taxed gross ('sin posibilidad de deducción'); immovable capital income flat 15 % ('sin posibilidad de ninguna otra deducción'); capital-gains basis excludes financing interest ('excluidos los intereses de la financiación ajena')",
     taxable := fun _ _ => 0,
     acts := [] },
-  { key := "tuitionPaid", who := .household, name := "Personal education tuition (non-deductible)",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Personal education tuition (non-deductible)",
     statute := "Ley 7092 arts. 9 b), 32 y 33 (SINALEVI v83/148972): personal educational expenses are not deductible from salary or lucrative-activity income",
     taxable := fun _ _ => 0,
     acts := [] } ]
@@ -378,15 +383,15 @@ def spouseCarryRw (d : Json) : Option Json × Int :=
   else (some d, 0)
 
 def disp25 : List DispRule := [
-  { key := "donatedToCharity",
+  { key := TaxKernel.K.«donatedToCharity»,
     name := "Donation of asset to charity (exempt from capital gains)",
     statute := "Ley 7092 art. 28 bis inc. 10 & art. 27 ter (3)(d)(iii) (SINALEVI v148972): 'Las herencias, los legados y las donaciones respecto de sus perceptores y del donante'; 'No se computarán como pérdidas de capital ... iii. Las debidas a donaciones u obsequios'; art. 8 q) 10 % charitable deduction on Title I lucrative activities",
     rw := charityRw2 true 2 },
-  { key := "buyerConnected",
+  { key := TaxKernel.K.«buyerConnected»,
     name := "Disposal to connected party at arm's-length market value",
     statute := "Ley 7092 art. 81 bis (SINALEVI v148972): 'Los contribuyentes que celebren operaciones con partes vinculadas ... están obligadas ... a determinar sus ingresos, costos y deducciones considerando ... los precios ... que pactarían entre personas o entidades independientes ... Esta valoración solo procederá cuando la acordada entre partes resulte en una menor tributación en el país'",
     rw := connectedRw 10000 false },
-  { key := "acquiredBy",
+  { key := TaxKernel.K.«acquiredBy»,
     name := "Carryover cost basis on spousal property division (bienes gananciales)",
     statute := "Ley 7092 art. 27 ter (3)(b)(ii) (SINALEVI v83/148972) & DE 43198-H art. 36 c)(ii),(iv) (SINALEVI v139872): 'En la distribución de bienes gananciales, a consecuencia de la extinción del vínculo entre los cónyuges ... En ningún caso, los supuestos a que se refieren este inciso podrán dar lugar a la actualización de los valores de los bienes o derechos recibidos'",
     rw := spouseCarryRw } ]

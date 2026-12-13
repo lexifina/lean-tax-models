@@ -58,4 +58,8 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard (bptRate { flags := ["industrial"] }).map (bpt { profit := 1000000 }) == some 100000
 #guard (bptRate { flags := ["oil"] }).map (bpt { profit := 1000000 }) == some 350000
 
+-- provenance: statute (ITA 1986 Schedule III Sector (A)(c), 2015 consolidation: tobacco and banks 30 %; 30 % x 1,234,567 = 370,370.1, rounded down 370,370)
+#guard (bptRate { flags := ["tobacco"] }).map (bpt { profit := 1234567 }) == some 370370
+#guard (bptRate { flags := ["bank"] }).map (bpt { profit := 1234567 }) == some 370370
+
 end SdGlobal

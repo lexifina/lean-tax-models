@@ -50,3 +50,9 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard whtNonResident.amount { kind := .royalty, amount := 1000000 } == 100000
 
 end AmGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/am_tc_en_arlis229632.txt: "spect to the tax base formed with regard to the incomes attributed to the permanent establishment), the profit tax shall be calculated at the rate of 18 percent, except for the cases prescri", quoted): 18 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 180,000 / 1,800,000
+#guard AmGlobal.profitTax.citTax { profit := 1000000, turnover := 0 } == 180000
+#guard AmGlobal.profitTax.citTax { profit := 10000000, turnover := 0 } == 1800000
+-- B3 statute tests: end

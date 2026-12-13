@@ -84,7 +84,7 @@ def personTax (w se d : Int) : Int × Int :=
     let tiW := pos (w - d)
     (taxOn tiW, tiW)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := min (c.childrenUnder 18) 5
   let a1 := c.adult1
   let rawW1 := pos a1.wages

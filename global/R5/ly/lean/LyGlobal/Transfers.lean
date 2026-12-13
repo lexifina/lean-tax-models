@@ -82,6 +82,11 @@ The 2025/2026 operative wording and rate have not been separately read. -/
 def item21HalfDinarDuty (p : Purchase) : Bool :=
   p.kind.isRealEstate && p.price > 0 && (divR .up (3 * p.price) 50) % 2 != 0
 
+/- O6C pin (13 Dec 2026): 3 % of 1,000 = 30 LYD = 60 half-dinar units (even: whole LYD); 3 % of 1,010 = 30.30 LYD,
+   rounded up to 30.5 = 61 half-dinar units (odd). -/
+-- provenance: statute (Law 12/2004 art. 10 rounding; Law 8/2010 table item 21, 3 %)
+#guard item21HalfDinarDuty { kind := .realEstate, price := 1000 } = false ∧ item21HalfDinarDuty { kind := .realEstate, price := 1010 } = true
+
 /-! A paid real-property disposition needs a stated value. Law 8/2010 table
 item 21 says "التصرفات بعوض التي محلها حق من الحقوق العينية الأصلية على
 العقار"; Law 12/2004 art. 13 says "وعلى الأخص قيمة المعاملات التي تتضمنها،

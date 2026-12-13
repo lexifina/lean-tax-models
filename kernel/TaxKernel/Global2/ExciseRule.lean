@@ -1,4 +1,5 @@
 import TaxKernel.Global2.Basket
+import TaxKernel.TableKey
 
 /-!
 # TaxKernel.Global2.ExciseRule (2.1.0; price tiers 2.4.0): excises as the statutes write them (OECD 5121)
@@ -85,9 +86,9 @@ structure ExciseRule where
   maxAbvBp : Int := 100000
   /-- `none`: any origin; `some true`: imported only; `some false`: local production only -/
   imported : Option Bool := none
-  /-- the rule applies to purchases on `validFrom ≤ date < validTo` (`""`: open) -/
-  validFrom : String := ""
-  validTo : String := ""
+  /-- the rule applies to purchases on `validFrom ≤ date < validTo` (`none`: open); L057 D5: typed days, were ISO text -/
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   statute : String := ""
   /-- price tier (2.4.0, R3-S4-1): the rule applies when `minUnitPrice < price ≤ maxUnitPrice` (−1: no bound), the
   price being that of `priceQty` thousandths of the canonical unit (1000: one litre or stick; a pack of 20 sticks:
@@ -97,6 +98,9 @@ structure ExciseRule where
   priceQty : Int := 1000
   priceDen : Int := 1
   priceBase : ValueBase := .retail
+  /-- L057 (reviewer D13 2026-12-12): the typed id of the charges this rule makes (`toCharge` sets it); a rule that later picks
+  them tests `isId`, never the `name` text. `none`: no rule picks them. Not printed. -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 namespace ExciseRule
@@ -105,7 +109,7 @@ namespace ExciseRule
 def ofRate (e : ExciseRate) : ExciseRule :=
   { good := e.good, name := e.name, perUnitNum := e.perUnitNum, perUnitDen := e.perUnitDen,
     onPureAlcohol := e.onPureAlcohol, adValoremBp := e.adValoremBp, minNum := e.minNum, minDen := e.minDen,
-    statute := e.statute }
+    statute := e.statute, chargeId := e.chargeId }
 
 /-- `vatBp` from a 2.0 `Vat`: the rate of the good's class. -/
 def withVat (e : ExciseRule) (v : Vat) : ExciseRule := { e with vatBp := v.rateOf e.good }
@@ -162,13 +166,13 @@ def dutyOn (e : ExciseRule) (s : Spend) (x : SpendX) : Int := max (e.specific s 
 
 /-! ### Dates -/
 
-def openWindow (e : ExciseRule) : Bool := e.validFrom == "" && e.validTo == ""
+def openWindow (e : ExciseRule) : Bool := e.validFrom.isNone && e.validTo.isNone
 
-def windowDays (e : ExciseRule) (year : Nat) : Nat := endDay year e.validTo - startDay year e.validFrom
+def windowDays (e : ExciseRule) (year : Nat) : Nat := endDayOf year e.validTo - startDayOf year e.validFrom
 
 /-- The line as the rule sees it: an undated line under a dated rule is the window's share of the year. -/
 def scaled (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Spend × SpendX :=
-  if e.openWindow || (dayOfYear? year x.date).isSome then (s, x) else
+  if e.openWindow || (x.date.dayOfYear? year).isSome then (s, x) else
   let d := e.windowDays year
   let n := daysInYear year
   ({ s with amount := scaleDays s.amount d n, quantity := scaleDays s.quantity d n },
@@ -176,13 +180,13 @@ def scaled (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Spend × Spe
 
 def inWindow (e : ExciseRule) (year : Nat) (x : SpendX) : Bool :=
   e.openWindow ||
-    match dayOfYear? year x.date with
-    | some d => decide (startDay year e.validFrom ≤ d) && decide (d < endDay year e.validTo)
+    match x.date.dayOfYear? year with
+    | some d => decide (startDayOf year e.validFrom ≤ d) && decide (d < endDayOf year e.validTo)
     | none => decide (0 < e.windowDays year)
 
 /-- The selection of 2.1-2.3: good, sub-category, strength band, origin, date window. -/
 def selects (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Bool :=
-  e.good == s.good && (e.sub == "" || e.sub == x.sub) && decide (e.minAbvBp < s.abvBp)
+  e.good == s.good && (TableKey.ofDecl e.sub).admits x.sub && decide (e.minAbvBp < s.abvBp)
     && decide (s.abvBp ≤ e.maxAbvBp) && (match e.imported with | none => true | some b => b == x.imported)
     && e.inWindow year x
 
@@ -227,14 +231,14 @@ def toCharge (e : ExciseRule) (year : Nat) (s : Spend) (x : SpendX) : Charge :=
   let s' := sx.1
   let x' := sx.2
   let ev := if x.sub == "" then s.good.name else x.sub
-  let note := if e.openWindow || (dayOfYear? year x.date).isSome then ""
+  let note := if e.openWindow || (x.date.dayOfYear? year).isSome then ""
     else s!"; {e.windowDays year}/{daysInYear year} of the year"
   if e.valueBase == .retail then
     charge .excise e.name s'.quantity id (fun _ => e.dutyOn s' x') (event := ev) (bearer := .consumer)
-      (statute := e.statute ++ note)
+      (statute := e.statute ++ note) (chargeId := e.chargeId)
   else
     charge .excise e.name s'.amount (fun _ => e.value s' x') (fun _ => e.dutyOn s' x') (event := ev)
-      (bearer := .consumer) (statute := e.statute ++ note)
+      (bearer := .consumer) (statute := e.statute ++ note) (chargeId := e.chargeId)
 
 end ExciseRule
 
@@ -369,5 +373,55 @@ theorem ExciseRule.adValorem_nonneg (e : ExciseRule) (s : Spend) (x : SpendX) (h
       exact Int.ediv_nonneg (Int.mul_nonneg ha (pos_nonneg _)) (Int.mul_nonneg (by omega) (by omega))
     · simp only [divR, BP]; exact Int.ediv_nonneg (Int.mul_nonneg ha hval) (by omega)
   · simp only [divR, BP]; exact Int.ediv_nonneg (Int.mul_nonneg ha hval) (by omega)
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14 2026-12-12): every charge an excise rule makes is booked under 5121 (`oecd = .excise`), with the
+rule's name as its tax. A year plan that drops a consumption family's excise charges selects them by this typed
+category (`ch.oecd == .excise`), not by the text of their tax. -/
+theorem ExciseRule.toCharge_oecd (e : ExciseRule) (y : Nat) (s : Spend) (x : SpendX) : (e.toCharge y s x).oecd = .excise := by
+  unfold ExciseRule.toCharge; dsimp only; cases (e.valueBase == .retail) <;> rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem ExciseRule.toCharge_tax (e : ExciseRule) (y : Nat) (s : Spend) (x : SpendX) : (e.toCharge y s x).tax = e.name := by
+  unfold ExciseRule.toCharge; dsimp only; cases (e.valueBase == .retail) <;> rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14): each charge of `exciseRuleCharges` is an excise charge carrying the name of one of the rules. -/
+theorem exciseRuleCharges_oecd_tax (rules : List ExciseRule) (g : CanonGlobal) (firstOnly : Bool) :
+    ∀ c ∈ exciseRuleCharges rules g firstOnly, c.oecd = .excise ∧ ∃ r ∈ rules, c.tax = r.name := by
+  intro c hc
+  simp only [exciseRuleCharges, List.mem_flatMap, List.mem_map] at hc
+  obtain ⟨⟨s, x⟩, _, r, hr, rfl⟩ := hc
+  refine ⟨ExciseRule.toCharge_oecd r _ s x, r, ?_, ExciseRule.toCharge_tax r _ s x⟩
+  split at hr
+  · exact (List.mem_filter.mp (List.mem_of_mem_take hr)).1
+  · exact (List.mem_filter.mp hr).1
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14): the VAT basket and business charges are booked under 5111 (`oecd = .vat`) with the VAT's name. -/
+theorem Vat.basketCharge_oecd_tax (v : Vat) (xs : List Spend) (st : String) :
+    (v.basketCharge xs st).oecd = .vat ∧ (v.basketCharge xs st).tax = v.name := ⟨rfl, rfl⟩
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+theorem Vat.businessCharge_oecd_tax (v : Vat) (co : Company) (st : String) :
+    (v.businessCharge co st).oecd = .vat ∧ (v.businessCharge co st).tax = v.name := ⟨rfl, rfl⟩
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14): the 5121 charges of an `Excise` table are excise charges. -/
+theorem Excise.charges_oecd (x : Excise) (xs : List Spend) : ∀ c ∈ x.charges xs, c.oecd = .excise := by
+  intro c hc
+  simp only [Excise.charges, List.mem_map] at hc
+  obtain ⟨s, _, rfl⟩ := hc
+  rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14): on a list of charges where being an excise charge and having a tax that starts with a dropped
+prefix coincide, the typed drop `oecd != .excise` keeps exactly what the tax-prefix drop kept. -/
+theorem filter_excise_eq_prefix (cs : List Charge) (dl : List String)
+    (h : ∀ c ∈ cs, (c.oecd == .excise) = dl.any (fun t => c.tax.startsWith t)) :
+    cs.filter (fun ch => ch.oecd != .excise) = cs.filter (fun ch => !(dl.any fun t => ch.tax.startsWith t)) := by
+  apply List.filter_congr
+  intro c hc
+  simp only [bne, h c hc]
 
 end TaxKernel.Global

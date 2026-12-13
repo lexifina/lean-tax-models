@@ -1,8 +1,10 @@
 import UkGlobal.Pit
+import TaxKernel.Global2.InputVocab
 import UkGlobal.CouncilTaxRates
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UkGlobal.FamilyIds
 
 /-!
 # UK 2025: transfer duties on purchases (4400); council tax and business rates (4100)
@@ -88,15 +90,40 @@ def parseBandIdx (s : String) : Option Nat :=
   | _ => none
 def assetBandIdx (g : CanonGlobal) (i : Nat) : Option Nat :=
   parseBandIdx (strField ((TaxKernel.K.«assets».arr g.raw).toList.getD i Lean.Json.null) "band")
+/-- L057 (reviewer D9 2026-12-12): the UK nation a line's `region` names, read once (the rules tested the text, with its
+spelling variants, rule by rule). `ofAsset`: the forms the council-tax and business-rate rules accept (the names, the
+ONS codes S12… / W06… / N09…, a `Scotland:<authority>` key); `ofPurchase`: only the names the LBTT / LTT rules accept,
+as they did (an ONS code on a purchase stays `englandOrUnstated`). Anything else is England or not stated (the
+English rules, which read the ONS authority code where they need it). -/
+inductive UkNation where
+  | englandOrUnstated | scotland | wales | northernIreland
+  deriving Repr, DecidableEq, Inhabited, BEq
+
+def UkNation.ofAsset (r : String) : UkNation :=
+  if r == "Scotland" || r == "scotland" || r.startsWith "Scotland:" || r.startsWith "S12" then .scotland
+  else if r == "Wales" || r == "wales" || r.startsWith "W06" then .wales
+  else if r == "Northern Ireland" || r == "northern ireland" || r.startsWith "N09" then .northernIreland
+  else .englandOrUnstated
+
+def UkNation.ofPurchase (r : String) : UkNation :=
+  if r == "Scotland" || r == "scotland" then .scotland
+  else if r == "Wales" || r == "wales" then .wales
+  else .englandOrUnstated
+
+-- provenance: regression (the readers on the forms the rules accepted)
+#guard ["Scotland", "scotland", "Scotland:Glasgow City", "S12000049", "Wales", "wales", "W06000015", "Northern Ireland",
+  "northern ireland", "N09000003", "E09000001", "", "London"].map UkNation.ofAsset ==
+  [.scotland, .scotland, .scotland, .scotland, .wales, .wales, .wales, .northernIreland, .northernIreland, .northernIreland,
+   .englandOrUnstated, .englandOrUnstated, .englandOrUnstated]
+#guard ["Scotland", "scotland", "Wales", "wales", "S12000049", "W06000015", "Northern Ireland", ""].map UkNation.ofPurchase ==
+  [.scotland, .scotland, .wales, .wales, .englandOrUnstated, .englandOrUnstated, .englandOrUnstated, .englandOrUnstated]
+
 /-- LGFA 1992 s. 119(5): "This Act does not extend to Northern Ireland." -/
-def isNorthernIrelandRegion (r : String) : Bool :=
-  r == "Northern Ireland" || r == "northern ireland" || r.startsWith "N09"
+def isNorthernIrelandRegion (r : String) : Bool := UkNation.ofAsset r == .northernIreland
 /-- LGFA 1992 s. 5(1A), (3): Wales has 9 valuation bands A-I (1.4.2003 values, S.I. 2003/3046) and Welsh precepts (unmodelled). -/
-def isWalesRegion (r : String) : Bool :=
-  r == "Wales" || r == "wales" || r.startsWith "W06"
+def isWalesRegion (r : String) : Bool := UkNation.ofAsset r == .wales
 /-- LGFA 1992 s. 74(1)-(2), s. 119(4): Scottish council-tax region identifier. -/
-def isScotlandRegion (r : String) : Bool :=
-  r == "Scotland" || r == "scotland" || r.startsWith "Scotland:" || r.startsWith "S12"
+def isScotlandRegion (r : String) : Bool := UkNation.ofAsset r == .scotland
 /-- Westminster Band D fallback in pence (MHCLG Table 9) when the 2025 English authority code is absent. -/
 def westminsterBandD : Int := 101900
 /-- 2025-26 Band D base by English or mapped Scottish authority; LGFA 1992 ss. 5(1)-(2),(6), 74(1)-(2),(5). -/
@@ -115,6 +142,11 @@ def smallBusinessMultiplier : Int := 499
 def multiplierFor (rv : Int) : Int := if rv ≤ 50999 then smallBusinessMultiplier else standardMultiplier
 /-- Sch. 4ZA para. 1 over a full year (A x M), whole pounds rounded down. -/
 def businessRates (rv : Int) : Int := divR .down (pos rv * multiplierFor rv) 1000
+/-- L057 (reviewer D10 2026-12-12): a `Scotland:<authority>` key of the year's council-tax table (2025, 2026; other years none),
+read once for the rules below (they tested the line's region text inline). -/
+def scotlandMapped (year : Nat) (region : String) : Bool :=
+  region.startsWith "Scotland:" && (if year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == region)
+
 /-- LGFA 1992 s. 74(1)-(2): unmapped Scottish region gets no charge (marked unsupported), never £0 or Westminster. -/
 def scotlandUnmapped25 (g : CanonGlobal) (region : String) : Bool :=
   isScotlandRegion region && !(g.year == 2025 && region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == region))
@@ -126,7 +158,7 @@ def councilTaxCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !councilTaxExcluded25 g a.region).map fun (a, i) =>
     let bandOpt := assetBandIdx g i
-    let byScottishAuthority := g.year == 2025 && a.region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)
+    let byScottishAuthority := g.year == 2025 && scotlandMapped 2025 a.region
     let byArea := g.year == 2025 && CouncilTaxRates.isAreaBandD25 a.region
     let byAuthority := byArea || (g.year == 2025 && CouncilTaxRates.bandDByONS.any (fun row => row.1 == a.region))
     let label := if byScottishAuthority then "Council tax (Scotland authority)"
@@ -190,8 +222,8 @@ def lbtt (p : Purchase) : Int :=
 def ltt (p : Purchase) : Int :=
   (if p.additionalHome && decide (40000 ≤ p.price) then lttHigherSched else lttSched).tax {} (pos p.price)
 def regionalHomeCharges25 (g : CanonGlobal) : List Charge :=
-  (g.purchases.zipIdx.filter fun (p, _) => p.kind == .home && (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales")).map fun (p, i) =>
-    let sc := p.region == "Scotland" || p.region == "scotland"
+  (g.purchases.zipIdx.filter fun (p, _) => p.kind == .home && (UkNation.ofPurchase p.region != .englandOrUnstated)).map fun (p, i) =>
+    let sc := UkNation.ofPurchase p.region == .scotland
     charge .transactions (if sc then "Land and buildings transaction tax" else "Land transaction tax")
       p.price id (fun _ => if sc then lbtt p else ltt p) (event := s!"purchase {i + 1}") (level := .state)
       (statute := if sc then "LBTT(S) Act 2013 ss. 24-26, Sch. 4A paras. 1, 3; SSI 2015/126 Sch. Table A; Sch. 2A paras. 2, 4, SSI 2024/367 art. 2 (8 % ADS)"
@@ -222,7 +254,7 @@ def lbttLeasePremiumTax (premium rent : Int) : Int :=
 def scotLeaseCharges (g : CanonGlobal) : List Charge :=
   let raw := TaxKernel.K.«purchases».arr g.raw
   (g.purchases.zipIdx.filter fun (p, i) =>
-      (p.region == "Scotland" || p.region == "scotland") && p.kind != .home &&
+      (UkNation.ofPurchase p.region == .scotland) && p.kind != .home &&
       TaxKernel.K.«leaseAnnualRent».int (raw[i]?.getD Lean.Json.null) > 0 &&
       TaxKernel.K.«leaseTermYears».int (raw[i]?.getD Lean.Json.null) > 0).map fun (p, i) =>
     let j := raw[i]?.getD Lean.Json.null
@@ -245,7 +277,7 @@ def transferCharges (g : CanonGlobal) : List Charge :=
   -- "'chargeable interest' means— (a) an estate, interest, right or power in or over land in England or Northern Ireland".
   -- Neither residential (d0) nor non-residential (d1) SDLT applies to land in Scotland or Wales on 2025 or 2026 keys.
   let devolved := fun (p : Purchase) =>
-    p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales"
+    UkNation.ofPurchase p.region != .englandOrUnstated
   d0.charges ((g.purchases.filter fun p => !devolved p).map deMinimis)
     "FA 2003 ss. 48(1)(a), 55 Table A; Sch. 4ZA (+5 points from £40,000, para. 3 (2)); Sch. 6ZA (first-time buyers); s. 75ZA, Sch. 9A (non-resident +2 points from £40,000, para. 2 (3) (a))"
   ++ d1.charges (g.purchases.filter fun p => !devolved p) "FA 2003 ss. 48(1)(a), 55 Table B"
@@ -254,10 +286,10 @@ def transferCharges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "4400 transfer duties", covers := [.transactions],
+  [{ name := "4400 transfer duties", id := some UkGlobal.FamilyIds.fam4400TransferDuties, covers := [.transactions],
      run := fun args g prev =>
        transferCharges g },
-   { name := "4100 council tax and business rates", covers := [.propertyRecurrent],
+   { name := "4100 council tax and business rates", id := some UkGlobal.FamilyIds.fam4100CouncilTaxAndBusinessRates, covers := [.propertyRecurrent],
      run := fun args g prev =>
        councilTaxCharges g ++ businessRateCharges g }]
 
@@ -268,12 +300,12 @@ def notes : List String := ["UK 4400: legislation.gov.uk 2025-07-01 (bands from 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (fun p => (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales") && ((g.year != 2025 && g.year != 2026) || p.kind != .home)) then ["LBTT/LTT: only 2025 and 2026 residential purchases modelled; devolved non-residential transactions and other years remain unsupported"] else [])
-  ++ (if (g.year == 2025 || g.year == 2026) && g.purchases.any (fun p => p.kind == .home && (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales")) then ["LBTT/LTT: firstHome and additionalHome represent the qualifying statutory conditions; linked transactions, leases, multiple-dwelling relief and repayment conditions not modelled"] else [])
+  (if g.purchases.any (fun p => (UkNation.ofPurchase p.region != .englandOrUnstated) && ((g.year != 2025 && g.year != 2026) || p.kind != .home)) then ["LBTT/LTT: only 2025 and 2026 residential purchases modelled; devolved non-residential transactions and other years remain unsupported"] else [])
+  ++ (if (g.year == 2025 || g.year == 2026) && g.purchases.any (fun p => p.kind == .home && (UkNation.ofPurchase p.region != .englandOrUnstated)) then ["LBTT/LTT: firstHome and additionalHome represent the qualifying statutory conditions; linked transactions, leases, multiple-dwelling relief and repayment conditions not modelled"] else [])
   ++ (if g.entity != .company && g.assets.zipIdx.any (fun (a, i) => a.kind == .home && a.assessed < 0 && (assetBandIdx g i).isNone && !isNorthernIrelandRegion a.region && !isWalesRegion a.region) then ["4100 council tax: no 1991 value given: the market value stands in for the band"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isNorthernIrelandRegion a.region) then ["4100 property tax: Council Tax does not extend to Northern Ireland (LGFA 1992 s. 119(5)); NI domestic rates (Rates (NI) Order 1977) not modelled"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isWalesRegion a.region) then ["4100 council tax: Welsh billing authorities and 9-band A-I scale (LGFA 1992 s. 5(1A), (3)) not modelled"] else [])
-  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isScotlandRegion a.region && !(a.region.startsWith "Scotland:" && (if g.year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if g.year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == a.region))) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
+  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isScotlandRegion a.region && !(scotlandMapped g.year a.region)) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 council tax: let or empty dwellings (tenant liability, empty-home premiums) and discounts (single person s. 11, 25 %) not applied"] else [])
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind == .realEstate && isNonEnglandBusinessRateRegion a.region) then ["4100 business rates: English non-domestic rating multipliers (LGFA 1988 ss. 43, 151(3), Sch. 4ZA para. 10(9), Sch. 7 Pt. A1) apply in England only; Scottish, Welsh (Sch. 4ZA para. 10(9A)), and Northern Ireland non-domestic rates not modelled"] else [])
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && !isNonEnglandBusinessRateRegion a.region && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
@@ -376,4 +408,37 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 58000, region := "Scotland:City of Edinburgh" }] }).length == 1
 #guard councilTaxByBand 450000 (parseBandIdx "D") "E09000001" 2025 == 1274
 
+/-- L057 (reviewer D10 2026-12-12): a region the UK rules name: a nation form (`UkNation.ofAsset` / `ofPurchase`) or a key of the
+council-tax tables (ONS authority codes 2025 / 2026, the 2025 area table, `Scotland:<authority>` 2025 / 2026). -/
+def ukRegionDeclared (r : String) : Bool :=
+  UkNation.ofAsset r != .englandOrUnstated || UkNation.ofPurchase r != .englandOrUnstated
+    || CouncilTaxRates.bandDByONS.any (·.1 == r) || CouncilTaxRates.bandDByONS26.any (·.1 == r) || CouncilTaxRates.isAreaBandD25 r
+    || CouncilTaxRates.scotlandTaxByAuthority.any (·.1 == r) || CouncilTaxRates.scotlandTaxByAuthority26.any (·.1 == r)
+
+/-- L057 (reviewer D10): every `region` of the line the UK rules do not name, in `"assumedInputs"` (read as England / not
+stated: the English defaults, never a rule by that place). -/
+def placeNotes (g : CanonGlobal) : List String :=
+  TaxKernel.Global.regionNotes "the UK places (nations, ONS authority codes and council-tax areas the council-tax, business-rate, LBTT and LTT rules name)" ukRegionDeclared g
+
+-- provenance: regression (the 2025 Scottish key test equals the inline text test it replaced; an unnamed place is reported)
+#guard ["Scotland:Glasgow City", "Scotland:Nowhere", "Scotland", "S12000049", ""].all (fun r =>
+  scotlandMapped 2025 r == (r.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == r)))
+#guard (placeNotes { (default : CanonGlobal) with company := { region := "elsewhere-D10" } }).length == 1
+  && (placeNotes { (default : CanonGlobal) with company := { region := "Wales" } }).isEmpty
+
 end UkGlobal.Property
+
+-- B5 statute tests: begin (expected values from the anchored band limits (Anchors.lean) and the quoted provision; not the model's output)
+-- provenance: statute (Local Government Finance Act 1992 s. 5 (2): England bands A "values not exceeding £40,000", B "exceeding £40,000 but not exceeding £52,000", C to £68,000, D to £88,000, E to £120,000, F to £160,000, G to £320,000, H "exceeding £320,000", via anchor anchor_UkGlobal_Property_ctBandLimits): band index (A = 0 ... H = 7) at each limit and £1 above
+#guard UkGlobal.Property.ctBand 40000 == 0
+#guard UkGlobal.Property.ctBand 40001 == 1
+#guard UkGlobal.Property.ctBand 52000 == 1
+#guard UkGlobal.Property.ctBand 52001 == 2
+#guard UkGlobal.Property.ctBand 68001 == 3
+#guard UkGlobal.Property.ctBand 88000 == 3
+#guard UkGlobal.Property.ctBand 88001 == 4
+#guard UkGlobal.Property.ctBand 120001 == 5
+#guard UkGlobal.Property.ctBand 160001 == 6
+#guard UkGlobal.Property.ctBand 320000 == 6
+#guard UkGlobal.Property.ctBand 320001 == 7
+-- B5 statute tests: end

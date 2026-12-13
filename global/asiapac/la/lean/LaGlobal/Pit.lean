@@ -17,7 +17,7 @@ def sscMonth25 (m : Int) : Int := divR .down (550 * min (pos m) sscCeiling) BP
 def ssc25 (wages : Int) : Int := perPeriod 12 sscMonth25 wages
 
 /-- Input `adults[i].laPublicPersonnel` = true: the adult is public personnel insured in the civil-service scheme. Absent: not. -/
-def pubAt (c : Canon) (i : Nat) : Bool :=
+def pubAt (c : HouseholdLine) (i : Nat) : Bool :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (Lean.Json.arr xs) =>
     match xs[i]? with
@@ -30,7 +30,7 @@ def sscMonthPub (m : Int) : Int := divR .halfUp (800 * pos m) BP
 /-- Instruction 0819/MoF art. 33 ex. 1-2 and Law 67/NA art. 35(9): the salary-tax base is the wage less the employee's social contribution. -/
 def pubTax (wages : Int) : Int := perPeriodIdx 12 (fun i m => monthTax i (pos m - sscMonthPub m)) wages
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let wt := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then pubTax a.wages else salaryTax a.wages)
   let ss := sumInts (c.adults.zipIdx.map fun (a, k) => if pubAt c k then perPeriod 12 sscMonthPub a.wages else ssc25 a.wages)
   let divTax := divR .down (1000 * pos c.dividends) BP
@@ -62,6 +62,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end LaGlobal

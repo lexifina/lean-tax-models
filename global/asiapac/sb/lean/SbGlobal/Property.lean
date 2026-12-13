@@ -1,3 +1,4 @@
+import SbGlobal.Place
 import SbGlobal.Pit
 import TaxKernel.Global2.Records
 import TaxKernel.Global2.Assets
@@ -525,7 +526,7 @@ def sbDutyF : Family :=
           (statute := "Stamp Duties Act (Cap. 126) s. 3 (1), Schedule item 11 (reprint as in force 5 February 2024): 2 % / 3 % / 4 % above " ++ firstThresholdText ++ " / $25,000 / $50,000" ++ basis) }
 
 private def honiaraParcel (asset : Asset) : Bool :=
-  asset.kind.isRealEstate && asset.region == "Honiara"
+  asset.kind.isRealEstate && SbGlobal.SbPlace.ofText asset.region == SbGlobal.SbPlace.honiara
 
 def hasHoniaraParcels (entity : CanonGlobal) : Bool := entity.assets.any honiaraParcel
 
@@ -559,7 +560,7 @@ private def honiaraAssessments (statute : String) (entity : CanonGlobal) : List 
     else none
 
 def withHoniaraRates (model : GlobalModel) : GlobalModel :=
-  let statute := if model.year == "2026" then
+  let statute := if model.year == 2026 then
     "Honiara City (2026 Fees, Rates and Charges) Ordinance 2025, L.N. 961/2025, ss. 2–3, Schedule 1 p. 981"
   else "Honiara City (2025 Fees, Rates and Charges) Ordinance 2024, L.N. 117/2024, ss. 2–3, Schedule 1 pp. 335–336"
   let family : Family :=
@@ -647,3 +648,44 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard sbDuty 100 10000 == 200
 
 end SbGlobal.Property
+
+-- B7 statute tests: begin (Solomon Islands dollars; expected values by arithmetic from the anchored item 8 rates (SbGlobal/Anchors.lean) and the quoted Schedule; not the model's output)
+section B7Lease
+open Lean
+private def b7e : TaxKernel.Global.CanonGlobal :=
+  match TaxKernel.Global.parseGlobal (Json.mkObj [("id", "s"), ("year", (2026 : Nat)), ("household", Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", (40 : Nat))]])])]) with
+  | .ok g => g
+  | .error _ => default
+private def b7doc (cls : String) (rent premium : Int) (extra : List (String × Json) := []) : Json :=
+  Json.mkObj (([("kind", Json.str "lease"), ("date", Json.str "2026-03-01"), ("sbCapacity", Json.str (if cls == "tenancy" then "tenant" else "lessee")),
+    ("situs", Json.str "SB"), ("class", Json.str cls), ("annualRentalValue", toJson rent), ("leasePremium", toJson premium)] : List (String × Json)) ++ extra)
+/-- the duty due on an instrument's result, -1 when none is charged, -2 when the model refuses the facts -/
+private def b7res (r : Except String (Option TaxKernel.Global.Charge)) : Int :=
+  match r with
+  | .ok (some c) => c.due
+  | .ok none => -1
+  | .error _ => -2
+/-- the same for a document -/
+private def b7due (d : Json) : Int :=
+  match SbGlobal.Property.leaseDutyOn b7e d 1 with
+  | .ok (some c) => c.due
+  | .ok none => -1
+  | .error _ => -2
+/- Stamp Duties Act (Cap. 126), Schedule item 8 (grantee, lessee or tenant): (1) annual rental exceeding $200 but not
+   $1,000 1.75 %, exceeding $1,000 but not $10,000 2.25 %, over $10,000 2.75 %; (2) a premium exceeding $5,000 but not
+   $20,000 2.25 %, exceeding $20,000 but not $50,000 3.25 %, exceeding $50,000 4.25 %, "in addition to any duty under
+   paragraph (1)"; (3) on a variation increasing the rent: the total duty under (1) and (2) less the duty originally paid.
+   Rent 200: 0; 400: 1.75 % = 7; 1 200: 2.25 % = 27; 10 000: 225; 10 400: 2.75 % = 286.
+   Premium 5 000: 0; 20 000: 2.25 % = 450; 20 400: 3.25 % = 663; 50 000: 1 625; 50 400: 4.25 % = 2 142.
+   Rent 10 400 with premium 50 400: 286 + 2 142 = 2 428.
+   Variation from rent 8 000 (duty paid 2.25 % x 8 000 = 180) to 10 400: 286 - 180 = 106. -/
+-- provenance: statute (Stamp Duties Act (Cap. 126) Schedule item 8 (1), via anchor anchor_SbGlobal_Property_leaseRentRateBp)
+#guard [200, 400, 1200, 10000, 10400].map (fun r => b7res (SbGlobal.Property.leaseDutyOn b7e (b7doc "leaseGrant" r 0) 1)) == [0, 7, 27, 225, 286]
+#guard b7res (SbGlobal.Property.leaseDutyOn b7e (b7doc "tenancy" 1200 0) 1) == 27
+-- provenance: statute (Stamp Duties Act (Cap. 126) Schedule item 8 (2), via anchor anchor_SbGlobal_Property_leasePremiumRateBp)
+#guard [5000, 20000, 20400, 50000, 50400].map (fun p => b7res (SbGlobal.Property.leaseDutyOn b7e (b7doc "leaseGrant" 0 p) 1)) == [0, 450, 663, 1625, 2142]
+#guard b7res (SbGlobal.Property.leaseDutyOn b7e (b7doc "leaseGrant" 10400 50400) 1) == 2428
+-- provenance: statute (Stamp Duties Act (Cap. 126) Schedule item 8 (3), via anchor anchor_SbGlobal_Property_leaseRentRateBp)
+#guard b7res (SbGlobal.Property.leaseDutyOn b7e (b7doc "leaseVariation" 10400 0 [("previousAnnualRentalValue", toJson (8000 : Int)), ("priorStampDuty", toJson (180 : Int))]) 1) == 106
+end B7Lease
+-- B7 statute tests: end

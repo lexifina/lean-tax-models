@@ -94,7 +94,7 @@ private def employeeScope (year : Nat) (record : Lean.Json) : PeriodState × Boo
   if state == .absent then return prior
   return (state, false)
 
-def employmentScopeNotes (canon : Canon) : List String :=
+def employmentScopeNotes (canon : HouseholdLine) : List String :=
   if !(canon.bool? "w5Contrib").getD true then [] else
     let states := (TaxKernel.K.«adults».arr canon.raw).toList.map (employeeScope canon.year)
     (if states.contains (.officeEarlier, true) then
@@ -120,7 +120,7 @@ def employmentScopeNotes (canon : Canon) : List String :=
     (if states.contains (.conflict, false) then
       ["Employee occupational pension: the periods given for the same worker do not match. That worker's contribution is not assessed; separate the employment amounts."] else [])
 
-def adjustment (canon : Canon) : Int :=
+def adjustment (canon : HouseholdLine) : Int :=
   if !(canon.bool? "w5Contrib").getD true then 0 else
   sumInts ((canon.adults.zip (TaxKernel.K.«adults».arr canon.raw).toList).map fun (person, record) =>
     let base := TaxKernel.K.«socialContributionAssessmentBase».int record
@@ -128,7 +128,7 @@ def adjustment (canon : Canon) : Int :=
     | .exempt | .earlier | .conflict | .domesticSplit | .permitEarlier | .permitIncomplete | .permitSplit | .officeEarlier | .officeInvalid => -(pensionEmployee.amount person.wages)
     | _ => if base > 0 then pensionEmployee.amount base - pensionEmployee.amount person.wages else 0)
 
-def out (canon : Canon) : Out :=
+def out (canon : HouseholdLine) : Out :=
   let prior := MwTax.out canon
   let delta := adjustment canon
   let notes := employmentScopeNotes canon ++ MwTax.FarmIncome.notes canon
@@ -140,7 +140,7 @@ def out (canon : Canon) : Out :=
 def country : Country := { MwTax.country with compute := out, computeWith := fun _ => out }
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem unchanged (canon : Canon) (neutral : adjustment canon = 0) (noNotes : employmentScopeNotes canon = [])
+theorem unchanged (canon : HouseholdLine) (neutral : adjustment canon = 0) (noNotes : employmentScopeNotes canon = [])
     (noFarm : MwTax.FarmIncome.notes canon = []) :
     out canon = MwTax.out canon := by
   simp [out, neutral, noNotes, noFarm]

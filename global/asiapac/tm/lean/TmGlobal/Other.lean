@@ -47,6 +47,10 @@ def targetFee : Family :=
 #guard 12 * feeMonthly == 60
 #guard ((targetFee.run [] { id := "x", household := { id := "x" }, entity := .company, company := { profit := 3500000, turnover := 35000000 } } []).map (·.due)) == [52500]
 
+/- Statute check, art. 208: 5 manat a month for other individuals; one employed resident adult over a year: 12 × 5 = 60. -/
+-- provenance: statute (Tax Code art. 207(1)(a), 208 "5 манатов в месяц")
+#guard ((targetFee.run [] { id := "x", household := { id := "x", adults := [{ wages := 87653 }] } } []).map (·.due)) == [60]
+
 def families : List Family := [targetFee]
 
 def absent : List Absent :=

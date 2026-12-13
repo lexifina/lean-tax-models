@@ -18,15 +18,15 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 
 /-- Income of an adult: own earnings and pension, and a share of the household's interest, dividends and rent (equal
 halves for two adults). Capital gains are excluded from this calculation; their legal treatment is not fully verified. -/
-def incomeOf (c : Canon) (i : Nat) (a : Adult) : Int :=
+def incomeOf (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let sh (x : Int) : Int := if c.adults.length == 2 then (if i == 0 then half1 x else half2 x) else x
   pos (a.wages + a.selfEmployment + a.pension + sh c.interest + sh c.dividends + sh c.rentalIncome)
 
 /-- Children qualifying for Guernsey Family Allowance (age under 18).
 Family Allowances (Guernsey) Law, 1950; States of Guernsey guidance (gov.gg/familyallowance, 2026 rules):
 payable for children under school leaving age, aligned from 1 September 2026 to the academic year in which
-the child turns 18 (post-18 full-time education extension not separately flagged in Canon.Child). -/
-def eligibleChildren (c : Canon) : Int :=
+the child turns 18 (post-18 full-time education extension not separately flagged in HouseholdLine.Child). -/
+def eligibleChildren (c : HouseholdLine) : Int :=
   ((c.children.filter fun ch => ch.age < 18).length : Int)
 
 /-- Whether the household qualifies for the 2026 Charge of Children income tax allowance.
@@ -36,7 +36,7 @@ Proposition 22); Revenue Service Monetary Values 2026 (V2, 16 July 2026) and Rat
 not cohabiting with a spouse or partner who is eligible for Guernsey Family Allowance (including where
 Family Allowance is not paid solely because gross household income is at or above GBP 125,000).
 Not modelled: married/cohabiting couple incapacity carer exception and adult children in higher education. -/
-def qualifiesChargeOfChildren (y : Nat) (c : Canon) : Bool :=
+def qualifiesChargeOfChildren (y : Nat) (c : HouseholdLine) : Bool :=
   y ≥ 2026 && c.adults.length == 1 && !c.married && eligibleChildren c > 0
 
 /-- Guernsey Family Allowance (tax-free cash benefit) for 2026.
@@ -44,18 +44,21 @@ Family Allowances (Guernsey) Law, 1950; States of Deliberation Resolution (5 Nov
 Resolution II.6) and States of Guernsey Leaflet 50 (Benefit Payment & Contribution Rates for 2026, p. 13):
 GBP 18.40 per eligible child per week from 5 January 2026 (52 weeks = GBP 956.80/yr per child), payable
 when gross household income is below GBP 125,000/yr. Guarded to tax year 2026+. -/
-def familyAllowance (y : Nat) (c : Canon) (hhIncome : Int) : Int :=
+def familyAllowance (y : Nat) (c : HouseholdLine) (hhIncome : Int) : Int :=
   if y < 2026 || c.adults.isEmpty then 0 else
   let n := eligibleChildren c
   if n ≤ 0 || hhIncome ≥ 125000 then 0 else
   divR .halfUp (n * 52 * 1840) 100
+
+/-- Charge of Children allowance 2026, GBP 9,800 (Revenue Service Monetary Values 2026; gov.gg/RStax-rates-and-allowances). -/
+def ggChargeOfChildren26 : Int := 9800
 
 /-- Personal allowance plus (for qualifying lone parents in 2026+) Charge of Children allowance (GBP 9,800),
 withdrawn consecutively at GBP 1 per GBP 5 of income above the withdrawal threshold (GBP 85,000 in 2026;
 gov.gg/wopa: Personal allowance withdrawn first, then Charge of children). -/
 def allowanceWith (y : Nat) (chargeOfChildren : Bool) (x : Int) : Int :=
   let (pa, thr) : Int × Int := if y ≥ 2026 then (15200, 85000) else (14600, 82500)
-  let coc : Int := if y ≥ 2026 && chargeOfChildren then 9800 else 0
+  let coc : Int := if y ≥ 2026 && chargeOfChildren then ggChargeOfChildren26 else 0
   pos (pa + coc - divR .down (pos (x - thr)) 5)
 
 def allowance (y : Nat) (x : Int) : Int := allowanceWith y false x
@@ -65,18 +68,18 @@ def unitTaxWith (y : Nat) (chargeOfChildren : Bool) (x : Int) : Int :=
 
 def unitTax (y : Nat) (x : Int) : Int := unitTaxWith y false x
 
-def taxOf (y : Nat) (c : Canon) : Int :=
+def taxOf (y : Nat) (c : HouseholdLine) : Int :=
   let coc := qualifiesChargeOfChildren y c
   isum (c.adults.zipIdx.map fun (a, i) => unitTaxWith y coc (incomeOf c i a))
 
-def out (y : Nat) (c : Canon) : Out :=
+def out (y : Nat) (c : HouseholdLine) : Out :=
   let hhIncome := isum (c.adults.zipIdx.map fun (a, i) => incomeOf c i a)
   let coc := qualifiesChargeOfChildren y c
   let t := taxOf y c
   let famAllow := familyAllowance y c hhIncome
   let det := [Out.d "taxYear" (y : Int), Out.d "income" hhIncome]
     ++ (if y ≥ 2026 && famAllow > 0 then [Out.d "familyAllowance" famAllow] else [])
-    ++ (if y ≥ 2026 && coc then [Out.d "chargeOfChildrenAllowance" 9800] else [])
+    ++ (if y ≥ 2026 && coc then [Out.d "chargeOfChildrenAllowance" ggChargeOfChildren26] else [])
   let unsup :=
     (if y ≥ 2026 then ["Class 2 (self-employed) and Class 3 (non-employed) social insurance contributions not modelled"]
      else ["social security contributions not modelled (grade C)"])
@@ -126,7 +129,7 @@ def recipientEncodingValid (g : CanonGlobal) (i : Nat) : Bool :=
 these records to household aggregates; subtract them here so its later fold preserves only the original aggregates.
 Income Tax (Guernsey) Law 1975 s. 42A, inserted by the Income Tax (Independent Taxation) (Guernsey) (Amendment)
 Ordinance 2020 s. 5, commenced 1 January 2023; grandfathered cap and allowance transfers remain unmodelled. -/
-def routeRecordOwners (g : CanonGlobal) : Canon :=
+def routeRecordOwners (g : CanonGlobal) : HouseholdLine :=
   let c := base.route g
   if g.entity == .company then c else
   let rs := g.incomes.zipIdx.filter fun (x, _) =>
@@ -302,6 +305,36 @@ def dated : DatedModel := { base := model, years := [model26] }
 #guard ggSscEmployer26Amt { age := 67, wages := 38000 } == 2698
 #guard ggSscEmployee26Amt { age := 15, wages := 38000 } == 0
 #guard ggSscEmployer26Amt { age := 15, wages := 38000 } == 0
+
+/- O9 pins (13 Dec 2026). Expected values worked by hand from the 2026 texts cited. -/
+-- provenance: statute (gov.gg/familyallowance: "Payments will end in July of the year in which a child turns 18"; Family Allowances Ordinance 2025: GBP 18.40/wk; 52 x 18.40 = 956.80 -> 957; age 18 -> 0)
+#guard familyAllowance 2026 { id := "t", children := [{ age := 17 }] } 124999 == 957
+#guard familyAllowance 2026 { id := "t", children := [{ age := 18 }] } 124999 == 0
+-- provenance: statute (Revenue Service Monetary Values 2026: Charge of Children GBP 9,800; display detail of a lone parent with a child aged 5)
+#guard ((out 2026 { id := "t", adults := [{ wages := 40000 }], children := [{ age := 5 }] }).detail.contains ("chargeOfChildrenAllowance", toJson (9800 : Int)))
+-- provenance: statute (gov.gg/companytax, saved law/gg_companytax_20261213: "company intermediate rate (10%) applies to income from banking business ..."; 1,234,567 x 10 % = 123,456.7 -> bp 123456)
+#guard citRate { flags := ["financialServices"] } == 1000
+#guard bp 1234567 (citRate { flags := ["financialServices"] }) == 123456
+-- provenance: statute (TRP Category Codes and Tariffs 2026, saved law/gg_trp_tariffs_2026_20261213, lines B1.0-B1.1.5: 2.25 <100; 2.32 100-149; 2.38 150-199; 3.13 200-299; 3.94 300-399; 4.85 400-499; 5.98 500+ pounds per unit)
+#guard ggTrpTariff 99 == 225
+#guard ggTrpTariff 100 == 232
+#guard ggTrpTariff 149 == 232
+#guard ggTrpTariff 150 == 238
+#guard ggTrpTariff 199 == 238
+#guard ggTrpTariff 200 == 313
+#guard ggTrpTariff 299 == 313
+#guard ggTrpTariff 300 == 394
+#guard ggTrpTariff 399 == 394
+#guard ggTrpTariff 400 == 485
+#guard ggTrpTariff 499 == 485
+#guard ggTrpTariff 500 == 598
+-- provenance: statute (TRP 2026: 123 units x GBP 2.32 = GBP 285.36 -> 285)
+#guard divR .halfUp (ggTrpTariff 123 * 123) 100 == 285
+-- provenance: statute (Leaflet 50, 2026: primary Class 1 over school-leaving age (16) and under pension age (modelled < 66); 38,000 x 7.5 % = 2,850; secondary 38,000 x 7.1 % = 2,698 from age 16)
+#guard ggSscEmployee26Amt { age := 16, wages := 38000 } == 2850
+#guard ggSscEmployee26Amt { age := 65, wages := 38000 } == 2850
+#guard ggSscEmployee26Amt { age := 66, wages := 38000 } == 0
+#guard ggSscEmployer26Amt { age := 16, wages := 38000 } == 2698
 
 end GgGlobal
 

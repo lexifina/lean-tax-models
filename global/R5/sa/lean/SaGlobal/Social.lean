@@ -99,4 +99,12 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard gosiCap == 540000
 #guard divR .down (min (pos 600000) gosiCap * 1) 2 == 270000
 
+-- provenance: statute (Social Insurance Law 1421H art. 18(1) sa_boe_si1421_2025.txt:252 "(2%)" hazards, 18(2)(a) :253 "(9%)" employer annuities; M/273 items 3(1)-(2) 9 % then 9.5 % (mean 9.25 %) for 1445H entrants; GOSI SANED guide 2025 p. 4 employer 0.75 %)
+-- arithmetic: 10 workers, payroll 1,200,000 -> 120,000 each, below the cap 540,000; base 1,200,000.
+-- arithmetic: 2 % = 24000; 9 % = 108000; 9.25 % = 111000; 0.75 % = 9000. Expatriate: hazards only. Household expatriate 120000 * 2 % = 2400.
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"employees\":10,\"payroll\":1200000}}" with | .ok j => (match parseGlobal j with | .ok g => (social.run [] g []).map (·.due) == [24000, 108000, 9000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"gosiScheme\":\"1445\",\"company\":{\"employees\":10,\"payroll\":1200000}}" with | .ok j => (match parseGlobal j with | .ok g => (social.run [] g []).map (·.due) == [24000, 111000, 9000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"nationality\":\"expatriate\",\"company\":{\"employees\":10,\"payroll\":1200000}}" with | .ok j => (match parseGlobal j with | .ok g => (social.run [] g []).map (·.due) == [24000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"nationality\":\"expatriate\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":120000}]}}" with | .ok j => (match parseGlobal j with | .ok g => (social.run [] g []).map (·.due) == [2400] | .error _ => false) | .error _ => false)
+
 end SaGlobal

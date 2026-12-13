@@ -1,7 +1,13 @@
+import FrGlobal.Consumption
 import FrGlobal.Corporate
+import FrGlobal.Cover
+import FrGlobal.CxeConcepts
+import FrGlobal.Other
+import FrGlobal.Property
 import FrGlobal.Social
 import FrGlobal.Transfers
 import FrGlobal.Wealth
+import FrGlobal.Y2026.Consumption
 import FrGlobal.Y2026.Other
 import FrGlobal.Y2026.Pit.CompareFr
 import FrGlobal.Y2026.Pit.HighIncome
@@ -11,6 +17,7 @@ import FrGlobal.Y2026.Pit.Params
 import FrGlobal.Y2026.Pit.Social
 import FrGlobal.Y2026.Pit.Tax
 import FrGlobal.Y2026.Req02ArtisteAuteur
+import FrGlobal.Y2026.Req92IndirectPenalties
 import FrGlobal.Y2026.Social
 
 /-!
@@ -21,6 +28,38 @@ times the model unit (money x1, rates x100 per percentage point). The expected v
 text by the anchoring tool, never copied from the model, so a wrong number in the model breaks the build.
 Text, file and SHA-256 are in each docstring; `the anchor check` re-verifies them against the saved files.
 -/
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/jo_arrete_pss2026_20251222_o4.md (sha256 6e4c1a215eb02008, offset 1363), in force: Arrêté du 22 décembre 2025 portant fixation du plafond de la sécurité sociale pour 2026, art. 1, applies to contributions due for periods from 1.1.2026; annual PASS = 12 x monthly value (CSS D. 242-17) = 48 060: "Les valeurs mensuelle et journalière du plafond de la sécurité sociale mentionnées à l'article D. 242-17 du code de la sécurité sociale sont les suivantes : - valeur mensuelle : 4 005 euros ;". Reviewed. -/
+theorem anchor_FrGlobal_Other_tiPass26 : FrGlobal.Other.tiPass26 = 12 * 4005 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi_979_o4_france-law.md (sha256 63438cd56c2af05a, offset 414), in force: CGI art. 979 I (IFI ceiling, version in force 2026 per france-law mirror commit d2bf0ab): cap 75 % of world income: "d'autre part, 75 % du total des revenus mondiaux nets de frais professionnels". Reviewed. -/
+theorem anchor_FrGlobal_Wealth_ifiCap : FrGlobal.Wealth.ifiCap.capBp = some (75 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/jo_arrete_pss2026_20251222_o4.md (sha256 6e4c1a215eb02008, offset 1363), in force: Arrêté du 22 décembre 2025 (PSS 2026), art. 1, from 1.1.2026; annual = 12 x 4 005: "Les valeurs mensuelle et journalière du plafond de la sécurité sociale mentionnées à l'article D. 242-17 du code de la sécurité sociale sont les suivantes : - valeur mensuelle : 4 005 euros ;". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Req02ArtisteAuteur_pass26 : FrGlobal.Y2026.Req02ArtisteAuteur.pass26 = 12 * 4005 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi_1791bis_o4_france-law.md (sha256 e4dfd51dd652a3c2, offset 19), in force: CGI art. 1791 bis I, rédaction issue de l'ordonnance n° 2026-265 (NOTA: en vigueur le 1er mai 2026), france-law mirror d2bf0ab: "I. - Pour les infractions à l'article 290 quater, le montant de l'amende prévue au 1° de l'article 1791 est compris entre 15 € et 30 €.". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Req92IndirectPenalties_ticketingFineMinEur : FrGlobal.Y2026.Req92IndirectPenalties.ticketingFineMinEur = 15 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi_1791bis_o4_france-law.md (sha256 e4dfd51dd652a3c2, offset 19), in force: CGI art. 1791 bis I, rédaction issue de l'ordonnance n° 2026-265 (en vigueur le 1er mai 2026): "I. - Pour les infractions à l'article 290 quater, le montant de l'amende prévue au 1° de l'article 1791 est compris entre 15 € et 30 €.". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Req92IndirectPenalties_ticketingFineMaxEur : FrGlobal.Y2026.Req92IndirectPenalties.ticketingFineMaxEur = 30 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/jo_arrete_pss2026_20251222_o4.md (sha256 6e4c1a215eb02008, offset 1363), in force: Arrêté du 22 décembre 2025 (PSS 2026), art. 1, from 1.1.2026; annual = 12 x 4 005: "Les valeurs mensuelle et journalière du plafond de la sécurité sociale mentionnées à l'article D. 242-17 du code de la sécurité sociale sont les suivantes : - valeur mensuelle : 4 005 euros ;". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Social_pss26 : FrGlobal.Y2026.Social.pss26 = 12 * 4005 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/jo_decret2025-1228_smic2026_o4.md (sha256 4e64149335430e62, offset 1987), in force: Décret n° 2025-1228 du 17 décembre 2025, art. 1, from 1.1.2026; annual SMIC for the reduction = 1 820 x hourly SMIC (CSS D. 241-7 IV, law/legi/css_D241-7_LEGIARTI000055077174.txt: '1 820 fois le montant horaire du salaire minimum'), in cents: "1° En métropole, en Guadeloupe, en Guyane, en Martinique, à La Réunion, à Saint-Barthélemy, à Saint-Martin et à Saint-Pierre-et-Miquelon, son montant est porté à 12,02 euros l'heure ;". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Social_smicAn26Cents : FrGlobal.Y2026.Social.smicAn26Cents = 1820 * 1202 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/jo_arrete_pss2026_20251222_o4.md (sha256 6e4c1a215eb02008, offset 1363), in force: Arrêté du 22 décembre 2025 (PSS 2026), art. 1, from 1.1.2026; annual = 12 x 4 005 (only the 2026 branch is anchored here): "Les valeurs mensuelle et journalière du plafond de la sécurité sociale mentionnées à l'article D. 242-17 du code de la sécurité sociale sont les suivantes : - valeur mensuelle : 4 005 euros ;". Reviewed. -/
+theorem anchor_Compare_Fr26_passFor : Compare.Fr26.passFor 2026 = 12 * 4005 := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/css_D242-4_LEGIARTI000053302465.txt (sha256 70523d618ce4b675, offset 148), in force: CSS art. D242-4, LEGIARTI000053302465 VIGUEUR from 2026-01-01 (DILA LEGI open data, text in force on 2026-12-11); employee 6,9 % within the PASS and 0,40 % on all pay (cents); Agirc-Arrco T1/T2/CEG/CET employee rates are scheme (ANI) rates, not checked here: "Le taux de la cotisation des assurances vieillesse et veuvage est fixé comme indiqué dans le tableau suivant : Rémunérations versées SUR LA PART de la rémunération dans la limite du plafond prévu au premier alinéa de l'article L. 241-3 SUR LA TOTALITÉ de la rémunération Employeur Salarié Employeur Salarié A compter du 1 er janvier 2026 8,55 % 6,9 % 2,11 % 0,40 %". Reviewed. -/
@@ -43,6 +82,10 @@ theorem anchor_Compare_Fr26_rateThird : Compare.Fr26.rateThird 1 = 41 * 100 := b
 theorem anchor_Compare_Fr26_rateAge : Compare.Fr26.rateAge 1 = 16 * 100 := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ord96-50_art19_o4_france-law.md (sha256 58a0d5fa9464b7a1, offset 13), in force: Ordonnance n° 96-50 art. 19 I (CRDS 0,5 % on the bases of art. 14, incl. family benefits art. 14 I 8°), in force 2026: "Le taux des contributions instituées par les articles 14 à 17 est fixé à 0,5 %.". Reviewed. -/
+theorem anchor_Compare_Fr26_crdsOnBenefits : Compare.Fr26.crdsOnBenefits 100000 = 100000 * 5 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/css_L136-8_LEGIARTI000054336623.txt (sha256 365ec42fcadb0898, offset 271), in force: CSS art. L136-8, LEGIARTI000054336623 VIGUEUR from 2026-06-27 (DILA LEGI open data, text in force on 2026-12-11); CSG 10,6 % on capital income (L. 136-8 I 2°) + prélèvement de solidarité 7,5 % (CGI art. 235 ter III, LEGIARTI000037949145) + CRDS 0,5 % (ordonnance 96-50, not saved): "2° A 10,6 % pour les contributions sociales mentionnées aux articles L. 136-6 et L. 136-7". Reviewed. -/
 theorem anchor_Compare_Fr26_psAtSource : open FrTax26 Compare.Fr26 in ∀ (f : Foyer), psAtSource 2026 f = bpOf (106 * 10 + 5 * 10 + 75 * 10) (f.interest + f.dividends) := fun _ => rfl
 
@@ -61,6 +104,10 @@ theorem anchor_FrTax26_cdhr : open FrTax26 in ∀ (d : Decl) (rfr tax cehrAmt : 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/cgi_81_quater_LEGIARTI000046195916.txt (sha256 5f8a1614a25c6194, offset 408), in force: CGI art. 81 quater, LEGIARTI000046195916 VIGUEUR from 2022-08-18 (DILA LEGI open data, text in force on 2026-12-11); (5 000 € is the 2021 limit of loi 2020-473, not used for 2026): "dans une limite annuelle égale à 7 500 €". Reviewed. -/
 theorem anchor_FrTax26_taxableOvertime : open FrTax26 in ∀ (d : Decl) (w : Who), taxableOvertime d w = pos (d.get (overtimeBox w) - (if d.year = 2021 then 5000 else 7500)) := fun _ _ => rfl
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi2022-1158_art1_o4_france-law.md (sha256 fb4e3a09a31dc33b, offset 4311), in force: Loi n° 2022-1158 du 16 août 2022, art. 1 V (3 000 €; 'portée à 6 000 €' where a profit-sharing scheme exists), in force 2026: "dans la limite globale de 3 000 € par bénéficiaire et par année civile". Reviewed. -/
+theorem anchor_FrTax26_ppvLimit : ∀ d w, FrTax26.ppvLimit d w = if d.has (FrTax26.ppvTick w) then 6000 else 3000 := fun _ _ => rfl
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/cgi_158_LEGIARTI000054373673.txt (sha256 315fb4652ab0e88b, offset 12893), in force: CGI art. 158, LEGIARTI000054373673 VIGUEUR from 2026-07-01 (DILA LEGI open data, text in force on 2026-12-11); art. 158, 6: "est fixée à : – 70 % si l'intéressé est âgé de moins de 50 ans ; – 50 % s'il est âgé de 50 à 59 ans inclus ; – 40 % s'il est âgé de 60 à 69 ans inclus ; – 30 % s'il est âgé de plus de 69 ans.". Reviewed. -/
@@ -247,6 +294,10 @@ theorem anchor_FrGlobal_Y2026_Other_masseBareme26 : (FrGlobal.Y2026.Other.masseB
 theorem anchor_FrGlobal_Y2026_Req02ArtisteAuteur_csg26 : FrGlobal.Y2026.Req02ArtisteAuteur.csg26 .bnc 100000 = 100000 * 92 / 1000 ∧ FrGlobal.Y2026.Req02ArtisteAuteur.csg26 .microBnc 100000 = 100000 * 92 / 1000 := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ord96-50_art19_o4_france-law.md (sha256 58a0d5fa9464b7a1, offset 13), in force: Ordonnance n° 96-50 art. 19 I, CRDS 0,5 %, in force 2026 (BNC base checked here; TS base 98,25 % below 4 PASS per CSS L136-1-2 is not anchored by this theorem): "Le taux des contributions instituées par les articles 14 à 17 est fixé à 0,5 %.". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Req02ArtisteAuteur_crds26 : FrGlobal.Y2026.Req02ArtisteAuteur.crds26 .bnc 100000 = 100000 * 5 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/ct_L6331-65_LEGIARTI000028697948.txt (sha256 7fca9e175a081f10, offset 433), in force: Code du travail L6331-65 1° (0,35 %), DILA LEGI text in force 2026-12-11: "Le taux de cette contribution est de 0,35 %". Reviewed. -/
 theorem anchor_FrGlobal_Y2026_Req02ArtisteAuteur_cfp26 : FrGlobal.Y2026.Req02ArtisteAuteur.cfp26 100000 = 100000 * 35 / 10000 := by decide
 
@@ -280,7 +331,7 @@ theorem anchor_FrGlobal_Wealth_ifi_a : FrGlobal.Wealth.ifi.sched = TaxKernel.Sch
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/cgi_964_LEGIARTI000036384999.txt (sha256 6d1dd3d489042796, offset 365), in force: CGI art. 964 (LEGIARTI000036384999): patrimoine "supérieure à 1 300 000 €" (integer euros: entry at 1 300 001) (DILA LEGI open data, version in force on 2026-12-11; family carried to 2026: .same): "1 300 000 €". Reviewed. -/
-theorem anchor_FrGlobal_Wealth_ifi_b : FrGlobal.Wealth.ifi.entryThreshold = 1300000 + 1 := by decide
+theorem anchor_FrGlobal_Wealth_ifi_b : FrGlobal.Wealth.ifi.entryThreshold = some (1300000 + 1) := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/cgi_977_LEGIARTI000036385041.txt (sha256 2fc714e4f8bf2c5b, offset 666), in force: CGI art. 977 2. (LEGIARTI000036385041) (DILA LEGI open data, version in force on 2026-12-11; family carried to 2026: .same): "égale ou supérieure à 1 300 000 € et inférieure à 1 400 000 €, le montant de l'impôt calculé selon le tarif prévu au tableau du 1 est réduit d'une somme égale à 17 500 €-1,25 % P". Reviewed. -/
@@ -289,3 +340,123 @@ theorem anchor_FrGlobal_Wealth_decoteTicks : FrGlobal.Wealth.decoteTicks 1350000
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/legi/cgi_187_LEGIARTI000051218440.txt (sha256 0f88bbbdd0d7fa92, offset 1156), in force: CGI art. 187 1. 1° (LEGIARTI000051218440): companies at the art. 219 I rate (25 %); 2° 12,8 % for individuals (DILA LEGI open data, version in force on 2026-12-11; family carried to 2026: .same): "– Celui prévu au deuxième alinéa du I de l'article 219 pour tous les autres revenus.". Reviewed. -/
 theorem anchor_FrGlobal_Corporate_p8wht2 : (FrGlobal.Corporate.p8wht2.rules.map (·.rateBp)).head? = some (25 * 100) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi_1586quater_o4_france-law.md (sha256 ef7338f490a061d7, offset 241), in force: CGI art. 1586 quater I (impositions dues au titre de 2026 et 2027), france-law mirror d2bf0ab. Hand values (rate in hundredths of a percent): CA 6 500 000: 0,094+0,169x3,5/7=0,1785 % -> 0,18 % = 18; CA 20 000 000: 0,263+0,019x10/40=0,26775 % -> 0,27 % = 27; CA 2 000 000: 0,094x1,5/2,5=0,0564 % -> 0,06 % = 6; CA 499 999: nul; CA 60 000 000: 0,28 % = 28: "b) Pour les entreprises dont le chiffre d'affaires est compris entre 500 000 € et 3 000 000 €, le taux est égal à : 0,094 % × (montant du chiffre d'affaires-500 000 €)/2 500 000 € ; c) Pour les entreprises dont le chiffre d'affaires est compris entre 3 000 000 € et 10 000 000 €, le taux est égal à : 0,094 % + 0,169 % × (montant du chiffre d'affaires-3 000 000 €)/7 000 000 € ; d) Pour les entrepris". Reviewed. -/
+theorem anchor_FrGlobal_Other_cvaeRateBp26 : FrGlobal.Other.cvaeRateBp26 6500000 = 18 ∧ FrGlobal.Other.cvaeRateBp26 20000000 = 27 ∧ FrGlobal.Other.cvaeRateBp26 2000000 = 6 ∧ FrGlobal.Other.cvaeRateBp26 499999 = 0 ∧ FrGlobal.Other.cvaeRateBp26 60000000 = 28 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi279_v20231231.md (sha256 2f5628ccfdefa008, offset 0), in force: CGI art. 279 as amended by loi 2023-1322 (version of 31.12.2023; the 10 % rate unchanged in 2026): "# Article 279 La taxe sur la valeur ajoutée est perçue au taux réduit de 10 %". Reviewed. -/
+theorem anchor_FrGlobal_Consumption_vat : FrGlobal.Consumption.vat.reduced = 10 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cgi278-0bis_v20251001.md (sha256 6142d7cd9e917a25, offset 0), in force: CGI art. 278-0 bis as amended by loi 2025-127 (version of 1.10.2025): "# Article 278-0 bis La taxe sur la valeur ajoutée est perçue au taux réduit de 5,5 %". Reviewed. -/
+theorem anchor_FrGlobal_Consumption_vat_b : FrGlobal.Consumption.vat.reduced2 = 55 * 10 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ord96-50_art19_gl_20261212.md (sha256 58a0d5fa9464b7a1, offset 13), in force: Global law france-law (LEGI consolidated text, as at 2026-11-17): ordonnance n° 96-50 du 24 janvier 1996 art. 19: CRDS 0,5 % (art. 14 II 8°: on the family benefits of CSS L. 511-1), in force since 1.1.2020 wording: "Le taux des contributions instituées par les articles 14 à 17 est fixé à 0,5 %.". Reviewed. -/
+theorem anchor_FrCompare_crdsOnBenefits_a21 : Compare.Fr26.crdsOnBenefits 10000 = 10000 * 5 / 1000 ∧ Compare.Fr26.crdsOnBenefits 250000 = 250000 * 5 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ord96-50_art19_gl_20261212.md (sha256 58a0d5fa9464b7a1, offset 13), in force: Global law france-law (LEGI consolidated text, as at 2026-11-17): ordonnance n° 96-50 du 24 janvier 1996 art. 19: CRDS 0,5 % on the whole BNC assiette (the 98,25 % abatement for salaries is CSS L. 136-1-2, not anchored): "Le taux des contributions instituées par les articles 14 à 17 est fixé à 0,5 %.". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Req02ArtisteAuteur_crds26_a21 : FrGlobal.Y2026.Req02ArtisteAuteur.crds26 .bnc 1000000 = 1000000 * 5 / 1000 ∧ FrGlobal.Y2026.Req02ArtisteAuteur.crds26 .microBnc 200000 = 200000 * 5 / 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_1586-quater_gl_20261212.md (sha256 ef7338f490a061d7, offset 145), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_*_gl_20261212.md + ARCHIVE_INDEX): CGI art. 1586 quater I (CVAE 2026-2027, loi 2025-127 art. 62): nil below 500 000 €, 0,094 % / + 0,169 % / + 0,019 % slopes to 3, 10, 50 M€, 0,28 % above, rounded to the hundredth (hundredths of a per cent in the model): "a) Pour les entreprises dont le chiffre d'affaires est inférieur à 500 000 €, le taux est nul ; b) Pour les entreprises dont le chiffre d'affaires est compris entre 500 000 € et 3 000 000 €, le taux est égal à : 0,094 % × (montant du chiffre d'affaires-500 000 €)/2 500 000 € ; c) Pour les entreprises dont le chiffre d'affaires est compris entre 3 000 000 € et 10 000 000 €, le taux est égal à : 0,0". Reviewed. -/
+theorem anchor_FrGlobal_Other_cvaeRateBp26_a22 : FrGlobal.Other.cvaeRateBp26 499999 = 0 ∧ FrGlobal.Other.cvaeRateBp26 3000000 = 9 ∧ FrGlobal.Other.cvaeRateBp26 10000000 = 26 ∧ FrGlobal.Other.cvaeRateBp26 50000000 = 28 ∧ FrGlobal.Other.cvaeRateBp26 60000000 = 28 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_669_gl_20261212.md (sha256 d6e502c267f427f0, offset 329), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_*_gl_20261212.md + ARCHIVE_INDEX): CGI art. 669 I barème: usufruct 90 % under 21 full years, 10 points less per decade, 20 % under 91, 10 % above (exactly 91 taken as above): "Moins de : | | | 21 ans révolus | 90 % | 10 % | 31 ans révolus | 80 % | 20 % | 41 ans révolus | 70 % | 30 % | 51 ans révolus | 60 % | 40 % | 61 ans révolus | 50 % | 50 % | 71 ans révolus | 40 % | 60 % | 81 ans révolus | 30 % | 70 % | 91 ans révolus | 20 % | 80 % | Plus de 91 ans révolus | 10 % | 90 %". Reviewed. -/
+theorem anchor_FrGlobal_Cover_usufructBp_a22 : FrGlobal.Cover.usufructBp 20 = 90 * 100 ∧ FrGlobal.Cover.usufructBp 21 = 80 * 100 ∧ FrGlobal.Cover.usufructBp 30 = 80 * 100 ∧ FrGlobal.Cover.usufructBp 51 = 50 * 100 ∧ FrGlobal.Cover.usufructBp 90 = 20 * 100 ∧ FrGlobal.Cover.usufructBp 95 = 10 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_182-B_gl_20261212.md (sha256 4ba5095eb7e16739, offset 1895), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_*_gl_20261212.md + ARCHIVE_INDEX): CGI art. 182 B I b-c, II: royalties and services paid to non-residents, rate of art. 219 I second paragraph (25 %, fr_cgi_219_gl_20261212.md): "II. – Le taux de la retenue est celui prévu au deuxième alinéa du I de l'article 219.". Reviewed. -/
+theorem anchor_FrGlobal_Corporate_p8wht_182B_a22 : FrGlobal.Corporate.p8wht.rules.map (fun r => r.rateBp) = [25 * 100, 25 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_219_gl_20261212.md (sha256 ca0839497851fa9d, offset 155), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_*_gl_20261212.md + ARCHIVE_INDEX): CGI art. 219 I: taux normal 25 %: "Le taux normal de l'impôt est fixé à 25 %.". Reviewed. -/
+theorem anchor_FrGlobal_Corporate_p8wht_219_a22 : FrGlobal.Corporate.p8wht.rules.map (fun r => r.rateBp) = [25 * 100, 25 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_182-B_gl_20261212.md (sha256 4ba5095eb7e16739, offset 2267), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_*_gl_20261212.md + ARCHIVE_INDEX): CGI art. 182 B III: 75 % when paid to a non-cooperative state or territory (art. 238-0 A other than its 2 bis 2°); the first two rules (royalties, services) only: "III. – Le taux de la retenue est porté à 75 % lorsque les sommes et produits, autres que les salaires, mentionnés au I sont payés à des personnes domiciliées ou établies dans un Etat ou territoire non coopératif". Reviewed. -/
+theorem anchor_FrGlobal_Corporate_p10frSw_a22 : (FrGlobal.Corporate.p10frSw.rules.take 2).map (fun r => r.rule.rateBp) = [75 * 100, 75 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_199-novovicies_gl_20261212.md (sha256 ee279673787cef64, offset 9159), in force: Global law france-law@684da9c (DILA LEGI, version in force at HEAD; law/fr_cgi_199-novovicies_gl_20261212.md + ARCHIVE_INDEX): CGI art. 199 novovicies VI: 12 / 18 % for 6 / 9 years; 10,5 / 15 % for 2023 and 9 / 12 % for 2024 acquisitions other than those of the 5° du B du I (Pinel+, full rates); the 12-year rates (extension, not in VI) not anchored: "VI. – Le taux de la réduction d'impôt est fixé à : 1° 12 % lorsque l'engagement de location mentionné au I est pris pour une durée de six ans. Par dérogation, ce taux est fixé à 10,5 % pour les acquisitions, autres que celles mentionnées au 5° du B du I, réalisées en 2023 et pour les constructions mentionnées au 1° du même B dont le permis de construire a été déposé cette même année ; il est fixé ". Reviewed. -/
+theorem anchor_FrGlobal_Cover_pinelRateBp_a22 : FrGlobal.Cover.pinelRateBp 2022 false 6 = 12 * 100 ∧ FrGlobal.Cover.pinelRateBp 2022 false 9 = 18 * 100 ∧ FrGlobal.Cover.pinelRateBp 2023 false 6 = 105 * 10 ∧ FrGlobal.Cover.pinelRateBp 2023 false 9 = 15 * 100 ∧ FrGlobal.Cover.pinelRateBp 2024 false 6 = 9 * 100 ∧ FrGlobal.Cover.pinelRateBp 2024 false 9 = 12 * 100 ∧ FrGlobal.Cover.pinelRateBp 2024 true 6 = 12 * 100 ∧ FrGlobal.Cover.pinelRateBp 2024 true 9 = 18 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_ct_D2135-34_gl_20261212.md (sha256 f1aa901d17a9c6eb, offset 19), in force: Code du travail D. 2135-34, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): 0,016 % of 100 000 000 = 16 000: "Le taux de la contribution prévue au II de l'article L. 2135-10 est fixé à 0,016 %.". Reviewed. -/
+theorem anchor_FrGlobal_Social_frDialogue_a26 : FrGlobal.Social.frDialogue 100000000 = 16000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cibs_L421-38_gl_20261212.md (sha256 86c69f12f258f89a, offset 18), in force: CIBS L. 421-38 (taxe fixe of L. 421-30 1°), Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): "Le montant de la taxe est égal à 11 €.". Reviewed. -/
+theorem anchor_FrGlobal_Other_p10frFixe_a26 : FrGlobal.Other.p10frFixe.map (·.fixed) = [11] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cibs_L453-70_gl_20261212.md (sha256 1fde79d8a838f62b, offset 18), in force: CIBS L. 453-70 2°, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): 3 % of 100 000 000 (both thresholds exceeded) = 3 000 000: "Le montant de la taxe est égal au produit des facteurs suivants : 1° La somme pondérée des contreparties des services taxables au sens des articles L. 453-71 ou L. 453-72 qui sont encaissées au cours de l'année civile, affectées des taux d'empreinte nationale de ces services pour cette même année ; 2° Le taux de 3 %.". Reviewed. -/
+theorem anchor_FrGlobal_Other_tsnDue_rate_a26 : FrGlobal.Other.tsnDue 100000000 2000000000 = 3000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cibs_L453-65_gl_20261212.md (sha256 720f2a5eef2cbcbe, offset 18), in force: CIBS L. 453-65, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): world sums of exactly 750 000 000 do not exceed the threshold: "Le seuil de taxation au niveau mondial est dépassé lorsque la somme des contreparties des services d'intermédiation numérique et des services de publicité ciblée excède 750 millions d'euros.". Reviewed. -/
+theorem anchor_FrGlobal_Other_tsnDue_world_a26 : FrGlobal.Other.tsnDue 100000000 750000000 = 0 ∧ FrGlobal.Other.tsnDue 100000000 750000001 = 3000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cibs_L453-66_gl_20261212.md (sha256 eaa62d8323148a6a, offset 18), in force: CIBS L. 453-66, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): French sums of exactly 25 000 000 do not exceed the threshold; 25 000 001 does (3 % = 750 000): "Le seuil de taxation au niveau national est dépassé lorsque la somme pondérée des contreparties des services d'intermédiation numérique et des services de publicité ciblée, affectées des taux d'empreinte nationale de ces services, excède 25 millions d'euros.". Reviewed. -/
+theorem anchor_FrGlobal_Other_tsnDue_national_a26 : FrGlobal.Other.tsnDue 25000000 2000000000 = 0 ∧ FrGlobal.Other.tsnDue 25000001 2000000000 = 750000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_1594-F-quinquies_gl_20261212.md (sha256 6f814cdb969fd5c0, offset 27), in force: CGI art. 1594 F quinquies A (new buildings under VAT), Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): 0,70 % of 1 000 000 = 7 000: "Sont soumises à la taxe de publicité foncière ou au droit d'enregistrement au taux de 0,70 %". Reviewed. -/
+theorem anchor_FrGlobal_Property_fullPriceVatPrincipal_rate_a26 : FrGlobal.Property.fullPriceVatPrincipal 1000000 = 7000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_674_gl_20261212.md (sha256 d9e034a0826d4af6, offset 14), in force: CGI art. 674, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): 0,70 % of 1 000 is 7, so the 25 € minimum applies: "Il ne peut être perçu moins de 25 €". Reviewed. -/
+theorem anchor_FrGlobal_Property_fullPriceVatPrincipal_min_a26 : FrGlobal.Property.fullPriceVatPrincipal 1000 = 25 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_dgfip_dmto_2026-06_20261212.txt (sha256 5a773e95a8ad4c5c, offset 2697), in force: DGFiP, taux des droits d'enregistrement applicables au 1er juin 2026 (impots.gouv.fr PDF, saved by A26): Indre 3,80 % (CGI 1594 D, no 2025-127 increase); CGI art. 1584 1. communal tax 1,20 % (fr_cgi_1584_gl_20261212.md: « est fixée à 1,20 % »); CGI art. 1647 V a. 2,37 % of the departmental duty (fr_cgi_1647_gl_20261212.md); on 100 000: 3 800 + 1 200 + 2,37 % x 3 800 = 90: "36 Indre 3,80 %". Reviewed. -/
+theorem anchor_FrGlobal_Property_indreRegistration26_a26 : FrGlobal.Property.indreRegistration26 100000 = 3800 + 1200 + 90 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_css_D613-1_gl_20261212.md (sha256 63b2295d3c3ea77b, offset 140), in force: CSS D. 613-1, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX); PASS 2026 48 060 € (CLEISS 2026, fr_cleiss_independants_2026_20261127): 100 000 > 140 % -> 3,10 % = 3 100; 50 000 <= 110 % -> nil; 60 075 = 1,25 PASS -> 3,10 % / (0,3 PASS) x (0,15 PASS) = 1,55 % -> 931: "1° Nul lorsque le montant annuel du revenu d'activité est inférieur ou égal à 110 % de la valeur du plafond de la sécurité sociale ; 2° Egal à un taux croissant, déterminé par application de la formule suivante, lorsque le montant annuel du revenu d'activité est compris entre le seuil mentionné au 1° du présent article et le seuil mentionné au 3° du présent article : Taux = [(T1)/ (0,3 × PSS)] × (". Reviewed. -/
+theorem anchor_FrGlobal_Other_tiFamille_a26 : FrGlobal.Other.tiFamille 100000 = 3100 ∧ FrGlobal.Other.tiFamille 50000 = 0 ∧ FrGlobal.Other.tiFamille 60075 = 931 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_css_D621-1_gl_20261212.md (sha256 25fa701028b2f8ed, offset 17), in force: CSS D. 621-1 (and D. 621-2 1°: nil below 20 % of the PASS), Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX); PASS 2026 48 060 € (CLEISS 2026): 200 000 -> 8,50 % x 144 180 = 12 255 + 6,5 % x 55 820 = 3 628; 9 000 < 9 612 -> nil: "Le taux de base de la cotisation pour la couverture des risques d'assurance maladie et maternité mentionnée à l'article L. 621-1 est fixé à 8,50 % pour la fraction des revenus qui n'excède pas trois fois la valeur annuelle du plafond mentionné au premier alinéa de l'article L. 241-3 et à 6,5 % pour la part au-delà de ce montant.". Reviewed. -/
+theorem anchor_FrGlobal_Other_tiMaladie_a26 : FrGlobal.Other.tiMaladie 200000 = 12255 + 3628 ∧ FrGlobal.Other.tiMaladie 9000 = 0 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cleiss_independants_2026_20261127.txt (sha256 5609b349a4946a8e, offset 7524), in force: CLEISS, régime français des travailleurs indépendants, 2026 (cleiss.fr, fetched 27.11.2026; copied by A26 from exchange/law/FR + ARCHIVE_INDEX); the PASS itself is fixed by arrêté (JORF, not saved): "Pass : plafond annuel de la sécurité sociale (48 060 € en 2026)". Reviewed. -/
+theorem anchor_Compare_Fr26_passFor_2026_a26 : Compare.Fr26.passFor 2026 = 48060 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/fr_cgi_238-bis_gl_20261212.md (sha256 e66c2a2930a12370, offset 8471), in force: CGI art. 238 bis 2 et 3, Global law france-law@d2bf0ab (DILA LEGI, version in force at HEAD 12.12.2026; saved by A26 + ARCHIVE_INDEX): 60 % up to 2 millions, 40 % above; base within 20 000 € or 5 pour mille of turnover: "2. Pour l'ensemble des versements effectués au titre du présent article, la fraction inférieure ou égale à 2 millions d'euros ouvre droit à une réduction d'impôt au taux de 60 % et la fraction supérieure à ce montant ouvre droit à une réduction d'impôt au taux de 40 %. Par dérogation à la première phrase du présent alinéa, ouvrent droit à une réduction d'impôt au taux de 60 % de leur montant les v". Reviewed. -/
+theorem anchor_FrGlobal_CxeConcepts_params26_don_a26 : FrGlobal.CxeConcepts.params26.don.map (fun d => (d.creditTiers, d.creditBaseCapTurnoverBp, d.creditBaseCapAbs, d.deductible)) = some ([(2000000, 6000), (-1, 4000)], 50, 20000, false) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/loi2022-1158_art1_gl_20261212.md (sha256 fb4e3a09a31dc33b, offset 4295), in force: Loi n° 2022-1158 du 16 août 2022 art. 1 V (LEGI, saved by A21 as loi2022-1158_art1_gl_20261212.md), limits applied to income tax by VI: "sont exonérées, dans la limite globale de 3 000 € par bénéficiaire et par année civile, de toutes les cotisations sociales d'origine légale ou conventionnelle à la charge du salarié et de l'employeur ainsi que des participations, taxes et contributions prévues à l'article 235 bis du code général des impôts et à l'article L. 6131-1 du code du travail, dans leur rédaction en vigueur à la date de leu". Reviewed. -/
+theorem anchor_FrTax26_ppvLimit_a26 : ∀ (d : FrTax26.Decl) (w : FrTax26.Who), FrTax26.ppvLimit d w = if d.has (FrTax26.ppvTick w) then 6000 else 3000 := fun _ _ => rfl
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_droits_alcools_b10_20261212.txt (sha256 11d643af8c418234, offset 5751), in force: DGDDI fiche 'Droits des alcools et boissons alcooliques' (douane.gouv.fr, mise à jour 08/10/2026), table 'Alcools et boissons alcooliques 2026 / Tarif 2026', tariffs in force from 1.1.2026 (CIBS L. 313-20 indexed under L. 313-19, plafond 1,75 %; A. 132-2 2026, LEGIARTI000053330513); still wine 4,19 € per hl = 419/10000 € per litre: "Tarif 2026 | Vins tranquilles | Articles L. 313-15 et L. 313-20 du CIBS (ex- Article 438 2° a. et a bis. du CGI) | 4,19 €/hl |". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_excise26_wine26 : (FrGlobal.Y2026.Consumption.excise26.rateFor .wine).map (fun r => (r.perUnitNum * 10000 == 419 * r.perUnitDen, r.onPureAlcohol)) = some (true, false) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_droits_alcools_b10_20261212.txt (sha256 11d643af8c418234, offset 6668), in force: DGDDI fiche 'Droits des alcools et boissons alcooliques' (douane.gouv.fr, mise à jour 08/10/2026), table 'Alcools et boissons alcooliques 2026 / Tarif 2026', tariffs in force from 1.1.2026 (CIBS L. 313-20 indexed under L. 313-19, plafond 1,75 %; A. 132-2 2026, LEGIARTI000053330513); beer > 2,8 % vol (CIBS L. 313-15 "Autres bières") 8,24 € per hl and % vol = per litre of pure alcohol: "Bières plus de 2,8 % vol. | Articles L. 313-15 et L. 313-20 du CIBS (ex- Article 520 A I. a. du CGI) | 8,24 €/hl/degré |". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_excise26_beer26 : (FrGlobal.Y2026.Consumption.excise26.rateFor .beer).map (fun r => (r.perUnitNum * 100 == 824 * r.perUnitDen, r.onPureAlcohol)) = some (true, true) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_droits_alcools_b10_20261212.txt (sha256 11d643af8c418234, offset 6546), in force: DGDDI fiche 'Droits des alcools et boissons alcooliques' (douane.gouv.fr, mise à jour 08/10/2026), table 'Alcools et boissons alcooliques 2026 / Tarif 2026', tariffs in force from 1.1.2026 (CIBS L. 313-20 indexed under L. 313-19, plafond 1,75 %; A. 132-2 2026, LEGIARTI000053330513); CIBS L. 313-15 "Bières faiblement alcoolisées" (> 0,5 et <= 2,8 % vol) 4,12 € per hl and % vol: "Bières moins de 2,8 % vol. | Articles L. 313-15 et L. 313-20 du CIBS (ex- Article 520 A I. a. du CGI) | 4,12 €/hl/degré |". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_beerLow26 : (FrGlobal.Y2026.Consumption.beerLow26.perUnitNum * 100 == 412 * FrGlobal.Y2026.Consumption.beerLow26.perUnitDen, FrGlobal.Y2026.Consumption.beerLow26.onPureAlcohol) = (true, true) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_droits_alcools_b10_20261212.txt (sha256 11d643af8c418234, offset 7006), in force: DGDDI fiche 'Droits des alcools et boissons alcooliques' (douane.gouv.fr, mise à jour 08/10/2026), table 'Alcools et boissons alcooliques 2026 / Tarif 2026', tariffs in force from 1.1.2026 (CIBS L. 313-20 indexed under L. 313-19, plafond 1,75 %; A. 132-2 2026, LEGIARTI000053330513); alcools 1 932,42 € per hl of pure alcohol = 193242/10000 € per litre of pure alcohol (no CSS at 18 % vol or less, CSS L. 245-7): "Autres alcools | Articles L. 313-15 et L. 313-20 du CIBS (ex- Article 403 I 2° du CGI) | 1 932,42 €/hlap |". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_spiritsNoCss26 : (FrGlobal.Y2026.Consumption.spiritsNoCss26.perUnitNum * 10000 == 193242 * FrGlobal.Y2026.Consumption.spiritsNoCss26.perUnitDen, FrGlobal.Y2026.Consumption.spiritsNoCss26.onPureAlcohol) = (true, true) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_droits_alcools_b10_20261212.txt (sha256 11d643af8c418234, offset 7330), in force: DGDDI fiche 'Droits des alcools et boissons alcooliques' (douane.gouv.fr, mise à jour 08/10/2026), table 'Alcools et boissons alcooliques 2026 / Tarif 2026', tariffs in force from 1.1.2026 (CIBS L. 313-20 indexed under L. 313-19, plafond 1,75 %; A. 132-2 2026, LEGIARTI000053330513); cotisation sécurité sociale CSS L. 245-9 1° 620,47 € per hlap above 18 % vol (L. 245-7), added to the accise 1 932,42 € per hlap (same table, "Autres alcools"): "Alcools titrant plus de 18 % vol. - Taux plein | Article L245-9 1° du CSS Également applicable aux rhums des DOM mentionnés à l'article L. 313-24 du CIBS (ex- article 403 I 1° du CGI) | 620,47 €/hlap |". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_excise26_spirits26 : (FrGlobal.Y2026.Consumption.excise26.rateFor .spirits).map (fun r => (r.perUnitNum * 10000 == (193242 + 62047) * r.perUnitDen, r.onPureAlcohol)) = some (true, true) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/douane_circ_tabacs_20260730_b10_20261212.txt (sha256 84f34a0121b0997b, offset 9213), in force: DGDDI circulaire du 30 juillet 2026 (tabacs manufacturés, France métropolitaine, from 1.1.2026; CIBS L. 314-24 and the arrêté du 24 décembre 2025, JORF n° 0306 du 31.12.2025): cigarettes taux 55 %, tarif 73,30 € and minimum de perception 381,90 € per 1 000: "le produit du taux de l'accise par le prix de vente est de 525 x 55 % = 288,75 ; ­ le tarif de l'accise est de 73,30 ; ­ le minimum de perception est de 381,90". Reviewed. -/
+theorem anchor_FrGlobal_Y2026_Consumption_excise26_cigarettes26 : (FrGlobal.Y2026.Consumption.excise26.rateFor .cigarettes).map (fun r => (r.adValoremBp == 55 * 100, r.perUnitNum * 100000 == 7330 * r.perUnitDen, r.minNum * 100000 == 38190 * r.minDen)) = some (true, true, true) := by decide

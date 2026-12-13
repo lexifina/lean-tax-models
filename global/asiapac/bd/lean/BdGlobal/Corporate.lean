@@ -1,4 +1,5 @@
 import BdGlobal.Pit
+import BdGlobal.ChargeIds
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
@@ -262,7 +263,8 @@ owners/BD/BANK_PERIODS.md. Periods generated from BD results/summary.json. -/
 def annualIncomeCharges (g : CanonGlobal) : List Charge :=
   (incomeCharges g).map fun c =>
     if g.company.flags.contains "bank" then
-      { c with tax := "Financial-institution income tax: " ++ c.tax }
+      { c with tax := "Financial-institution income tax: " ++ c.tax,
+               chargeId := some BdGlobal.ChargeIds.FinancialInstitutionIncomeTax }
     else c
 
 def families : List Family :=

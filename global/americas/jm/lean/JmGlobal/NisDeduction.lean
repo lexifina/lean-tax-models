@@ -34,18 +34,18 @@ open TaxKernel TaxKernel.Global Lean
 def eligibleAdult (a : Adult) : Bool :=
   a.wages == 0 && a.selfEmployment > 0 && 18 <= a.age && a.age <= 65
 
-def eligible (c : Canon) : Bool :=
+def eligible (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.any eligibleAdult
 
-def nisFor (c : Canon) (i : Nat) : Int :=
+def nisFor (c : HouseholdLine) (i : Nat) : Int :=
   let levies := if c.year == 2026 then G2Wages7.levies26 else G2Wages7.levies25
   isum (((G2Wages7.charges levies (CanonGlobal.ofCanon c)).filter
-    (fun ch => ch.tax.startsWith "National Insurance Scheme" && ch.event == s!"adult {i + 1}")).map (·.due))
+    (fun ch => ch.isId JmGlobal.ChargeIds.NisSelfEmployed && ch.event == s!"adult {i + 1}")).map (·.due))
 
-def deductionFor (c : Canon) (i : Nat) : Int :=
+def deductionFor (c : HouseholdLine) (i : Nat) : Int :=
   if eligibleAdult (c.adults[i]!) then nisFor c i else 0
 
-def adjusted (c : Canon) : Canon :=
+def adjusted (c : HouseholdLine) : HouseholdLine :=
   if !eligible c then c else
   let adults := c.adults.zipIdx.map fun (a, i) => { a with selfEmployment := a.selfEmployment - deductionFor c i }
   let raw := match c.raw with
@@ -60,7 +60,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
-def legacyCompute (args : List String) (c : Canon) : Out :=
+def legacyCompute (args : List String) (c : HouseholdLine) : Out :=
   if eligible c then
     (if c.year == 2026 then JmTax26.country else JmTax.country).computeWith args (adjusted c)
   else JmTax.country.computeWith args c
@@ -69,5 +69,13 @@ def legacyCountry : Country :=
   { JmTax.country with compute := legacyCompute [], computeWith := legacyCompute }
 
 def legacyMain (args : List String) : IO UInt32 := worldMain legacyCountry args
+
+/- TAJ, Income Tax and Statutory Contributions for Self-employed Individuals (updated Nov. 2026, URL and SHA-256 in the
+header): NIS "6%", "$5 Million", age "18 - 65yrs."; its examples deduct "NIS Paid (300,000.00)" (= 6 % x 5,000,000).
+Self-employment 6,543,210 in 2026: 6 % x min(6,543,210, 5,000,000) = 300,000. Ages 18 and 65 in, 17 and 66 out. -/
+-- provenance: official-example (TAJ self-employed guide Nov 2026: table "18 - 65yrs.", "$5 Million"; "NIS Paid (300,000.00)")
+#guard eligibleAdult { age := 18, selfEmployment := 1000000 } && eligibleAdult { age := 65, selfEmployment := 1000000 }
+#guard !eligibleAdult { age := 17, selfEmployment := 1000000 } && !eligibleAdult { age := 66, selfEmployment := 1000000 }
+#guard nisFor { id := "o9", year := 2026, adults := [{ age := 40, selfEmployment := 6543210 }] } 0 == 300000
 
 end JmGlobal.NisDeduction

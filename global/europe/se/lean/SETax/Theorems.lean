@@ -64,6 +64,7 @@ theorem fee_floor_notch :
 
 theorem fee_floor_value : feeFloor p2025 = 24873 ∧ feeCeiling p2025 = 650442 := by decide
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem capital_mono {x y : Int} (h : x ≤ y) : (dual p2025).capitalTicks x ≤ (dual p2025).capitalTicks y :=
   Dual.capitalTicks_mono _ (by intro b hb; simp [dual, Schedule.flat] at hb; subst hb; decide) h
 

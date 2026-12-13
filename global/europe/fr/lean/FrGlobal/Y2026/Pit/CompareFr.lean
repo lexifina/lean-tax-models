@@ -396,3 +396,18 @@ def out (c : Canon) (args : List String := []) : Out :=
 #guard bmafMonthsJune30 2024 = List.replicate 12 46644
 
 end Compare.Fr26
+
+-- B7 statute tests: begin (euros, 2026; expected values by arithmetic from the anchored CSS L136-8 rates (FrGlobal/Anchors.lean); not the model's output)
+section B7Ps
+private def b7f (interest dividends : Int) : Compare.Fr26.Foyer :=
+  { people := [{ age := 40 }], couple := false, kids := [], livesAlone := true, interest := interest, dividends := dividends,
+    gains := 0, rents := 0, gifts := 0, pc := 0 }
+/- CSS L. 136-8 (version in force from 27 June 2026, applied to 2026 income): CSG 10,6 % on capital income, CRDS 0,5 %
+   (ordonnance 96-50 art. 19) and prélèvement de solidarité 7,5 % (CSS L. 235-1): 18,6 % withheld at source on interest
+   and dividends. Interest 10 000: 1 860; dividends 5 000 + interest 5 000: 1 860; nothing: 0. -/
+-- provenance: statute (CSS L. 136-8, L. 235-1, ordonnance 96-50 art. 19, via anchor anchor_Compare_Fr26_psAtSource)
+#guard [(Compare.Fr26.foyer (Compare.Fr26.taxParams 2026 []) 2026 (b7f 10000 0) false).ps,
+  (Compare.Fr26.foyer (Compare.Fr26.taxParams 2026 []) 2026 (b7f 5000 5000) false).ps,
+  (Compare.Fr26.foyer (Compare.Fr26.taxParams 2026 []) 2026 (b7f 0 0) false).ps] == [1860, 1860, 0]
+end B7Ps
+-- B7 statute tests: end

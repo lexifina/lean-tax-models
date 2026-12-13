@@ -46,7 +46,7 @@ state annual net listed-company share gains included once in capitalGains;
 all capital income must be represented, all recipient totals within the limit.
 Actual role facts are required; absent role fields do not establish eligibility.
 Sources/conditions: owners/BD/SOURCE_LISTED_RECIPIENTS_20261128.md. -/
-def recipientExcludedAmount (c : Canon) : Int :=
+def recipientExcludedAmount (c : HouseholdLine) : Int :=
   let rs := (TaxKernel.K.«bdListedShareGains».arr c.raw).toList
   let valid := fun r =>
     let person := TaxKernel.K.«person».int r (-1)
@@ -63,7 +63,7 @@ def recipientExcludedAmount (c : Canon) : Int :=
       c.adults.length > 0 && c.adults.length <= 2 &&
       rs.all valid && total > 0 && total == c.capitalGains && withinLimit then total else 0
 
-def excludedAmount (c : Canon) : Int :=
+def excludedAmount (c : HouseholdLine) : Int :=
   let recipients := recipientExcludedAmount c
   if TaxKernel.K.«bdListedShareGains».has c.raw then recipients else
   let declared := TaxKernel.K.«bdListedGainAnnualAmount».int c.raw (-1)
@@ -73,7 +73,7 @@ def excludedAmount (c : Canon) : Int :=
       facts.all (fun k => boolField c.raw k false) &&
       declared > 0 && declared <= 5000000 && declared == c.capitalGains then
     declared else 0
-def adjustCanon (c : Canon) : Canon :=
+def adjustCanon (c : HouseholdLine) : HouseholdLine :=
   let excluded := excludedAmount c
   if excluded == 0 then c else
   { c with

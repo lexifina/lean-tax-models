@@ -150,3 +150,21 @@ theorem maxInsurableJ_values (m : Nat) : maxInsurableJ 2022 m = 3400 * LEV ∧ m
   simp [maxInsurableJ, maxInsurableY, maxInsurable]
 
 end BgTax26
+
+-- B5 statute tests: begin (stotinki, 2026; expected values by arithmetic from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (КСО чл. 6 ал. 3 т. 8 а) / т. 9 а): self-insured pension 17,8 % (born before 1.1.1960) / 12,8 % (born later) plus the 2 x 1 point increases of ал. 1 т. 4 = 19,8 % / 14,8 %, чл. 157 ал. 1 т. 1 в) and ал. 5: + 5 % universal pension fund for those born from 1960 (general illness and maternity is optional, чл. 4 ал. 4, and not taken), via anchors anchor_BgTax26_sePensionPre1960_2026, anchor_BgTax26_sePension1960_2026, anchor_BgTax26_seUpf_2026; ЗЗО чл. 40 health 8 %): contributions on a base of 10 000,00 and 12 345,67
+#guard BgTax26.seContrib true 1000000 == 278000
+#guard BgTax26.seContrib false 1000000 == 278000
+#guard BgTax26.seContrib true 1234567 == 343210
+#guard BgTax26.seContrib false 1234567 == 343210
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (basis points and stotinki/cents, 2026; expected values from the anchored КСО rates (BgGlobal/Anchors.lean); not the model's output)
+/- КСО чл. 6, ал. 3, т. 8 а): self-insured born before 1.1.1960 19,8 % for "Пенсии"; т. 9 а): born after 31.12.1959
+   14,8 %, plus чл. 157, ал. 1, т. 1 в) 5 % to the universal pension fund (paid in full by the self-insured);
+   ЗЗО чл. 40: 8 % health. Total self-insured rate 19,8 + 8 = 27,8 % and 14,8 + 5 + 8 = 27,8 %;
+   on a base of 1 000,00 (100 000 cents): 27 800. -/
+-- provenance: statute (КСО чл. 6, ал. 3, т. 8 а), т. 9 а), чл. 157, ал. 1, т. 1 в), via anchors anchor_BgTax26_sePensionPre1960_2026 / anchor_BgTax26_sePension1960_2026 / anchor_BgTax26_seUpf_2026)
+#guard [BgTax26.seRates true, BgTax26.seRates false] == [2780, 2780]
+#guard [BgTax26.seRates true * 100000 / 10000, BgTax26.seRates false * 100000 / 10000] == [27800, 27800]
+-- B7 statute tests: end

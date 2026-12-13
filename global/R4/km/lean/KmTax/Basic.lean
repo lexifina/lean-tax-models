@@ -75,7 +75,7 @@ alone: 17 500 + 50 000 = 67 500. Profit 100 000 on a turnover of 50 000 000: the
 #guard (globalPerson 0 0 100000 50000000 0).2.1 = 500000 ∧ (globalPerson 0 0 5000000 0 0) = (0, 0, true)
 #guard (globalPerson 3000000 0 0 0 0).2.1 = (person 3000000 0).2
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let soc := (c.int? "socialEmployee").getD 0
   let n := c.adults.length
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
@@ -113,4 +113,23 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person 3000000 0).2 = 262500
 
+
+/- O2B exact tests (2026 path; CGI 2023 arts. 59, 97, 89-90, 98 unchanged for 2026 by LF 2026 Loi 25-020/AU arts. 13-18).
+1 000 000 gross: taxable 1 000 000 x 70 % = 700 000; tax 5 % x 350 000 + 10 % x 200 000 = 17 500 + 20 000 = 37 500.
+2 000 000 gross, 200 000 social: cap 6 % x 2 000 000 = 120 000; 1 880 000 - 30 % (564 000) = 1 316 000;
+tax 17 500 + 50 000 + 15 % x 316 000 (47 400) = 114 900.
+2 345 678 gross, 50 000 social (below the cap 140 741): 2 295 678 - 30 % (688 703.4 -> 688 703) = 1 606 975;
+tax 17 500 + 50 000 + 75 000 + 20 % x 106 975 (21 395) = 163 895.
+6 000 000 gross: taxable 4 200 000; tax 17 500 + 50 000 + 75 000 + 200 000 + 250 000 + 30 % x 700 000 (210 000) = 802 500. -/
+-- provenance: statute (CGI 2023 art. 59 '6 % du montant brut', '30 %'; art. 97 bands 150.001/500.001/1.000.001/1.500.001/2.500.001/3.500.000 at 5-30 %)
+#guard person 1000000 0 == (700000, 37500)
+#guard person 2000000 200000 == (1316000, 114900)
+#guard person 2345678 50000 == (1606975, 163895)
+#guard person 6000000 0 == (4200000, 802500)
+/- Arts. 89-90: TPU replaces the income tax at turnover « inférieur ou égal à 20.000.000 KMF »; above it profit 1 000 000
+is taxed (17 500 + 50 000 = 67 500) but art. 98 « ne peut être inférieur à 1 % du chiffre d'affaires »:
+1 % x 20 000 001 = 200 000.01 -> 200 000. -/
+-- provenance: statute (CGI 2023 arts. 89-90 TPU limit 20.000.000 KMF, art. 98 minimum 1 % of turnover)
+#guard globalPerson 0 0 1000000 20000000 0 == (0, 0, true)
+#guard globalPerson 0 0 1000000 20000001 0 == (1000000, 200000, false)
 end KmTax

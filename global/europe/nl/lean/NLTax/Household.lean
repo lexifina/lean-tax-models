@@ -227,7 +227,7 @@ structure HRes where
 def HRes.levy (h : HRes) : Int :=
   h.people.foldl (fun a r => a + r.taxDue + r.premDue) 0 - h.payouts.foldl (· + ·) 0
 
-def ext (c : Canon) (k : String) : Int := eur ((c.int? k).getD 0)
+def ext (c : HouseholdLine) (k : String) : Int := eur ((c.int? k).getD 0)
 
 /-- Complete statutory annual net return (cents), accepted proof declared by the taxpayer.
 One taxpayer or a declared full-year married couple; for the couple this input
@@ -242,7 +242,7 @@ and any minor return attributed under art.5.25(3), per the applicable year's law
 Official2025-07-19/2026-02-21 art.5.25/2.13, original text and full SHA256:
 ownnl/actual_return_law.json; https://wetten.overheid.nl/BWBR0011353/2025-07-19
 and https://wetten.overheid.nl/BWBR0011353/2026-02-21. -/
-def provedActualBox3 (c : Canon) : Option Int :=
+def provedActualBox3 (c : HouseholdLine) : Option Int :=
   if (c.year == 2025 || c.year == 2026) &&
       (c.adults.length == 1 || (c.adults.length == 2 && c.married)) &&
       (c.bool? "nlBox3ActualReturnProven").getD false &&
@@ -252,7 +252,7 @@ def provedActualBox3 (c : Canon) : Option Int :=
 
 /-- Extension: an adult's `wagesExact` (euros with cents) replaces `wages` (so the OECD's unrounded wages can be fed
 in); returns cents. -/
-def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
+def wagesCents (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   match c.raw.getObjVal? TaxKernel.K.«adults».name with
   | .ok (.arr xs) =>
     match xs[i]? with
@@ -263,7 +263,7 @@ def wagesCents (c : Canon) (i : Nat) (a : Adult) : Int :=
   | _ => eur a.wages
 
 /-- The person inputs from the household. -/
-def people (o : Opts) (c : Canon) : List PIn :=
+def people (o : Opts) (c : HouseholdLine) : List PIn :=
   let rawAdults := (TaxKernel.K.«adults».arr c.raw).toList
   let ws := (List.range c.adults.length).zip c.adults |>.map fun (i, a) =>
     NLTax.DirectorProfile.wage c.year c.raw (rawAdults.getD i Json.null) (wagesCents c i a)
@@ -290,12 +290,12 @@ personal contribution streams. Initial scope: one adult, no assessed business
 income,2025/2026. Zvw43(4),49(2); original official sources in
 ownnl/X5b365bf6_law.json. Partial years and multiple personal payers require
 separate computation and must not use this profile. -/
-def pensionWithholdingProfile (c : Canon) : Bool :=
+def pensionWithholdingProfile (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
     c.adults.all (fun a => a.selfEmployment == 0) &&
     (c.bool? "nlPensionZvwRegularFullYearSinglePayer").getD false
 
-def assess (o0 : Opts) (c : Canon) : HRes :=
+def assess (o0 : Opts) (c : HouseholdLine) : HRes :=
   let o := { o0 with year := c.year, pensionWithholding := pensionWithholdingProfile c }
   let y := ypFor c.year
   let ps := people o c
@@ -405,7 +405,7 @@ def payoutParts (r : PRes) (pay : Int) (y : YP := y2025) : Int × Int :=
   let s := if r.aowAged then split 0 pay false y else split pay 0 (r.split.aow > 0 || r.split.total == 0) y
   (s.ib, pay - s.ib)
 
-def outJson (o : Opts) (c : Canon) : Json :=
+def outJson (o : Opts) (c : HouseholdLine) : Json :=
   let h := assess o c
   let y := ypFor c.year
   let rows := h.people.zip h.payouts

@@ -35,32 +35,32 @@ def carTable : QtyTable := QtyTable.ofCeilings [(4, 65), (7, 130), (9, 180), (11
 
 /-- `m`: 10000 for natural persons, 20000 for legal persons (I-1-b); electric at half (LF 2024 art. 50(2)); first match. -/
 def vignette (m : Int) : List VehicleTax :=
-  [{ name := tcName, kinds := ["car"], fuels := [.electric], parts := [(.fiscalHp, carTable)], multiplierBp := m / 2, proRata := false,
+  [{ name := tcName, kinds := [.car], fuels := [.electric], parts := [(.fiscalHp, carTable)], multiplierBp := m / 2, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (LF 2022 art. 55), I-1-b, LF 2024 art. 50(2) (electric: 50 %)" },
-   { name := tcName, kinds := ["car"], parts := [(.fiscalHp, carTable)], multiplierBp := m, proRata := false,
+   { name := tcName, kinds := [.car], parts := [(.fiscalHp, carTable)], multiplierBp := m, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (LF 2022 art. 55: 65 / 130 / 180 / 230 / 1 050 / 1 400 / 2 100 D), I-1-b" },
-   { name := tcName, kinds := ["motorcycle", "scooter"], fuels := [.electric], «when» := [(.engineCcm, -1, 49)], fixed := 35, multiplierBp := m / 2, proRata := false,
+   { name := tcName, kinds := [.motorcycle, .scooter], fuels := [.electric], «when» := [(.engineCcm, -1, 49)], fixed := 35, multiplierBp := m / 2, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (under 50 cm³: 35 D), LF 2024 art. 50(2) (electric: 50 %)" },
-   { name := tcName, kinds := ["scooter"], fuels := [.electric], «when» := [(.engineCcm, 49, 125)], fixed := 65, multiplierBp := m / 2, proRata := false,
+   { name := tcName, kinds := [.scooter], fuels := [.electric], «when» := [(.engineCcm, 49, 125)], fixed := 65, multiplierBp := m / 2, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (50-125 cm³ scooter: 65 D), LF 2024 art. 50(2)" },
-   { name := tcName, kinds := ["motorcycle"], fuels := [.electric], «when» := [(.engineCcm, 49, 125)], fixed := 120, multiplierBp := m / 2, proRata := false,
+   { name := tcName, kinds := [.motorcycle], fuels := [.electric], «when» := [(.engineCcm, 49, 125)], fixed := 120, multiplierBp := m / 2, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (50-125 cm³ other: 120 D), LF 2024 art. 50(2)" },
-   { name := tcName, kinds := ["motorcycle", "scooter"], fuels := [.electric], «when» := [(.engineCcm, 125, VehicleTax.noBound)], fixed := 250, multiplierBp := m / 2, proRata := false,
+   { name := tcName, kinds := [.motorcycle, .scooter], fuels := [.electric], «when» := [(.engineCcm, 125, VehicleTax.noBound)], fixed := 250, multiplierBp := m / 2, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (above 125 cm³: 250 D, LF 2016 art. 90), LF 2024 art. 50(2)" },
-   { name := tcName, kinds := ["motorcycle", "scooter"], «when» := [(.engineCcm, -1, 49)], fixed := 35, multiplierBp := m, proRata := false,
+   { name := tcName, kinds := [.motorcycle, .scooter], «when» := [(.engineCcm, -1, 49)], fixed := 35, multiplierBp := m, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (under 50 cm³: 35 D)" },
-   { name := tcName, kinds := ["scooter"], «when» := [(.engineCcm, 49, 125)], fixed := 65, multiplierBp := m, proRata := false,
+   { name := tcName, kinds := [.scooter], «when» := [(.engineCcm, 49, 125)], fixed := 65, multiplierBp := m, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (50-125 cm³ scooter type: 65 D)" },
-   { name := tcName, kinds := ["motorcycle"], «when» := [(.engineCcm, 49, 125)], fixed := 120, multiplierBp := m, proRata := false,
+   { name := tcName, kinds := [.motorcycle], «when» := [(.engineCcm, 49, 125)], fixed := 120, multiplierBp := m, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (50-125 cm³ other than scooters: 120 D)" },
-   { name := tcName, kinds := ["motorcycle", "scooter"], «when» := [(.engineCcm, 125, VehicleTax.noBound)], fixed := 250, multiplierBp := m, proRata := false,
+   { name := tcName, kinds := [.motorcycle, .scooter], «when» := [(.engineCcm, 125, VehicleTax.noBound)], fixed := 250, multiplierBp := m, proRata := false,
      statute := "Décret du 31/3/1955 art. 19 I-1-a (above 125 cm³: 250 D, LF 2016 art. 90)" }]
 
 def surtaxes : List VehicleTax :=
-  [{ name := "Taxe annuelle sur les véhicules de tourisme à moteurs à huile lourde", kinds := ["car"], fuels := [.diesel],
+  [{ name := "Taxe annuelle sur les véhicules de tourisme à moteurs à huile lourde", kinds := [.car], fuels := [.diesel],
      parts := [(.fiscalHp, QtyTable.ofCeilings [(8, 150)] 225)], proRata := false,
      statute := "Décret-loi 60-22 du 13/9/1960 art. 1-I (below 9 CV 150 D, from 9 CV 225 D)" },
-   { name := "Impôt additionnel annuel sur les véhicules utilisant le GPL", kinds := ["car"], fuels := [.lpg],
+   { name := "Impôt additionnel annuel sur les véhicules utilisant le GPL", kinds := [.car], fuels := [.lpg],
      parts := [(.fiscalHp, QtyTable.ofCeilings [(8, 325)] 400)], proRata := false,
      statute := "Loi 84-84 du 31/12/1984 art. 34 (below 9 CV 325 D, from 9 CV 400 D)" }]
 
@@ -85,5 +85,26 @@ def vehiclesUnsupported (g : CanonGlobal) : List String :=
 #guard (QtyTable.ofCeilings [(8, 150)] 225).amount 9 == 225
 #guard ((vignette 20000).getD 1 default).amount 2025 { fiscalHp := 10 } == 460
 #guard ((vignette 10000).getD 0 default).amount 2025 { fiscalHp := 5, fuel := .electric } == 65
+
+-- O3C literal pins: begin
+-- provenance: statute (Décret 31/3/1955 art. 19 I-1-a, LF 2022 art. 55, recueil l.878-929: up to 4 CV 65, 5-7 CV 130, 8-9 CV 180, 10-11 CV 230, 12-13 CV 1050, 14-15 CV 1400, above 2100 D)
+#guard [5, 7, 8, 10, 11, 13, 14, 15].map carTable.amount == [130, 130, 180, 230, 230, 1050, 1400, 1400]
+-- provenance: statute (Décret-loi 60-22 art. 1-I: diesel below 9 CV 150 D, from 9 CV 225 D; Loi 84-84 art. 34: LPG below 9 CV 325 D, from 9 CV 400 D)
+#guard (surtaxes.getD 0 default).amount 2025 { fiscalHp := 8, fuel := .diesel } == 150
+#guard (surtaxes.getD 0 default).amount 2025 { fiscalHp := 9, fuel := .diesel } == 225
+#guard (surtaxes.getD 1 default).amount 2025 { fiscalHp := 8, fuel := .lpg } == 325
+#guard (surtaxes.getD 1 default).amount 2025 { fiscalHp := 9, fuel := .lpg } == 400
+-- provenance: statute (art. 19 I-1-a two-wheelers: under 50 cm³ 35 D, 50-125 cm³ scooter 65 D, 50-125 cm³ other 120 D, above 125 cm³ 250 D; electric at 50 %, LF 2024 art. 50(2))
+#guard ((vignette 10000).getD 6 default).computes 2025 { kind := .motorcycle, engineCcm := 49, fuel := .petrol } && !((vignette 10000).getD 6 default).computes 2025 { kind := .motorcycle, engineCcm := 50, fuel := .petrol }
+#guard ((vignette 10000).getD 8 default).computes 2025 { kind := .motorcycle, engineCcm := 50, fuel := .petrol } && ((vignette 10000).getD 8 default).computes 2025 { kind := .motorcycle, engineCcm := 125, fuel := .petrol } && !((vignette 10000).getD 8 default).computes 2025 { kind := .motorcycle, engineCcm := 126, fuel := .petrol } && !((vignette 10000).getD 8 default).computes 2025 { kind := .motorcycle, engineCcm := 49, fuel := .petrol }
+#guard !((vignette 10000).getD 9 default).computes 2025 { kind := .motorcycle, engineCcm := 125, fuel := .petrol } && ((vignette 10000).getD 9 default).computes 2025 { kind := .motorcycle, engineCcm := 126, fuel := .petrol }
+#guard !((vignette 10000).getD 7 default).computes 2025 { kind := .scooter, engineCcm := 49, fuel := .petrol } && ((vignette 10000).getD 7 default).computes 2025 { kind := .scooter, engineCcm := 50, fuel := .petrol } && ((vignette 10000).getD 7 default).computes 2025 { kind := .scooter, engineCcm := 125, fuel := .petrol } && !((vignette 10000).getD 7 default).computes 2025 { kind := .scooter, engineCcm := 126, fuel := .petrol }
+#guard ((vignette 10000).getD 2 default).computes 2025 { kind := .motorcycle, engineCcm := 49, fuel := .electric } && !((vignette 10000).getD 2 default).computes 2025 { kind := .motorcycle, engineCcm := 50, fuel := .electric }
+#guard ((vignette 10000).getD 4 default).computes 2025 { kind := .motorcycle, engineCcm := 50, fuel := .electric } && ((vignette 10000).getD 4 default).computes 2025 { kind := .motorcycle, engineCcm := 125, fuel := .electric } && !((vignette 10000).getD 4 default).computes 2025 { kind := .motorcycle, engineCcm := 126, fuel := .electric }
+#guard !((vignette 10000).getD 5 default).computes 2025 { kind := .motorcycle, engineCcm := 125, fuel := .electric } && ((vignette 10000).getD 5 default).computes 2025 { kind := .motorcycle, engineCcm := 126, fuel := .electric }
+#guard !((vignette 10000).getD 3 default).computes 2025 { kind := .scooter, engineCcm := 49, fuel := .electric } && ((vignette 10000).getD 3 default).computes 2025 { kind := .scooter, engineCcm := 50, fuel := .electric } && !((vignette 10000).getD 3 default).computes 2025 { kind := .scooter, engineCcm := 126, fuel := .electric }
+#guard [6, 7, 8, 9].map (fun k => ((vignette 10000).getD k default).amount 2025 { kind := .motorcycle, engineCcm := 100, fuel := .petrol }) == [35, 65, 120, 250]
+#guard [2, 3, 4, 5].map (fun k => ((vignette 10000).getD k default).amount 2025 { kind := .motorcycle, engineCcm := 100, fuel := .electric }) == [17, 32, 60, 125]
+-- O3C literal pins: end
 
 end TnGlobal

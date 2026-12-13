@@ -66,7 +66,7 @@ def basket (v : Vat) (g : CanonGlobal) (statute : String) : List Charge :=
   [charge .vat v.name (isum (g.consumption.map (·.amount))) id
     (fun _ => isum ((g.consumption.zip rates).map fun (s,r) =>
       divR .down (pos s.amount * r.getD 0) (BP + r.getD 0)))
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := statute ++ "; explicit sub qualification:2025arts394(29),(33),(35),396; ordinary rates2025art422/2026art503")]
 
 def business (v : Vat) (g : CanonGlobal) (statute : String) : List Charge :=
@@ -76,7 +76,7 @@ def business (v : Vat) (g : CanonGlobal) (statute : String) : List Charge :=
     (fun _ => if unregistered g then 0 else
       isum ((g.company.sales.zip (salesRates v g)).map fun (s,r) =>
         divR .down (pos s.net * r.getD 0) BP))
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := statute ++ "; continuing registered status:2025arts367/83/85,2026arts447/99/100/101; no turnover-only cancellation; input credits/exports outside supported status profile")]
 
 def notes (v : Vat) (g : CanonGlobal) : List String :=

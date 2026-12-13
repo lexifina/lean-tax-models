@@ -90,7 +90,7 @@ def person (aguinaldo : Bool) (wage pension se interest dividends gains rent : I
   { salary := sNet, salaryTax, pensionTax, profitTax, capitalTax, social, creditsUsed := used + min profit0 credY,
     taxBeforeCredits, childTaxCredit, spouseTaxCredit, aguinaldoExempt }
 
-def out (args : List String) (c : Canon) : Out :=
+def out (args : List String) (c : HouseholdLine) : Out :=
   let aguinaldo := !(args.contains "--no-aguinaldo" || (c.bool? "noAguinaldo").getD false)
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]

@@ -194,3 +194,58 @@ def box3Shares (b : Box3) (s : Int) : Int × Int :=
     (vp, b.voordeel - vp)
 
 end NLTax26
+
+-- B2 statute tests: begin (2025; cents x bp, or cents x pcm for the credits; expected values hand-computed from the Wet IB 2001 / Wfsv / AKW text quoted in Params.lean; not the model's output)
+-- provenance: statute (Wet IB 2001 art. 2.10 lid 1, 2025: "– | € 38.441 | – | 8,17%"; "€ 38.441 | € 76.817 | € 3.140 | 37,48%"; "€ 76.817 | – | € 17.523 | 49,50%"; art. 2.10a: "€ 40.502 | € 76.817 | € 3.309 | 37,48%", "€ 76.817 | – | € 16.919 | 49,50%"; row chosen by "van meer dan [I] maar niet meer dan [II]", quoted): each kolom I amount and one euro above it
+#guard NLTax26.t210.ticks 3844100 == 3140629700
+#guard NLTax26.t210.ticks 3844200 == 3140374800
+#guard NLTax26.t210.ticks 7681700 == 17523324800
+#guard NLTax26.t210.ticks 7681800 == 17523495000
+#guard NLTax26.t210a.ticks 4050200 == 3309013400
+#guard NLTax26.t210a.ticks 4050300 == 3309374800
+#guard NLTax26.t210a.ticks 7681800 == 16919495000
+-- provenance: statute (art. 2.12, 2025: "– | € 67.804 | – | 24,5%"; "€ 67.804 | – | € 16.611 | 31%", quoted): 67,804 and 67,805 euros
+#guard NLTax26.box2Ticks 6780400 == 16611980000
+#guard NLTax26.box2Ticks 6780500 == 16611310000
+-- provenance: statute (Wfsv art. 11, 2025: AOW 17,90 %, Anw 0,10 %, Wlz 9,65 % on premie-inkomen up to the first kolom II amount of art. 2.10 (€ 38.441); no AOW premie from the AOW age, quoted): 50,000 euros, under and over the AOW age
+#guard NLTax26.premie false false 5000000 == 1062893
+#guard NLTax26.premie true false 5000000 == 374799
+-- provenance: statute (art. 8.10 lid 2: "€ 3.068, verminderd ... met 6,337% van het gedeelte van het verzamelinkomen dat meer bedraagt dan € 28.406"; art. 8.11 lid 2 a-d (8,053 % to € 980; 30,030 % over € 12.169, a + b at most € 5.220; 2,258 % over € 26.288, at most € 5.599; less 6,51 % over € 43.071); art. 8.14a (11,45 % over € 6.145, at most € 2.986); art. 8.17 lid 2 (€ 2.035 less 15 % over € 45.308), quoted)
+#guard NLTax26.ahkNum 2840600 == 30680000000
+#guard NLTax26.ahkNum 3840600 == 24343000000
+#guard NLTax26.ahkNum 10000000 == 0
+#guard NLTax26.akNum 1216900 == 9799695700
+#guard NLTax26.akNum 2628800 == 52199357000
+#guard NLTax26.akNum 4307100 == 55989601400
+#guard NLTax26.akNum 5000000 == 51479221000
+#guard NLTax26.akNum 13000000 == 0
+#guard NLTax26.iackNum 614500 == 0
+#guard NLTax26.iackNum 1000000 == 4413975000
+#guard NLTax26.iackNum 4000000 == 29860000000
+#guard NLTax26.okNum 4530800 == 20350000000
+#guard NLTax26.okNum 5530800 == 5350000000
+#guard NLTax26.okNum 6000000 == 0
+-- provenance: statute (AKW art. 12 lid 3: quarters 1-2 "jonger is dan 6 jaar: € 286,45 ... 12 jaar: € 347,83 ... 18 jaar: € 409,21"; quarters 3-4 "€ 291,49", "€ 353,95", "€ 416,41", quoted): a year for children aged 3, 8, 15, 18 and five children aged 5, 6, 11, 12, 17
+#guard NLTax26.kinderbijslag [3] == 115588
+#guard NLTax26.kinderbijslag [8] == 140356
+#guard NLTax26.kinderbijslag [15] == 165124
+#guard NLTax26.kinderbijslag [18] == 0
+#guard NLTax26.kinderbijslag [5, 6, 11, 12, 17] == 726548
+-- B2 statute tests: end
+
+-- B5 statute tests: begin (cents, 2026; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (AKW art. 12 lid 3, kwartaalbedragen 2026-01-01: € 295,07 / 358,30 / 421,53 (0-5 / 6-11 / 12-17 jaar) and 2026-07-01: € 298,40 / 362,35 / 426,29, two quarters each, via anchors anchor_NLTax26_kb2026Q1, anchor_NLTax26_kb2026Q3): one child aged 3 / 8 / 15 / 18; five children aged 5, 6, 11, 12, 17
+#guard NLTax26.kinderbijslag [3] NLTax26.y2026 == 118694
+#guard NLTax26.kinderbijslag [8] NLTax26.y2026 == 144130
+#guard NLTax26.kinderbijslag [15] NLTax26.y2026 == 169564
+#guard NLTax26.kinderbijslag [18] NLTax26.y2026 == 0
+#guard NLTax26.kinderbijslag [5, 6, 11, 12, 17] NLTax26.y2026 == 746082
+-- provenance: statute (Wet op het kindgebonden budget art. 2 (2026): € 2.580 per kind, + € 724 from 12 and € 964 from 16 years, alleenstaande ouder + € 3.416; reduced by 7,60 % of the toetsingsinkomen above 108 % of 12 x the WML (€ 2.294,40), + € 9.405 for partners; nil above vermogen € 146.011 / € 184.633, via anchor anchor_NLTax26_kgbBase2026): toetsingsinkomen 0 unless stated
+#guard NLTax26.kgb [3] false 0 0 NLTax26.y2026 == 599600
+#guard NLTax26.kgb [3] true 0 0 NLTax26.y2026 == 258000
+#guard NLTax26.kgb [3, 8] true 0 0 NLTax26.y2026 == 516000
+#guard NLTax26.kgb [13, 16] true 0 0 NLTax26.y2026 == 684800
+#guard NLTax26.kgb [3, 8] true 5000000 0 NLTax26.y2026 == 433467
+#guard NLTax26.kgb [3] false 0 14601100 NLTax26.y2026 == 599600
+#guard NLTax26.kgb [3] false 0 14601101 NLTax26.y2026 == 0
+-- B5 statute tests: end

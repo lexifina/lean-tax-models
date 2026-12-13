@@ -32,11 +32,11 @@ theorem gst3_valid : TaxKernel.Global.Vat.wf gst3 = true := by decide
 
 def st3 : String := "CGST/SGST Acts 2017 s. 9; Notification 19/2025-CT(Rate): tobacco (2402, 2403 other than biris) from Schedule VII to Schedule III (20 % CGST + 20 % SGST) from 1 February 2026; other model lines as Notification 9/2025-CT(Rate) (unchanged by 01/2026 and 02/2026-CT(Rate))"
 
-def inGst26 : DatedVat := { periods := [{ vat := gst2, statute := st2 }, { start := "2026-02-01", vat := gst3, statute := st3 }] }
+def inGst26 : DatedVat := { periods := [{ vat := gst2, statute := st2 }, { start := (some (TaxKernel.Global.CalDay.ymd 2026 2 1)), vat := gst3, statute := st3 }] }
 
 def inExcisePeriods26 : List (List ExciseRule) :=
-  [inFuel "" "2026-03-27" 2310 2190 2020 1780 "1 January to 26 March 2026: as from 8 April 2025 (Notification 02/2025-Central Excise, G.S.R. 220(E)): petrol 21.90 (branded 23.10), HSD 17.80 (branded 20.20) Rs per litre",
-   inFuel "2026-03-27" "" 1310 1190 1020 780 "from 27 March 2026: SAED petrol Rs 3, HSD nil (Notification 05/2026-Central Excise, G.S.R. 204(E) of 27 March 2026); petrol 11.90 (branded 13.10), HSD 7.80 (branded 10.20) Rs per litre (PPAC table of 27.3.2026, current 22.11.2026)"]
+  [inFuel none (some (TaxKernel.Global.CalDay.ymd 2026 3 27)) 2310 2190 2020 1780 "1 January to 26 March 2026: as from 8 April 2025 (Notification 02/2025-Central Excise, G.S.R. 220(E)): petrol 21.90 (branded 23.10), HSD 17.80 (branded 20.20) Rs per litre",
+   inFuel (some (TaxKernel.Global.CalDay.ymd 2026 3 27)) none 1310 1190 1020 780 "from 27 March 2026: SAED petrol Rs 3, HSD nil (Notification 05/2026-Central Excise, G.S.R. 204(E) of 27 March 2026); petrol 11.90 (branded 13.10), HSD 7.80 (branded 10.20) Rs per litre (PPAC table of 27.3.2026, current 22.11.2026)"]
 
 def exciseCharges26 (g : CanonGlobal) : List Charge :=
   inExcisePeriods26.flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)
@@ -69,6 +69,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((inExcisePeriods26.getD 1 []).find? (fun e => e.good == .diesel && e.sub == "branded")).map (fun e => e.dutyOn { good := .diesel, amount := 9000, quantity := 100000 } {}) == some 1020
 #guard ((inExcisePeriods26.getD 0 []).find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.dutyOn { good := .petrol, amount := 10000, quantity := 100000 } {}) == some 2190
 #guard ((inExcisePeriods.getD 1 []).find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.dutyOn { good := .petrol, amount := 10000, quantity := 100000 } {}) == some 2190
-#guard ((inExcisePeriods26.getD 1 []).find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.validFrom) == some "2026-03-27"
+#guard ((inExcisePeriods26.getD 1 []).find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.validFrom) == some (some (TaxKernel.Global.CalDay.ymd 2026 3 27))
 
 end InGlobal.Y2026.Consumption

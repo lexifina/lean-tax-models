@@ -1,6 +1,8 @@
+import CaGlobal.Place
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CaGlobal.FamilyIds
 
 /- British Columbia 2025, ordinary stated freehold transaction facts.
 Property Transfer Tax Act RSBC1996 c378 ss1/2/3/3.01; general1/2/3% and
@@ -31,7 +33,7 @@ def enabled (g : CanonGlobal) : Bool :=
     TaxKernel.K.«bcNoOtherTransfersWithinSixMonths».bool g.raw &&
     TaxKernel.K.«bcResidentialClass1Confirmed».bool g.raw &&
     TaxKernel.K.«bcNoOtherReliefs».bool g.raw &&
-    g.purchases.all (fun p => p.region == "BC" && p.kind.isRealEstate && 0 <= p.price) &&
+    g.purchases.all (fun p => CaGlobal.CaPlace.ofText p.region == CaGlobal.CaPlace.bc && p.kind.isRealEstate && 0 <= p.price) &&
     (let p := (TaxKernel.K.«purchases».arr g.raw).getD 0 Json.null
      let shares := ["bcInterestTransferredBp","bcForeignTaxableShareBp",
        "bcRelatedPrincipalEligibleShareBp","bcFirstHomeEligibleShareBp","bcNewHomeEligibleShareBp"]
@@ -126,9 +128,9 @@ def select26 (dm : DatedModel) (g : CanonGlobal) (readDate : Bool) : DatedModel 
       "4400 British Columbia: complete supplied2026 ordinary full-interest/no-relief registration facts; current classification; other valuation, relief, aggregation and recovery decisions outside this interface"
     else "4400 British Columbia: declared2026 transfer outside read ordinary full-interest/no-relief profile or pre16April classification; unpriced (grade C)"
   { dm with years := dm.years.map (fun m =>
-      if m.year != "2026" then m else
+      if (toString m.year) != "2026" then m else
       let fs := if priced then (m.families.filter (fun f =>
-          f.name != "4400 Ontario land transfer tax" && f.name != "4400 Toronto Municipal Land Transfer Tax")) ++ [family26]
+          (f.id != some CaGlobal.FamilyIds.fam4400OntarioLandTransferTax) && (f.id != some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax))) ++ [family26]
         else m.families
       { m with
         families := fs
@@ -141,7 +143,7 @@ establish liability or an exemption. Both2025/2026 selectors use it.
 Held official source/date/hash: Y26D/sources/ca_bc_registration_diagnostic_read.json. -/
 def declaredBcAcquisition (g : CanonGlobal) : Bool :=
   g.entity == .household &&
-    g.purchases.any (fun p => p.region == "BC" && p.kind.isRealEstate)
+    g.purchases.any (fun p => CaGlobal.CaPlace.ofText p.region == CaGlobal.CaPlace.bc && p.kind.isRealEstate)
 
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
@@ -151,7 +153,7 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
       { dm with base := { dm.base with
           families := (dm.base.families.filter fun f =>
-            f.name != "4400 Ontario land transfer tax" && f.name != "4400 Toronto Municipal Land Transfer Tax") ++ [family],
+            (f.id != some CaGlobal.FamilyIds.fam4400OntarioLandTransferTax) && (f.id != some CaGlobal.FamilyIds.fam4400TorontoMunicipalLandTransferTax)) ++ [family],
           unsupported := fun args entity =>
             (dm.base.unsupported args entity).filter (fun n => !("Ontario LTT:".isPrefixOf n)) ++
               ["4400 British Columbia: explicit stated2025 property/classification/eligibility facts; valuation, six-month aggregation, leases and other relief/recovery decisions outside this interface"] } }

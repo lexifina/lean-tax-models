@@ -45,10 +45,10 @@ def statute26 : String := "Gyventojų pajamų mokesčio įstatymas 6 str. as ame
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "GPM nuo turto pardavimo pajamų (securities)" (poolGain secSel g.disposals) (fun _ => poolBase secSel g.disposals) (fun _ => secTax g.disposals) (event := "disposals 2026") (statute := statute26),
-   charge .pit "GPM nuo turto pardavimo pajamų (real estate)" (poolGain reSel g.disposals) (fun _ => poolBase reSel g.disposals) (fun _ => reTax g.disposals) (event := "disposals 2026") (statute := statute26 ++ "; stacked on the securities gains of the year")]
+  [charge .pit "GPM nuo turto pardavimo pajamų (securities)" (poolGain secSel g.disposals) (fun _ => poolBase secSel g.disposals) (fun _ => secTax g.disposals) (event := "disposals 2026") (onDisposal := true) (statute := statute26),
+   charge .pit "GPM nuo turto pardavimo pajamų (real estate)" (poolGain reSel g.disposals) (fun _ => poolBase reSel g.disposals) (fun _ => reTax g.disposals) (event := "disposals 2026") (onDisposal := true) (statute := statute26 ++ "; stacked on the securities gains of the year")]
   ++ (if g.disposals.any longSel then
-    [charge .pit "GPM nuo turto pardavimo pajamų (shares held over 5 years)" (poolGain longSel g.disposals) (fun _ => poolBase longSel g.disposals) (fun _ => longTax g.disposals) (event := "disposals 2026") (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. 6 d. as amended by XV-343 (2025-06-26), from 2026: 15 % on shares held over 5 years outside an investment account, not summed with other income (VMI 2026 changes, A)")]
+    [charge .pit "GPM nuo turto pardavimo pajamų (shares held over 5 years)" (poolGain longSel g.disposals) (fun _ => poolBase longSel g.disposals) (fun _ => longTax g.disposals) (event := "disposals 2026") (onDisposal := true) (statute := "Gyventojų pajamų mokesčio įstatymas 6 str. 6 d. as amended by XV-343 (2025-06-26), from 2026: 15 % on shares held over 5 years outside an investment account, not summed with other income (VMI 2026 changes, A)")]
     else [])
 
 set_option linter.unusedVariables false in

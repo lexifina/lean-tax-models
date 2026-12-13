@@ -127,8 +127,15 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard CgGlobal.model.families.all fun f => (f.name == CgGlobal.corporate.name) == f.isFamily CgGlobal.corporate
+#guard model.families.all fun f => (f.name == CgGlobal.corporate.name) == f.isFamily CgGlobal.corporate
+#guard CgGlobal.model.families.all fun f => (f.name == CgGlobal.fncAcpe.name) == f.isFamily CgGlobal.fncAcpe
+#guard model.families.all fun f => (f.name == CgGlobal.fncAcpe.name) == f.isFamily CgGlobal.fncAcpe
+#guard CgGlobal.corporate.id.isSome
+#guard CgGlobal.fncAcpe.id.isSome
 end CgGlobal.Y2026
 
 namespace CgGlobal

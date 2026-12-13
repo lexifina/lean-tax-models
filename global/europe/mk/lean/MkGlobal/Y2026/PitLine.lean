@@ -29,7 +29,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => if c.year == 2026 then copy26 args j else origLine args j
 
-/-- The line as of tax year 2026; a company line without a household (`Canon.raw` = `null`) is passed on unchanged
+/-- The line as of tax year 2026; a company line without a household (`HouseholdLine.raw` = `null`) is passed on unchanged
 (PATTERN at2026 form). -/
 def at2026 (j : Json) : Json :=
   match j with
@@ -42,9 +42,9 @@ def at2026 (j : Json) : Json :=
 def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 
 /-- The 2026 model's PIT of a parsed line: a line with a household object through `pitLine26`; a company line without a
-household (`Canon.raw` = `null`) is computed by the 2026 copy on the parsed canon (no tax, as the 1.x answered it
+household (`HouseholdLine.raw` = `null`) is computed by the 2026 copy on the parsed canon (no tax, as the 1.x answered it
 before), never `{"error": "missing id"}`. -/
-def pitOfCanon26 (args : List String) (c : Canon) : Json :=
+def pitOfCanon26 (args : List String) (c : HouseholdLine) : Json :=
   match c.raw with
   | .obj _ => pitLine26 args c.raw
   | _ => (MkTax26.country.computeWith args c).toJson

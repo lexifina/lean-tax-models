@@ -1,3 +1,4 @@
+import DzGlobal.Sub
 import DzGlobal.Model
 import DzGlobal.Y2026.Vehicles
 import DzGlobal.Y2026.Req80WhtSurcharge
@@ -51,14 +52,14 @@ def exciseCharges26 (g : CanonGlobal) : List Charge :=
     let rate : Option Int :=
       if s.good == .beer && s.abvBp > 0 && s.abvBp <= 10000 then
         some (if s.abvBp <= 500 then 4368 else 5560)
-      else if s.good == .petrol && (["", "standard", "regular", "unleaded", "premium", "exportFuel"].contains x.sub) then
-        some (if x.sub == "exportFuel" then 0 else if x.sub == "premium" then 1600 else 1700)
-      else if s.good == .diesel && (["", "standard", "exportFuel"].contains x.sub) then
-        some (if x.sub == "exportFuel" then 0 else 900)
+      else if s.good == .petrol && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard», DzGlobal.DzSub.«regular», DzGlobal.DzSub.«unleaded», DzGlobal.DzSub.«premium», DzGlobal.DzSub.«exportFuel»].contains (DzGlobal.DzSub.ofText x.sub)) then
+        some (if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«exportFuel» then 0 else if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«premium» then 1600 else 1700)
+      else if s.good == .diesel && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard», DzGlobal.DzSub.«exportFuel»].contains (DzGlobal.DzSub.ofText x.sub)) then
+        some (if DzGlobal.DzSub.ofText x.sub == DzGlobal.DzSub.«exportFuel» then 0 else 900)
       else none
     let readScope := s.good == .beer ||
-      (s.good == .petrol && (["", "standard", "unleaded"].contains x.sub)) ||
-      (s.good == .diesel && (["", "standard"].contains x.sub))
+      (s.good == .petrol && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard», DzGlobal.DzSub.«unleaded»].contains (DzGlobal.DzSub.ofText x.sub))) ||
+      (s.good == .diesel && ([DzGlobal.DzSub.unstated, DzGlobal.DzSub.«standard»].contains (DzGlobal.DzSub.ofText x.sub)))
     rate.map fun n =>
       charge .excise (if s.good == .beer then "Taxe interieure de consommation" else "Taxe sur les produits petroliers")
         s.quantity id (fun q => divR .down (q * n) 100000)
@@ -118,7 +119,7 @@ def claimingSalariedWages26 (g : CanonGlobal) : Option Int :=
   15,000 DA/month receive 300 DA/month (Décret exécutif n° 95-289 du 26.09.1995, JO n° 56, arts. 2-3;
   Décret exécutif n° 96-298 du 08.09.1996, JO n° 52, art. 2).
 - Dependent child age limit: under 18 (Loi n° 83-11 du 02.07.1983, JO n° 28, art. 67; extensions to
-  age 21 for students/apprentices and for disabled children are not modelled because `Canon.Child`
+  age 21 for students/apprentices and for disabled children are not modelled because `HouseholdLine.Child`
   carries only `age`).
 - Tax-exempt under CIDTA art. 68(g) (unchanged by LF 2026 Loi n° 25-17, JO n° 88 du 31.12.2025);
   non-cumulation between spouses under CIDTA art. 128(6).
@@ -145,7 +146,7 @@ def allocationsFamilialesRule26 : BenefitRule :=
   (Décret exécutif n° 19-239 du 04.09.2019, JO n° 53 du 04.09.2019, arts. 2-4, repealing DE 96-298
   arts. 5-7 and art. 7 bis on prime de scolarité conditions).
 - Compulsory schooling age: 6 to 16 inclusive (Loi n° 08-04 du 23.01.2008, JO n° 04, art. 12;
-  voluntary schooling at ages 17-20 is not modelled because `Canon.Child` carries only `age`).
+  voluntary schooling at ages 17-20 is not modelled because `HouseholdLine.Child` carries only `age`).
 - Tax-exempt under CIDTA art. 68(g); civil-service-only *indemnité pour salaire unique*
   (Décret n° 65-75, DE n° 07-292 art. 1) is excluded for generic salaried households. -/
 def primeDeScolariteRule26 : BenefitRule :=
@@ -189,7 +190,7 @@ private def testHH (adults : List Adult) (children : List Child) (raw : Lean.Jso
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (DzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end DzGlobal.Y2026
 

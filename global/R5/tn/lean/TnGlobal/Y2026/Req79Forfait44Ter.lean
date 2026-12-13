@@ -68,9 +68,24 @@ def millimes (j : Lean.Json) (k : String) : Int :=
 def flagOn (a hh : Lean.Json) (k1 k2 : String) : Bool :=
   boolField a k1 || boolField a k2 || boolField hh k1 || boolField hh k2
 
-def gapReadingOf (a hh : Lean.Json) : String :=
+/-- How turnover strictly between 50,000 and 50,001 TND (in neither art. 44 ter category) is read: `literal` (no
+forfait), the `ordinary` 3 % tariff, or `class1` / `class2`. L057 (reviewer D4 2026-12-12): was a String matched on
+literals; a value outside the list is `other`, which computes nothing (as before) and is named in the statute line. -/
+inductive GapReading where
+  | literal | ordinary | class1 | class2 | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def GapReading.ofString : String → GapReading
+  | "literal" => .literal | "ordinary" => .ordinary | "class1" => .class1 | "class2" => .class2 | s => .other s
+
+def GapReading.name : GapReading → String
+  | .literal => "literal" | .ordinary => "ordinary" | .class1 => "class1" | .class2 => "class2" | .other s => s
+
+instance : ToString GapReading := ⟨GapReading.name⟩
+
+def gapReadingOf (a hh : Lean.Json) : GapReading :=
   let s := TaxKernel.K.«tnForfaitGapReading».str a ""
-  if s != "" then s else TaxKernel.K.«tnForfaitGapReading».str hh "literal"
+  GapReading.ofString (if s != "" then s else TaxKernel.K.«tnForfaitGapReading».str hh "literal")
 
 def isExcluded (a hh : Lean.Json) : Bool :=
   flagOn a hh "tnImports" "imports" ||
@@ -102,7 +117,7 @@ def classify (tMillimes : Int) : Band :=
   else .overCap
 
 /-- Compute annual flat tax in whole dinars before late-filing surcharge. -/
-def baseTax (tMillimes : Int) (rural : Bool) (gapReading : String) : Int :=
+def baseTax (tMillimes : Int) (rural : Bool) (gapReading : GapReading) : Int :=
   match classify tMillimes with
   | .nonPositive => 0
   | .class1 => if rural then 2000 else 4000
@@ -110,13 +125,13 @@ def baseTax (tMillimes : Int) (rural : Bool) (gapReading : String) : Int :=
   | .overCap => 0
   | .gap50000To50001 =>
     match gapReading with
-    | "ordinary" => divR .down (tMillimes * 3) 100000
-    | "class1" => if rural then 2000 else 4000
-    | "class2" => if rural then 2500 else 5000
+    | .ordinary => divR .down (tMillimes * 3) 100000
+    | .class1 => if rural then 2000 else 4000
+    | .class2 => if rural then 2500 else 5000
     | _ => 0
 
 /-- Apply art. 44 ter para. 2 late-filing surcharge (+50% when filed >30 days after deadline). -/
-def dueTax (tMillimes : Int) (rural : Bool) (gapReading : String) (lateFiling30d : Bool) : Int :=
+def dueTax (tMillimes : Int) (rural : Bool) (gapReading : GapReading) (lateFiling30d : Bool) : Int :=
   let amt := baseTax tMillimes rural gapReading
   if lateFiling30d && amt > 0 then amt + amt / 2 else amt
 
@@ -125,7 +140,7 @@ structure Entry where
   turnoverMillimes : Int
   rural : Bool
   excluded : Bool
-  gapReading : String
+  gapReading : GapReading
   lateFiling30d : Bool
   deriving Repr
 
@@ -196,11 +211,11 @@ def noteOf (e : Entry) : Option String :=
       some "1100 art. 44 ter optional flat tax (LF 2026 art. 91) not applied: declared annual turnover exceeds the 100,000 TND statutory ceiling"
     | .gap50000To50001 =>
       match e.gapReading with
-      | "ordinary" =>
+      | .ordinary =>
         some "1100 art. 44 ter optional flat tax (LF 2026 art. 91): turnover strictly between 50,000 and 50,001 TND falls outside both statutory categories; evaluated under ordinary art. 44 ter 3% tariff (tnForfaitGapReading=ordinary)"
-      | "class1" =>
+      | .class1 =>
         some "1100 art. 44 ter optional flat tax (LF 2026 art. 91): turnover strictly between 50,000 and 50,001 TND evaluated at Class 1 rate (tnForfaitGapReading=class1)"
-      | "class2" =>
+      | .class2 =>
         some "1100 art. 44 ter optional flat tax (LF 2026 art. 91): turnover strictly between 50,000 and 50,001 TND evaluated at Class 2 rate (tnForfaitGapReading=class2)"
       | _ =>
         some "1100 art. 44 ter optional flat tax (LF 2026 art. 91): turnover strictly between 50,000 and 50,001 TND falls in neither Class 1 (up to 50,000 TND) nor Class 2 (50,001 to 100,000 TND) as drafted; 0 TND under literal reading (set tnForfaitGapReading to ordinary/class1/class2 for alternative readings)"
@@ -212,31 +227,31 @@ def unsupported (g : CanonGlobal) : List String :=
 
 -- Unit guards covering all statutory boundaries, rural reduction, gap readings, and late-filing surcharge
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard baseTax 0 false "literal" == 0
-#guard baseTax (-1000) false "literal" == 0
-#guard baseTax 1 false "literal" == 4000
-#guard baseTax 50000000 false "literal" == 4000
-#guard baseTax 50000000 true "literal" == 2000
-#guard baseTax 50000001 false "literal" == 0
-#guard baseTax 50000500 false "literal" == 0
-#guard baseTax 50000999 false "literal" == 0
-#guard baseTax 50000500 false "ordinary" == 1500
-#guard baseTax 50000500 true "ordinary" == 1500
-#guard baseTax 50000500 false "class1" == 4000
-#guard baseTax 50000500 true "class1" == 2000
-#guard baseTax 50000500 false "class2" == 5000
-#guard baseTax 50000500 true "class2" == 2500
-#guard baseTax 50001000 false "literal" == 5000
-#guard baseTax 50001000 true "literal" == 2500
-#guard baseTax 100000000 false "literal" == 5000
-#guard baseTax 100000000 true "literal" == 2500
-#guard baseTax 100000001 false "literal" == 0
-#guard baseTax 100001000 false "literal" == 0
-#guard dueTax 50000000 false "literal" true == 6000
-#guard dueTax 50000000 true "literal" true == 3000
-#guard dueTax 50001000 false "literal" true == 7500
-#guard dueTax 50001000 true "literal" true == 3750
-#guard dueTax 50000500 false "literal" true == 0
+#guard baseTax 0 false GapReading.literal == 0
+#guard baseTax (-1000) false GapReading.literal == 0
+#guard baseTax 1 false GapReading.literal == 4000
+#guard baseTax 50000000 false GapReading.literal == 4000
+#guard baseTax 50000000 true GapReading.literal == 2000
+#guard baseTax 50000001 false GapReading.literal == 0
+#guard baseTax 50000500 false GapReading.literal == 0
+#guard baseTax 50000999 false GapReading.literal == 0
+#guard baseTax 50000500 false GapReading.ordinary == 1500
+#guard baseTax 50000500 true GapReading.ordinary == 1500
+#guard baseTax 50000500 false GapReading.class1 == 4000
+#guard baseTax 50000500 true GapReading.class1 == 2000
+#guard baseTax 50000500 false GapReading.class2 == 5000
+#guard baseTax 50000500 true GapReading.class2 == 2500
+#guard baseTax 50001000 false GapReading.literal == 5000
+#guard baseTax 50001000 true GapReading.literal == 2500
+#guard baseTax 100000000 false GapReading.literal == 5000
+#guard baseTax 100000000 true GapReading.literal == 2500
+#guard baseTax 100000001 false GapReading.literal == 0
+#guard baseTax 100001000 false GapReading.literal == 0
+#guard dueTax 50000000 false GapReading.literal true == 6000
+#guard dueTax 50000000 true GapReading.literal true == 3000
+#guard dueTax 50001000 false GapReading.literal true == 7500
+#guard dueTax 50001000 true GapReading.literal true == 3750
+#guard dueTax 50000500 false GapReading.literal true == 0
 #guard millimes (Lean.Json.mkObj [("t", Lean.Json.num (Lean.JsonNumber.fromInt 50000))]) "t" == 50000000
 #guard millimes (Lean.Json.mkObj [("t", Lean.Json.num ⟨500005, 1⟩)]) "t" == 50000500
 #guard millimes (Lean.Json.mkObj [("t", Lean.Json.num ⟨50000001, 3⟩)]) "t" == 50000001

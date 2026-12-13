@@ -1,6 +1,7 @@
 import NoGlobal.Consumption
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NoGlobal.Sub
 
 /-! # Norway 2026: særavgifter on alcohol, cigarettes and road use (builder 5, research I c2025/no.json entry 2, I2)
 
@@ -26,30 +27,37 @@ def saerRules26 : List ExciseRule :=
    { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 2420, perUnitDen := 100, minAbvBp := 370, maxAbvBp := 470, statute := alkStatute26 ++ ": annen over 3,7 t.o.m. 4,7 vol %: 24,20 per liter" },
    { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 541, onPureAlcohol := true, minAbvBp := 470, maxAbvBp := 2200, statute := alkStatute26 ++ ": annen over 4,7 t.o.m. 22 vol %: 5,41 per volumprosent per liter" },
    { good := .cigarettes, name := "Avgift på tobakksvarer (sigaretter)", perUnitNum := 331, perUnitDen := 100, statute := "Stortingsvedtak om avgift på tobakksvarer mv. for 2026 (FOR-2025-12-18-2754) § 1: sigaretter 3,31 per stk." },
-   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", perUnitNum := 377, perUnitDen := 100, validTo := "2026-04-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 a: bensin per liter kr 3,77 (to 31.3.2026)" },
-   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", validFrom := "2026-04-01", validTo := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 første ledd as worded by vedtak 26.3.2026 nr. 486 (1.4-31.8.2026): bensin per liter kr 0" },
-   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", perUnitNum := 377, perUnitDen := 100, validFrom := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 a: bensin per liter kr 3,77 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" },
-   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validTo := "2026-04-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (to 31.3.2026)" },
-   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", validFrom := "2026-04-01", validTo := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 første ledd as worded by vedtak 26.3.2026 nr. 486 (1.4-31.8.2026): autodiesel per liter kr 0" },
-   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validFrom := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" }]
+   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", perUnitNum := 377, perUnitDen := 100, validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 a: bensin per liter kr 3,77 (to 31.3.2026)" },
+   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 9 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 første ledd as worded by vedtak 26.3.2026 nr. 486 (1.4-31.8.2026): bensin per liter kr 0" },
+   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", perUnitNum := 377, perUnitDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 9 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 a: bensin per liter kr 3,77 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" },
+   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (to 31.3.2026)" },
+   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1), validTo := some (TaxKernel.Global.CalDay.ymd 2026 9 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 første ledd as worded by vedtak 26.3.2026 nr. 486 (1.4-31.8.2026): autodiesel per liter kr 0" },
+   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 9 1), statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" }]
+
+/-- CO2-avgift 2026 in øre per standardliter: FOR-2025-12-18-2763 § 1 første ledd bokstav b «Bensin: kr 3,80 per liter»,
+bokstav a «Mineralolje (generell sats): kr 4,42 per liter», and the strekpunkt added by FOR-2026-03-26-483 (1.4/1.5–1.9.2026)
+«autodiesel: kr 3,09 per liter». -/
+def co2Petrol26 : Int := 380
+def co2MineralOil26 : Int := 442
+def co2AutodieselReduced26 : Int := 309
 
 private def roadFuelCarbon26 (spend : Spend) (raw : Lean.Json) : Option Charge := do
   let exciseDate ← verifiedRoadFuelExciseDate 2026 spend raw
   let day := dateKey exciseDate
   let (name, rate, statute) ← match spend.good with
-    | .petrol => some ("CO2-avgift (bensin)", 380,
+    | .petrol => some ("CO2-avgift (bensin)", co2Petrol26,
         "FOR-2025-12-18-2763 § 1 første ledd bokstav b: bensin 3,80 kr per standardliter (FOR-2001-12-11-1451 § 3-6-2 første ledd)")
     | .diesel =>
         if 20260501 <= day && day < 20260901 then
-          some ("CO2-avgift (mineralolje)", 309,
+          some ("CO2-avgift (mineralolje)", co2AutodieselReduced26,
             "FOR-2025-12-18-2763 § 1 første ledd bokstav a sjette strekpunkt etter FOR-2026-03-26-483 og FOR-2026-03-30-525: autodiesel 3,09 kr per standardliter 1.5–31.8.2026")
         else
-          some ("CO2-avgift (mineralolje)", 442,
+          some ("CO2-avgift (mineralolje)", co2MineralOil26,
             "FOR-2025-12-18-2763 § 1 første ledd bokstav a: mineralolje (generell sats) 4,42 kr per standardliter (FOR-2001-12-11-1451 § 3-6-2 første ledd)")
     | _ => none
   let rule : ExciseRule :=
     { good := spend.good, name := name, perUnitNum := rate, perUnitDen := 100, statute := statute }
-  return rule.toCharge 2026 spend { date := exciseDate, sub := "fossilRoadFuel" }
+  return rule.toCharge 2026 spend { date := TaxKernel.Global.DateIn.ofString exciseDate, sub := NoGlobal.NoSub.«fossilRoadFuel».text }
 
 private def roadFuelCarbonCharges26 (g : CanonGlobal) : List Charge :=
   if g.year != 2026 then [] else
@@ -62,7 +70,7 @@ def saerF26 : Family :=
       mineralOilSulfurCharges g ++ documentedNoxCharges g }
 
 def dueOn (rs : List ExciseRule) (y : Nat) (s : Spend) (d : String) : List Int :=
-  (rs.filter (·.appliesTo y s { date := d })).map (·.dutyOn s { date := d })
+  (rs.filter (·.appliesTo y s { date := TaxKernel.Global.DateIn.ofString d })).map (·.dutyOn s { date := TaxKernel.Global.DateIn.ofString d })
 
 -- changed values: 1 l spirits at 40 %: 369 (2025: 361); 10 l beer at 4,5 %: 242 (236); 10 l at 2,5 %: 37 (36);
 -- 1 l wine at 12 %: 64 (63); 200 cigarettes 662 (648); 100 l petrol 377 / 0 / 377 around 1.4 and 1.9.2026 (2025: 416)

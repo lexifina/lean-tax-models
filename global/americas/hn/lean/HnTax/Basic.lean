@@ -129,7 +129,7 @@ def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
    Official annual SAR 2025 AD11/AE11 and 2026 AF11/AG11 label "Pensiones y previsión
    social (Público) anual" / "(Privado) anual"; total deductions reduce taxable income.
    Source URLs, versions, hashes and input conditions: owners/HN/FIXES.md. -/
-def pensionPaidInput (c : Canon) (i : Nat) (fallback : Int) : Int :=
+def pensionPaidInput (c : HouseholdLine) (i : Nat) (fallback : Int) : Int :=
   match c.int? "pensionContributions" with
   | none => pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD fallback)
   | some total =>
@@ -144,7 +144,7 @@ def pensionPaidInput (c : Canon) (i : Nat) (fallback : Int) : Int :=
     else max (pos total) public1
 
 /-- The IVM subtotal is separate from the qualifying public/private total. -/
-def pensionIvmDetail (c : Canon) (paid : List Int) :=
+def pensionIvmDetail (c : HouseholdLine) (paid : List Int) :=
   if (c.int? "pensionContributions").isNone || sumInts paid == 0 then
     [Out.d "ivmPensionDeduction" (sumInts paid)]
   else if (List.range c.adults.length).all
@@ -153,7 +153,7 @@ def pensionIvmDetail (c : Canon) (paid : List Int) :=
       (fun i => pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD 0))))]
   else []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let pensionPaid := (c.adults.zip (List.range n)).map fun (a, i) =>

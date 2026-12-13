@@ -52,9 +52,9 @@ theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
 /-- Tupakkavero, savukkeet (kaksi verotaulukkoa 2025) (gap pass 2; kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
-  { good := .cigarettes,   name := "Tupakkavero (savukkeet)",   perUnitNum := 997,   perUnitDen := 10000,   adValoremBp := 5200,   minNum := 3716,   minDen := 10000,   validTo := "2025-07-01",   statute := "Laki tupakkaverosta 1470/1994 liite, verotaulukko A (1.11.2024-30.6.2025): savukkeet 9,97 snt/kpl + 52,0 %, vähimmäisvero 37,16 snt/kpl (laki 565/2024)" }
+  { good := .cigarettes,   name := "Tupakkavero (savukkeet)",   perUnitNum := 997,   perUnitDen := 10000,   adValoremBp := 5200,   minNum := 3716,   minDen := 10000,   validTo := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Laki tupakkaverosta 1470/1994 liite, verotaulukko A (1.11.2024-30.6.2025): savukkeet 9,97 snt/kpl + 52,0 %, vähimmäisvero 37,16 snt/kpl (laki 565/2024)" }
 def gxDated1 : ExciseRule :=
-  { good := .cigarettes,   name := "Tupakkavero (savukkeet)",   perUnitNum := 1051,   perUnitDen := 10000,   adValoremBp := 5200,   minNum := 3896,   minDen := 10000,   validFrom := "2025-07-01",   statute := "Laki tupakkaverosta 1470/1994 liite, verotaulukko B (1.7.-31.12.2025): savukkeet 10,51 snt/kpl + 52,0 %, vähimmäisvero 38,96 snt/kpl (laki 565/2024)" }
+  { good := .cigarettes,   name := "Tupakkavero (savukkeet)",   perUnitNum := 1051,   perUnitDen := 10000,   adValoremBp := 5200,   minNum := 3896,   minDen := 10000,   validFrom := some (TaxKernel.Global.CalDay.ymd 2025 7 1),   statute := "Laki tupakkaverosta 1470/1994 liite, verotaulukko B (1.7.-31.12.2025): savukkeet 10,51 snt/kpl + 52,0 %, vähimmäisvero 38,96 snt/kpl (laki 565/2024)" }
 
 def gxDatedRules : List ExciseRule := [gxDated0, gxDated1]
 
@@ -68,7 +68,7 @@ def cigaretteNumerator (s : Spend) (secondHalf : Bool) : Int :=
   max (pos s.quantity * specific + pos s.amount * 5200000) (pos s.quantity * minimum)
 
 def cigaretteDue2025 (s : Spend) (x : SpendX) : Int :=
-  match dayOfYear? 2025 x.date with
+  match dayOfYear? 2025 x.date.text with
   | some day => divR .down (cigaretteNumerator s (day >= 181)) 10000000
   | none => divR .down (cigaretteNumerator s false * 181 + cigaretteNumerator s true * 184) (365 * 10000000)
 
@@ -114,3 +114,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gxDated0.windowDays 2025 + gxDated1.windowDays 2025 == 365
 
 end FiGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/alvl_muutos_2024_462.txt: "en mukaisesti muutetaan arvonlisäverolain ( 1501/1993 ) 84 ja 85 b §, sellaisina kuin ne ovat laissa 706/2012, seuraavasti: 84 § Suoritettava vero on 25,5 prosenttia veron perusteesta, ellei", quoted): standard rate 25.5 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 255,000, and a tax-inclusive price of 1,255,000 holds 255,000
+#guard FiGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 255000
+#guard FiGlobal.Consumption.vat.embedded { good := .other, amount := 1255000 } == 255000
+-- B3 statute tests: end

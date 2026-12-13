@@ -1,3 +1,4 @@
+import LkGlobal.ChargeIds
 import LkGlobal.Y2026.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -31,7 +32,7 @@ def trustCharges (g : CanonGlobal) : List Charge :=
     let date := TaxKernel.K.«date».str item
     let r := trustRateOn (if date == "" then eventDate g else date)
     charge .pit (if r == 3000 then "Capital gains tax, trust (30 %)" else "Capital gains tax, trust (10 %)") d.gain pos
-      (fun b => divR .down (r * b) BP) (event := s!"disposal {k + 1}") (level := .central)
+      (fun b => divR .down (r * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)
       (statute := if r == 3000 then "IRA 2017 s. 37, Third Schedule; First Schedule para 3 (2) (a) as amended by IRA (Amendment) Act No. 11 of 2026 s. 36 (3) (30 % from 2026-06-03)"
         else "IRA 2017 s. 37, Third Schedule; First Schedule para 3 (2) (a) (10 % before 2026-06-03)")
 

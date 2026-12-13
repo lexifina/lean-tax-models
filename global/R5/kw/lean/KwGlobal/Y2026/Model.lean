@@ -43,6 +43,10 @@ Provision conditions:
    exceptions) and the separate social allowance (`العلاوة الاجتماعية`, which depends on marital status and
    academic/job grade): not modelled.
 6. Pensioner child increase under Law No. 25 of 2001 art. 6 (children born after end of contribution): not modelled.
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace KwGlobal.Y2026
@@ -55,7 +59,7 @@ def childAllowanceRate : Int := 50 * 12
 def childAllowanceCap : Nat := 7
 
 /-- Law No. 19 of 2000 art. 3 cash child allowance (`علاوة الأولاد`) for Kuwaiti working households. -/
-def childAllowanceFor (nat : String) (c : Canon) : Int :=
+def childAllowanceFor (nat : String) (c : HouseholdLine) : Int :=
   if nat != "national" then 0
   else if !(c.adults.any fun a => a.wages > 0 || a.selfEmployment > 0) then 0
   else Int.ofNat (min c.children.length childAllowanceCap) * childAllowanceRate
@@ -71,14 +75,14 @@ def primaryWageIdx (adults : List Adult) : Option Nat :=
 
 /-- Adult wages with the Law 19/2000 child allowance added to the insured salary of one working employee
     (SIL 61/1976 art. 1(m)(2), as amended by Law 1/2003). -/
-def insuredWages (nat : String) (c : Canon) : List (Int × Nat) :=
+def insuredWages (nat : String) (c : HouseholdLine) : List (Int × Nat) :=
   let ca := childAllowanceFor nat c
   let pidx := primaryWageIdx c.adults
   c.adults.zipIdx.map fun (a, i) =>
     let w := if a.wages > 0 && pidx == some i then a.wages + ca else a.wages
     (w, i)
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let nat := KwTax.nationality c
   let ca := childAllowanceFor nat c
   let ws := if nat = "national" then (insuredWages nat c).map (·.1) else []
@@ -145,14 +149,13 @@ def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
 
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1200 ضريبة دعم العمالة الوطنية" => .replace ((KwGlobal.model.families.filter (·.name == "1200 ضريبة دعم العمالة الوطنية")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: MoF executive rules of Law 19/2000 served unchanged on 22.11.2026 (sha256 identical to the 25.6.2025 copy), no amending act found; DL 157/2024 DMTT carve-out unchanged (research J, c2025/kw.json entry 3, grade B)" } })
+  | "1200 ضريبة دعم العمالة الوطنية" => .same "MoF executive rules of Law 19/2000 served unchanged on 22.11.2026 (sha256 identical to the 25.6.2025 copy), no amending act found; DL 157/2024 DMTT carve-out unchanged (research J, c2025/kw.json entry 3, grade B)"
   | "1200 الزكاة ومساهمة الشركات المساهمة" =>
     .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006). (Reviewer R13; builder B13, B)"
   | "1200 ضريبة الدخل على الهيئات المؤسسة" =>
     .same "Law 2/2008 art. 1 and Executive Regulations art. 2: corporate activity and income in Kuwait, irrespective of legal form, partners or place of establishment. MoF held 2008 scope carried to 2026; later scope amendments and nationality exemptions unread. Existing 15 % rate and DL 157/2024 group exception retained; no current-year rate change is certified by this scope reading."
   | "2200 PIFSS employer contributions" => .replace [social26]
-  | "5123 customs import duty (WTO IDB 2025)" => .replace ((KwGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
+  | "5123 customs import duty (WTO IDB 2025)" => .rework (fun f =>
       { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
           { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
   | _ => .unknown
@@ -225,10 +228,12 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).benefits == 1200
 #guard ((model.computeGlobal [] { id := "g2", household := { id := "g2", adults := [{ wages := 12000 }], children := [{ age := 5 }, { age := 8 }] } }).pit.getObjValD TaxKernel.K.«employeeSocial».name) == Lean.toJson (1386 : Int)
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["5123 customs import duty (WTO IDB 2025)"].all fun n => (KwGlobal.model.families.filter (·.name == n)).length == 1
 end KwGlobal.Y2026
 
 namespace KwGlobal

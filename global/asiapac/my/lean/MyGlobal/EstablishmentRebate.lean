@@ -1,6 +1,7 @@
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import MyGlobal.ChargeIds
 /-!
 ITA1967 s6D(1)-(5), official reprint asat2023-11-01 SHA256
 86d70d18ffcc708f7d91b65485fa762d47d55b9e1639babcf8b1e1fd2f5dad46;
@@ -72,7 +73,7 @@ def amount (g : CanonGlobal) : Int :=
     || (failure > 0 && failure <= year) then 0
   else min 20000 (pos (TaxKernel.K.«establishmentRebateExpenditure».int j))
 def apply (g : CanonGlobal) (c : Charge) : Charge :=
-  if !c.tax.startsWith "Income tax on companies" then c else
+  if !([MyGlobal.ChargeIds.IncomeTaxOnCompanies, MyGlobal.ChargeIds.IncomeTaxOnCompaniesSme].any c.isId) then c else
   let r := min (pos c.due) (amount g)
   if r == 0 then c else
   { c with due := c.due - r, credit := c.credit + r,

@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AtGlobal.FamilyIds
 
 /- GrEStG 1987, RIS versions 2025-01-01, 2025-07-01 and 2026-01-01:
 sections 4(1), 6(1) Z 2 and 7(1) Z 2(a). Operative words:
@@ -78,7 +79,7 @@ def family (lawYear : Nat) (f : Family) : Family :=
 
 def updateModel (lawYear : Nat) (m : GlobalModel) : GlobalModel :=
   let selected : GlobalModel := { m with families := m.families.map (fun f =>
-    if f.name == "4400 transfer duties" then family lawYear f else f) }
+    if f.id == some AtGlobal.FamilyIds.fam4400TransferDuties then family lawYear f else f) }
   { selected with unsupported := fun args g =>
       let notes := selected.unsupported args g
       let notes := notes.map (fun s =>
@@ -97,7 +98,7 @@ def selectParsed (dm : DatedModel) (lawDate : Option String) (g : CanonGlobal) :
         { dm with base := updateModel year dm.base }
       else
         let updatedYears := dm.years.map (fun m =>
-          if m.year == "2026" then updateModel year m else m)
+          if (toString m.year) == "2026" then updateModel year m else m)
         { dm with years := updatedYears }
     else dm
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=

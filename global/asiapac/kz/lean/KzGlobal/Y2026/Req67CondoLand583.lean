@@ -460,3 +460,15 @@ def unsupported (g : CanonGlobal) : List String :=
   (Lean.Json.mkObj [("unitType", "nonResidential"), ("settlement", "Almaty"), ("areaM2", 1000), ("leasedShareBp", 4000)]) == some 11580
 
 end KzGlobal.Y2026.Req67CondoLand583
+
+-- B6 statute tests: begin (ten-thousandths of a tenge per m², 2026; expected values from the anchored ст. 577 table (KzGlobal/Anchors.lean); not the model's output)
+/- ст. 577: Астана 19,30 / 0,96; Шымкент 9,17 / 0,58; Поселки 0,96 / 0,13; row 27: other cities of oblast significance
+   85 % of the oblast centre (Караганда 9,65 x 85 % = 8,2025), 0,39 on housing. -/
+-- provenance: statute (Налоговый кодекс 2025 ст. 577 rows 2, 3, 9, 27, 29, via anchor anchor_KzGlobal_Y2026_Req67CondoLand583_settlementRates)
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "Astana" "" false == some 193000
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "Astana" "" true == some 9600
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "Shymkent" "" true == some 5800
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "Posyolok" "" false == some 9600
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "otherRegionCity" "Karaganda" false == some 82025
+#guard KzGlobal.Y2026.Req67CondoLand583.settlementRate "otherRegionCity" "Karaganda" true == some 3900
+-- B6 statute tests: end

@@ -25,13 +25,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -40,7 +40,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -75,8 +75,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -84,9 +84,9 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if g.year == 2026 then
     if MxGlobal.Y2026.IsolatedShares.inScope g then MxGlobal.Y2026.IsolatedShares.charges g
-    else ((if true then ((let ds := g.disposals.filter fun d => d.kind == .unlistedShares; let ps := ds.map fun d => (let y : Int := max 1 (min 20 ((d.heldMonths : Int) / 12)); let gn := pos d.gain; (gn / y, gn - gn / y)); let A := isum (ps.map (·.1)); let N := isum (ps.map (·.2)); if A + N ≤ 0 then [] else (let c1 := addWages (m.route g) 0 A; let t1 := jsonIncomeTax (m.pit args c1); let den := isum (c1.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension); let tA := stackedFrom m args g "wages" [] [(0, A)]; let tN := (if 0 < den then divR .down (N * pos t1) den else 0); [flatCharge .pit "ISR por enajenación de acciones no cotizadas (art. 120)" (tA + tN) (event := "disposals of unlisted shares") (statute := "LISR art. 119, 120 (ganancia entre los años de tenencia, máximo 20, acumulable a la tarifa del art. 152; la parte no acumulable a la tasa del ejercicio, art. 120 III a))") (base := A + N)]))) else [])).map fun ch =>
+    else ((if true then ((let ds := g.disposals.filter fun d => d.kind == .unlistedShares; let ps := ds.map fun d => (let y : Int := max 1 (min 20 ((d.heldMonths : Int) / 12)); let gn := pos d.gain; (gn / y, gn - gn / y)); let A := isum (ps.map (·.1)); let N := isum (ps.map (·.2)); if A + N ≤ 0 then [] else (let c1 := addWages (m.route g) 0 A; let t1 := jsonIncomeTax (m.pit args c1); let den := isum (c1.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension); let tA := stackedFrom m args g "wages" [] [(0, A)]; let tN := (if 0 < den then divR .down (N * pos t1) den else 0); [flatCharge .pit "ISR por enajenación de acciones no cotizadas (art. 120)" (tA + tN) (event := "disposals of unlisted shares") (onDisposal := true) (statute := "LISR art. 119, 120 (ganancia entre los años de tenencia, máximo 20, acumulable a la tarifa del art. 152; la parte no acumulable a la tasa del ejercicio, art. 120 III a))") (base := A + N)]))) else [])).map fun ch =>
       { ch with statute := ch.statute ++ "; carried forward, 2026 unverified: mixed/other income unlisted-share assessment uses legacy wages stacking, synthetic employment subsidy/social deductions and household denominator are not a verified art120 calculation. Cost and election facts remain unverified; no cross-key saving established." }
-   else (if true then ((let ds := g.disposals.filter fun d => d.kind == .unlistedShares; let ps := ds.map fun d => (let y : Int := max 1 (min 20 ((d.heldMonths : Int) / 12)); let gn := pos d.gain; (gn / y, gn - gn / y)); let A := isum (ps.map (·.1)); let N := isum (ps.map (·.2)); if A + N ≤ 0 then [] else (let c1 := addWages (m.route g) 0 A; let t1 := jsonIncomeTax (m.pit args c1); let den := isum (c1.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension); let tA := stackedFrom m args g "wages" [] [(0, A)]; let tN := (if 0 < den then divR .down (N * pos t1) den else 0); [flatCharge .pit "ISR por enajenación de acciones no cotizadas (art. 120)" (tA + tN) (event := "disposals of unlisted shares") (statute := "LISR art. 119, 120 (ganancia entre los años de tenencia, máximo 20, acumulable a la tarifa del art. 152; la parte no acumulable a la tasa del ejercicio, art. 120 III a))") (base := A + N)]))) else []))
+   else (if true then ((let ds := g.disposals.filter fun d => d.kind == .unlistedShares; let ps := ds.map fun d => (let y : Int := max 1 (min 20 ((d.heldMonths : Int) / 12)); let gn := pos d.gain; (gn / y, gn - gn / y)); let A := isum (ps.map (·.1)); let N := isum (ps.map (·.2)); if A + N ≤ 0 then [] else (let c1 := addWages (m.route g) 0 A; let t1 := jsonIncomeTax (m.pit args c1); let den := isum (c1.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension); let tA := stackedFrom m args g "wages" [] [(0, A)]; let tN := (if 0 < den then divR .down (N * pos t1) den else 0); [flatCharge .pit "ISR por enajenación de acciones no cotizadas (art. 120)" (tA + tN) (event := "disposals of unlisted shares") (onDisposal := true) (statute := "LISR art. 119, 120 (ganancia entre los años de tenencia, máximo 20, acumulable a la tarifa del art. 152; la parte no acumulable a la tasa del ejercicio, art. 120 III a))") (base := A + N)]))) else []))
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -126,7 +126,9 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map (wrapCit m) ++ [family m],
+           inputNotes := fun g => m.inputNotes g ++ MxGlobal.Y2026.IsolatedShares.regimeNotes g }  -- L057 (reviewer D15): undeclared regimes, reported
 
 -- base: MxGlobal.dated
 def before : DatedModel := MxGlobal.dated

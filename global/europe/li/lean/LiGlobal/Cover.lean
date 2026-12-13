@@ -10,6 +10,7 @@ import LiGlobal.FuelScope
 import LiGlobal.DepositIncome
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LiGlobal.FamilyIds
 
 /-!
 # Liechtenstein: optional input on top of the released model (2025 and 2026 keys)
@@ -39,7 +40,7 @@ theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
   simp [unlessF, h]
 
 def overrideF (f : Family) : Family :=
-  if f.name == "1200 Ertragssteuer" then
+  if f.id == some LiGlobal.FamilyIds.fam1200Ertragssteuer then
     unlessF f nidOverride (fun args g prev => (f.run args (nidG g) prev).map (fun c =>
       { c with statute := c.statute ++ "; SteG art. 54 (Eigenkapitalzinsabzug 4 % of the modified equity)" }))
   else f

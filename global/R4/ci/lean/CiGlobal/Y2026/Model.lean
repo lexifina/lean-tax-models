@@ -74,7 +74,7 @@ def model : GlobalModel := CiGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CiGlobal.model.families.filter plan.isUnknown).map (·.name) == ["4100 Impôt sur le patrimoine foncier des propriétés non bâties (1 % of market value)"]
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end CiGlobal.Y2026
 

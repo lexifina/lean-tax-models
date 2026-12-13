@@ -1,6 +1,7 @@
 import TaxKernel.Global2.Zone
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.TableKey
 
 /-!
 # TaxKernel.Global2.LocalRate (2.8.0, 2026-11-21): local taxes whose rate each municipality sets, a declared rate input
@@ -89,7 +90,7 @@ def valid (r : LocalRateDecl) : Bool := decide (0 ≤ r.num) && decide (0 < r.de
 
 /-- The rate as text (`0.3`, `470`). -/
 def text (r : LocalRateDecl) : String :=
-  ({ currency := "-", num := r.num, den := r.den, source := "", date := "" } : FxRate).rateText
+  rateTextOf r.num r.den
 
 /-- What the charge's statute says about the rate. -/
 def note (r : LocalRateDecl) (u : RateUnit) (how : String) : String :=
@@ -167,7 +168,7 @@ structure LocalItem where
   /-- the item's municipality (`""`: not given) -/
   region : String := ""
   /-- a fact the base needs and the item does not give (`""`: none) -/
-  missing : String := ""
+  missing : Option String := none
   deriving Inhabited
 
 structure LocalTax where
@@ -194,8 +195,9 @@ structure LocalTax where
   byRegion : List LocalRateDecl := []
   /-- only the range is known: never a number, a grade-C note with the range -/
   frameworkOnly : Bool := false
-  /-- an older top-level number field read as the rate (`"deHebesatz"`), `""`: none -/
-  inputAlias : String := ""
+  /-- an older top-level number field read as the rate (`"deHebesatz"`), `none`: none. L057 (reviewer D4 2026-12-12): a
+  declared input key (was its name as a String, `""` for none) -/
+  inputAlias : Option InputKey := none
   /-- the region of an `.amount` item -/
   regionOf : CanonGlobal → String := fun g => g.company.region
   round : Rule := {}
@@ -249,10 +251,12 @@ def given? (t : LocalTax) (g : CanonGlobal) (record : Json) : Option (Option Loc
     match localEntry? (localRatesJson g) t.key with
     | some e => some (e, "localRates")
     | none =>
-      if t.inputAlias == "" then none else
-      match g.raw.getObjVal? t.inputAlias with
-      | .ok j => some (localRateOfJson j, t.inputAlias)
-      | .error _ => none
+      match t.inputAlias with
+      | none => none
+      | some k =>
+        match g.raw.getObjVal? k.name with
+        | .ok j => some (localRateOfJson j, k.name)
+        | .error _ => none
 
 /-- **The rate**, from what the item is given (`given?`) and its region. -/
 def resolveWith (t : LocalTax) (gv : Option (Option LocalRateDecl × String)) (region : String) : LocalRateRes :=
@@ -266,7 +270,7 @@ def resolveWith (t : LocalTax) (gv : Option (Option LocalRateDecl × String)) (r
   | none =>
     let decl : Option (LocalRateDecl × String) :=
       if region != "" then
-        match (t.byRegion ++ t.default.toList).find? (·.municipality == region) with
+        match (t.byRegion ++ t.default.toList).find? (fun d => (TableKey.code d.municipality).admits region) with
         | some d => some (d, s!"the model's rate for {region}")
         | none => none
       else match t.default with
@@ -295,7 +299,7 @@ def items (t : LocalTax) (g : CanonGlobal) : List LocalItem :=
       | some v => { event := ev, base := v, relieved := t.relievedOf v (a.kind == .home), record := assetJson g i,
                     region := a.region }
       | none => { event := ev, base := 0, relieved := 0, record := assetJson g i, region := a.region,
-                  missing := s!"{a.kind.name}: {what} not given" }
+                  missing := some s!"{a.kind.name}: {what} not given" }
   match t.base with
   | .assets ks => assetItems ks (fun a _ => some a.statutoryValue) "value"
   | .annualValue ks => assetItems ks (fun a _ => if 0 ≤ a.annualValue then some a.annualValue else none) "annualValue"
@@ -310,7 +314,7 @@ def amountAt (t : LocalTax) (it : LocalItem) (r : LocalRateDecl) : Int := t.roun
 
 def charges (t : LocalTax) (g : CanonGlobal) : List Charge :=
   (t.items g).filterMap fun it =>
-    if it.missing != "" then none else
+    if it.missing.isSome then none else
     match t.resolve g it with
     | .rate r how =>
       some (charge t.oecd t.name it.base (fun _ => it.relieved) (fun _ => t.amountAt it r) (event := it.event)
@@ -321,7 +325,7 @@ def charges (t : LocalTax) (g : CanonGlobal) : List Charge :=
 def unknown (t : LocalTax) (g : CanonGlobal) : List String :=
   (t.items g).filterMap fun it =>
     let pre := s!"{t.oecd.code} {t.name}: {it.event}"
-    if it.missing != "" then some s!"{pre} ({it.missing}) (grade C)" else
+    if let some why := it.missing then some s!"{pre} ({why}) (grade C)" else
     match t.resolve g it with
     | .rate _ _ => none
     | .outOfRange r how =>
@@ -380,16 +384,20 @@ theorem charges_rate (t : LocalTax) (g : CanonGlobal)
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household (no assets) is untouched by a tax on assets. -/
-theorem charges_ofCanon (t : LocalTax) (c : Canon) (ks : List AssetKind)
+theorem charges_ofCanon (t : LocalTax) (c : HouseholdLine) (ks : List AssetKind)
     (hb : t.base = .assets ks ∨ t.base = .annualValue ks ∨ t.base = .area ks) :
     t.charges (CanonGlobal.ofCanon c) = [] := by
   rcases hb with hb | hb | hb <;> simp [charges, items, hb, CanonGlobal.ofCanon]
 
 end LocalTax
 
+/-- L057 (reviewer D13 2026-12-12): the typed identity of the kernel's local-tax family (`localTaxFamily`, `withLocalTaxes`): a
+model rule that rewrites it picks it by `f.id == some localTaxFamilyId`, never by its printed name. -/
+def localTaxFamilyId : FamilyId := ⟨"kernel.localTaxes"⟩
+
 /-- The local-tax family of several taxes. -/
 def localTaxFamily (ts : List LocalTax) (name : String := "local taxes at the municipality's rate") : Family :=
-  { name, covers := (ts.map (·.oecd)).eraseDups, run := fun _ g _ => ts.flatMap (·.charges g) }
+  { name, covers := (ts.map (·.oecd)).eraseDups, run := fun _ g _ => ts.flatMap (·.charges g), id := some localTaxFamilyId }
 
 /-- **Local taxes on a model**: the family last, and the grade-C lines after the model's own `unsupported`. -/
 def GlobalModel.withLocalTaxes (m : GlobalModel) (ts : List LocalTax)

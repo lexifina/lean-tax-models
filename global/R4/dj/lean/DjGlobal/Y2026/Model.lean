@@ -13,6 +13,10 @@ from `y2026/build/b1/dj_cfg.json`.
 | 1200 Impôt sur les bénéfices professionnels (sociétés) | same (B): profit and withholding figures carried; 2026 amendment chain not fully consolidated; (Reviewer R8; builder B9, B) |
 | 4100 Contribution foncière sur les propriétés bâties (10 / 18 / 25 % of rent or rental value less 20 %) | same (B): Contribution fonciere (CGI arts. 137-144) not amended. (Reviewer R8; builder B9, B) |
 | 4400 Droit d’enregistrement on sales of immovables (3 %) | same (B): CGI art. 499 as amended by Loi 2018-005/AN/18 art. 3: 3 %; art. 500 repealed by art. 4; LF2026 read, no new ordinary rate; (Reviewer R8; builder B9, B) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 4 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace DjGlobal.Y2026
@@ -28,14 +32,10 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Taxe sur la valeur ajoutée" => .replace ((DjGlobal.model.families.filter (·.name == "5111 Taxe sur la valeur ajoutée")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: general rate carried; current CGI187 unresolved. (Reviewer R8; builder B9, B)" } })
-  | "1200 Impôt sur les bénéfices professionnels (sociétés)" => .replace ((DjGlobal.model.families.filter (·.name == "1200 Impôt sur les bénéfices professionnels (sociétés)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: profit and withholding figures carried; 2026 amendment chain not fully consolidated; (Reviewer R8; builder B9, B)" } })
-  | "4100 Contribution foncière sur les propriétés bâties (10 / 18 / 25 % of rent or rental value less 20 %)" => .replace ((DjGlobal.model.families.filter (·.name == "4100 Contribution foncière sur les propriétés bâties (10 / 18 / 25 % of rent or rental value less 20 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Contribution fonciere (CGI arts. 137-144) not amended. (Reviewer R8; builder B9, B)" } })
-  | "4400 Droit d’enregistrement on sales of immovables (3 %)" => .replace ((DjGlobal.model.families.filter (·.name == "4400 Droit d’enregistrement on sales of immovables (3 %)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CGI art. 499 as amended by Loi 2018-005/AN/18 art. 3: 3 %; art. 500 repealed by art. 4; LF2026 read, no new ordinary rate; (Reviewer R8; builder B9, B)" } })
+  | "5111 Taxe sur la valeur ajoutée" => .same "general rate carried; current CGI187 unresolved. (Reviewer R8; builder B9, B)"
+  | "1200 Impôt sur les bénéfices professionnels (sociétés)" => .same "profit and withholding figures carried; 2026 amendment chain not fully consolidated; (Reviewer R8; builder B9, B)"
+  | "4100 Contribution foncière sur les propriétés bâties (10 / 18 / 25 % of rent or rental value less 20 %)" => .same "Contribution fonciere (CGI arts. 137-144) not amended. (Reviewer R8; builder B9, B)"
+  | "4400 Droit d’enregistrement on sales of immovables (3 %)" => .same "CGI art. 499 as amended by Loi 2018-005/AN/18 art. 3: 3 %; art. 500 repealed by art. 4; LF2026 read, no new ordinary rate; (Reviewer R8; builder B9, B)"
   | "2200 CNSS employer contributions (family 5,5 %, health and work accidents 6,2 %, pensions 4 %)" => .same "same: Arrêté n° 2015-605/PR/MTRA art. 1 (400.000 FDJ/mois cap on non-pension branches; pension uncapped) and Décret n° 2020-208/PR/MTRA art. 4 (employer 4 % retraite + 11,7 % capped branches); LFR 2025 (Loi 189/AN/25) and LF 2026 (Loi 203/AN/25, JO 31/12/2025) read, unchanged"
   | "1100 Impôt sur les bénéfices professionnels (personnes physiques)" => .same "same: CGI art. 18, 19, 56 (25 % of the net taxable profit); LF 2026 (Loi 203/AN/25) and LFR 2025 (Loi 189/AN/25), read in full for this plan, do not amend them"
   | "4100 Contribution foncière sur les propriétés bâties (rents stated as rentalIncome)" => .same "same: CGI arts. 137-144 not amended (as for the asset family)"
@@ -70,13 +70,13 @@ def cnssAllocFamMonth : Int := 1400
 def cnssAllocFamYear : Int := 12 * cnssAllocFamMonth
 def cnssAllocFamMaxChildren : Nat := 6
 
-def cnssAllocFam2026 (c : Canon) : Int :=
+def cnssAllocFam2026 (c : HouseholdLine) : Int :=
   if !(c.adults.any fun a => a.wages > 0) then 0
   else
     let eligible := (c.children.filter fun ch => ch.age < 15).length
     Int.ofNat (min eligible cnssAllocFamMaxChildren) * cnssAllocFamYear
 
-def out2026 (c : Canon) : Out :=
+def out2026 (c : HouseholdLine) : Out :=
   let o := DjTax.out c
   let af := cnssAllocFam2026 c
   if af == 0 then o
@@ -110,7 +110,7 @@ def model : GlobalModel := DjGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (DjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end DjGlobal.Y2026
 

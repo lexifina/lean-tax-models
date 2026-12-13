@@ -25,7 +25,7 @@ open TaxKernel Lean
 /-- Split `x` by a share for adult 1 in basis points; adult 1 gets the odd unit at 5000 (= `half1`/`half2`). -/
 def shareSplit (x bp : Int) : Int × Int := (x - x * (BP - bp) / BP, x * (BP - bp) / BP)
 
-def shareOf (c : Canon) (k : String) : Int := (c.int? k).getD 5000
+def shareOf (c : HouseholdLine) (k : String) : Int := (c.int? k).getD 5000
 
 /-- Foreldrefradrag cap for `n` children under 12 (SV 2025 § 6-2). -/
 def foreldreCap (n : Nat) : Int := if n = 0 then 0 else foreldreFirst + foreldreNext * ((n : Int) - 1)
@@ -180,7 +180,7 @@ private def fishingBusinessDuesDeduction (year : Nat) (businessIncome : Int) (ra
   if 0 < fixedCap && active && proof && soleClaim && 0 <= priorPayroll &&
       0 < allowed && allowed <= businessIncome then allowed else 0
 
-def persons (c : Canon) : List PersonIn :=
+def persons (c : HouseholdLine) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
   let (i1, i2) := sp c.interest "capitalShare1"
@@ -236,8 +236,8 @@ def persons (c : Canon) : List PersonIn :=
   | some a => [a1, mk a 1 i2 d2 b2 g2 r2 di2 p2 gf2 f2 "bsu2" "netWealth2" "alderspensjon2"]
   | none => [a1]
 
-def barnetrygd (c : Canon) : Int := barnetrygdYear * (c.childrenUnder 18 : Int)
-def utvidet (c : Canon) : Int := if c.adults.length = 1 && c.childrenUnder 18 > 0 then utvidetYear else 0
+def barnetrygd (c : HouseholdLine) : Int := barnetrygdYear * (c.childrenUnder 18 : Int)
+def utvidet (c : HouseholdLine) : Int := if c.adults.length = 1 && c.childrenUnder 18 > 0 then utvidetYear else 0
 
 /-- Barnetrygd by year (Stortingets vedtak "Satser for barnetrygd" under barnetrygdloven § 10, in Innst. 14 S, round 5):
 * 2022 (Innst. 14 S (2021–2022) III): "barn i alderen 0 år til og med måneden før fylte 6 år med 20 112 kroner per
@@ -256,9 +256,9 @@ def btChildY (y : Nat) (age : Nat) : Int :=
   else if y = 2023 then (if age < 6 then 2 * 1676 + 4 * 1723 + 6 * 1766 else 2 * 1054 + 4 * 1083 + 6 * 1310)
   else if y = 2024 then (if age < 6 then 21192 else 18120)
   else 0
-def barnetrygdY (c : Canon) : Int :=
+def barnetrygdY (c : HouseholdLine) : Int :=
   (c.children.filter (·.age < 18)).foldl (fun a k => a + btChildY c.year k.age) 0
-def utvidetY (c : Canon) : Int :=
+def utvidetY (c : HouseholdLine) : Int :=
   if c.adults.length = 1 && c.childrenUnder 18 > 0 then
     (if c.year = 2022 then 12648 else if c.year = 2023 then 2 * 1054 + 4 * 2489 + 6 * 2516
      else if c.year = 2024 then 30192 else 0)
@@ -287,7 +287,7 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
    Out.d (k ++ "skattebegrensning") limit,
    Out.d (k ++ "bsuCredit") bsu, Out.d (k ++ "totalTax") total]
 
-def out (oecd : Bool) (c : Canon) : Out :=
+def out (oecd : Bool) (c : HouseholdLine) : Out :=
   let ps := persons c
   let hasPartYearDues := ((TaxKernel.K.«adults».arr c.raw).toList.zip ps).any fun (raw, person) =>
     let dues := (raw.getObjVal? TaxKernel.K.«noTradeUnionDues».name).toOption.getD Json.null

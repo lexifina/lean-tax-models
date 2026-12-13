@@ -1,4 +1,5 @@
 import TwGlobal.Pit
+import TwGlobal.FamilyIds
 
 /-!
 # Taiwan 2025: house tax and deed tax (4100, 4400); land value tax not computed
@@ -40,7 +41,7 @@ def twHouseTax (g : CanonGlobal) : List Charge :=
     else none
 
 def houseF : Family :=
-  { name := "4100 房屋稅", covers := [.propertyRecurrent], run := fun _ g _ => twHouseTax g }
+  { name := "4100 房屋稅", id := some TwGlobal.FamilyIds.fam4100, covers := [.propertyRecurrent], run := fun _ g _ => twHouseTax g }
 
 /-- Homes and buildings the house tax does not compute: later homes (local rates) or no `assessed` value. -/
 def twHouseUnread (g : CanonGlobal) : Nat :=

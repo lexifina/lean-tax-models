@@ -7,7 +7,7 @@ Only residence fields are forwarded; asset/vehicle locations are separate. -/
 namespace ItGlobal.LocalScope
 open TaxKernel TaxKernel.Global Lean
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then c else
   match c.raw with

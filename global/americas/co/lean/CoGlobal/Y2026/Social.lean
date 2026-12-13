@@ -1,4 +1,6 @@
 import CoGlobal.Social
+import CoGlobal.FamilyIds
+import CoGlobal.ChargeIds
 
 /-!
 # CO 2026: employer pension and health contributions (2200), builder 5, errata reviewer L2 co 19
@@ -29,20 +31,20 @@ def arlEmp26 (w : Int) : Int := divR .down (12 * 522 * ibc26 w) 100000
 
 def st26 : String := "; 2026: SMMLV $1.750.905 (Decreto 1469 de 2025 art. 1); Ley 100 and ET art. 114-1 unchanged (DIAN compilation 2026-11, errata reviewer L2 co 19, A)"
 
-def sscF26 : Family :=
+def sscF26 : Family := Family.withFamilyId (
   { name := sscF.name, covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then
-        [charge .sscEmployer "Pension and health (employer)" g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp26 w + healthEmp26 w + arlEmp26 w) g.company)
+        [charge .sscEmployer "Pension and health (employer)" (chargeId := some CoGlobal.ChargeIds.PensionAndHealthEmployer) g.company.payroll id (fun _ => payrollAmount (fun w => pensionEmp26 w + healthEmp26 w + arlEmp26 w) g.company)
           (event := "payroll") (level := .social) (bearer := .entity) (statute := "Ley 100 arts. 18, 20, 204; ET art. 114-1; Decreto 1772/1994 art. 13 (ARL class I; 2026: Decreto 1072 de 2015 art. 2.2.4.3.5 unmodified, reviewer R2 co 20, A)" ++ st26)]
       else
         (g.household.adults.zipIdx.filter fun (a, index) => hasPayrollEvent g a index).flatMap fun (a, i) =>
-          [charge .sscEmployer "Pension contribution (employer)" a.wages id pensionEmp26 (event := s!"adult {i + 1}") (level := .social)
+          [charge .sscEmployer "Pension contribution (employer)" (chargeId := some CoGlobal.ChargeIds.PensionContributionEmployer) a.wages id pensionEmp26 (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 20 (75 % of 16 %), art. 18 (1-25 SMMLV)" ++ st26),
-           charge .sscEmployer "Health contribution (employer)" a.wages id healthEmp26 (event := s!"adult {i + 1}") (level := .social)
+           charge .sscEmployer "Health contribution (employer)" (chargeId := some CoGlobal.ChargeIds.HealthContributionEmployer) a.wages id healthEmp26 (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Ley 100 art. 204 (8.5 %); ET art. 114-1 (exonerated below 10 SMMLV)" ++ st26),
-           charge .sscEmployer "ARL premium (employer, class I)" a.wages id arlEmp26 (event := s!"adult {i + 1}") (level := .social)
-             (bearer := .employer) (statute := "Decreto 1772 de 1994 art. 13 (Decreto 1072 de 2015 art. 2.2.4.3.5): class I valor inicial 0.522 %; 2026: table unmodified in the Funcion Publica compilation captured 23.10.2026 (reviewer R2 co 20, A)" ++ st26)] }
+           charge .sscEmployer "ARL premium (employer, class I)" (chargeId := some CoGlobal.ChargeIds.ARLPremiumEmployerClassI) a.wages id arlEmp26 (event := s!"adult {i + 1}") (level := .social)
+             (bearer := .employer) (statute := "Decreto 1772 de 1994 art. 13 (Decreto 1072 de 2015 art. 2.2.4.3.5): class I valor inicial 0.522 %; 2026: table unmodified in the Funcion Publica compilation captured 23.10.2026 (reviewer R2 co 20, A)" ++ st26)] }) CoGlobal.FamilyIds.fam2200EmployerPensionAndHealthContribut
 
 def unsupported (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "ARL at risk class I (0.522 %, valor inicial): the employer's risk class is not an input"

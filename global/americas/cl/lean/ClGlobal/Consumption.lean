@@ -1,3 +1,4 @@
+import ClGlobal.Sub
 import ClGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -139,7 +140,7 @@ def clDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def clScopedStatute : String := "DL825arts8(g),12E10/11/20,13(3)/(4),14/15/17;2025qualifieddomesticVAT,full-yearfurnishedrent11%fiscalassessmentdeduction; https://www.bcn.cl/leychile/navegar?idNorma=6369&idVersion=2025-07-01"
 
 def clBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "cl"
+  (consumptionX g).any fun (_,x) => ClGlobal.ClScope.ofText x.sub == .scoped
 
 def clBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -159,7 +160,7 @@ def clBasket (g : CanonGlobal) : List Charge :=
   else if !clBasketReady g then [] else
     [charge .vat iva.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((clBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := clScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := clScopedStatute)]
 
 def clRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def clBusinessActive (g : CanonGlobal) : Bool := (clRegime g).startsWith "cl"
@@ -183,7 +184,7 @@ def clBusiness (g : CanonGlobal) : List Charge :=
   if !clBusinessReady g then [] else
   [charge .vat iva.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((clBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := clScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := clScopedStatute)]
 
 def vatF : Family :=
   { name := "5111 IVA", covers := [.vat],
@@ -198,11 +199,11 @@ Read official BCN July2025 text and SII monthly2025UTM table.
 https://www.bcn.cl/leychile/navegar?idNorma=6372
 https://www.sii.cl/valores_y_fechas/utm/utm2025.htm -/
 def cigarettePackDue2025 (s : Spend) (x : SpendX) : Option Int := do
-  if x.sub != "pack20" || s.quantity <= 0 || s.quantity % 20000 != 0 then none else
+  if ClGlobal.ClSub.ofText x.sub != ClGlobal.ClSub.«pack20» || s.quantity <= 0 || s.quantity % 20000 != 0 then none else
   let packs := s.quantity / 20000
   if s.amount < 0 || s.amount % packs != 0 then none else
-  let _ ← dayOfYear? 2025 x.date
-  let month ← ((x.date.splitOn "-")[1]?).bind String.toNat?
+  let _ ← dayOfYear? 2025 x.date.text
+  let month ← ((x.date.text.splitOn "-")[1]?).bind String.toNat?
   let (_, monthlyUtm) ← utmMonths[month-1]?
   let retailPerPack := s.amount / packs
   let numerator := 20 * 10304240 * monthlyUtm + retailPerPack * 3 * 1000000000
@@ -270,3 +271,9 @@ end ClGlobal.Consumption
 -- provenance: property (independent expected value: calendar, there is no month 13 and no day 0)
 #guard !(ClGlobal.Consumption.clDate "2025-13-01") && !(ClGlobal.Consumption.clDate "2025-01-00")
 -- B1 helper tests: end
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/sii_impuestos_indirectos.txt: "ago del derecho ad valorem (6%) que se calcula sobre su valor CIF (costo de la mercancía + prima de el seguro + valor del flete de traslado). El IVA (19%) se calcula sobre el valor CIF más e", quoted): standard rate 19 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 190,000, and a tax-inclusive price of 1,190,000 holds 190,000
+#guard ClGlobal.Consumption.iva.outputTax [{ good := .other, net := 1000000 }] == 190000
+#guard ClGlobal.Consumption.iva.embedded { good := .other, amount := 1190000 } == 190000
+-- B3 statute tests: end

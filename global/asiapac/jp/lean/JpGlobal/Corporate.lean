@@ -2,6 +2,7 @@ import JpGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import JpGlobal.FamilyIds
 
 /-!
 # Japan 2025: corporation tax, local corporation tax, withholding on non-residents (1200)
@@ -601,7 +602,7 @@ def citChargeSpecial (g : CanonGlobal) : Charge :=
     (statute := citStatute ++ "; 租税特別措置法 art. 42-4 (research credit), art. 42-12-5 (wage-increase credit): the credits reduce the corporation tax only")
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some JpGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let g0 := g
        let g := { g with company := afterIpBox g0 g0.company }

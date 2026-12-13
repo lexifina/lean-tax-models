@@ -1,3 +1,4 @@
+import MxGlobal.Place
 import MxGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -46,9 +47,19 @@ def uma : Int := MxTax.umaDaily
 /-- January 2025 UMA, centavos a day (INEGI release 10/24). -/
 def umaJan : Int := 10857
 
+/-- LSS art. 107 I: employer 70 % of the 1 % cash-benefit quota, per 10,000,000. -/
+def rateDinero : Int := 70000
+/-- LSS art. 25: employer 1.05 % for pensioners' benefits in kind, per 10,000,000. -/
+def ratePensionados : Int := 105000
+/-- LSS art. 147: employer 1.75 % for invalidez y vida, per 10,000,000. -/
+def rateInvalidez : Int := 175000
+/-- LSS art. 211: guarderías 1 %, per 10,000,000. -/
+def rateGuarderias : Int := 100000
+/-- LSS art. 73: prima media of risk classes I to V (0.54355 ... 7.58875 %), per 10,000,000. -/
+def riskClassRates : List Int := [54355, 113065, 259840, 465325, 758875]
 /-- Employer rates on the SBC, per 10,000,000: dinero 0.70, pensionados 1.05, invalidez 1.75, guarderías 1.00,
 riesgos de trabajo class I 0.54355 (%). -/
-def rateSbc : Int := 70000 + 105000 + 175000 + 100000 + 54355
+def rateSbc : Int := rateDinero + ratePensionados + rateInvalidez + rateGuarderias + riskClassRates.headD 54355
 
 def employerImssDaily (pay dailyDivisor rate januaryUma laterUma : Int) : Int :=
   let period (days umaDaily : Int) : Int :=
@@ -74,11 +85,11 @@ Absent facts retain the existing classI reference assumption. -/
 def initialRiskRate (g : CanonGlobal) : Int :=
   if g.year != 2025 && g.year != 2026 then 54355 else
   match (g.raw.getObjValAs? Nat "mxInitialRiskClass").toOption.getD 0 with
-  | 2 => 113065
-  | 3 => 259840
-  | 4 => 465325
-  | 5 => 758875
-  | _ => 54355
+  | 2 => riskClassRates.getD 1 54355
+  | 3 => riskClassRates.getD 2 54355
+  | 4 => riskClassRates.getD 3 54355
+  | 5 => riskClassRates.getD 4 54355
+  | _ => riskClassRates.headD 54355
 
 def employerImssFor (g : CanonGlobal) (w : Int) : Int :=
   employerImssRate w (rateSbc - 54355 + initialRiskRate g)
@@ -134,7 +145,7 @@ in `mxImssCoverage.{januaryDays,februaryDecemberDays}` and the uniform, already 
 from 1 January 2025 and MXN 315.04 from 1 January 2026 (CONASAMI tables). A higher applicable
 occupational minimum and correct wage integration must already be reflected in the declared SBC. -/
 def companyImssOnInsuredDays (g : CanonGlobal) (dailyMinimum januaryUma laterUma : Int) : Option Int := do
-  if g.entity != .company || g.company.region != "CDMX" || g.company.employees != 1 then none else
+  if g.entity != .company || MxGlobal.MxPlace.ofText g.company.region != MxGlobal.MxPlace.cdmx || g.company.employees != 1 then none else
   let company ← (g.raw.getObjVal? TaxKernel.K.«company».name).toOption
   let coverage ← (company.getObjVal? TaxKernel.K.«mxImssCoverage».name).toOption
   let januaryDays ← (coverage.getObjValAs? Int "januaryDays").toOption
@@ -178,14 +189,14 @@ def isn : PayrollTax := { name := "Impuesto sobre Nóminas (Ciudad de México)",
 The existing company.region states the single local-tax jurisdiction. A stated
 different place cannot receive the CDMX tariff. See owners/MX/PAYROLL_LAW_READ.md. -/
 def isnOutside (g : CanonGlobal) : Bool :=
-  g.entity == .company && !g.company.region.isEmpty && g.company.region != "CDMX"
+  g.entity == .company && MxGlobal.MxPlace.ofText g.company.region != MxGlobal.MxPlace.unstated && MxGlobal.MxPlace.ofText g.company.region != MxGlobal.MxPlace.cdmx
 
 /-- Código Fiscal CDMX arts. 156–158 (SCJN 01-01-2025 and 09-10-2026):
 `adults[].mxCdmxTaxableEquityOutlay` is the employer's actual taxable in-kind
 expenditure in pesos for subordinated work in CDMX, net of art. 157 exclusions
 and not already included in wages. The federal option spread does not establish
 that expenditure. Only this payroll family uses the adjusted wages. -/
-def isnAdultPayroll (c : Canon) : List Adult :=
+def isnAdultPayroll (c : HouseholdLine) : List Adult :=
   let rawAdults := TaxKernel.K.«adults».arr c.raw
   c.adults.zipIdx.map fun (adult, idx) =>
     let raw := (rawAdults[idx]?).getD Lean.Json.null
@@ -208,7 +219,7 @@ def isnScopeNotes (g : CanonGlobal) : List String :=
   if isnOutside g then
     ["ISN (CDMX), company region " ++ g.company.region ++ ": no CDMX charge (Código Fiscal art. 156); other states' payroll taxes not modelled"]
   else
-    ["ISN (CDMX): " ++ (if g.company.region.isEmpty then "company payroll assumed located in CDMX because company.region is unstated; " else "company.region CDMX interpreted as payroll jurisdiction; ") ++
+    ["ISN (CDMX): " ++ (if MxGlobal.MxPlace.ofText g.company.region == MxGlobal.MxPlace.unstated then "company payroll assumed located in CDMX because company.region is unstated; " else "company.region CDMX interpreted as payroll jurisdiction; ") ++
       "multiple work locations and art. 157 exclusions not inputs; payroll treated as taxable remuneration"]
 
 def families : List Family := [sscF, isnF]
@@ -239,3 +250,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard isn.amount 0 == 0
 
 end MxGlobal.Social
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): LSS art. 73 (law/lss-art073_gl_20260116.txt: "Prima media En por cientos Clase I 0.54355
+Clase II 1.13065 Clase III 2.59840 Clase IV 4.65325 Clase V 7.58875"), the initial risk premium of a company in its
+first year in a class, 2026 (per 100,000): classes 1-5 and the class I default. -/
+-- provenance: statute (LSS art. 73, law/lss-art073_gl_20260116.txt)
+#guard [1, 2, 3, 4, 5, 0].map (fun (k : Nat) => MxGlobal.Social.initialRiskRate { id := "c", year := 2026, entity := .company, household := { id := "c" }, raw := Lean.Json.mkObj [("mxInitialRiskClass", Lean.toJson k)] }) == [54355, 113065, 259840, 465325, 758875, 54355]
+-- B8 statute tests: end

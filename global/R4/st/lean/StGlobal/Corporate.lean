@@ -44,6 +44,29 @@ def corporate : Family :=
   { name := "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRC)", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CIRC (Lei 10/2009) art. 81(1): 25%; DL 6/2016 arts. 1, 3(2), 4 and CGT art. 107: minimum contribution. STN 2,544 follows the 2024 budget proposal art. 8(10); enacted amount and annual factor not verified for the rule year" (step := 1)] ++ whtR.charges g.company }
 
+/-- 2026: Lei n.º 3/2026 (Orçamento Geral do Estado 2026), art. 8.º n.º 10, rewrites DL 6/2016 art. 3.º n.º 2:
+«O valor mínimo fixado para IRC a pagar é de 2/1000 sobre o volume de negócios, com limite mínimo de Dbs. 2.400,00
+( duas mil e quatrocentas dobras)». Art. 21.º: «produz efeitos desde 1 de Janeiro de 2026». 2/1000 = 20 bp of
+turnover, floor 2.400; the IRC due is the larger of the ordinary IRC and this minimum (DL 6/2016 art. 1.º).
+Conditions: IRC taxpayer (company entity): modelled; volume de negócios: input `turnover`. -/
+def minT2026 : R4.MinTax := { bp := 20, fixed := 0, floor := 2400, cap := -1, onAssets := false }
+-- provenance: statute (OGE 2026 art. 8(10): 2/1000 of turnover, floor 2.400). Turnover 1.234.567 -> 1.234.567*20/10000
+-- = 2469.134 -> 2469 > 2400; profit 0 so ordinary IRC 0; due 2469.
+#guard R4.corpTax citR minT2026 { profit := 0, turnover := 1234567, lossesForward := 0 } 1 == 2469
+-- provenance: statute (OGE 2026 art. 8(10) floor): turnover 987.654 -> 1975.3 < 2400 -> due 2400.
+#guard R4.corpTax citR minT2026 { profit := 0, turnover := 987654, lossesForward := 0 } 1 == 2400
+-- provenance: statute (CIRC art. 81(1) 25 % above the minimum): profit 1.000.003 -> 250000 (floor of 250000.75);
+-- minimum 3.456.789*20/10000 = 6913 < 250000 -> due 250000.
+#guard R4.corpTax citR minT2026 { profit := 1000003, turnover := 3456789, lossesForward := 0 } 1 == 250000
+
+def corporate2026 : Family :=
+  { name := "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRC)", covers := [.cit],
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT2026 g.company "CIRC (Lei 10/2009) art. 81(1): 25%; DL 6/2016 art. 3(2) as rewritten by Lei 3/2026 (OGE 2026) art. 8(10): minimum IRC 2/1000 of turnover, floor Dbs. 2.400" (step := 1)] ++ whtR.charges g.company }
+
+def corporateNotes2026 (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  ["DL 6/2016 art. 3(2) originally included a collection stamp; Lei 3/2026 art. 8(10) rewrites art. 3(2) without it. No current corporate stamp is established or computed", "the ordinary IRC withholding calculation uses the 2009 code; subsequent amendments have not been verified for the rule year"]
+
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["the STN 2,544 minimum is carried from the 2024 budget proposal art. 8(10); the enacted amount and DL 6/2016 art. 4 annual factor (CGT art. 107) are unverified for the rule year", "DL 6/2016 art. 3(2) originally included a collection stamp; the 2024 committee replacement text omits it. No current corporate stamp is established or computed", "the ordinary IRC withholding calculation uses the 2009 code; subsequent amendments have not been verified for the rule year"]

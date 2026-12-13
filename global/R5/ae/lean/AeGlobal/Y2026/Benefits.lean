@@ -33,10 +33,10 @@ Tax year in force: 2026 (federal nationwide programme; emirate top-ups are not m
    - Married family: primary beneficiary age `>= 21` and beneficiary or spouse employed & pension-insured
      (`age >= 18 && wages > 0`) or retired (`pension > 0`) or senior (`age >= 60`): **modelled**.
    - Single custodian with `>= 1` child under 21 (`!isMarried && adults.length == 1 && eligibleChildren > 0 && age >= 21`, employed/insured, retired, or senior):
-     **modelled** (widowed/divorced marital subcategory not distinguished in `Canon`).
+     **modelled** (widowed/divorced marital subcategory not distinguished in `HouseholdLine`).
    - Senior citizen (`age >= 60`): **modelled**.
    - Child age `< 21`, capped at 4 children: **modelled**.
-   - Widows / divorced women aged 45+ without children: **not modelled** (`sex` and widowed/divorced status not in `Canon`).
+   - Widows / divorced women aged 45+ without children: **not modelled** (`sex` and widowed/divorced status not in `HouseholdLine`).
    - 75% monthly CPI food-inflation adjustment below the statutory cap: **not modelled** (no monthly food CPI input;
      statutory maximum caps of AED 500 / 500 / 250 per child up to 4 children are applied).
    - Fuel allowance and electricity & water allowance (Cabinet Resolution No. 58 of 2025): **not modelled**
@@ -56,30 +56,30 @@ Tax year in force: 2026 (federal nationwide programme; emirate top-ups are not m
 
    Conditions & modelling status:
    - UAE national (`AeTax.nationality c == "national"`): **modelled**.
-   - Permanent UAE residence: **not modelled** (no residence field in `Canon`; applies to resident household inputs).
+   - Permanent UAE residence: **not modelled** (no residence field in `HouseholdLine`; applies to resident household inputs).
    - Primary beneficiary age `>= 21`: **modelled** (using `max` of adult ages for spouse-swap invariance).
    - Able-bodied work / retirement condition (if age `< 55`, employed & pension-insured or retired): **modelled**.
    - Eligible family categories (married family, single parent with child `< 21`, or senior `age >= 60`; able-bodied
      unmarried adults `< 60` with no children excluded per MoCE Services Guide p. 24): **modelled**.
    - Child higher-education extension (ages 21–24), child marriage/employment cessation, inability-to-work medical
-     exemption, and asset-ceiling check: **not modelled** (fields absent from `Canon`).
+     exemption, and asset-ceiling check: **not modelled** (fields absent from `HouseholdLine`).
 -/
 
 namespace AeGlobal.Y2026
 
 open TaxKernel TaxKernel.Global
 
-def isNational (c : Canon) : Bool :=
+def isNational (c : HouseholdLine) : Bool :=
   AeTax.nationality c == "national"
 
-def isMarried (c : Canon) : Bool :=
+def isMarried (c : HouseholdLine) : Bool :=
   c.married || c.str? "marital" == some "married"
 
-def hasSpouse (c : Canon) : Bool :=
+def hasSpouse (c : HouseholdLine) : Bool :=
   isMarried c && c.adults.length == 2
 
 /-- Highest adult age in the household; invariant under spouse order swaps. -/
-def primaryAge (c : Canon) : Nat :=
+def primaryAge (c : HouseholdLine) : Nat :=
   c.adults.foldl (fun m a => max m a.age) 0
 
 /-- Mandatory UAE pension-fund insured worker (FDL 57/2023 / FL 7/1999: national age >= 18 with wages > 0). -/
@@ -89,13 +89,13 @@ def isEmployedInsured (a : Adult) : Bool :=
 def isRetired (a : Adult) : Bool :=
   a.pension > 0
 
-def anyEmployedOrRetired (c : Canon) : Bool :=
+def anyEmployedOrRetired (c : HouseholdLine) : Bool :=
   c.adults.any (fun a => isEmployedInsured a || isRetired a)
 
-def anySenior (c : Canon) : Bool :=
+def anySenior (c : HouseholdLine) : Bool :=
   c.adults.any (fun a => a.age >= 60)
 
-def eligibleChildren (c : Canon) : Nat :=
+def eligibleChildren (c : HouseholdLine) : Nat :=
   c.childrenUnder 21
 
 def annualHouseholdIncome (g : CanonGlobal) : Int :=
@@ -237,5 +237,9 @@ private def totalBen (g : CanonGlobal) : Int :=
 #guard totalBen (mkHH "c20" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 20 }]) == 15000
 #guard totalBen (mkHH "c21" true [{ age := 35, wages := 180000 }, { age := 33 }] [{ age := 21 }]) == 12000
 #guard totalBen (mkHH "a20" true [{ age := 20, wages := 180000 }, { age := 20 }] [{ age := 1 }]) == 0
+
+-- provenance: statute (Cabinet Resolution No. 58 of 2025 art. 6 (law/ae_cr58_2025_inflation_mirror2026.md): «(500) خمسمائة درهم للمستفيد الأساسي», «(500) خمسمائة درهم لزوجة واحدة مواطنة», «(250) مائتان وخمسون درهماً، لكل ابن» «وبحد أقصى (4) أربعة أبناء», household monthly income below «(25,000)» = AED 300,000 a year. Married national 35/33, wages 297,353, children 3, 9, 16: monthly 500 + 500 + 3 * 250 = 1,750, annual 1,750 * 12 = 21,000; wages 300,000 (not below 25,000 * 12): 0)
+#guard (inflationFoodRule26.amount (mkHH "s3" true [{ age := 35, wages := 297353 }, { age := 33 }] [{ age := 3 }, { age := 9 }, { age := 16 }])).getD 0 == 21000
+#guard (inflationFoodRule26.amount (mkHH "s4" true [{ age := 35, wages := 300000 }, { age := 33 }] [{ age := 3 }, { age := 9 }, { age := 16 }])).getD 0 == 0
 
 end AeGlobal.Y2026

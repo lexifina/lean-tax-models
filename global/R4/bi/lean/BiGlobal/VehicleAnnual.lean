@@ -10,7 +10,7 @@ namespace BiGlobal.VehicleAnnual
 open TaxKernel TaxKernel.Global
 
 def supportedKind (v : Vehicle) : Bool :=
-  ["car", "motorcycle", "tricycle", "quadricycle"].contains v.kind
+  ([.car, .motorcycle, .tricycle, .quadricycle] : List TaxKernel.Global.VehicleKind).contains v.kind
 
 def fullYear (g : CanonGlobal) (v : Vehicle) : Bool :=
   v.months == 12 && !v.newReg && (v.firstRegYear == 0 || v.firstRegYear < g.year) &&
@@ -23,10 +23,10 @@ def annualDue (g : CanonGlobal) (v : Vehicle) : Option Int :=
   -- « ... ainsi que les véhicules électriques ne sont pas concernés ... ».
   if v.fuel == .electric then some 0 else
   if !(v.fuel == .petrol || v.fuel == .diesel) || !fullYear g v then none else
-  if v.kind == "motorcycle" then
+  if v.kind == .motorcycle then
     -- « les motocyclettes : dix mille francs ... (10 000 BIF) ».
     some 10000
-  else if v.kind == "tricycle" || v.kind == "quadricycle" then
+  else if v.kind == .tricycle || v.kind == .quadricycle then
     -- « les tricycles et ... quadricycles à moteurs : vingt mille ... (20 000 BIF) ».
     some 20000
   else if v.massKg <= 0 then none else
@@ -58,7 +58,7 @@ def rawFactsSupported (v : Vehicle) (j : Lean.Json) : Bool :=
        field "firstRegYear" (integerAtLeast 0) &&
        field "heldFrom" (fun x => match x with | .str _ => true | _ => false) &&
        field "heldTo" (fun x => match x with | .str _ => true | _ => false) &&
-       (v.kind != "car" || field "massKg" (integerAtLeast 0))))
+       (v.kind != .car || field "massKg" (integerAtLeast 0))))
 
 def validatedDue (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Option Int :=
   if rawFactsSupported v j then annualDue g v else none
@@ -93,5 +93,15 @@ def model2026 : GlobalModel :=
     unsupported := fun a g => m.unsupported a g ++ notes g }
 
 def dated : DatedModel := { base := model2025, years := [model2026] }
+
+/- LF 2026/2027 art. 114: « Les tricycles et les quadricycles à moteurs : vingt mille francs burundais (20 000 BIF) »;
+a car of 1 234 kg with 12 seats: 50 000; more than twelve seats: « appliquée forfaitairement à tous les véhicules de transport
+en commun de plus de douze (12) places » (flat 100 000, not modelled: none); part year: « calculée suivant le prorata »
+(not modelled: none). -/
+-- provenance: statute (law/lf2026_27_ocr.txt art. 114)
+#guard annualDue { (default : CanonGlobal) with year := 2026 } { (default : Vehicle) with kind := .tricycle, fuel := .petrol, months := 12 } == some 20000
+#guard annualDue { (default : CanonGlobal) with year := 2026 } { (default : Vehicle) with kind := .car, fuel := .petrol, months := 12, massKg := 1234, seats := 12 } == some 50000
+#guard annualDue { (default : CanonGlobal) with year := 2026 } { (default : Vehicle) with kind := .car, fuel := .petrol, months := 12, massKg := 1234, seats := 13 } == none
+#guard annualDue { (default : CanonGlobal) with year := 2026 } { (default : Vehicle) with kind := .car, fuel := .petrol, months := 11, massKg := 1234 } == none
 
 end BiGlobal.VehicleAnnual

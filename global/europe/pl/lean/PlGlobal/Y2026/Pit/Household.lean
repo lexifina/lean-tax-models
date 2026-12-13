@@ -84,6 +84,14 @@ def zusEmploymentMonths (p : PersonIn) : Nat :=
 #guard zusEmploymentMonths { wages := 42000, zusAuto := true, year := 2023 } = 6
 #guard zusEmploymentMonths { wages := 158606 } = 0
 
+/-- L057 (reviewer D5 2026-12-12): the spouses' assessment (`plFiling`, art. 6 ust. 2): `separate`, `joint`, or `best` (the
+default: the cheaper of the two); was a String matched in `compute`; any other text is `other`, read as `best`. -/
+inductive PlFiling where
+  | best | separate | joint | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PlFiling.ofString : String → PlFiling
+  | "best" => .best | "separate" => .separate | "joint" => .joint | s => .other s
+
 structure Household where
   id : String := ""
   year : Int := 2025
@@ -97,7 +105,8 @@ structure Household where
   charitable : Int := 0
   pensionContributions : Int := 0
   rentalOnePerson : Bool := false
-  filing : String := "best"
+  /-- `plFiling`: L057 (reviewer D5): a `PlFiling`, any other text reads as `best`, as before -/
+  filing : PlFiling := .best
   /-- `pltax --fy-start` (convention mode only; Eurostat earn_net ESMS 3.4: "Income tax and social security
   contributions parameters refer to the beginning of the fiscal year, i.e. changes occurring later during the year are
   ignored"). In the years modelled (2022–2025) the only mid-year change of a tax or contribution parameter for skala
@@ -298,12 +307,17 @@ structure Result where
   unsupported : List String
   deriving Repr
 
+/-- M.P. 2025 poz. 1156: IKZE limit 2026 (art. 13a ust. 1), 11 304 zł in grosze. -/
+def ikzeLimit2026 : Int := 1130400
+/-- M.P. 2025 poz. 1156: IKZE limit 2026 for the self-employed (art. 13a ust. 1a), 16 956 zł in grosze. -/
+def ikzeLimitSelf2026 : Int := 1695600
+
 def allocIkze (ss : List Stage1) (total : Int) : List (Int × Int) :=
   let rec go : List Stage1 → Int → List (Int × Int)
     | [], _ => []
     | s :: rest, rem =>
       -- Y2026: M.P. 2025 poz. 1156: IKZE "w roku 2026 wynosi 11 304 zł", art. 13a ust. 1a "16 956 zł"
-      let lim := if s.p.year = 2026 then (if s.p.se ≠ 0 then 1695600 else 1130400)
+      let lim := if s.p.year = 2026 then (if s.p.se ≠ 0 then ikzeLimitSelf2026 else ikzeLimit2026)
         else if s.p.se ≠ 0 then ikzeLimitSelf else ikzeLimit
       let a := min (pos rem) (min lim (pos (s.skalaIncome - s.socialDed)))
       let b := min (pos (rem - a)) (min (lim - a) s.flatIncome)
@@ -397,8 +411,8 @@ def compute (h : Household) : Result :=
       [("individual (unmarried adults)", sepT, usedPart, best - usedPart)]
   let net (o : String × Int × Int × Int) : Int := o.2.1 - o.2.2.1 - o.2.2.2
   let chosen := match h.filing with
-    | "separate" => opts.head!
-    | "joint" => (opts.getLast?).getD opts.head!
+    | .separate => opts.head!
+    | .joint => (opts.getLast?).getD opts.head!
     | _ => opts.foldl (fun b o => if net o < net b then o else b) opts.head!
   let flatT := (s2.map (fun x => x.flatTax)).foldl (· + ·) 0
   -- 2026-11-30: art. 30a ust. 1 pkt 3-4 tax 19 % on interest and dividends received ("bez pomniejszania o koszty",
@@ -416,6 +430,10 @@ def compute (h : Household) : Result :=
   let b800 := benefitChildAnnual h.year * minors.length
   let ds := 300 * (h.children.filter (fun a => 6 ≤ a && a ≤ 19)).length
   let uns : List String :=
+    -- L057 (reviewer D6 2026-12-12): an input value outside the declared list is reported, not silently matched
+    (match h.filing with
+      | .other s => [s!"plFiling \"{s}\" is not one of best / separate / joint: computed as best"]
+      | _ => []) ++
     (if h.year = 2024 then ["tax year 2024: SUS ceiling 234 720 zł (M.P. 2023 poz. 1342); IKZE limits are the 2025 values"] else if h.year = 2023 then ["tax year 2023: SUS ceiling 208 050 zł (M.P. 2022 poz. 1014), 500 zł świadczenie wychowawcze; IKZE limits are the 2025 values"] else if h.year = 2022 then ["tax year 2022: 12 % scale with the art. 26 refund of Dz.U. 2022 poz. 1265 (hypothetical Polski Ład tax with the ulga dla pracowników), SUS ceiling 177 660 zł (M.P. 2021 poz. 1056), 500 zł świadczenie wychowawcze; IKZE limits and the January-June withholding are not modelled"] else if h.year ≠ 2025 ∧ h.year ≠ 2026 then [s!"tax year {h.year} not modelled: the 2025 law was applied"] else []) ++
     (if h.adults.any (fun p => p.age = 25) then [s!"art. 21 ust. 1 pkt 148: an adult aged 25 turns 26 during {if h.year = 2026 then 2026 else 2025}; exemption taken for the whole year"] else []) ++
     (if h.children.any (fun a => a = 17) then [s!"a child aged 17 turns 18 during {if h.year = 2026 then 2026 else 2025}: 800+ and art. 27f taken for the whole year"] else []) ++
@@ -431,3 +449,81 @@ def compute (h : Household) : Result :=
     benefit800 := b800, dobryStartTotal := ds, unsupported := uns }
 
 end PlTax26
+
+-- B2 statute tests: begin (2025, grosze; expected values hand-computed from the provisions quoted in Params.lean; not the model's output)
+-- provenance: statute (PIT art. 27 ust. 1: "do 120 000 | 12% minus kwota zmniejszająca podatek 3600 zł ; ponad 120 000 | 10 800 zł + 32% nadwyżki ponad 120 000 zł"; art. 6 ust. 2 splitting "w podwójnej wysokości podatku obliczonego od połowy łącznych dochodów", quoted): base 30 000 / 30 001 / 119 999 / 120 000 / 120 001 / 200 000 zł; joint 240 000 zł
+#guard PlTax26.scaleTax 3000000 == 0
+#guard PlTax26.scaleTax 3000100 == 12
+#guard PlTax26.scaleTax 11999900 == 1079988
+#guard PlTax26.scaleTax 12000000 == 1080000
+#guard PlTax26.scaleTax 12000100 == 1080032
+#guard PlTax26.scaleTax 20000000 == 3640000
+#guard PlTax26.splitTax 240000 == 2160000
+-- provenance: statute (SUS art. 22 ust. 1: emerytalne 19,52 % (employee 9,76 %), rentowe employee 1,5 %, chorobowe 2,45 %; ceiling for emerytalne + rentowe "260 190 zł"; Zdrowotna art. 79 ust. 1 "9 % podstawy wymiaru" on the wage less the social contributions, quoted): wages 100 000 / 260 189 / 260 190 / 260 191 / 300 000 zł
+#guard (PlTax26.empSocial 100000).total == 1371000
+#guard (PlTax26.empSocial 100000).health == 776610
+#guard (PlTax26.empSocial 260189).emerytalne == 2539445
+#guard (PlTax26.empSocial 260190).emerytalne == 2539454
+#guard (PlTax26.empSocial 260191).emerytalne == 2539454
+#guard (PlTax26.empSocial 300000).rentowe == 390285
+#guard (PlTax26.empSocial 300000).chorobowe == 735000
+-- provenance: statute (SUS art. 18 ust. 8 standard base 60 % of 8673 zł = 5203,80 zł, art. 18a preferential 30 % of 4666 zł = 1399,80 zł; rates emerytalne 19,52 %, rentowe 8 %, wypadkowe 1,67 %, chorobowe and Fundusz Pracy 2,45 %, each month rounded to the grosz, quoted): a year of standard (with and without sickness insurance) and preferential contributions
+#guard PlTax26.seZus .standard 2025 false == (1822776, 152988)
+#guard (PlTax26.seZus .standard 2025 true).1 == 1975764
+#guard PlTax26.seZus .preferential 2025 false == (490320, 0)
+-- provenance: statute (Zdrowotna art. 81 ust. 2e-2f: ryczałt 60 % / 100 % / 180 % of 8549,18 zł for revenue up to 60 000 / up to 300 000 / above: 461,66 / 769,43 / 1384,97 zł a month; art. 79 ust. 1 9 %, art. 79a ust. 1 4,9 %, quoted): revenue 60 000 / 60 000,01 / 300 000 / 300 000,01 zł; income 100 000 zł (skala) and 1 000 000 zł (liniowy)
+#guard PlTax26.seHealth .ryczalt 0 6000000 2025 == 553992
+#guard PlTax26.seHealth .ryczalt 0 6000001 2025 == 923316
+#guard PlTax26.seHealth .ryczalt 0 30000000 2025 == 923316
+#guard PlTax26.seHealth .ryczalt 0 30000001 2025 == 1661964
+#guard PlTax26.seHealth .skala 10000000 0 2025 == 900000
+#guard PlTax26.seHealth .liniowy 100000000 0 2025 == 4900000
+-- provenance: statute (PIT art. 27f ust. 2: "92,67 zł" a month for each of the first two children, "166,67 zł na trzecie dziecko", "225 zł na czwarte i każde kolejne", quoted): 1 to 5 children, a year
+#guard PlTax26.childRelief 1 == 111204
+#guard PlTax26.childRelief 2 == 222408
+#guard PlTax26.childRelief 3 == 422412
+#guard PlTax26.childRelief 4 == 692412
+#guard PlTax26.childRelief 5 == 962412
+-- provenance: statute (Ryczałt Act art. 12 ust. 1 pkt 4: "8,5 % przychodów do kwoty 100 000 zł oraz 12,5 % przychodów od nadwyżki ponad kwotę 100 000 zł", quoted): rent 99 900 / 100 000 / 100 010 / 200 000 zł
+#guard PlTax26.rentTax 9990000 == 849150
+#guard PlTax26.rentTax 10000000 == 850000
+#guard PlTax26.rentTax 10001000 == 850125
+#guard PlTax26.rentTax 20000000 == 2100000
+-- B2 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): a pensioner aged 70 with 60 000 zł of pension in 2026: PIT art. 27 ust. 1 (2026 t.j.,
+law/pit_tj2026_592.txt) 12 % x 60 000 - 3 600 = 3 600 zł; Health Act art. 79 9 % = 5 400 zł (not deductible). M.P. 2026
+poz. 220: the lowest pension from 1 March 2026 is 1978,49 zł a month (law/pl_mp2026_220_b8_20261212.txt). -/
+-- provenance: statute (PIT art. 27 ust. 1, law/pit_tj2026_592.txt; M.P. 2026 poz. 220, via anchor anchor_PlTax26_scaleThreshold / anchor_PlTax26_kwotaZmniejszajaca / anchor_PlTax_healthRate)
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 70, pension := 60000 }] }).incomeTax == 3600
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 70, pension := 60000 }] }).employeeSocial == 5400
+#guard PlTax26.lowestPensionM 2026 3 == 197849 && PlTax26.lowestPensionM 2026 12 == 197849
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection), 2026 (law/pit_tj2026_592.txt): art. 21 ust. 1 pkt 154 exempts employment income "po
+ukończeniu 60. roku życia w przypadku kobiety i 65. roku życia w przypadku mężczyzny" up to 85 528 zł for a worker not
+drawing a pension: wages 80 000 zł at 65 (man) / 60 (woman) -> no PIT; at 64 / 59: social 13,71 % = 10 968, KUP
+12 x 250 = 3 000, base 66 032 x 12 % = 7 923,84 - 3 600 = 4 323,84 -> 4 324 (art. 63 rounding); art. 30a ust. 1
+19 % on interest 10 000 and dividends 5 000 -> 2 850 zł (grosze 285 000). -/
+-- provenance: statute (PIT arts. 21 ust. 1 pkt 154, 22 ust. 2, 27 ust. 1, 30a ust. 1, 63, law/pit_tj2026_592.txt, via anchor anchor_PlTax26_kupMonthly / anchor_PlTax26_rateLow / anchor_PlTax26_kwotaZmniejszajaca)
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 65, wages := 80000 }] }).incomeTax == 0
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 64, wages := 80000 }] }).incomeTax == 4324
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 60, wages := 80000, female := true }] }).incomeTax == 0
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 59, wages := 80000, female := true }] }).incomeTax == 4324
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 40 }], interest := 10000, dividends := 5000 }).investTax == 285000
+-- B8 statute tests (2): end
+
+-- B8 statute tests (3): begin
+/- B8 (wrong-number detection), a sole trader in 2026 on the standard ZUS bases (law/pit_tj2026_592.txt, Health Act art.
+81): business income 200 000 zł; Fundusz Pracy 1 661,64 a cost (KUP); social 19 797,84 deducted (art. 26 ust. 1 pkt 2);
+liniowy (art. 30c) health 4,9 % of 200 000 - 1 661,64 - 19 797,84 = 178 540,52 -> 8 748,49, deducted up to 14 100 zł
+(art. 30c ust. 2 pkt 2, M.P. 2025 poz. 1274): base 169 792 x 19 % = 32 260,48 -> 32 260; at 400 000 zł the health 18 548,48
+exceeds the cap: base 400 000 - 1 661,64 - 19 797,84 - 14 100 = 364 441 x 19 % = 69 243,79 -> 69 244; on the scale (art. 27)
+income 100 000: base 100 000 - 1 661,64 - 19 797,84 = 78 541 x 12 % - 3 600 = 5 824,92 -> 5 825 (health not deducted). -/
+-- provenance: statute (PIT arts. 22, 26 ust. 1 pkt 2, 27 ust. 1, 30c ust. 1-2, 63; M.P. 2025 poz. 1274 (law/pl_mp2025_1274_b8_20261212.txt), M.P. 2025 poz. 1206, via anchor anchor_PlTax_flatRate / anchor_PlTax26_rateLow)
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 40, se := 200000, regime := .liniowy, zus := .standard }] }).incomeTax == 32260
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 40, se := 400000, regime := .liniowy, zus := .standard }] }).incomeTax == 69244
+#guard (PlTax26.compute { year := 2026, adults := [{ age := 40, se := 100000, regime := .skala, zus := .standard }] }).incomeTax == 5825
+-- B8 statute tests (3): end

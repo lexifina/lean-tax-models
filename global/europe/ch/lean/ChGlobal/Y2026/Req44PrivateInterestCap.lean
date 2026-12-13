@@ -65,7 +65,7 @@ import TaxKernel.Keys
   cantonal adjustment is applied for Canton/City of Zürich only).
 
 ## Input keys read (new and example keys)
-- Per-adult investment income on `household.adults[i]` (not parsed by `TaxKernel.Canon.parseAdult`):
+- Per-adult investment income on `household.adults[i]` (not parsed by `TaxKernel.HouseholdLine.parseAdult`):
   - `interest`, `dividends`, `rentalIncome` (alias `rental`)
   - `art20aIncome`, `chArt20aIncome`
   - `indirectPartialLiquidation`, `chIndirectPartialLiquidation`
@@ -246,8 +246,8 @@ private structure EvalOut where
   zhTaxable : Int
   deriving Repr, Inhabited
 
-private def evalUpdated (o : ChTax26.Opts) (c0 : Canon) (e : ExtraInputs) : EvalOut :=
-  let c : Canon := { c0 with year := 2026 }
+private def evalUpdated (o : ChTax26.Opts) (c0 : HouseholdLine) (e : ExtraInputs) : EvalOut :=
+  let c : HouseholdLine := { c0 with year := 2026 }
   let cv : ChTax26.Conv := { berufBeforeBvg := o.oecd, insLiteral := o.insLiteral }
   let ps0 := (c.adults.zipIdx).map fun (a, i) => ChTax26.personOf o c i a
   let ps := ChTax26.allocate3a c ps0
@@ -376,7 +376,7 @@ private def exChInt33 : CanonGlobal :=
     ("deductions", Json.mkObj [("privateInterest", (80000 : Nat))])])
 
 -- Matches household-level interest 10k + dividends 100k + chPrivateDebtInterest 80k identically
-private def exChInt33Canon : Canon :=
+private def exChInt33Canon : HouseholdLine :=
   match parseCanon (Json.mkObj [
     ("id", "CH_int33_c"), ("year", (2026 : Nat)),
     ("adults", Json.arr #[Json.mkObj [("age", (45 : Nat)), ("wages", (150000 : Nat))]]),

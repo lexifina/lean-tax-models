@@ -1,6 +1,7 @@
 import IeGlobal.CxeConcepts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IeGlobal.ChargeIds
 
 /-!
 Ireland, ordinary capital-share losses, tax years 2025 and 2026.
@@ -49,7 +50,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if addBack g > 0 && c.tax == "Corporation tax" then
+        if addBack g > 0 && c.isId IeGlobal.ChargeIds.CorporationTax then
           { c with statute := c.statute ++
             "; TCA1997 ss.626B,546(3),FA2005 s.54: declared ordinary capital-share loss on a current direct parent holding is not allowable and is added back when included in supplied profit" }
         else c }

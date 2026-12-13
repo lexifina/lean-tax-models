@@ -88,8 +88,8 @@ def taxBase (g : CanonGlobal) : Int :=
 def due (g : CanonGlobal) : Int := divR .down (1200 * taxBase g) BP
 
 def disposalCharge (c : Charge) : Bool :=
-  c.oecd == .pit && c.level == .central && c.event == "disposal 1" &&
-    c.tax == "IRPF Categoría I: incrementos patrimoniales (12 %)"
+  c.oecd == .pit && c.level == .central && c.disposal == some 0 &&
+    c.isId UyGlobal.ChargeIds.IrpfIncrementosPatrimoniales12
 def qualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   if gain g <= 0 then false else
   match g.disposals, (m.computeGlobal args g).charges.filter disposalCharge with
@@ -116,10 +116,15 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
   else
     ["1100 foreign share election adjustment uncomputed: requires verified ordinary resident status, foreign non-business scope, receipt, fiscal basis, annual choice and complete accounts without loss/credit claims; one positive unlisted sale, with integral price-option basis. Existing treatment retained."]
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .pit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
+-- O6C pins (13 Dec 2026). T.O. 2023 Título 7 art. 37 lit. B «Restantes Rentas 12%»; Decreto 95/2026 art. 18: annual
+-- option of a fiscal base of 20 % of the price.
+-- provenance: statute (price 1 234 565: 20 % = 246 913; 12 % = 29 629.56 -> 29 629)
+#guard due { id := "s", household := { id := "s", year := 2026 }, raw := Json.mkObj [("uySharePriceElection", Json.bool true)], disposals := [{ kind := .unlistedShares, proceeds := 1234565, cost := 0 }] } == 29629
+
 end UyGlobal.ShareElection

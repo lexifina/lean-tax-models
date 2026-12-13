@@ -14,6 +14,12 @@ from `y2026/build/b1/gt_cfg.json`.
 | CIT | unchanged (B, CIAT) | same |
 | PIT | unchanged (B, CIAT) | same |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): in 1 reworked arm(s) the tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's 2025 family does not reach (agentD12/vac3.py R1-R7), so the filter kept every charge.
 -/
 
 namespace GtGlobal.Y2026
@@ -29,10 +35,9 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Impuesto al Valor Agregado" => .replace ((GtGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto sobre ganancias de capital (10 %)", "INTECAP tasa patronal", "IRTRA (1 %)", "Impuesto a la distribución de bebidas alcohólicas destiladas", "Impuesto a la distribución de cervezas", "Impuesto a la distribución de combustibles (diésel)", "Impuesto a la distribución de combustibles (gasolina regular)", "Impuesto a la distribución de vinos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (research gt.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)" } })
-  | "1200 Impuesto sobre la renta (régimen sobre las utilidades)" => .replace ((GtGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (régimen sobre las utilidades)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto sobre ganancias de capital (10 %)", "INTECAP tasa patronal", "IRTRA (1 %)", "Impuesto a la distribución de bebidas alcohólicas destiladas", "Impuesto a la distribución de cervezas", "Impuesto a la distribución de combustibles (diésel)", "Impuesto a la distribución de combustibles (gasolina regular)", "Impuesto a la distribución de vinos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Guatemala (all pages last reviewed 9.6.2026; corporate and individual significant developments: none during the past year). Grade B. WHT on non-residents: dividends 5 %, interest 10 %, royalties and services 15 %, other 25 %, as modelled (Decreto 10-2012 art. 104). (research B; builder B12)" else "; 2026: Decreto 10-2012 arts. 14, 36, 43-45, 50 unchanged in SAT consolidated text captured 2026-04-17 (americas/gt/law/sat_decreto_10-2012_lat_wb20260417.pdf, SHA-256 e2de77e5e36d616bc8a856e4fc931df952734c04ea0783479026020c8f2768d8: Grade A)") } })
+  | "Impuesto al Valor Agregado" => .same "Impuesto al Valor Agregado: rate unchanged for 2026 (research gt.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)"
+  | "1200 Impuesto sobre la renta (régimen sobre las utilidades)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Guatemala (all pages last reviewed 9.6.2026; corporate and individual significant developments: none during the past year). Grade B. WHT on non-residents: dividends 5 %, interest 10 %, royalties and services 15 %, other 25 %, as modelled (Decreto 10-2012 art. 104). (research B; builder B12)" else "; 2026: Decreto 10-2012 arts. 14, 36, 43-45, 50 unchanged in SAT consolidated text captured 2026-04-17 (americas/gt/law/sat_decreto_10-2012_lat_wb20260417.pdf, SHA-256 e2de77e5e36d616bc8a856e4fc931df952734c04ea0783479026020c8f2768d8: Grade A)") } })
   | "2200 IGSS employer contributions" =>
     .same "the IGSS list of Junta Directiva acuerdos (read 23.11.2026) gives for 2025-2026 only acuerdos 1554 and 1558 (2025 budget), 1556 (waiver of surcharges on late contributions), 1560, 1561 (inventory, neonatology), 1564 (2026 budget), 1571 (Q1,000 pension bonus) and 1572 (27.10.2026: suppresses art. ... (Reviewer R6; builder B8, B)"
   | "5121 excises" =>
@@ -99,8 +104,8 @@ def model : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -109,12 +114,14 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GtGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((GtGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [GtGlobal.Capital.capF.name]
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Impuesto sobre la renta (régimen sobre las utilidades)"].all fun n => (GtGlobal.model.families.filter (·.name == n)).length == 1
 end GtGlobal.Y2026
 
 namespace GtGlobal

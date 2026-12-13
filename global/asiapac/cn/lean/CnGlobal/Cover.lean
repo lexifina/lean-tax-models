@@ -43,12 +43,12 @@ def bizTax (x : Int) : Int :=
   if x ≤ 0 then 0 else if x ≤ 30000 then x * 5 / 100 else if x ≤ 90000 then x * 10 / 100 - 1500
   else if x ≤ 300000 then x * 20 / 100 - 10500 else if x ≤ 500000 then x * 30 / 100 - 40500 else x * 35 / 100 - 65500
 
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
-def bonusCharges (pit : List String → Canon → Int) (args : List String) (g : CanonGlobal) : List Charge :=
+def bonusCharges (pit : List String → HouseholdLine → Int) (args : List String) (g : CanonGlobal) : List Charge :=
   ((TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filter (fun (a, _) => TaxKernel.K.«annualBonus».hasEntry a)).map fun (a, i) =>
     let b := pos (TaxKernel.K.«annualBonus».int a)
     let sep := bonusTax b
@@ -197,9 +197,9 @@ def dropPersonal (g : CanonGlobal) : CanonGlobal :=
   { g with consumption := keep, raw := raw }
 
 def wrap (f : Family) : Family :=
-  if f.name.startsWith "5111" || f.name.startsWith "5123" then { f with run := fun a g p => f.run a (dropPersonal g) p } else f
+  if f.covers.contains .vat || f.covers.contains .goodsOther then { f with run := fun a g p => f.run a (dropPersonal g) p } else f
 
-def family (pit : List String → Canon → Int) : Family :=
+def family (pit : List String → HouseholdLine → Int) : Family :=
   { name := "optional statutory inputs (CN)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else bonusCharges pit args g ++ soleCharges g ++ importCharges g }
 
@@ -294,5 +294,8 @@ def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.mode
 #guard bonusTax 36001 == 3390
 #guard bonusTax 36001 - bonusTax 36000 == 2310
 #guard bizTax 100000 == 9500
+
+-- provenance: property (L057 reviewer D14: the typed family test agrees with the name test it replaced on every family of the base and 2026 models)
+#guard (CnGlobal.Cover.dated.base.families ++ CnGlobal.Cover.dated.years.flatMap (·.families)).all fun f => (f.name.startsWith "5111" || f.name.startsWith "5123") == (f.covers.contains .vat || f.covers.contains .goodsOther)
 
 end CnGlobal.Cover

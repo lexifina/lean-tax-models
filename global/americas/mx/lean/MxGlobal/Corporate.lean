@@ -1,5 +1,6 @@
 import MxGlobal.Pit
 import TaxKernel.WellFormed
+import MxGlobal.FamilyIds
 
 /-!
 # Mexico 2025: ISR de personas morales (1200)
@@ -23,13 +24,19 @@ theorem regime_valid : TaxKernel.Global.CorpRegime.wf regime = true := by decide
 
 def citStatute : String := "LISR art. 9 (30 %)"
 
+/-- LISR art. 164 fr. I: 10 % on dividends paid to non-residents, bp. -/
+def whtDividendBp : Int := 1000
+/-- LISR art. 166 fr. V: other interest at the art. 152 top rate (35 %), bp. -/
+def whtInterestBp : Int := 3500
+/-- LISR art. 167 fr. II: royalties other than fr. I and technical assistance, 25 %, bp. -/
+def whtRoyaltyBp : Int := 2500
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1000, statute := "LISR arts. 140, 164: additional 10 % on dividends" }, { kind := .interest, rateBp := 3500, statute := "LISR (DOF 01-04-2024) art. 166 fr. V: other interest, the art. 152 top rate (35 %)" }, { kind := .royalty, rateBp := 2500, statute := "LISR (DOF 01-04-2024) art. 167 fr. II: regalías distintas de la fr. I y asistencia técnica: 25 % (patentes/marcas/nombres comerciales/publicidad at art. 152 top rate 35 %, not separately modelled)" }, { kind := .services, rateBp := 2500, statute := "LISR (DOF 01-04-2024) art. 167 fr. II (technical assistance) and art. 156 (services presumed rendered in Mexico when paid to a related party): 25 %" }] }
+  { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := whtDividendBp, statute := "LISR arts. 140, 164: additional 10 % on dividends" }, { kind := .interest, rateBp := whtInterestBp, statute := "LISR (DOF 01-04-2024) art. 166 fr. V: other interest, the art. 152 top rate (35 %)" }, { kind := .royalty, rateBp := whtRoyaltyBp, statute := "LISR (DOF 01-04-2024) art. 167 fr. II: regalías distintas de la fr. I y asistencia técnica: 25 % (patentes/marcas/nombres comerciales/publicidad at art. 152 top rate 35 %, not separately modelled)" }, { kind := .services, rateBp := whtRoyaltyBp, statute := "LISR (DOF 01-04-2024) art. 167 fr. II (technical assistance) and art. 156 (services presumed rendered in Mexico when paid to a related party): 25 %" }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
-def citF : Family := corpFamily "1200 Impuesto sobre la renta (personas morales)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+def citF : Family := Family.withFamilyId ( corpFamily "1200 Impuesto sobre la renta (personas morales)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])) MxGlobal.FamilyIds.fam1200ImpuestoSobreLaRentaPersonasMoral
 
 def families : List Family := [citF]
 

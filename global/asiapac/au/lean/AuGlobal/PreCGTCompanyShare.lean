@@ -2,6 +2,7 @@ import AuGlobal.ShareTreatment
 import TaxKernel.Global.LineGuard
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import AuGlobal.ChargeIds
 
 /-!
 Australia, federal company share disposal: ITAA1997 ss104-10(5)(a),104-230(9)(a),
@@ -109,13 +110,13 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun args g previous =>
       (f.run args (adjust g) previous).map fun c =>
-        if gain g > 0 && c.oecd == .cit && c.tax == "Income tax on companies" then
+        if gain g > 0 && c.oecd == .cit && c.isId AuGlobal.ChargeIds.IncomeTaxOnCompanies then
           { c with statute := c.statute ++
               "; ITAA1997 ss104-10(5)(a),104-230(9)(a),6-5,6-15(1): verified continuing pre-CGT completed company share sale, issuer five-year listing, no ordinary/other statutory income; annual2024-25/2025-26" }
         else c }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with families := m.families.map wrapFamily,
            unsupported := fun args g => m.unsupported args g ++
              (if gain g > 0 then

@@ -14,6 +14,10 @@ from `y2026/build/b1/la_cfg.json`.
 | 1100 capital income (final/schedular) | same (B): PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual income det |
 | 5111 Value added tax | same (B): PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual and corpor |
 | 2200 employer social contributions | same (B): PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual other taxe |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 3 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace LaGlobal.Y2026
@@ -29,12 +33,9 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "1100 capital income (final/schedular)" => .replace ((LaGlobal.model.families.filter (·.name == "1100 capital income (final/schedular)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual income determination: dividends 10 % for residents and non-residents, rental income 10 %, interest on bank deposits and bonds not subject to PIT: the 2025 model. Grade B. (Reviewer R14; builder B13, B)" } })
-  | "5111 Value added tax" => .replace ((LaGlobal.model.families.filter (·.name == "5111 Value added tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual and corporate other taxes: standard VAT rate 10 % (Law 60/NA 2024), same exemptions. Grade B. (Reviewer R14; builder B13, B)" } })
-  | "2200 employer social contributions" => .replace ((LaGlobal.model.families.filter (·.name == "2200 employer social contributions")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual other taxes: employer 6 % of gross remuneration, base capped at LAK 4,500,000 a month (cap not in the 2025 model: errata reviewer R14). Grade B. (builder B13, B)" } })
+  | "1100 capital income (final/schedular)" => .same "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual income determination: dividends 10 % for residents and non-residents, rental income 10 %, interest on bank deposits and bonds not subject to PIT: the 2025 model. Grade B. (Reviewer R14; builder B13, B)"
+  | "5111 Value added tax" => .same "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual and corporate other taxes: standard VAT rate 10 % (Law 60/NA 2024), same exemptions. Grade B. (Reviewer R14; builder B13, B)"
+  | "2200 employer social contributions" => .same "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual other taxes: employer 6 % of gross remuneration, base capped at LAK 4,500,000 a month (cap not in the 2025 model: errata reviewer R14). Grade B. (builder B13, B)"
   | "1200 corporate income tax and withholding" =>
     .same "PwC corporate significant developments (last reviewed 07 August 2026) lists no change to the corporate income tax rate for 2025-26; profit tax 20 % as in the 2025 model assumed.; PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), withholding taxes: dividends and loan interest 10 %, copyrights, patents and ... (Reviewer R14, reviewer C3; builder B14, B)"
   | _ => .unknown
@@ -67,6 +68,9 @@ def receiptsTax (receipts : Int) : Int := if receipts > 100000000 then divR .dow
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard microProfitTax 200000000 == 10000000 ∧ receiptsTax 100000000 == 0 ∧ receiptsTax 400000000 == 8000000
+/- art. 38 (3.4) amended 2025: above 100,000,000 kip, 2 % of all receipts: 100,000,001 x 2 % = 2,000,000.02 -> 2,000,000. -/
+-- provenance: statute (Law on Income Tax (amended 2025) art. 38 (3.4), quoted in the docstring above)
+#guard receiptsTax 100000001 == 2000000
 
 def businessFamily26 : Family :=
   { name := "1100 Tax on an individual's business", covers := [.pit],
@@ -140,7 +144,7 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-! PIT guards (PATTERN.md 7): the 2026 line (`pitLine26`) against the 1.x 2025 line (`origLine`). -/
 def hhLa (w : Nat) : Lean.Json :=

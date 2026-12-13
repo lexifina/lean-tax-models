@@ -18,7 +18,7 @@ open TaxKernel TaxKernel.Global
 
 /-- AlVG Art. I § 1 Abs. 2 lit. e: do not apply the dated birthday fact to
 conflicting global and household years. A 1.x household keeps its route. -/
-def avBirthdayRoute (g : CanonGlobal) : Canon :=
+def avBirthdayRoute (g : CanonGlobal) : HouseholdLine :=
   if g.raw.compress == g.household.raw.compress then g.household else
   if Social.avAge63YearOk g then
     if g.entity == .household && HouseholdConcepts.pensionSplitYearOk g then g.household else
@@ -36,7 +36,7 @@ def avBirthdayRoute (g : CanonGlobal) : Canon :=
     if TaxKernel.K.«atCombinedSocialCeilingConfirmed».bool a then a.setObjVal! TaxKernel.K.«atCombinedSocialCeilingConfirmed».name (Lean.Json.bool false) else a
   { h with raw := h.raw.setObjVal! TaxKernel.K.«adults».name (Lean.Json.arr adults) }
 
-def pensionDeferralRoute (g : CanonGlobal) : Canon :=
+def pensionDeferralRoute (g : CanonGlobal) : HouseholdLine :=
   let household := avBirthdayRoute g
   if g.raw.compress == g.household.raw.compress || Social.pensionDeferralYearOk g then household else
   -- ASVG § 51 Abs. 7: apply the same qualifying-period check to the employee's share and PIT.
@@ -45,7 +45,7 @@ def pensionDeferralRoute (g : CanonGlobal) : Canon :=
     { household with raw := household.raw.setObjVal! TaxKernel.K.«adults».name (Lean.Json.arr (adults.map fun adult =>
       if TaxKernel.K.«atPensionDeferralFullYear».bool adult then adult.setObjVal! TaxKernel.K.«atPensionDeferralFullYear».name (Lean.Json.bool false) else adult)) }
 
-def rentalLossRoute (g : CanonGlobal) : Canon :=
+def rentalLossRoute (g : CanonGlobal) : HouseholdLine :=
   let household := pensionDeferralRoute g
   if g.raw.compress == g.household.raw.compress || !TaxKernel.K.«atRentalCurrentLossOffsetConfirmed».bool household.raw ||
       HouseholdConcepts.rentalLossRouteOk g then household else
@@ -64,7 +64,7 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (AtTax.country.computeWith args c).toJson :=
   conservative_pit model0 AtTax.country (fun _ _ => rfl)
     (fun c => by simp [model0, rentalLossRoute, pensionDeferralRoute, avBirthdayRoute, CanonGlobal.ofCanon]) args c

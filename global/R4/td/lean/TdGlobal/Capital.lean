@@ -18,15 +18,15 @@ def ircmT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((ircm.run [] ircmT []).map (·.due)) == [180000]
 
-def intWht : Family :=
-  R4.finalWhtFamily .interest "Retenue sur revenus des créances" 1800 "CGI art. 118 (18 %, LF 2024 per the DGI circular)"
+def intWht : Family := Family.withFamilyId (
+  R4.finalWhtFamily .interest "Retenue sur revenus des créances" 1800 "CGI art. 118 (18 %, LF 2024 per the DGI circular)") ⟨"TdGlobal.intWht"⟩
 
 def intWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .interest, amount := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((intWht.run [] intWhtT []).map (·.due)) == [180000]
 
-def pv : Family :=
-  R4.gainsFamily "Retenue sur les plus-values" 1800 [.listedShares, .unlistedShares, .realEstate, .land, .home] "CGI art. 90 (nouveau), LF 2025 art. 24 (18 %)"
+def pv : Family := Family.withFamilyId (
+  R4.gainsFamily "Retenue sur les plus-values" 1800 [.listedShares, .unlistedShares, .realEstate, .land, .home] "CGI art. 90 (nouveau), LF 2025 art. 24 (18 %)") ⟨"TdGlobal.pv"⟩
 
 def pvT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .listedShares, proceeds := 5000000, cost := 3000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

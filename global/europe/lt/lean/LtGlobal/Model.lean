@@ -22,7 +22,7 @@ def model : GlobalModel :=
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged: the PIT is the 1.x `Country` the 1.x `main` builds from the same options. -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = ((countryFor args).computeWith args c).toJson := rfl
 
 end LtGlobal

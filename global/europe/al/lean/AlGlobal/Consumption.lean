@@ -36,7 +36,7 @@ Non-tobacco amounts are the annex's (B: whether the biennial indexation of neni 
 stated). Not modelled (C): wine (the rate depends on the producer's yearly output), other tobacco, coffee, other goods. -/
 def akNm : String := "Ligji 61/2012 për akcizat, Shtojca 1"
 def ak25 : List ExciseRule :=
-  [{ good := .cigarettes, name := "Akciza (cigare)", perUnitNum := 75, perUnitDen := 10, validFrom := "2025-01-01",
+  [{ good := .cigarettes, name := "Akciza (cigare)", perUnitNum := 75, perUnitDen := 10, validFrom := some (TaxKernel.Global.CalDay.ymd 2025 1 1),
      statute := s!"{akNm} T200: 7500 lekë/1000 fije më 1 janar 2025" },
    { good := .beer, name := "Akciza (birrë)", perUnitNum := 7444, perUnitDen := 10, onPureAlcohol := true,
      statute := s!"{akNm} B000: 744,4 lekë/HL/shkallë alkoolometrike (per litre of pure alcohol)" },
@@ -83,3 +83,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (ak25.filter fun e => e.good == Good.petrol || e.good == Good.diesel).map (fun e => e.dutyOn { good := e.good, amount := 20000, quantity := 100000 } {}) == [3880, 3880]
 
 end AlGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/akciza_61-2012_v7.txt: "garillos që 6750 lekë/kg më 1 janar 2022; Puro dhe përmbajnë duhan 7000 lekë/kg më 1 janar 2023; cigarillos (lek/kg) 7250 lekë/kg më 1 janar 2024; 55 7500 lekë/kg më 1 janar 2025; 7750 lekë/kg m", quoted; 7500 lekë / 1000 fije from 1 January 2025): 1,000 sticks x 7.5 = 7,500.0
+#guard (AlGlobal.Consumption.ak25[0]!).perUnit { good := .cigarettes, amount := 0, quantity := 1000000 } == 7500
+-- provenance: statute (law/akciza_61-2012_v7.txt: "1 12 98 (neskafe etj.) përgatitje prej tyre II. BIRRË, VERË, ALKOOL DHE PIJE ALKOOLIKE Birra nga malto me shkallë B000 alkoolometrike ndaj volumit më 744.4 lekë/HL/shkallë Birra 22 03 alkoolometr", quoted; 744.4 lekë / HL / shkallë (= per litre of pure alcohol), beer): 1,000 l at 5 % vol = 50 l of pure alcohol x 744.4 = 37,220.0
+#guard (AlGlobal.Consumption.ak25[1]!).perUnit { good := .beer, amount := 0, quantity := 1000000, abvBp := 500 } == 37220
+-- provenance: statute (law/akciza_61-2012_v7.txt: "ekë/litri E400 27 10 12 11 specifik përpunimi Vajra të lehta (benzinë dhe benzol) Benzinë dhe benzol pa plumb, me 27 10 12 41 përmbajtje plumbi jo më 38.8 lekë/litri E410 27 19 12 45 tepër se 27", quoted; 38.8 lekë / litri, unleaded petrol): 1,000 litres x 38.8 = 38,800.0
+#guard (AlGlobal.Consumption.ak25[3]!).perUnit { good := .petrol, amount := 0, quantity := 1000000 } == 38800
+-- provenance: statute (law/akciza_61-2012_v7.txt: "uri 21.0 lekë/litri deri 27 10 19 25 27 10 19 31 38.8 lekë/litri E440 deri Vajra të rënda (ga", quoted; 38.8 lekë / litri, gas oil): 1,000 litres x 38.8 = 38,800.0
+#guard (AlGlobal.Consumption.ak25[4]!).perUnit { good := .diesel, amount := 0, quantity := 1000000 } == 38800
+-- B4 excise statute tests: end
+
+-- O3b literal pins: begin
+-- provenance: statute (law/akciza_61-2012_v7.txt sha256 2efc723fb001d81b, offset 178011, Shtojca 1 S200: "88597.8 lekë për HL alkool anhidër" = 885.978 lekë per litre of pure alcohol; 2026 carried forward): 1,234,567 ml at 40 % vol -> 493,826 ml pure alcohol x 885.978 / 1,000 = 437,518.97, floor 437,518
+#guard (AlGlobal.Consumption.ak25.filter (·.good == .spirits)).map (fun e => e.perUnit { good := .spirits, amount := 0, quantity := 1234567, abvBp := 4000 }) == [437518]
+-- O3b literal pins: end

@@ -1,5 +1,6 @@
 import FrGlobal.CxeConcepts
 import TaxKernel.Keys
+import FrGlobal.ChargeIds
 
 /-!
 France, national corporate participation-disposal expense, 2025 and 2026.
@@ -97,7 +98,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
 def wrapFamily (f : Family) : Family :=
   { f with run := fun a g previous =>
       (f.run a (adjust g) previous).map fun c =>
-        if supplement g > 0 && c.oecd == .cit && c.tax == "Impôt sur les sociétés" then
+        if supplement g > 0 && c.oecd == .cit && c.isId FrGlobal.ChargeIds.ImpotSurLesSocietes then
           { c with statute := c.statute ++
             "; CGI219Iaquinquies; BOI-IS-BASE-20-20-10-20(2024-04-03)65,95,115,125,127: positive annual net qualifying disposal gain,12%expense on gross positive gains, not net; verified applicable-year simple realised ledger/account/holding/profit/no prior adjustment, excluded branches absent; integral expense only" }
         else c }
@@ -112,7 +113,7 @@ def diagnostics (g : CanonGlobal) : List String :=
     ["FR participation expense: existing computation retained; gross/net ledger, applicable-year title/account/calendar holding/profit/no prior adjustment and explicit excluded-branch facts required. Only current88%net relief and integral12%amounts supported; no supplement when gross equals net or annual net is nonpositive."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with families := m.families.map wrapFamily,
            unsupported := fun a g => m.unsupported a g ++ diagnostics g }
 def dated (d : DatedModel) : DatedModel :=

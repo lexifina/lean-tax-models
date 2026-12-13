@@ -4,6 +4,7 @@ import CnhkGlobal.Y2026.Property
 import CnhkGlobal.Y2026.PitLine
 import CnhkGlobal.Y2026.Qdi
 import CnhkGlobal.Y2026.Req47Qdi14A
+import CnhkGlobal.FamilyIds
 
 /-!
 # Hong Kong, China: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -45,7 +46,7 @@ def plan : YearPlan :=
   { year := 2026,
     pit := .line pitLine26 pitEvidence,
     families := familyYear,
-    absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"Hong Kong SAR does not have an estate duty or a gift tax.\" Grade B. (builder B13)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"There are no net wealth/worth taxes in Hong Kong SAR.\" Grade B. (builder B13)" }, { oecd := .sscEmployer, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: the only employer contribution is the Mandatory Provident Fund (5 ... (builder B13)" }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"In Hong Kong SAR, there are no payroll taxes other than the Manda ... (builder B13)" }, { oecd := .vat, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"Hong Kong SAR does not have a VAT, goods and services tax, or sal ... (builder B13)" }],
+    absent := [{ oecd := .sscEmployee, why := "MPF employee contributions (Cap. 485 s. 7A, 5 % of relevant income) go to private trustees: non-tax under OECD rules; Hong Kong SAR levies no other employee social security contribution (L033, reviewer D3); grade B" }, { oecd := .estate, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"Hong Kong SAR does not have an estate duty or a gift tax.\" Grade B. (builder B13)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), individual other taxes: \"There are no net wealth/worth taxes in Hong Kong SAR.\" Grade B. (builder B13)" }, { oecd := .sscEmployer, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: the only employer contribution is the Mandatory Provident Fund (5 ... (builder B13)" }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"In Hong Kong SAR, there are no payroll taxes other than the Manda ... (builder B13)" }, { oecd := .vat, why := "PwC Worldwide Tax Summaries hong-kong-sar, last reviewed 22 July 2026 (research/src/cn-hk/r14/pwc_*.html), corporate other taxes: \"Hong Kong SAR does not have a VAT, goods and services tax, or sal ... (builder B13)" }],
     notes := ["Hong Kong, China 2026: kernel 2.10.0 dated model; family statuses in CnhkGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     -- Retain the current shared corporate/excise families' own scope diagnostics below.
     -- The older salary and AVD diagnostics are replaced by this year's versions.
@@ -57,12 +58,15 @@ def model : GlobalModel := CnhkGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (CnhkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 -- the salaries tax through each key's model (2025/26 with the Sch. 43 reduction; 2026/27 the new allowances)
 #guard (CnhkGlobal.model.computeGlobal [] (CanonGlobal.ofCanon Salaries.hEx1)).charges.map (·.due) == [21160]
 #guard (model.computeGlobal [] (CanonGlobal.ofCanon Salaries.hEx1)).charges.map (·.due) == [21950]
 #guard (model.computeGlobal [] (CanonGlobal.ofCanon Salaries.hEx1)).charges.all (fun c => c.statute.endsWith pitEvidence)
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard CnhkGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some CnhkGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some CnhkGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
 end CnhkGlobal.Y2026
 
 namespace CnhkGlobal

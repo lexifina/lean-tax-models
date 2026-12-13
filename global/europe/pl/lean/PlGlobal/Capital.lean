@@ -79,3 +79,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard securitiesGain [{ kind := .listedShares, proceeds := 2000, cost := 5000 }, { kind := .listedShares, proceeds := 9000, cost := 1000 }] == 5000
 
 end PlGlobal.Capital
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): PIT art. 30h ust. 1-2 (law/pit_tj2026_592.txt): danina solidarnościowa "4 % podstawy",
+the excess over 1 000 000 zł of the income taxed under arts. 27, 30b, 30c, 30f: self-employment income of 2 000 000 zł ->
+4 % of 1 000 000 = 40 000; 1 500 000 -> 20 000; 1 000 000 -> nothing. -/
+-- provenance: statute (PIT art. 30h ust. 1-2, law/pit_tj2026_592.txt)
+#guard [(2000000, [40000]), (1500000, [20000]), (1000000, [])].all fun (se, dues) =>
+  (PlGlobal.Capital.families.filter (·.name == "6000 danina solidarnościowa (art. 30h)")).flatMap (fun f =>
+    (f.run [] { id := "d", year := 2026, household := { id := "d", adults := [{ age := 40, selfEmployment := se }] } } []).map (·.due)) == dues
+-- B8 statute tests: end

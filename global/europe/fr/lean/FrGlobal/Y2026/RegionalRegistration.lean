@@ -39,7 +39,7 @@ def tariff (d : String) : Option (Int × String) :=
   else none
 
 def ordinary (v : Vehicle) : Bool :=
-  v.kind == "car" && v.newReg && v.firstRegYear == 2026 &&
+  v.kind == .car && v.newReg && v.firstRegYear == 2026 &&
     (3 ≤ v.firstRegMonth || (hautsDeFrance v.region && 1 ≤ v.firstRegMonth &&
       (v.fuel == .petrol || v.fuel == .diesel))) && v.firstRegMonth ≤ 12 && 0 < v.fiscalHp &&
     [VehicleFuel.petrol, .diesel, .electric].contains v.fuel

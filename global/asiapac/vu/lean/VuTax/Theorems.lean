@@ -6,7 +6,7 @@ namespace VuTax
 open TaxKernel
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem incomeTax_zero (c : Canon) : (out c).incomeTax = 0 := rfl
+theorem incomeTax_zero (c : HouseholdLine) : (out c).incomeTax = 0 := rfl
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- s. 25(2) is a floor without phase-in: reaching VT 3,000 a month costs 6 % of the whole floor at once

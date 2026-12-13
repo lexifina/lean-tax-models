@@ -47,7 +47,7 @@ def model : GlobalModel :=
     unsupported := fun args g => ((baseline.forYear plan).unsupported args g).filter
       (· != "business income (DTA art. 131 rates; art. 101 exemption 2,000,000,000 rials by Note 1(ث)): not modelled") }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).map (·.name) == []
 end IrGlobal.Y2026
 

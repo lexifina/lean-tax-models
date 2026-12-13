@@ -1,3 +1,4 @@
+import TgGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import R4Common.K21
@@ -54,15 +55,15 @@ def accises : List R4.Exc :=
 /-- OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html Caller supplies the complete legal base and stated classification. -/
 def declaredDuty (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if (g.year != 2025 && g.year != 2026) || s.amount < 0 || s.quantity < 0 then none else
-  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if x.imported || TgGlobal.TgSub.ofText x.sub != TgGlobal.TgSub.«statutoryExciseValue» then none else
   if s.good == .beer then some (divR .down (s.amount * 20) 100)
   else if s.good == .wine || s.good == .spirits then some (divR .down (s.amount * 60) 100)
   else if s.good == .cigarettes then some (divR .down (s.amount * 50) 100)
   else none
 
 def beverageRate (facts : SpendX) : Option Int :=
-  if ["sweetenedDrinks", "energyDrinks", "carbonatedDrinks"].contains facts.sub then some 1000
-  else if facts.sub == "otherNonAlcoholicDrinks" then some 500 else none
+  if [TgGlobal.TgSub.«sweetenedDrinks», TgGlobal.TgSub.«energyDrinks», TgGlobal.TgSub.«carbonatedDrinks»].contains (TgGlobal.TgSub.ofText facts.sub) then some 1000
+  else if TgGlobal.TgSub.ofText facts.sub == TgGlobal.TgSub.«otherNonAlcoholicDrinks» then some 500 else none
 
 def beverageCharges (year : Nat) (spend : Spend) (facts : SpendX) : List Charge :=
   match beverageRate facts with

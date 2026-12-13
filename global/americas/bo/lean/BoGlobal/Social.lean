@@ -96,4 +96,18 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard cns.amount 1000000 == 100000
 #guard viv.amount 1000000 == 20000
 
+-- provenance: statute (Ley 1582 art. 2 II, law/bo_ley1582_2024-10-01_aps_20261127.txt line 194: "El tres coma cinco por ciento (3,5%) sobre el Total Ganado"; 123460*3.5 % = 4321.1 -> 4321; Ley 065 art. 83 a) with D.S. 778 annex "Prima por Riesgo Profesional 1,71 %": 123460*1.71 % = 2111.166 -> 2111; Ley 924 art. 3 "diez por ciento (10%)": 12346; D.S. 0986 art. 11 a) "dos por ciento (2%)": 2469.2 -> 2469; in force 2026)
+#guard aps.amount 123460 == 4321
+#guard rp.amount 123460 == 2111
+#guard cns.amount 123460 == 12346
+#guard viv.amount 123460 == 2469
 end BoGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ds_26908_2002_lexivox.txt: "ina que el régimen de enfermedad, maternidad y riesgos profesionales a corto plazo, será financiado en su totalidad con el aporte patronal del diez por ciento (10%) del total ganado de sus asegurados", quoted; aporte patronal 10 %): earnings 10,000 and 50,000, below any ceiling, bear 1,000 and 5,000
+#guard BoGlobal.Social.cns.amount 10000 == 1000
+#guard BoGlobal.Social.cns.amount 50000 == 5000
+-- provenance: statute (law/ds_28794_2006_lexivox.txt: "onal de Subsidio a la Vivienda - PNSV, para dar soluciones habitacionales a los sectores de la población de menores ingresos, utilizando el aporte patronal del 2% de los sectores público y privado. Qu", quoted; aporte patronal 2 %): earnings 10,000 and 50,000, below any ceiling, bear 200 and 1,000
+#guard BoGlobal.Social.viv.amount 10000 == 200
+#guard BoGlobal.Social.viv.amount 50000 == 1000
+-- B3 social statute tests: end

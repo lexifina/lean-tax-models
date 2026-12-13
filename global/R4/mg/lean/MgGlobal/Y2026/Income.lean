@@ -159,4 +159,48 @@ def ordinaryComparisonNotes26 (g : CanonGlobal) : List String :=
     ["Comparison qualification: established ordinary IR uses each year's declared facts and CDI. The separate 2026 IR-only option and selected IS rules do not establish 2025 eligibility or IS amounts. Mixed-head aggregation, unverified regional minima and exceptional categories are not inferred."]
   else []
 
+/-! Exact-value pins (law: Loi 2025-021 (LFI 2026) `law/mg_lfi2026_loi2025-021_mef_20261127.txt` amending arts.
+01.01.02, 01.02.02 I, 01.02.04, 01.02.05; CDI `law/mg_cdi_lfi2025_dgi_20261127.txt` arts. 01.01.14 I A, 01.02.05, 01.02.05 bis). -/
+def irFacts (turnover : Int) (extra : List (String × Json) := []) : Json :=
+  Json.mkObj ([("ordinaryScopeVerified", Json.bool true), ("regime", Json.str "IR"), ("activity", Json.str "ordinary"), ("establishedAtJanuary1", Json.bool true),
+    ("turnover", toJson turnover), ("taxableIncome", toJson (123456789 : Int))] ++ extra)
+def isFacts (extra : List (String × Json) := []) : Json :=
+  Json.mkObj ([("ordinaryScopeVerified", Json.bool true), ("regime", Json.str "IS"), ("independentActivity", Json.bool true), ("minimumVerified", Json.bool true),
+    ("turnover", toJson (98765432 : Int)), ("closedExerciseBase", toJson (87654321 : Int)), ("closedExerciseYear", toJson (2025 : Int)),
+    ("minimumTax", toJson (100000 : Int))] ++ extra)
+-- provenance: statute (art. 01.01.02 «supérieur ou égal à Ar 400 000 000»; art. 01.01.14 I A 20 %, base down to Ar 1 000: 123 456 789 -> 123 456 000 × 20 % = 24 691 200 > 1 000 000 + 1 % × 400 000 000 = 5 000 000)
+#guard selectedOrdinary26? [] (irFacts 400000000) == some (123456000, 24691200, false)
+-- provenance: statute (art. 01.01.02: below Ar 400 000 000 without option or réel, not in the IR)
+#guard selectedOrdinary26? [] (irFacts 399999999) == none
+-- provenance: statute (art. 01.01.02 «supérieur ou égal à Ar 200 000 000, optant»: at 200 000 000 with the option, IR 24 691 200 > 1 000 000 + 2 000 000)
+#guard selectedOrdinary26? [] (irFacts 200000000 [("irOptionEffective", Json.bool true)]) == some (123456000, 24691200, false)
+-- provenance: statute (art. 01.01.02: Ar 199 999 999 with the option is below the option threshold)
+#guard selectedOrdinary26? [] (irFacts 199999999 [("irOptionEffective", Json.bool true)]) == none
+-- provenance: statute (art. 01.02.05 «5p.100», base «arrondie à la dizaine de milliers»: 87 654 321 -> 87 650 000 × 5 % = 4 382 500 > 3 % × 87 654 321 = 2 629 629)
+#guard selectedOrdinary26? [] (isFacts) == some (87650000, 4382500, true)
+-- provenance: statute (art. 01.02.04 «abattement de 50p.100 … sans excéder Ar 10 000 000»: 87 654 321 − 10 000 000 -> 77 650 000 × 5 % = 3 882 500)
+#guard selectedOrdinary26? [] (isFacts [("certifiedAllowance", toJson (10000000 : Int)), ("allowanceVerified", Json.bool true)]) == some (77650000, 3882500, true)
+-- provenance: statute (art. 01.02.04: an allowance of Ar 10 000 001 exceeds the cap; the stated facts are rejected)
+#guard selectedOrdinary26? [] (isFacts [("certifiedAllowance", toJson (10000001 : Int)), ("allowanceVerified", Json.bool true)]) == none
+-- provenance: statute (art. 01.02.05 2nd paragraph «3p.100 pour les nouveaux adhérents»: 87 650 000 × 3 % = 2 629 500; the 3 % of the unrounded base 2 629 629 is higher)
+#guard selectedOrdinary26? [] (isFacts [("firstExercise3Verified", Json.bool true)]) == some (87650000, 2629629, true)
+-- provenance: statute (art. 01.02.05 bis «réduction d'impôt de 2p.100 des charges»: 4 382 500 − 2 % × 12 345 678 (246 913) = 4 135 587)
+#guard selectedOrdinary26? [] (isFacts [("certifiedCosts", toJson (12345678 : Int)), ("costsVerified", Json.bool true)]) == some (87650000, 4135587, true)
+-- provenance: statute (arts. 01.02.02 I, 01.02.05: Ar 399 999 999 -> 399 990 000 × 5 % = 19 999 500)
+#guard (defaultOrdinary "x" 399999999 "e" "s").map (·.due) == [19999500]
+-- provenance: statute (LFI 2026 art. 01.02.02 I «inférieur à Ar 400 000 000»: at Ar 400 000 000 the IS synthétique no longer applies)
+#guard selectedOrdinary26? [] (isFacts [("turnover", toJson (400000000 : Int))]) == none
+-- provenance: statute (same: Ar 399 999 999 is still in the IS scope)
+#guard selectedOrdinary26? [] (isFacts [("turnover", toJson (399999999 : Int))]) == some (87650000, 4382500, true)
+-- provenance: statute (art. 01.02.05: 123 456 789 -> 123 450 000 × 5 % = 6 172 500)
+#guard (defaultOrdinary "x" 123456789 "e" "s").map (·.due) == [6172500]
+-- provenance: statute (art. 01.01.14 I A: at Ar 400 000 000 the IR applies, 20 % = 80 000 000)
+#guard (defaultOrdinary "x" 400000000 "e" "s").map (·.due) == [80000000]
+-- provenance: statute (CDI-LFI2025 art. 01.01.14 I A: 123 456 789 -> 123 456 000 × 20 % = 24 691 200 > 1 000 000 + 1 % × 400 000 000)
+#guard (ordinaryCharge25 [] (irFacts 400000000) 123456789 false "e").map (·.due) == [24691200]
+-- provenance: statute (CDI-LFI2025 art. 01.01.14 I A minimum «Ar 1 000 000 + 1 %»: taxable 0 -> 1 000 000 + 9 876 543 = 10 876 543)
+#guard (ordinaryCharge25 [] (irFacts 987654321 [("taxableIncome", toJson (0 : Int))]) 1 false "e").map (·.due) == [10876543]
+-- provenance: statute (CDI-LFI2025 art. 01.01.02: below Ar 400 000 000 without réel, no IR line)
+#guard (ordinaryCharge25 [] (irFacts 399999999) 123456789 false "e").map (·.due) == []
+
 end MgGlobal.Y2026

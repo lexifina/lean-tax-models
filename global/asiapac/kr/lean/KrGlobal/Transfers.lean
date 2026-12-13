@@ -2,6 +2,7 @@ import KrGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import KrGlobal.FamilyIds
 
 /-!
 # Korea 2025: inheritance and gift tax (4300)
@@ -191,7 +192,7 @@ def ordinaryInhCharges (g : CanonGlobal) : List Charge :=
     else c
 
 def inhF : Family :=
-  { name := "4300 상속세·증여세", covers := [.estate],
+  { name := "4300 상속세·증여세", id := some KrGlobal.FamilyIds.fam4300, covers := [.estate],
     run := fun _ g _ => ordinaryInhCharges g
       ++ (if statedCashGift25 g then cashGiftCharges25 g else
         ordinaryGiftCharges g) }

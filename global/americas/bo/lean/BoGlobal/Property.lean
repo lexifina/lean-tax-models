@@ -60,4 +60,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard igf [{ kind := .deposits, value := 50000000 }] == 600000
 #guard igf [{ kind := .deposits, value := 60000000 }] == 840000
 
+-- provenance: statute (Ley 1357 art. 9: "De 30.000.001.- a 40.000.000.- 1,4% 150.000.-"; art. 5 "sea mayor a los Bs30.000.000"; 2026 in force)
+-- 30,000,001 * 1.4 % = 420,000.014 -> 420,000; less 150,000 = 270,000 (first Bs above the art. 5 threshold).
+#guard igf [{ kind := .realEstate, value := 30000001 }] == 270000
+
+-- provenance: statute (Ley 1357 art. 9, law/ley_1357_2020_lexivox.txt lines 41-42: "De 40.000.001.- a 50.000.000.- 1,9% 350.000.-" and "De 50.000.001.- en adelante 2,4% 600.000.-"; 40,000,001*1.9 % = 760000.019 -> 760000 - 350000 = 410000; 50,000,001*2.4 % = 1200000.024 -> 1200000 - 600000 = 600000; 43,210,987*1.9 % = 821008.75 -> 821008 - 350000 = 471008; 2026 in force)
+#guard igf [{ kind := .realEstate, value := 40000001 }] == 410000
+#guard igf [{ kind := .deposits, value := 50000001 }] == 600000
+#guard igf [{ kind := .deposits, value := 43210987 }] == 471008
 end BoGlobal.Property

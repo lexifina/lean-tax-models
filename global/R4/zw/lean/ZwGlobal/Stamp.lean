@@ -26,7 +26,7 @@ private def withRegistrationRules (family : Family) : Family :=
 
 private def withStamp (model : GlobalModel) : GlobalModel :=
   { model with families := model.families.map fun family =>
-      if family.name == ZwGlobal.stampImmovable.name then withRegistrationRules family else family }
+      if family.isFamily ZwGlobal.stampImmovable then withRegistrationRules family else family }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := withStamp model.base, years := model.years.map withStamp }

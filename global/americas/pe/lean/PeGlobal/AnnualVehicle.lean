@@ -30,30 +30,34 @@ def readYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 def annualSpec (g : CanonGlobal) : VehicleTax :=
   let t := if g.year == 2026 then PeGlobal.Y2026.Property.vehicular26
     else PeGlobal.Property.vehicular
-  { t with proRata := false, kinds := t.kinds ++ ["truck", "bus"] }
+  { t with proRata := false, kinds := t.kinds ++ [.truck, .bus] }
 
 /-- Existing holding dates state the January1 position. Partial snapshots
 without that information remain unresolved. -/
 def ownerAtStart (g : CanonGlobal) (v : Vehicle) : Option Bool :=
-  let jan := s!"{g.year}-01-01"
-  let dec := s!"{g.year}-12-31"
-  if (v.heldFrom != "" && !SharedFacts.validDate v.heldFrom) ||
-      (v.heldTo != "" && !SharedFacts.validDate v.heldTo) then none
-  else if v.heldFrom != "" && v.heldTo != "" && v.heldTo < v.heldFrom then none
-  else if (v.heldFrom != "" && jan < v.heldFrom) ||
-      (v.heldTo != "" && v.heldTo < jan) then some false
-  else if v.heldFrom != "" || v.heldTo == jan then some true
-  else if v.months == 12 && (v.heldTo == "" || dec <= v.heldTo) then some true
+  -- L057 D5: the held dates are typed (`DateIn`); the days compare by `CalDay.ord` (as the ISO texts did)
+  let jan : Nat := g.year * 10000 + 101
+  let dec : Nat := g.year * 10000 + 1231
+  let given (x : DateIn) : Bool := x != .absent
+  let lt (a b : Option Nat) : Bool := match a, b with | some x, some y => decide (x < y) | _, _ => false
+  let fo := v.heldFrom.ord?
+  let to := v.heldTo.ord?
+  if (given v.heldFrom && fo.isNone) || (given v.heldTo && to.isNone) then none
+  else if given v.heldFrom && given v.heldTo && lt to fo then none
+  else if (given v.heldFrom && lt (some jan) fo) ||
+      (given v.heldTo && lt to (some jan)) then some false
+  else if given v.heldFrom || to == some jan then some true
+  else if v.months == 12 && (!given v.heldTo || !lt to (some dec)) then some true
   else none
 
-def heavy (v : Vehicle) : Bool := v.kind == "truck" || v.kind == "bus"
+def heavy (v : Vehicle) : Bool := v.kind == .truck || v.kind == .bus
 
 /-- Existing massKg is the mass specified by this country's statute: GVW here.
 2025/2026 official annexes: camion "igual o mayor a 4 000 Kg";
 bus/omnibus "que exceda a 4 000 Kg". -/
 def massAllowed (v : Vehicle) : Bool :=
-  if v.kind == "truck" then decide (4000 <= v.massKg)
-  else if v.kind == "bus" then decide (4000 < v.massKg)
+  if v.kind == .truck then decide (4000 <= v.massKg)
+  else if v.kind == .bus then decide (4000 < v.massKg)
   else true
 
 def massNotes (g : CanonGlobal) : List String :=
@@ -93,7 +97,7 @@ def scopeNote (g : CanonGlobal) : String :=
 def withAnnual (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name == PeGlobal.Property.vehF.name then
+      if f.id == some PeGlobal.FamilyIds.fam5200ImpuestoAlPatrimonioVehicular then
         { f with run := fun args g prior =>
           if readYear g then charges g else f.run args g prior }
       else f,

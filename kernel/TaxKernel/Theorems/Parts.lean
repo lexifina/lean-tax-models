@@ -34,6 +34,7 @@ theorem amount_le_full (t : Taper) (hw : t.WellFormed) (inc : Int) : t.amount in
 
 theorem floor_le_amount (t : Taper) (inc : Int) : t.floor ≤ t.amount inc := by unfold amount; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem reduction_mono (t : Taper) (hw : t.WellFormed) {x y : Int} (h : x ≤ y) :
     t.reduction x ≤ t.reduction y := by
   obtain ⟨hd, hn, _, hr⟩ := hw

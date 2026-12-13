@@ -57,7 +57,13 @@ def annual (x : Int) : Int := annualSchedule.tax roundR (pos x)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard annual 1500000 = 166800
 
-def compute (c : Canon) : Out :=
+/- Pin of the Art. 4 (3) 2 % band start (monthly AFN 5,000, annual 12 × 5,000 = 60,000):
+income 137,375 lies in the 2 % band (60,000 to 150,000); tax = (137,375 − 60,000) × 2 % = 77,375 × 0.02 = 1,547.5,
+half up = 1,548. A start of 5,001 (annual 60,012) gives 77,363 × 0.02 = 1,547.26 → 1,547. -/
+-- provenance: statute (Income Tax Law 2009 art. 4 (3): "From Afs.5,001 to Afs.12,500 2%"; hand arithmetic above)
+#guard annual 137375 = 1548
+
+def compute (c : HouseholdLine) : Out :=
   let rs := c.adults.map fun a => (a.wages + a.selfEmployment, annual (a.wages + a.selfEmployment))
   Out.make c "AF" "AFN" (sumInts (rs.map (·.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),

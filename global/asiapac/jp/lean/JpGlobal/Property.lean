@@ -1,3 +1,4 @@
+import JpGlobal.Place
 import JpGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -39,11 +40,11 @@ def prop1 : PropertyTax :=
 -- provenance: property (well-formedness of the parameter record)
 theorem prop1_valid : TaxKernel.Global.PropertyTax.wf prop1 = true := by decide
 
-def fam0 : Family :=
+def fam0 : Family := Family.withFamilyId (
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
     run := fun _ g _ => 
       prop0.charges g.assets "地方税法 art. 350 (1)" (level := .local)
-      ++ prop1.charges g.assets "地方税法 art. 702-4 (max 0.3 %)" (level := .local) }
+      ++ prop1.charges g.assets "地方税法 art. 702-4 (max 0.3 %)" (level := .local) }) ⟨"JpGlobal.Property.fam0"⟩
 
 def duty0 : TransferDuty :=
   { name := "不動産取得税 (land, houses 3 %)", sched := Schedule.flat 300, higherOfAssessed := true, kinds := [.home, .land] }
@@ -84,17 +85,25 @@ def acquisitionDate (g : CanonGlobal) (j : Lean.Json) : Int := Id.run do
   return y * 10000 + m * 100 + d
 
 def acquisitionFacts (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Bool :=
-  g.purchases.length == 1 && (p.region == "13" || p.region == "Tokyo") && p.assessed >= 0 && acquisitionDate g j > 0 &&
+  g.purchases.length == 1 && (JpGlobal.JpPlace.ofText p.region == JpGlobal.JpPlace.tokyo || JpGlobal.JpPlace.ofText p.region == JpGlobal.JpPlace.tokyo) && p.assessed >= 0 && acquisitionDate g j > 0 &&
     (if p.kind == .land then ["宅地等", "その他"].contains (TaxKernel.K.«jpLandCategory».str j)
      else TaxKernel.K.«jpGetCause».str j == "新築以外" ||
        (TaxKernel.K.«jpGetCause».str j == "新築" &&
          (if p.kind == .home then ["住宅（自己居住用）", "住宅（自己居住用以外）"].contains (TaxKernel.K.«jpHouseUsage».str j)
           else TaxKernel.K.«jpHouseUsage».str j == "非住宅")))
 
+/-- 地方税法 第73条の15の2第1項 (e-Gov text as of 2026-12-11, applied to acquisitions from 2026-04-01):
+"土地の取得にあつては十六万円" (160,000 yen). -/
+def exemptLand : Int := 160000
+/-- 地方税法 第73条の15の2第1項: "家屋の取得のうち建築に係るものにあつては一戸…につき六十六万円" (660,000 yen). -/
+def exemptBuilt : Int := 660000
+/-- 地方税法 第73条の15の2第1項: "その他のものにあつては一戸につき三十四万円" (340,000 yen). -/
+def exemptOther : Int := 340000
+
 def acquisitionThreshold (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
-  if p.kind == .land then (if acquisitionDate g j >= 20260401 then 160000 else 100000)
-  else if TaxKernel.K.«jpGetCause».str j == "新築" then (if acquisitionDate g j >= 20260401 then 660000 else 230000)
-  else (if acquisitionDate g j >= 20260401 then 340000 else 120000)
+  if p.kind == .land then (if acquisitionDate g j >= 20260401 then exemptLand else 100000)
+  else if TaxKernel.K.«jpGetCause».str j == "新築" then (if acquisitionDate g j >= 20260401 then exemptBuilt else 230000)
+  else (if acquisitionDate g j >= 20260401 then exemptOther else 120000)
 
 /-- Final registered construction date, seismic date branch only (Order37-18(3)(1)). -/
 def acquisitionBuiltDate (j : Lean.Json) : Int := Id.run do
@@ -132,6 +141,22 @@ def acquisitionHousingDeduction (g : CanonGlobal) (p : Purchase) (j : Lean.Json)
   else if built >= 19850701 then 4500000
   else 4200000
 
+/-- 地方税法 第73条の14第1項 (e-Gov text as of 2026-12-11): 新築住宅 "一戸…について千二百万円を価格から控除するものとする"
+(12,000,000 yen). -/
+def newHousingDeduction : Int := 12000000
+
+/-- 地方税法 附則第11条第8項 (e-Gov text as of 2026-12-11): 認定長期優良住宅 newly built by 令和13年3月31日,
+"「千二百万円」とあるのは「千三百万円」とする" (13,000,000 yen). -/
+def newHousingDeductionLongTerm : Int := 13000000
+
+/-- 地方税法施行令 第37条の16第1号・第2号, 第37条の17 (e-Gov text as of 2026-12-11): floor area
+"四十平方メートル以上二百四十平方メートル以下" (lower bound 40 m², used for acquisitions from 2026-04-01). -/
+def newHousingFloorMinM2 : Int := 40
+
+/-- 地方税法施行令 第37条の16, 第37条の17 (e-Gov text as of 2026-12-11): upper bound 240 m²
+("四十平方メートル以上二百四十平方メートル以下"). -/
+def newHousingFloorMaxM2 : Int := 240
+
 /-- LocalAct73-14(1),supp11(8); Order37-16/17. Final new-dwelling classification.
 Certification/rented-unit status are supplied statutory facts; ordinary relief is claimed.
 Owner generator input owners/JP/acquisition_construction_patch.json. -/
@@ -140,15 +165,15 @@ def acquisitionNewHousingDeduction (g : CanonGlobal) (p : Purchase) (j : Lean.Js
   let usage := TaxKernel.K.«jpHouseUsage».str j
   let area := TaxKernel.K.«areaM2».int j (-1)
   let rentedUnit := usage == "住宅（自己居住用以外）" && TaxKernel.K.«jpAcquisitionRentalIndependentUnit».bool j
-  let minimum := if date >= 20260401 || rentedUnit then 40 else 50
+  let minimum := if date >= 20260401 || rentedUnit then newHousingFloorMinM2 else 50
   if p.kind != .home || TaxKernel.K.«jpGetCause».str j != "新築" ||
     !(["住宅（自己居住用）", "住宅（自己居住用以外）"].contains usage) ||
-    !(acquisitionHousingClaimed j) || area < minimum || area > 240 then 0
+    !(acquisitionHousingClaimed j) || area < minimum || area > newHousingFloorMaxM2 then 0
   else
     let built := acquisitionBuiltDate j
     let windowEnd := if date >= 20260401 then 20310331 else 20260331
     if TaxKernel.K.«jpCertifiedLongTermNewHouse».bool j && built > 0 && built <= date &&
-      built <= windowEnd && date <= windowEnd then 13000000 else 12000000
+      built <= windowEnd && date <= windowEnd then newHousingDeductionLongTerm else newHousingDeduction
 
 def acquisitionBase (g : CanonGlobal) (p : Purchase) (j : Lean.Json) : Int :=
   let value := if p.kind == .land && TaxKernel.K.«jpLandCategory».str j == "宅地等" then p.assessed / 2 else p.assessed
@@ -228,7 +253,7 @@ def inshiF : Family :=
 def families : List Family := [fam0, fam1, inshiF]
 
 def acquisitionUnsupported (g : CanonGlobal) : List String :=
-  if g.purchases.any (fun p => p.region == "13" || p.region == "Tokyo") then
+  if g.purchases.any (fun p => JpGlobal.JpPlace.ofText p.region == JpGlobal.JpPlace.tokyo || JpGlobal.JpPlace.ofText p.region == JpGlobal.JpPlace.tokyo) then
     ["Tokyo acquisition: complete standalone dated statutory assessment used for recognised profiles. Adjacent/integrated acquisitions within one year, ownership shares, exceptional valuation, housing deductions require final own-use/area/construction; qualifying relief is ordinarily claimed unless explicitly declined with boolean false; land housing credits need further facts. Other profiles retain the previous price-based convention; final assessed value/date/classification are required."] ++
       (if (TaxKernel.K.«purchases».arr g.raw).any (fun j => TaxKernel.K.«jpGetCause».str j == "新築") then
         ["Tokyo acquisition: new housing under73-14(1) does not require personal own-use. Supplied area is the final whole-unit statutory area; rented independent-unit and certified new long-term-house status require final legal classification. Certified13m branch needs registered construction date; mixed units, related acquisitions, additions/remodelling and new-construction registration treatment require further facts."] else [])

@@ -1,6 +1,7 @@
 import CaGlobal.Y2026.PitLine
 import TaxKernel.Keys
 import TaxKernel.WellFormed
+import CaGlobal.ChargeIds
 
 /-!
 # Canada 2026 (Province of Nova Scotia): Nova Scotia PIT and ITA ss. 8, 22A(2) bracket indexation base rule
@@ -233,7 +234,7 @@ def nsPersonTax26 (sched : Schedule) (p : CaTax26.Person) (inc : CaTax26.Income)
   { grossTaxCents := basic, nrtcCents := nrtc, dtcCents := dtc, litrCents := litr, netTaxCents := netTax }
 
 /-- Compute 2026 Nova Scotia provincial PIT summary for a household alongside the default Ontario amounts it replaces. -/
-def computeNs26 (args : List String) (c : Canon) (mode : IndexationBase := .published) : NsSummary :=
+def computeNs26 (args : List String) (c : HouseholdLine) (mode : IndexationBase := .published) : NsSummary :=
   let c26 := { c with year := 2026 }
   let o : CaTax26.Options := { splitPension := args.contains "--split-pension" }
   let y := CaTax26.y2026
@@ -292,7 +293,7 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     [flatCharge .pit "localIncomeTax" (-r.oldOnDollars) (level := .local)
       (statute := "Income Tax Regulations s. 2601(1) (residence in Nova Scotia on 31 December); Ontario Taxation Act, 2007 s. 4(1): Ontario provincial income tax removed for Nova Scotia residents")])
   ++ (if r.oldOhpDollars == 0 then [] else
-    [flatCharge .pit "OntarioHealthPremium" (-r.oldOhpDollars)
+    [flatCharge .pit "OntarioHealthPremium" (-r.oldOhpDollars) (chargeId := some CaGlobal.ChargeIds.ohp)
       (statute := "Income Tax Regulations s. 2601(1) (residence in Nova Scotia on 31 December); Ontario Taxation Act, 2007 s. 24(1): Ontario Health Premium removed for Nova Scotia residents")])
   ++ (if r.netNsDollars == 0 then [] else
     [flatCharge .pit "Nova Scotia provincial personal income tax" r.netNsDollars
@@ -378,3 +379,37 @@ private def nonNsGlobal : CanonGlobal :=
 #guard (charges [] nonNsGlobal).isEmpty
 
 end CaGlobal.Y2026.Req84NsIndexation
+
+-- B6 statute tests: begin (cents, 2026, one Nova Scotia adult aged 40 with interest only; expected values by arithmetic from the anchored 2026 brackets, rates and basic personal amount (CaGlobal/Anchors.lean); not the model's output)
+/- Nova Scotia Income Tax Act s. 8 with the 2026 indexed brackets (CRA T4127 Table 8.1): 8.79 % to $30,995, 14.95 % to $61,991;
+   basic personal amount $11,932 (Table 8.2) credited at 8.79 % = $1,048.82; NS428 Part C low-income reduction $300 less
+   5 % of family net income above $15,000.
+   $50,000: 30 995 x 8.79 % + 19 005 x 14.95 % = 2,724.46 + 2,841.25 = 5,565.71; less 1,048.82 = 4,516.89 (reduction 300 - 1,750 = 0)
+   $30,995: 2,724.46 - 1,048.82 = 1,675.64
+   $15,000: 1,318.50 - 1,048.82 = 269.68, reduced by min(269.68, 300) to 0 -/
+-- provenance: statute (Nova Scotia Income Tax Act s. 8 2026 brackets, via anchor anchor_CaGlobal_Y2026_Req84NsIndexation_nsSchedule26; basic personal amount, via anchor anchor_CaGlobal_Y2026_Req84NsIndexation_nsBpa26)
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 50000 }).grossTaxCents == 556571
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 50000 }).nrtcCents == 104882
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 50000 }).netNsCents == 451689
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 30995 }).netNsCents == 167564
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 15000 }).litrCents == 26968
+#guard (CaGlobal.Y2026.Req84NsIndexation.computeNs26 [] { id := "n", year := 2026, interest := 15000 }).netNsCents == 0
+-- B6 statute tests: end
+
+-- B7 statute tests: begin (cents, 2026, one Nova Scotia adult without family; expected values by arithmetic from the anchored 2026 brackets and basic personal amount (CaGlobal/Anchors.lean); not the model's output)
+section B7NsPerson
+private def b7inc (x : Int) : CaTax26.Income := { (default : CaTax26.Income) with total := x, net := x, taxable := x }
+private def b7fam (x : Int) : CaTax26.Family := { spouseNet := none, eligibleDependant := false, onDependants := 0, familyNet := x, gifts := 0 }
+private def b7ns (x : Int) (litr : Bool) : CaGlobal.Y2026.Req84NsIndexation.NsPersonResult :=
+  CaGlobal.Y2026.Req84NsIndexation.nsPersonTax26 (CaGlobal.Y2026.Req84NsIndexation.nsSchedule26 .published) default (b7inc x) (b7fam x) litr false false 0
+/- Nova Scotia Income Tax Act s. 8 with the 2026 brackets (CRA T4127 122nd ed., Table 8.1): 8.79 % to $30,995, 14.95 % to
+   $61,991; basic personal amount $11,932 (Table 8.2) credited at 8.79 % = $1,048.82; NS428 Part C low-income reduction
+   $300 less 5 % of family net income above $15,000.
+   $50,000: 2,724.46 + 2,841.25 = 5,565.71 gross; less 1,048.82 = 4,516.89. $30,995: 2,724.46 - 1,048.82 = 1,675.64.
+   $15,000 with the reduction claimed: 1,318.50 - 1,048.82 = 269.68, reduced by min(269.68, 300): 0. -/
+-- provenance: statute (Nova Scotia Income Tax Act s. 8, via anchors anchor_CaGlobal_Y2026_Req84NsIndexation_nsSchedule26 / anchor_CaGlobal_Y2026_Req84NsIndexation_nsBpa26)
+#guard (let r := CaGlobal.Y2026.Req84NsIndexation.nsPersonTax26 (CaGlobal.Y2026.Req84NsIndexation.nsSchedule26 .published) default (b7inc 5000000) (b7fam 5000000) false false false 0; [r.grossTaxCents, r.nrtcCents, r.netTaxCents]) == [556571, 104882, 451689]
+#guard (CaGlobal.Y2026.Req84NsIndexation.nsPersonTax26 (CaGlobal.Y2026.Req84NsIndexation.nsSchedule26 .published) default (b7inc 3099500) (b7fam 3099500) false false false 0).netTaxCents == 167564
+#guard (let r := CaGlobal.Y2026.Req84NsIndexation.nsPersonTax26 (CaGlobal.Y2026.Req84NsIndexation.nsSchedule26 .published) default (b7inc 1500000) (b7fam 1500000) true false false 0; [r.litrCents, r.netTaxCents]) == [26968, 0]
+end B7NsPerson
+-- B7 statute tests: end

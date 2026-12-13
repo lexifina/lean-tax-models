@@ -96,7 +96,7 @@ def assetInZh (g : CanonGlobal) (n : Nat) : Bool :=
 
 /-- The Zürich charges a household or company in canton `cc` does not owe. -/
 def zurichCharge (g : CanonGlobal) (c : Charge) : Bool :=
-  if c.tax == "localIncomeTax" then true
+  if c.isId legacyLocalIncomeTaxId then true
   else if !namesZurich c.tax then false
   else if c.oecd == .estate then !transferInZh g (eventNo c.event)
   else if c.oecd == .useOfGoods then !assetInZh g (assetNo c.event)
@@ -178,10 +178,15 @@ def luIncome (args : List String) (g : CanonGlobal) : LuResult :=
   { reinEinkommen := rein, taxable, simpleTicks := ticks, tax,
     personal := if c.adults.any (·.age ≥ 18) then 50 else 0 }
 
+/-- StG SG (sGS 811.1) Art. 52 Abs. 2 (version in force 1.1.2026): "Die einfache Steuer beträgt 2,0 Prozent für
+gemeinsam steuerpflichtige Ehegatten und 2,2 Prozent für die übrigen Steuerpflichtigen" (basis points). -/
+def sgCapitalRateJoint : Int := 200
+def sgCapitalRateOther : Int := 220
+
 def sgCapital (g : CanonGlobal) : Int :=
   let cap := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw)
   if cap == 0 then 0 else
-  let rate : Int := if g.household.married || !g.household.children.isEmpty then 200 else 220
+  let rate : Int := if g.household.married || !g.household.children.isEmpty then sgCapitalRateJoint else sgCapitalRateOther
   divR .halfUp (cap * rate * (105 + 138)) 1000000
 
 /-- A line on the model's regional assessed-income route (`Cover.incomeAssessment26`) already has its canton's tax in
@@ -214,6 +219,10 @@ def aiSimpleTicks (b : Int) : Int :=
 /-- Art. 40 (1): capital benefits taxed separately at a quarter of the Art. 38 (1)-(3) rate (married or with children:
 the rate of half the amount, Art. 38 (3)), at least 0.5 %; Steuerfüsse 2026 Kanton 96 % + Appenzell 56 % (ESTV simple
 rates 2026). -/
+def aiCapitalShareDen : Int := 4
+def aiCapitalMinBp : Int := 50
+
+/-- Art. 40 Abs. 1 (see above): quarter (`aiCapitalShareDen`), at least 0,5 % (`aiCapitalMinBp`). -/
 def aiCapital (g : CanonGlobal) : Int :=
   let cap := pos (TaxKernel.K.«capitalWithdrawal».int g.household.raw)
   if cap == 0 then 0 else
@@ -222,7 +231,7 @@ def aiCapital (g : CanonGlobal) : Int :=
   let rb := if half then toMultiple .down 100 (b / 2) else b
   -- rate in bp x 10000 of the rate base, quarter, at least 0.5 %
   let rateTicks := if rb == 0 then 0 else aiSimpleTicks rb * 10000 / rb   -- bp x 10000
-  let q := max (rateTicks / 4) (50 * 10000)
+  let q := max (rateTicks / aiCapitalShareDen) (aiCapitalMinBp * 10000)
   divR .halfUp (b * q * (96 + 56)) (10000 * 10000 * 100)
 
 /-- The canton's own cantonal and communal tax for 2026 (francs), where modelled. -/
@@ -282,7 +291,7 @@ def recordStatute : String :=
 def charges25 (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   if !isOther g then negate recordStatute (prev.filter (recordCharge g)) else
   negate (statuteOut (canton g)) ((prev.filter (zurichCharge g)).filter fun c =>
-    !(c.tax == "localIncomeTax" && ChGlobal.Cover.incomeAssessment26 2025 args g.household))
+    !(c.isId legacyLocalIncomeTaxId && ChGlobal.Cover.incomeAssessment26 2025 args g.household))
 
 def family25 : Family :=
   { name := "1100/4200/4300/5200 canton other than Zürich: Zürich's cantonal taxes removed (2025)",
@@ -300,7 +309,7 @@ def charges (args : List String) (g : CanonGlobal) (prev : List Charge) : List C
   if !isOther g then negate recordStatute (prev.filter (recordCharge g)) else
   let cc := canton g
   let out := ((prev.filter (zurichCharge g)).filter (·.due != 0)).filter fun c =>
-    !(c.tax == "localIncomeTax" && regionalRoute args g)
+    !(c.isId legacyLocalIncomeTaxId && regionalRoute args g)
   out.map (fun c => flatCharge c.oecd c.tax (-c.due) (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := statuteOut cc))
   ++ ownIncomeTax cc args g prev ++ ChGlobal.Y2026.CantonIncome.charges cc args g (regionalRoute args g)
@@ -347,7 +356,7 @@ private def sgLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema
 private def zhLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"region\":\"ZH\",\"adults\":[{\"age\":45,\"wages\":80000}]}}"
 private def plainLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"adults\":[{\"age\":45,\"wages\":80000}]}}"
 private def prevEx : List Charge :=
-  [flatCharge .pit "incomeTax" 876, flatCharge .pit "localIncomeTax" 6868 (level := .local),
+  [(flatCharge .pit "incomeTax" 876).withId legacyIncomeTaxId, (flatCharge .pit "localIncomeTax" 6868 (level := .local)).withId legacyLocalIncomeTaxId,
    flatCharge .estate "Erbschaftssteuer Zürich" 100 (event := "inheritance 1") (level := .state),
    flatCharge .estate "Schenkungssteuer Zürich" 50 (event := "gift 2") (level := .state)]
 
@@ -363,7 +372,7 @@ private def luLine : CanonGlobal := lineOf "{\"id\":\"x\",\"year\":2026,\"schema
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (luIncome [] luLine).reinEinkommen == 66138 && (luIncome [] luLine).taxable == 66100
 #guard (luIncome [] luLine).tax == 7144 && (luIncome [] luLine).personal == 50
-#guard (charges [] luLine [flatCharge .pit "localIncomeTax" 6868 (level := .local)]).map (·.due) == [-6868, 7144, 50]
+#guard (charges [] luLine [(flatCharge .pit "localIncomeTax" 6868 (level := .local)).withId legacyLocalIncomeTaxId]).map (·.due) == [-6868, 7144, 50]
 -- SG capital benefit CHF 20 000, single: 2.2 % x 243 % = 1 069.20 -> 1 069; married 2.0 %: 972
 private def sgCap (m : String) : CanonGlobal := lineOf ("{\"id\":\"x\",\"year\":2026,\"schema\":\"global/2.0\",\"household\":{\"id\":\"x\",\"year\":2026,\"region\":\"SG\",\"capitalWithdrawal\":20000" ++ m ++ ",\"adults\":[{\"age\":64}]}}")
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

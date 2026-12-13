@@ -1,4 +1,5 @@
 import PkGlobal.Pit
+import PkGlobal.ChargeIds
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
@@ -117,6 +118,7 @@ def minimum113Notes (g : CanonGlobal) : List String :=
 
 def cit (co : Company) : CorpRegime :=
   { name := "Income tax on companies",
+    chargeId := some PkGlobal.ChargeIds.IncomeTaxOnCompanies,
     sched := Schedule.flat (rateOf co),
     participationBp := 10000,
     participationMinBp := 10000 }

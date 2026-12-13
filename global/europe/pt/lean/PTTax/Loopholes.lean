@@ -19,19 +19,19 @@ whole abono. -/
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Couple, two children (8 and 10): 1 276,32 € at 37 306 €, nothing at 37 307 €.
-Rests on model parameters `abonoMonoPct`, `art68FirstRate`, `coefProfessional`, `despGeraisCapMono`, `despGeraisRate`, `despGeraisRateMono` (+11 more), not yet anchored in the in-force text; anchored: `anchor_PTTax_dedDependent`, `anchor_PTTax_dedSecondUnder6`, `anchor_PTTax_dedUnder3`. -/
+Inputs anchored in the in-force text (2025): `anchor_PTTax_abonoLimitsTenths_2025`, `anchor_PTTax_abonoEscalao_2025` (DL 176/2003 art. 14 n.º 2-3: limits 0,5 / 1 / 1,7 / 2,5 × 14 × IAS), `anchor_PTTax_abono_divisor_2025` (art. 9 n.º 1 a): income divided by the titulares + 1) (DR consolidated texts via Global law portugal-law; reviewer A20, 2026-12-12), `anchor_PTTax_abonoMonthly_2025`, `anchor_PTTax_abonoMono_2025`, `anchor_PTTax_ias_2025`. -/
 theorem abono_cliff_couple : (abono 3730600 [8, 10] false).1 = 127632 ∧ (abono 3730700 [8, 10] false).1 = 0 := by
   decide
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- Single parent, same children: 1 914,48 € (monoparental +50 %, paid monthly) at 37 306 €, nothing at 37 307 €.
-Rests on model parameters `abonoMonoPct`, `art68FirstRate`, `coefProfessional`, `despGeraisCapMono`, `despGeraisRate`, `despGeraisRateMono` (+11 more), not yet anchored in the in-force text; anchored: `anchor_PTTax_dedDependent`, `anchor_PTTax_dedSecondUnder6`, `anchor_PTTax_dedUnder3`. -/
+Inputs anchored in the in-force text (2025): `anchor_PTTax_abonoLimitsTenths_2025`, `anchor_PTTax_abonoEscalao_2025` (DL 176/2003 art. 14 n.º 2-3: limits 0,5 / 1 / 1,7 / 2,5 × 14 × IAS), `anchor_PTTax_abono_divisor_2025` (art. 9 n.º 1 a): income divided by the titulares + 1) (DR consolidated texts via Global law portugal-law; reviewer A20, 2026-12-12), `anchor_PTTax_abonoMonthly_2025`, `anchor_PTTax_abonoMono_2025`, `anchor_PTTax_ias_2025`. -/
 theorem abono_cliff_single_parent :
     (abono 3730600 [8, 10] true).1 = 191448 ∧ (abono 3730700 [8, 10] true).1 = 0 := by decide
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The 2.º → 3.º escalão step (household income 3 × 7 315 € = 21 945 €): 2 × (73,51 − 53,18) × 12 = 487,92 €.
-Rests on model parameters `abonoMonoPct`, `art68FirstRate`, `coefProfessional`, `despGeraisCapMono`, `despGeraisRate`, `despGeraisRateMono` (+11 more), not yet anchored in the in-force text; anchored: `anchor_PTTax_dedDependent`, `anchor_PTTax_dedSecondUnder6`, `anchor_PTTax_dedUnder3`. -/
+Inputs anchored in the in-force text (2025): `anchor_PTTax_abonoLimitsTenths_2025`, `anchor_PTTax_abonoEscalao_2025` (DL 176/2003 art. 14 n.º 2-3: limits 0,5 / 1 / 1,7 / 2,5 × 14 × IAS), `anchor_PTTax_abono_divisor_2025` (art. 9 n.º 1 a): income divided by the titulares + 1) (DR consolidated texts via Global law portugal-law; reviewer A20, 2026-12-12), `anchor_PTTax_abonoMonthly_2025`, `anchor_PTTax_abonoMono_2025`, `anchor_PTTax_ias_2025`. -/
 theorem abono_step_2_3 : (abono 2194500 [8, 10] false).1 - (abono 2194600 [8, 10] false).1 = 48792 := by decide
 
 /-! ## N2 Art. 70 n.º 4 a): the joint return loses every mínimo de existência abatimento at 2 × 16 093 €
@@ -59,7 +59,7 @@ theorem me_joint_notch :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- 30 000 € of wages in the 3rd year of income: 22 500 € exempt at 35, nothing at 36 ("até 35 anos de idade",
 assessed on 31 December per the AT leaflet), nothing in an 11th year.
-Rests on model parameters `abonoMonoPct`, `art68FirstRate`, `coefProfessional`, `despGeraisCapMono`, `despGeraisRate`, `despGeraisRateMono` (+11 more), not yet anchored in the in-force text; anchored: `anchor_PTTax_dedDependent`, `anchor_PTTax_dedSecondUnder6`, `anchor_PTTax_dedUnder3`. -/
+Inputs anchored in the in-force text (2025): `anchor_PTTax_jovem_2025`, `anchor_PTTax_ias_2025` (CIRS art. 12.º-B n.º 1 and 5, Lei n.º 45-A/2024 wording; Portaria n.º 6-B/2025/1; `.exempt` reads only these and the category A wages). Checked by hand, A19. -/
 theorem jovem_age_cliff :
     (personCalc { wages := 3000000, age := 35, jovemYear := 3 } {}).exempt = 2250000 ∧
     (personCalc { wages := 3000000, age := 36, jovemYear := 3 } {}).exempt = 0 ∧
@@ -67,7 +67,7 @@ theorem jovem_age_cliff :
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- The cap of 55 × IAS binds from 28 737,50 € of A/B income in the first year (100 %).
-Rests on model parameters `abonoMonoPct`, `art68FirstRate`, `coefProfessional`, `despGeraisCapMono`, `despGeraisRate`, `despGeraisRateMono` (+11 more), not yet anchored in the in-force text; anchored: `anchor_PTTax_dedDependent`, `anchor_PTTax_dedSecondUnder6`, `anchor_PTTax_dedUnder3`. -/
+Inputs anchored in the in-force text (2025): `anchor_PTTax_jovem_2025`, `anchor_PTTax_ias_2025` (CIRS art. 12.º-B n.º 1 and 5, Lei n.º 45-A/2024 wording; Portaria n.º 6-B/2025/1; `.exempt` reads only these and the category A wages). Checked by hand, A19. -/
 theorem jovem_cap : (personCalc { wages := 5000000, age := 25, jovemYear := 1 } {}).exempt = 2873750 := by decide
 
 end PTTax

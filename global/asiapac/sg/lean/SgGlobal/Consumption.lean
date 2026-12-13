@@ -1,6 +1,8 @@
 import SgGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.WellFormed
+import SgGlobal.ChargeIds
+import SgGlobal.Sub
 
 /-!
 # Singapore 2025: goods and services tax (5111); excise duties (5121)
@@ -64,68 +66,68 @@ def vatStatute : String := "GST Act 1993 s. 16 (cb) (9 %), First Schedule para. 
 def sgSt (hs r : String) : String := s!"Customs Act 1960; Customs (Duties) Order; List of Dutiable Goods (Singapore Customs, 15 Jan and 4 Jul 2025), HS {hs}: {r}"
 
 /-- Additional exact H.S. classes in S 67/2026 para. 2(a), apart from 24011050. -/
-def sgTobacco446MoreCodes : List String :=
-  ["24011010", "24011020", "24011040", "24011090", "24012010", "24012020",
-   "24012030", "24012040", "24012050", "24012090", "24013010", "24013090", "24031920"]
+def sgTobacco446MoreCodes : List SgSub :=
+  [.«24011010», .«24011020», .«24011040», .«24011090», .«24012010», .«24012020»,
+   .«24012030», .«24012040», .«24012050», .«24012090», .«24013010», .«24013090», .«24031920»]
 
 /-- Additional exact H.S. classes in S 67/2026 para. 2(c), apart from beedies. -/
-def sgTobacco378MoreCodes : List String := ["24031911", "24031991", "24039950"]
+def sgTobacco378MoreCodes : List SgSub := [.«24031911», .«24031991», .«24039950»]
 
 /-- Exact H.S. weight classes before the broader tobacco proxies. -/
 def sgTobaccoMore : List ExciseRule :=
-  [{ good := .cigarettes, sub := "24022010", name := "Excise duty (beedies HS 24022010)",
+  [{ good := .cigarettes, sub := SgGlobal.SgSub.«24022010».text, name := "Excise duty (beedies HS 24022010)", chargeId := some SgGlobal.ChargeIds.ExciseDutyBeediesHs24022010,
      perKgNum := 378, statute := sgSt "2402 20 10" "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" }]
   ++ (sgTobacco446MoreCodes.map fun hs =>
-    { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
-      perKgNum := 446, statute := sgSt hs "$446.00 per kgm (2025 Customs list; S 67/2026 para. 2(a) old rate)" })
+    { good := .tobaccoOther, sub := hs.text, name := "Excise duty (tobacco H.S. weight class)", chargeId := some SgGlobal.ChargeIds.ExciseDutyTobaccoHSWeightClass,
+      perKgNum := 446, statute := sgSt hs.text "$446.00 per kgm (2025 Customs list; S 67/2026 para. 2(a) old rate)" })
   ++ (sgTobacco378MoreCodes.map fun hs =>
-    { good := .tobaccoOther, sub := hs, name := "Excise duty (tobacco H.S. weight class)",
-      perKgNum := 378, statute := sgSt hs "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" })
+    { good := .tobaccoOther, sub := hs.text, name := "Excise duty (tobacco H.S. weight class)", chargeId := some SgGlobal.ChargeIds.ExciseDutyTobaccoHSWeightClass,
+      perKgNum := 378, statute := sgSt hs.text "$378.00 per kgm (2025 Customs list; S 67/2026 para. 2(c) old rate)" })
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard sgTobaccoMore.length == 17
 
 def sgExcise : List ExciseRule :=
-  [{ good := .petrol, sub := "ron97", name := "Excise duty (motor spirit RON 97+)", perUnitNum := 79, perUnitDen := 100,
+  [{ good := .petrol, sub := SgGlobal.SgSub.«ron97».text, name := "Excise duty (motor spirit RON 97+)", chargeId := some SgGlobal.ChargeIds.ExciseDutyMotorSpiritRon97, perUnitNum := 79, perUnitDen := 100,
      statute := sgSt "2710 12 21-23" "$7.90 per dal" },
-   { good := .petrol, name := "Excise duty (motor spirit RON 90-97)", perUnitNum := 66, perUnitDen := 100,
+   { good := .petrol, name := "Excise duty (motor spirit RON 90-97)", chargeId := some SgGlobal.ChargeIds.ExciseDutyMotorSpiritRon9097, perUnitNum := 66, perUnitDen := 100,
      statute := sgSt "2710 12 24-26" "$6.60 per dal" },
-   { good := .diesel, name := "Excise duty (automotive diesel)", perUnitNum := 20, perUnitDen := 100,
+   { good := .diesel, name := "Excise duty (automotive diesel)", chargeId := some SgGlobal.ChargeIds.ExciseDutyAutomotiveDiesel, perUnitNum := 20, perUnitDen := 100,
      statute := sgSt "2710 19 71" "$2.00 per dal" },
    -- Customs (Duties) Order, HS 2711 21 10: "Natural gas used as motor fuel"; "20 cents per kgm".
    -- Singapore Customs 2025 snapshots (17 Jan, 5 Jul; SHA-256 ad19db8b93144cf2507843809d15852680d2b1eb7006105319f0ce244ec550f0 and 6b48acd8e4b7fd65d910efed9f902a6be9a406f6e284233449bc6051868c1c2b);
    -- 2026 Customs example: "50 kg CNG × S$0.20/kg = S$10" (retrieved 27 Nov 2026; SHA-256 83c45384fd6e109ab91e7691c9e70a9cb752b296cdfa6922a10e9b08564c1ffb).
-   { good := .gas, sub := "27112110", name := "Excise duty (natural gas used as motor fuel)",
+   { good := .gas, sub := SgGlobal.SgSub.«27112110».text, name := "Excise duty (natural gas used as motor fuel)", chargeId := some SgGlobal.ChargeIds.ExciseDutyNaturalGasUsedAsMotorFuel,
      perKgNum := 1, perKgDen := 5,
      statute := sgSt "2711 21 10" "Natural gas used as motor fuel: 20 cents per kgm (2025); Singapore Customs 2026 example: 50 kg CNG × S$0.20/kg = S$10" },
-   { good := .beer, name := "Excise duty (beer)", perUnitNum := 60, onPureAlcohol := true,
+   { good := .beer, name := "Excise duty (beer)", chargeId := some SgGlobal.ChargeIds.ExciseDutyBeer, perUnitNum := 60, onPureAlcohol := true,
      statute := sgSt "2203" "$60.00 per litre of alcohol" },
-   { good := .wine, name := "Excise duty (wine)", perUnitNum := 88, onPureAlcohol := true,
+   { good := .wine, name := "Excise duty (wine)", chargeId := some SgGlobal.ChargeIds.ExciseDutyWine, perUnitNum := 88, onPureAlcohol := true,
      statute := sgSt "2204" "$88.00 per litre of alcohol" },
-   { good := .spirits, name := "Excise duty (spirits)", perUnitNum := 88, onPureAlcohol := true,
+   { good := .spirits, name := "Excise duty (spirits)", chargeId := some SgGlobal.ChargeIds.ExciseDutySpirits, perUnitNum := 88, onPureAlcohol := true,
      statute := sgSt "2208" "$88.00 per litre of alcohol" },
-   { good := .cigarettes, name := "Excise duty (cigarettes)", perUnitNum := 491, perUnitDen := 1000,
+   { good := .cigarettes, name := "Excise duty (cigarettes)", chargeId := some SgGlobal.ChargeIds.ExciseDutyCigarettes, perUnitNum := 491, perUnitDen := 1000,
      statute := sgSt "2402 20 90" "49.1 cents for every gram or part thereof of each stick (sticks of up to 1 g)" },
-   { good := .tobaccoOther, sub := "24011050", name := "Excise duty (unmanufactured tobacco HS 24011050)",
+   { good := .tobaccoOther, sub := SgGlobal.SgSub.«24011050».text, name := "Excise duty (unmanufactured tobacco HS 24011050)", chargeId := some SgGlobal.ChargeIds.ExciseDutyUnmanufacturedTobaccoHs2401105,
      perKgNum := 446, statute := sgSt "2401 10 50" "$446.00 per kgm (2025 Customs list; S 67/2026 para. 2(a) old rate)" },
-   { good := .tobaccoOther, name := "Excise duty (cigars and tobacco by weight)", perKgNum := 491,
+   { good := .tobaccoOther, name := "Excise duty (cigars and tobacco by weight)", chargeId := some SgGlobal.ChargeIds.ExciseDutyCigarsAndTobaccoByWeight, perKgNum := 491,
      statute := sgSt "2402 10 00" "$491.00 per kg" }]
 
 def sgRtSt : String := "Road Traffic Act 1961; LTA Vehicle Tax Structure (road tax, 6-monthly amount × 0.782, × 2 for the year)"
 
 def sgVehicleTaxes : List VehicleTax :=
-  [{ name := "Road tax (cars, by engine capacity)", kinds := ["car"], fuels := [.petrol, .diesel, .cng, .hybrid],
+  [{ name := "Road tax (cars, by engine capacity)", kinds := [.car], fuels := [.petrol, .diesel, .cng, .hybrid],
      fixed := 200, parts := [(.engineCcm, { steps := [(600, 125), (1000, 375), (1600, 750), (3000, 1000)], den := 1000 })],
      multiplierBp := 15640, statute := sgRtSt ++ ": $200 + $0.125/cc above 600, $0.375 above 1 000, $0.75 above 1 600, $1 above 3 000" },
-   { name := "Road tax (electric cars, by power rating)", kinds := ["car"], fuels := [.electric], when := [(.engineKw, -1, 7)],
+   { name := "Road tax (electric cars, by power rating)", kinds := [.car], fuels := [.electric], when := [(.engineKw, -1, 7)],
      fixed := 200, multiplierBp := 15640, statute := sgRtSt ++ ": PR up to 7.5 kW $200" },
-   { name := "Road tax (electric cars, by power rating)", kinds := ["car"], fuels := [.electric], when := [(.engineKw, 7, 30)],
+   { name := "Road tax (electric cars, by power rating)", kinds := [.car], fuels := [.electric], when := [(.engineKw, 7, 30)],
      fixed := 185, parts := [(.engineKw, QtyTable.perUnit 2 1)], multiplierBp := 15640, statute := sgRtSt ++ ": $200 + $2 (PR - 7.5)" },
-   { name := "Road tax (electric cars, by power rating)", kinds := ["car"], fuels := [.electric], when := [(.engineKw, 30, 230)],
+   { name := "Road tax (electric cars, by power rating)", kinds := [.car], fuels := [.electric], when := [(.engineKw, 30, 230)],
      fixed := 250, parts := [(.engineKw, { steps := [(30, 375)], den := 100 })], multiplierBp := 15640, statute := sgRtSt ++ ": $250 + $3.75 (PR - 30)" },
-   { name := "Road tax (electric cars, by power rating)", kinds := ["car"], fuels := [.electric], when := [(.engineKw, 230, VehicleTax.noBound)],
+   { name := "Road tax (electric cars, by power rating)", kinds := [.car], fuels := [.electric], when := [(.engineKw, 230, VehicleTax.noBound)],
      fixed := 1525, parts := [(.engineKw, { steps := [(230, 10)] })], multiplierBp := 15640, statute := sgRtSt ++ ": $1 525 + $10 (PR - 230)" },
-   { name := "Road tax additional flat component (electric cars)", kinds := ["car"], fuels := [.electric],
+   { name := "Road tax additional flat component (electric cars)", kinds := [.car], fuels := [.electric],
      fixed := 700, statute := "LTA Vehicle Tax Structure: additional flat component $350 every 6 months" }]
 
 def families : List Family :=
@@ -163,3 +165,15 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((sgVehicleTaxes.getD 0 default).fixed + ({ steps := [(600, 125), (1000, 375), (1600, 750), (3000, 1000)], den := 1000 } : QtyTable).amount 1598) == 474
 
 end SgGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/gsta_valid20250701.txt: "24, Informal Consolidation – version in force from 1/7/2025 to 8/12/2025 2020 Ed. Goods and Services Tax Act 1993 226 then tax is chargeable — (c) at 9% on the lower of — (i) the amount of c", quoted): standard rate 9 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 90,000, and a tax-inclusive price of 1,090,000 holds 90,000
+#guard SgGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 90000
+#guard SgGlobal.Consumption.vat.embedded { good := .other, amount := 1090000 } == 90000
+-- B3 statute tests: end
+
+-- provenance: statute (LTA Vehicle Tax Structure, held law/sg_lta_tax_structure_20261121.html sha256 673bd82608d6191f…: "[$250 + $3.75(PR – 30)] x 0.782", "[$1,525 + $10(PR – 230)] x 0.782", six-monthly; in force 2026)
+-- arithmetic: PR 110 kW: 250 + 3.75*80 = 550; *0.782*2 = 860.2 -> 860 (whole dollars down)
+-- arithmetic: PR 300 kW: 1525 + 10*70 = 2225; *0.782*2 = 3479.9 -> 3479
+#guard ((SgGlobal.Consumption.sgVehicleTaxes.getD 3 default).yearAmount 2026 { kind := .car, fuel := .electric, engineKw := 110 }) == 860
+#guard ((SgGlobal.Consumption.sgVehicleTaxes.getD 4 default).yearAmount 2026 { kind := .car, fuel := .electric, engineKw := 300 }) == 3479

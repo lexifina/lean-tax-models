@@ -51,7 +51,7 @@ def personTax (emp trade : Int) : Int := empTax emp + divR .down (tradeRate * po
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard empTax 33600 = 0 ∧ empTax 100800 = 13440 ∧ empTax 336000 = 13440 + 58800
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let taxes := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>

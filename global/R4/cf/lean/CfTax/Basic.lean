@@ -84,8 +84,10 @@ def businessTax (profit rev : Int) : Int :=
   else max (pos profit * 30 / 100) (max (tk * 185 / 10000) 1850000)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard businessTax 12600000 40000000 = 3780000 ∧ businessTax 4620000 40000000 = 1850000 ∧ businessTax 7166250 0 = 573280
+-- provenance: statute (CGI 2017 éd. 2023 art. 225: «Du taux de 10% au chiffre d’affaires compris entre 10 000 001 et 30 000 000 F CFA», 8 % up to 10 000 000; art. 82: 1,85 % of turnover, not below 1 850 000 F. Arithmetic: 9 876 543 -> 9 876 000 x 8 % = 790 080; 10 000 500 -> 10 000 000 x 10 % = 1 000 000; 123 456 789 -> 123 456 000 x 1,85 % = 2 283 936 > 1 850 000 and > 30 % x 1 234 567 = 370 370)
+#guard businessTax 0 9876543 = 790080 ∧ businessTax 0 10000500 = 1000000 ∧ businessTax 1234567 123456789 = 2283936
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let soc := (c.int? "cnssEmployee").getD 0
   let n := c.adults.length
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in

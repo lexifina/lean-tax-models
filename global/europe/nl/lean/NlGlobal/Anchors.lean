@@ -1,12 +1,17 @@
 import NlGlobal.Consumption
 import NlGlobal.Corporate
+import NlGlobal.CxxConcepts
 import NlGlobal.Property
 import NlGlobal.PurchaseValue
+import NlGlobal.Social
+import NlGlobal.Y2026.Consumption
 import NlGlobal.Y2026.MrbAuthority
 import NlGlobal.Y2026.Other
 import NlGlobal.Y2026.Pit.Household
 import NlGlobal.Y2026.Pit.Params
 import NlGlobal.Y2026.Pit.Years
+import NlGlobal.Y2026.Property
+import NlGlobal.Y2026.Social
 import NlGlobal.Y2026.Transfers
 
 /-!
@@ -289,3 +294,91 @@ theorem anchor_NlGlobal_Property_d0 : NlGlobal.Property.d0.sched = TaxKernel.Sch
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/wbr_bwb_2026-01-01_0_20261211.txt (sha256 ae854238b6c7e841, offset 25845), in force: Wet op belastingen van rechtsverkeer art. 14, BWBR0002740 version 2026-01-01 lid 2 (8 % on a dwelling, 2026): "Artikel 14 1 De belasting bedraagt 10,4 percent. 2 In afwijking van het eerste lid bedraagt de belasting 8 percent voor de verkrijging van een woning". Reviewed. -/
 theorem anchor_NlGlobal_PurchaseValue_companyDuty : (NlGlobal.PurchaseValue.companyDuty 2026).sched = TaxKernel.Schedule.flat 800 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ib2001_bwb_2026-01-01_1.txt (sha256 88a1166e6bbfd92f, offset 36254), in force: Wet IB 2001 (BWBR0011353) version 2026-01-01_1 from the KOOP repository (law/ib2001_bwb_2026-01-01_1.txt, saved earlier, not compared for these): art. 2.13 box 3 rate 36 % (bp): "Artikel 2.13 Tarief belastbaar inkomen uit sparen en beleggen De belasting op het belastbare inkomen uit sparen en beleggen ( afdeling 5.1 respectievelijk afdeling 7.4 ) bedraagt 36%.". Reviewed. -/
+theorem anchor_NLTax26_box3Rate_a21 : NLTax26.box3Rate = 36 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ib2001_bwb_2026-01-01_1.txt (sha256 88a1166e6bbfd92f, offset 489785), in force: Wet IB 2001 (BWBR0011353) version 2026-01-01_1 from the KOOP repository (law/ib2001_bwb_2026-01-01_1.txt, saved earlier, not compared for these): art. 5.3 lid 3 onderdeel f: debts count above € 3.800 (cents): "f. verplichtingen, niet zijnde verplichtingen als bedoeld in de onderdelen a, b en c, en het vierde lid, alleen in aanmerking worden genomen voorzover de gezamenlijke waarde daarvan meer bedraagt dan € 3.800.". Reviewed. -/
+theorem anchor_NLTax26_debtThreshold_a21 : NLTax26.debtThreshold = 3800 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/wbrv_art14_gl_20261212.md (sha256 7c1582eaf3b10c59, offset 52), in force: Global law netherlands-law (wetten.overheid.nl consolidations): Wet BRV art. 14 lid 2-3, version from 1.1.2026: dwellings 8 %, own main residence 2 % (the model: 2 % plus 6 % for an additional home): "2. In afwijking van het eerste lid bedraagt de belasting 8 percent voor de verkrijging van een woning of van rechten waaraan deze zijn onderworpen, alsmede voor de verkrijging van aandelen of rechten van lidmaatschap als bedoeld in artikel 4, eerste lid, voor zover deze aandelen, onderscheidenlijk de laatstgenoemde rechten, middellijk of onmiddellijk betrekking hebben op een woning. 3. In afwijkin". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Property_d0_26_rates_a21 : NlGlobal.Y2026.Property.d0_26.sched = TaxKernel.Schedule.flat (2 * 100) ∧ NlGlobal.Y2026.Property.d0_26.additionalBp = (8 - 2) * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/wbrv_art15_gl_20261212.md (sha256 baa85ae73c7ba6b6, offset 9860), in force: Global law netherlands-law (wetten.overheid.nl consolidations): Wet BRV art. 15 lid 1 onderdeel p 4°, version from 1.1.2026: starters exemption up to € 555.000 (EUR, as the model stores it): "4°. het totaal van de waarde van de woning of rechten waaraan deze is onderworpen en tot die woning behorende aanhorigheden niet uitkomt boven € 555.000;". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Property_d0_26_cap_a21 : NlGlobal.Y2026.Property.d0_26.firstHomeCap = 555000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/accijns_art27_gl_20261212.md (sha256 a5b007b54d1acfbe, offset 42), in force: Global law netherlands-law (wetten.overheid.nl consolidations): Wet op de accijns art. 27 lid 1 a-b, last changed 1.1.2026: unleaded light oil € 844,69, gas oil € 552,29 per 1000 L (EUR per litre as num / den): "a. lichte olie, per 1000 L bij een temperatuur van 15°C € 1.115,94 indien het gelode lichte olie betreft en € 844,69 indien het ongelode lichte olie betreft; b. halfzware olie, per 1000 L bij een temperatuur van 15°C, € 654,33 en gasolie, per 1000 L bij een temperatuur van 15°C, € 552,29;". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Consumption_excise26_a21 : (NlGlobal.Y2026.Consumption.excise26.rates.filter (·.good == .petrol)).map (fun r => r.perUnitNum * 1000 * 100 / r.perUnitDen) = [84469] ∧ (NlGlobal.Y2026.Consumption.excise26.rates.filter (·.good == .diesel)).map (fun r => r.perUnitNum * 1000 * 100 / r.perUnitDen) = [55229] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/divbel1965_art5_gl_20261212.md (sha256 4cd336082da71586, offset 12), in force: Global law netherlands-law (wetten.overheid.nl consolidations): Wet op de dividendbelasting 1965 art. 5 (unchanged since 2007): 15 %: "De belasting bedraagt 15% van de opbrengst.". Reviewed. -/
+theorem anchor_NlGlobal_Corporate_wht_a21 : NlGlobal.Corporate.wht.rules.map (·.rateBp) = [15 * 100] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_40487_bijstellingsregeling_2026_20261127.txt (sha256 aa9ab7f10e222a97, offset 16321), in force: Bijstellingsregeling directe belastingen 2026, Stcrt. 2025, 40487 (officielebekendmakingen.nl; copied by A25 from exchange/law/NL + ARCHIVE_INDEX) art. X B: Uitvoeringsbesluit LB 1965 art. 10eb lid 1 € 46.660 replaced by € 48.013 from 2026: "B. Artikel 10eb wordt als volgt gewijzigd: 1. In het eerste lid wordt ‘€ 46.660’ vervangen door ‘€ 48.013’". Reviewed. -/
+theorem anchor_NlGlobal_CxxConcepts_norm_a25 : NlGlobal.CxxConcepts.norm "2026" = 48013 ∧ NlGlobal.CxxConcepts.norm "2025" = 46660 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_handboek_loonheffingen_2026_okt2026_20261127.txt (sha256 58d30b621c8c1588, offset 938880), in force: Belastingdienst, Handboek Loonheffingen 2026 (oktober 2026; copied by A25 from exchange/law/NL + ARCHIVE_INDEX), expatregeling, aftopping: WNT-norm 2026 € 262.000 (the 2025 branch, € 246.000, not compared here): "De maximumgrondslag is de norm uit de Wet normering topinkomens (WNT-norm). Voor 2026 bedraagt de WNT-norm € 262.000.". Reviewed. -/
+theorem anchor_NlGlobal_CxxConcepts_wnt_a25 : NlGlobal.CxxConcepts.wnt "2026" = 262000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_handboek_loonheffingen_2026_okt2026_20261127.txt (sha256 58d30b621c8c1588, offset 1581791), in force: Belastingdienst, Handboek Loonheffingen 2026 (October 2026 edition, download.belastingdienst.nl, ARCHIVE_INDEX line 64-65), tarieven 2026, composition of schijf 1 under the AOW age: premie AOW 17,90 %, Anw 0,10 %, Wlz 9,65 % (Wfsv premium percentages for 2026); the def is read directly by the premium computation of every year (Pit/Tax.lean), so it is a 2026 parameter, not only a 2025 one: "premie AOW 17,90%" -- text 17.90 x 100 = 1790. Reviewed. -/
+theorem anchor_NLTax26_pAOW : NLTax26.pAOW = 1790 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_handboek_loonheffingen_2026_okt2026_20261127.txt (sha256 58d30b621c8c1588, offset 1581834), in force: Belastingdienst, Handboek Loonheffingen 2026 (October 2026 edition, download.belastingdienst.nl, ARCHIVE_INDEX line 64-65), tarieven 2026, composition of schijf 1 under the AOW age: premie AOW 17,90 %, Anw 0,10 %, Wlz 9,65 % (Wfsv premium percentages for 2026); the def is read directly by the premium computation of every year (Pit/Tax.lean), so it is a 2026 parameter, not only a 2025 one: "premie Wlz 9,65%" -- text 9.65 x 100 = 965. Reviewed. -/
+theorem anchor_NLTax26_pWlz : NLTax26.pWlz = 965 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/wbr_bwb_2026-01-01_0_20261211.txt (sha256 ae854238b6c7e841, offset 37969), in force: Wet op belastingen van rechtsverkeer, toestand 1.1.2026 (BWB, wetten.overheid.nl), art. 15 lid 1 onderdeel p 1°: an adult (18) younger than 35; fixtures: first adult 34 -> starter, 35 -> not, 17 -> not: "de verkrijger een meerderjarig natuurlijk persoon jonger dan vijfendertig jaar is". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Property_starterAge_a27 : NlGlobal.Y2026.Property.starterAge { id := "a27", year := 2026, household := { id := "a27", year := 2026, adults := [{ age := 34 }] } } = true ∧ NlGlobal.Y2026.Property.starterAge { id := "a27", year := 2026, household := { id := "a27", year := 2026, adults := [{ age := 35 }] } } = false ∧ NlGlobal.Y2026.Property.starterAge { id := "a27", year := 2026, household := { id := "a27", year := 2026, adults := [{ age := 17 }] } } = false := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_handboek_loonheffingen_2026_okt2026_20261127.txt (sha256 58d30b621c8c1588, offset 613335), in force: Belastingdienst Handboek Loonheffingen 2026 (Oct 2026) §8.2.1, Zvw werkgeversheffing for 2026 (Zvw art. 42-43; rate and maximum from the 2026 Zvw regeling, not saved); whole euros, bp: "De hoofdregel is dat u een werkgeversheffing Zvw van 6,10% moet betalen over het loon uit tegenwoordige dienstbetrekking van uw werknemer tot een maximumbijdrageloon van € 79.409.". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_c0 : NlGlobal.Y2026.Social.c0.sched = TaxKernel.Schedule.flat (6 * 100 + 10) ∧ NlGlobal.Y2026.Social.c0.ceiling = 79409 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_42324_premies_2026.txt (sha256 35cd9a8791ffed99, offset 3448), in force: Regeling SZW Stcrt. 2025, 42324 (zoek.officielebekendmakingen.nl/stcrt-2025-42324.html), art. IX: in force 1 January 2026; figures for the year 2026. Social module money in whole euros (kernel whole units), rates in bp: "Het bedrag, bedoeld in artikel 17, eerste lid, eerste zin, van de Wet financiering sociale verzekeringen, bedraagt voor het jaar 2026 voor een loontijdvak van een jaar € 79.409. Artikel IV Premiepercentages Algemeen Werkloosheidsfonds 1. Het lage premiepercentage, bedoeld in artikel 27, eerste, tweede en derde lid, van de Wet financiering sociale verzekeringen is voor het jaar 2026 2,74%.". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_c1 : NlGlobal.Y2026.Social.c1.sched = TaxKernel.Schedule.flat (2 * 100 + 74) ∧ NlGlobal.Y2026.Social.c1.ceiling = 79409 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_42324_premies_2026.txt (sha256 35cd9a8791ffed99, offset 3448), in force: Regeling SZW Stcrt. 2025, 42324 (zoek.officielebekendmakingen.nl/stcrt-2025-42324.html), art. IX: in force 1 January 2026; figures for the year 2026. Social module money in whole euros (kernel whole units), rates in bp: "Het bedrag, bedoeld in artikel 17, eerste lid, eerste zin, van de Wet financiering sociale verzekeringen, bedraagt voor het jaar 2026 voor een loontijdvak van een jaar € 79.409. Artikel IV Premiepercentages Algemeen Werkloosheidsfonds 1. Het lage premiepercentage, bedoeld in artikel 27, eerste, tweede en derde lid, van de Wet financiering sociale verzekeringen is voor het jaar 2026 2,74%. 2. Het h". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_c2 : NlGlobal.Y2026.Social.c2.sched = TaxKernel.Schedule.flat (7 * 100 + 63) ∧ NlGlobal.Y2026.Social.c2.ceiling = 79409 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_42324_premies_2026.txt (sha256 35cd9a8791ffed99, offset 4571), in force: Regeling SZW Stcrt. 2025, 42324 (zoek.officielebekendmakingen.nl/stcrt-2025-42324.html), art. IX: in force 1 January 2026; figures for the year 2026. Social module money in whole euros (kernel whole units), rates in bp; ceiling Wfsv art.17 (art. III) € 79.409 as for the Aof premium it is levied on: "De premieopslag, bedoeld in artikel 1.10, eerste lid, van de Wet kinderopvang, is voor het jaar 2026 0,50%.". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_c3 : NlGlobal.Y2026.Social.c3.sched = TaxKernel.Schedule.flat (0 * 100 + 50) ∧ NlGlobal.Y2026.Social.c3.ceiling = 79409 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_42324_premies_2026.txt (sha256 35cd9a8791ffed99, offset 3851), in force: Regeling SZW Stcrt. 2025, 42324 (zoek.officielebekendmakingen.nl/stcrt-2025-42324.html), art. IX: in force 1 January 2026; figures for the year 2026. Social module money in whole euros (kernel whole units), rates in bp: "Het hoge premiepercentage, bedoeld in artikel 27, eerste lid, van de Wet financiering sociale verzekeringen, is voor het jaar 2026 7,74%.". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_awfHighBp : NlGlobal.Y2026.Social.awfHighBp = 7 * 100 + 74 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_stcrt_2025_42324_premies_2026.txt (sha256 35cd9a8791ffed99, offset 4379), in force: Regeling SZW Stcrt. 2025, 42324 (zoek.officielebekendmakingen.nl/stcrt-2025-42324.html), art. IX: in force 1 January 2026; figures for the year 2026. Social module money in whole euros (kernel whole units), rates in bp: "Het lage premiepercentage, bedoeld in artikel 36, eerste lid, van de Wet financiering sociale verzekeringen, is voor het jaar 2026 6,27%.". Reviewed. -/
+theorem anchor_NlGlobal_Y2026_Social_aofLowBp : NlGlobal.Y2026.Social.aofLowBp = 6 * 100 + 27 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stcrt-2024-38722.txt (sha256 3eeba425a2dca7d9, offset 3667), in force: Regeling SZW Stcrt. 2024, 38722, figures for the year 2025 (base record reused by the 2026 key for c1/c3 rates). Whole euros, bp; maximum: bedraagt voor het jaar 2025 voor een loontijdvak van een jaar € 75.864.: "Het lage premiepercentage, bedoeld in artikel 27, eerste, tweede en derde lid, van de Wet financiering sociale verzekeringen is voor het jaar 2025 2,74%.". Reviewed. -/
+theorem anchor_NlGlobal_Social_c1 : NlGlobal.Social.c1.sched = TaxKernel.Schedule.flat (2 * 100 + 74) ∧ NlGlobal.Social.c1.ceiling = 75864 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stcrt-2024-38722.txt (sha256 3eeba425a2dca7d9, offset 4205), in force: Regeling SZW Stcrt. 2024, 38722, figures for the year 2025 (base record reused by the 2026 key for c1/c3 rates). Whole euros, bp; maximum: bedraagt voor het jaar 2025 voor een loontijdvak van een jaar € 75.864.: "Het hoge premiepercentage, bedoeld in artikel 36, eerste lid, van de Wet financiering sociale verzekeringen, is voor het jaar 2025 7,64%.". Reviewed. -/
+theorem anchor_NlGlobal_Social_c2 : NlGlobal.Social.c2.sched = TaxKernel.Schedule.flat (7 * 100 + 64) ∧ NlGlobal.Social.c2.ceiling = 75864 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stcrt-2024-38722.txt (sha256 3eeba425a2dca7d9, offset 4537), in force: Regeling SZW Stcrt. 2024, 38722, figures for the year 2025 (base record reused by the 2026 key for c1/c3 rates). Whole euros, bp; maximum: bedraagt voor het jaar 2025 voor een loontijdvak van een jaar € 75.864.: "De premieopslag, bedoeld in artikel 1.10, eerste lid, van de Wet kinderopvang, is voor het jaar 2025 0,50%.". Reviewed. -/
+theorem anchor_NlGlobal_Social_c3 : NlGlobal.Social.c3.sched = TaxKernel.Schedule.flat (0 * 100 + 50) ∧ NlGlobal.Social.c3.ceiling = 75864 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/stcrt-2024-38722.txt (sha256 3eeba425a2dca7d9, offset 3533), in force: Regeling SZW Stcrt. 2024, 38722, figures for the year 2025 (base record reused by the 2026 key for c1/c3 rates). Whole euros, bp: "bedraagt voor het jaar 2025 voor een loontijdvak van een jaar € 75.864.". Reviewed. -/
+theorem anchor_NlGlobal_Social_c1_max : NlGlobal.Social.c1.ceiling = 75864 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/nl_handboek_loonheffingen_2026_okt2026_20261127.txt (sha256 58d30b621c8c1588, offset 133858), in force: Handboek Loonheffingen 2026 (Belastingdienst, okt 2026): AOW age 67 for 2024-2027 (AOW art. 7a): "De AOW-leeftijd is voor 2024 tot en met 2027 vastgesteld op 67 jaar.". Reviewed. -/
+theorem anchor_NLTax26_aowAge : NLTax26.aowAge = 67 := by decide

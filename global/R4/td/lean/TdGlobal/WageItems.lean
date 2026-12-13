@@ -9,7 +9,7 @@ open Lean TaxKernel TaxKernel.Global
 
 private def title := "IRPP sur salaires supplémentaires"
 
-private def addition (household : Canon) (row : Json) : Except String (Nat × Int) := do
+private def addition (household : HouseholdLine) (row : Json) : Except String (Nat × Int) := do
   let fields := fun key => (row.getObjVal? key).toOption
   let some amount := (fields "amount").bind (·.getNat?.toOption) | throw "nonnegative gross amount not established"
   let some index := (match fields "person" with | none => some 0 | some value => value.getNat?.toOption) | throw "recipient not identified"
@@ -37,7 +37,7 @@ private def assess (model : GlobalModel) (args : List String) (entity : CanonGlo
     | .ok item => extras := item :: extras
     | .error why => notes := s!"CGI arts. 1–2: itemised wages not assessed: {why}." :: notes
   if extras.isEmpty then return ([], notes.reverse)
-  let read := fun (input : Canon) => ((model.pit args input).getObjVal? TaxKernel.K.«detail».name).toOption
+  let read := fun (input : HouseholdLine) => ((model.pit args input).getObjVal? TaxKernel.K.«detail».name).toOption
   let before := read household
   let after := read (StackField.wages.addAll household extras)
   let delta := fun key => do

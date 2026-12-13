@@ -84,15 +84,15 @@ def divWht : Family :=
         let idx := if x.person < nAdults then x.person else 0
         if isMiningDividendJson rj then
           charge .pit "Withholding tax on dividends paid by mining operations (0 %, final)" x.amount id
-            (fun _ => 0) (event := s!"income {i + 1} (dividend)")
+            (fun _ => 0) (event := s!"income {i + 1} (dividend)") (record := some i)
             (statute := "Income Tax Act Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (c) (Act No. 1 of 2009 s. 17 (e), held owners/ZM/law/acts/zm_node3686_ita1_2009.pdf; unchanged 2025 & 2026; corroborated by ZRA WHT leaflet 2023 p. 2): 0 % WHT on dividends paid by any person carrying on mining operations")
         else if adultIsResident g idx then
           charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x.amount id
-            (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
+            (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)") (record := some i)
             (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; foreign-payer dividends taxed under s. 14 (1) (b) progressive PIT; held owners/ZM/law/zm_ita_cap323.pdf & ZRA WHT leaflet 2023)")
         else
           charge .pit "Withholding tax on dividends received by non-resident individuals (20 %, final)" x.amount id
-            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (dividend)") (record := some i)
             (statute := "Income Tax Act Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (b) (i) (Act No. 17 of 2018 s. 17 (c), held R4/fetch/zm9/zm_act_7852.pdf; unchanged 2025 & 2026): 20 % final WHT on dividends payable to non-residents") }
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
@@ -131,11 +131,11 @@ def nonResIncomeWht : Family :=
         match x.kind with
         | .royalty =>
           some (charge .pit "Withholding tax on royalties received by non-resident individuals (20 %, final)" x.amount id
-            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (royalty)") (bearer := .withheld)
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (royalty)") (record := some i) (bearer := .withheld)
             (statute := "Income Tax Act Cap. 323 ss. 63 (1) proviso (iv), 82A (1) (b) (Act 43/2021 s. 10) & Charging Schedule para 7 (v) (Act 10/2012 p. 7; unchanged 2025 & 2026): 20 % final WHT on royalties to non-residents"))
         | .services =>
           some (charge .pit "Withholding tax on management, consultancy, contractor and public entertainment fees received by non-resident individuals (20 %, final)" x.amount id
-            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (services)") (bearer := .withheld)
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (services)") (record := some i) (bearer := .withheld)
             (statute := "Income Tax Act Cap. 323 ss. 81A, 82A (1) (a), (e) (Act 43/2021 s. 10) & Charging Schedule para 6 (1) (b) (ii) (Act 17/2018 s. 17 (c)), para 7 (iv) (Act 10/2012 p. 7; unchanged 2025 & 2026): 20 % final WHT on services/management/contractor/public entertainment fees to non-residents"))
         | _ => none }
 
@@ -361,3 +361,13 @@ def capitalNotes (g : CanonGlobal) : List String :=
   | _ => []
 
 end ZmGlobal
+
+-- B6 statute tests: begin (kwacha, 2026 lines; expected values by arithmetic from the anchored rates (ZmGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- ITA Cap. 323 Ninth Schedule Part III as amended by Act No. 17 of 2025 s. 16 (c) (2026): lottery and betting operators
+   15 % of gross takings less winnings paid; the online betting / lottery items are removed for 2026.
+   lottery stakes 1 000 000, winnings 400 000: 15 % x 600 000 = 90 000; betting same: 90 000; online betting: none. -/
+-- provenance: statute (ITA Cap. 323 Ninth Schedule Part III (Act No. 17 of 2025 s. 16 (c)), via anchor anchor_ZmGlobal_gamblingOpSpec)
+#guard (ZmGlobal.gamblingOperatorCharges true { id := "z", year := 2026, household := default, raw := Lean.Json.mkObj [("gambling", Lean.Json.arr #[Lean.Json.mkObj [("role", "operator"), ("kind", "lottery"), ("stakes", 1000000), ("winnings", 400000)]])] }).map (·.due) == [90000]
+#guard (ZmGlobal.gamblingOperatorCharges true { id := "z", year := 2026, household := default, raw := Lean.Json.mkObj [("gambling", Lean.Json.arr #[Lean.Json.mkObj [("role", "operator"), ("kind", "betting"), ("stakes", 1000000), ("winnings", 400000)]])] }).map (·.due) == [90000]
+#guard (ZmGlobal.gamblingOperatorCharges true { id := "z", year := 2026, household := default, raw := Lean.Json.mkObj [("gambling", Lean.Json.arr #[Lean.Json.mkObj [("role", "operator"), ("kind", "betting"), ("class", "online"), ("stakes", 1000000), ("winnings", 400000)]])] }).map (·.due) == []
+-- B6 statute tests: end

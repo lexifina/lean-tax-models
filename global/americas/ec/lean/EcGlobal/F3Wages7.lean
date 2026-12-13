@@ -51,7 +51,7 @@ def WField.of (f : WField) (a : Adult) : Int :=
 /-- The first rule that applies: unconditional, or the adult's employer risk class is one of its classes (an absent class makes a
 conditional rate unknown, never presumed). -/
 def pick (l : WLevy) (g : CanonGlobal) (i : Nat) : Option WRule × Bool :=
-  let risk := (employerOf g i).riskClass
+  let risk := (employerOf g i).riskClass.text
   match l.rules.find? (fun r => r.risk.isEmpty || r.risk.contains risk) with
   | some r => (some r, false)
   | none => (none, l.rules.any fun r => !r.risk.isEmpty)

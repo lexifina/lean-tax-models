@@ -133,4 +133,16 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6mito.amount { kind := .home, price := 2000000 } == 20000
 #guard p6mito.amount { kind := .vehicle, price := 100000 } == 0
 
+
+-- provenance: statute (law/ptk_wb20261012.txt 266.4.1 "60 кв. метрів"/"120 кв. метрів", 266.4.3 "перевищує п’ятикратний розмір", 266.7.1-1 "300 квадратних метрів (для квартири) та/або 500", "25000 гривень на рік"; apartment 301 m2 > 5 x 60 = 300: no relief, 301 x 80 = 24,080 + 25,000 = 49,080)
+#guard annualAreaTax true false false 301 80 == 49080
+-- provenance: statute (law/ptk_wb20261012.txt 266.4.1 "60 кв. метрів"/"120 кв. метрів", 266.4.3 "перевищує п’ятикратний розмір", 266.7.1-1 "300 квадратних метрів (для квартири) та/або 500", "25000 гривень на рік"; apartment 300 m2 not above 300: relief 60, 240 x 80 = 19,200)
+#guard annualAreaTax true false false 300 80 == 19200
+-- provenance: statute (law/ptk_wb20261012.txt 266.4.1 "60 кв. метрів"/"120 кв. метрів", 266.4.3 "перевищує п’ятикратний розмір", 266.7.1-1 "300 квадратних метрів (для квартири) та/або 500", "25000 гривень на рік"; house 500 m2: relief 120, 380 x 80 = 30,400)
+#guard annualAreaTax false true false 500 80 == 30400
+-- provenance: statute (law/ptk_wb20261012.txt 266.4.1 "60 кв. метрів"/"120 кв. метрів", 266.4.3 "перевищує п’ятикратний розмір", 266.7.1-1 "300 квадратних метрів (для квартири) та/або 500", "25000 гривень на рік"; house 501 m2 > 500: relief 120, 381 x 80 = 30,480 + 25,000 = 55,480)
+#guard annualAreaTax false true false 501 80 == 55480
+-- provenance: statute (law/ptk_wb20261012.txt 266.4.1 "60 кв. метрів"/"120 кв. метрів", 266.4.3 "перевищує п’ятикратний розмір", 266.7.1-1 "300 квадратних метрів (для квартири) та/або 500", "25000 гривень на рік"; apartment used for income: no relief, 300 x 80 = 24,000)
+#guard annualAreaTax true false true 300 80 == 24000
+
 end UaGlobal.Property

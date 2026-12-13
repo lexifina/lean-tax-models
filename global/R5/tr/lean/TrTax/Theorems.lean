@@ -12,6 +12,7 @@ theorem wageTariff_progressive : wageTariffTL.progressive = true := by decide
 theorem tariffK_progressive : tariff.progressive = true := by decide
 theorem wageTariffK_progressive : wageTariff.progressive = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem wageT_mono : Monotone' wageTariff.ticks := Schedule.ticks_mono_of_progressive _ wageTariffK_progressive
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem wage_convex : Convex wageTariff.ticks := Schedule.ticks_convex _ wageTariffK_progressive

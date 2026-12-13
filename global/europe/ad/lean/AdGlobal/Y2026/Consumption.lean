@@ -1,5 +1,6 @@
 import AdGlobal.Model
 import TaxKernel.Global2
+import AdGlobal.FamilyIds
 
 /-!
 # AD 2026: impostos especials (5121) in the IGI family (builder B8; reviewer R7 row ad 2)
@@ -29,12 +30,12 @@ def refund (v : String) : String :=
   " less the Llei 15/2026 (arts. 1-4) partial refund of " ++ v ++ " EUR per litre sold, passed on through the retail price cut of art. 5 (reviewer R7, A)"
 
 /-- Hydrocarbon rules: the annex rate outside the refund windows, the annex rate less the refund inside them. -/
-def fuelRules (gd : Good) (nm st : String) (base : Int) (wins : List (String × String × Int × String)) : List ExciseRule :=
-  ({ good := gd, name := nm, perUnitNum := base, perUnitDen := 1000000, validTo := "2026-07-15", statute := st ++ ev27 } ::
+def fuelRules (gd : Good) (nm st : String) (base : Int) (wins : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay × Int × String)) : List ExciseRule :=
+  ({ good := gd, name := nm, perUnitNum := base, perUnitDen := 1000000, validTo := some (TaxKernel.Global.CalDay.ymd 2026 7 15), statute := st ++ ev27 } ::
    wins.map fun (f, t, r, v) =>
      { good := gd, name := nm, perUnitNum := base - r, perUnitDen := 1000000, validFrom := f, validTo := t,
        statute := st ++ refund v ++ ev27 }) ++
-  [{ good := gd, name := nm, perUnitNum := base, perUnitDen := 1000000, validFrom := "2026-10-01", statute := st ++ ev27 }]
+  [{ good := gd, name := nm, perUnitNum := base, perUnitDen := 1000000, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 10 1), statute := st ++ ev27 }]
 
 def rules26 : List ExciseRule :=
   ((AdGlobal.Consumption.excise.rates.filter fun r => r.good == .spirits || r.good == .beer || r.good == .wine || r.good == .heatingOil).map
@@ -46,16 +47,29 @@ def rules26 : List ExciseRule :=
         { ExciseRule.ofRate r with statute := r.statute ++ ev27 })
   ++ fuelRules .petrol "Impost sobre els carburants (gasolina 95-98)"
        "Llei 27/2008 art. 28 (redacció Llei 19/2021 art. 6): 0,407584 + element CO2 0,0648 euros per litre" 472384
-       [("2026-07-15", "2026-08-01", 100000, "0,10"), ("2026-08-01", "2026-09-01", 80000, "0,08"), ("2026-09-01", "2026-10-01", 30000, "0,03")]
+       [(some (TaxKernel.Global.CalDay.ymd 2026 7 15), (some (TaxKernel.Global.CalDay.ymd 2026 8 1)), 100000, "0,10"), (some (TaxKernel.Global.CalDay.ymd 2026 8 1), (some (TaxKernel.Global.CalDay.ymd 2026 9 1)), 80000, "0,08"), (some (TaxKernel.Global.CalDay.ymd 2026 9 1), (some (TaxKernel.Global.CalDay.ymd 2026 10 1)), 30000, "0,03")]
   ++ fuelRules .diesel "Impost sobre els carburants (gasoil)"
        "Llei 27/2008 art. 28 (redacció Llei 19/2021): 0,247035 + element CO2 0,0765 euros per litre" 323535
-       [("2026-07-15", "2026-08-01", 80000, "0,08"), ("2026-08-01", "2026-09-01", 30000, "0,03"), ("2026-09-01", "2026-10-01", 100000, "0,10 (Llei 20/2026 art. 1)")]
+       [(some (TaxKernel.Global.CalDay.ymd 2026 7 15), (some (TaxKernel.Global.CalDay.ymd 2026 8 1)), 80000, "0,08"), (some (TaxKernel.Global.CalDay.ymd 2026 8 1), (some (TaxKernel.Global.CalDay.ymd 2026 9 1)), 30000, "0,03"), (some (TaxKernel.Global.CalDay.ymd 2026 9 1), (some (TaxKernel.Global.CalDay.ymd 2026 10 1)), 100000, "0,10 (Llei 20/2026 art. 1)")]
 
 def families : List Family :=
-  (AdGlobal.model.families.filter (·.name == "5111 Impost general indirecte (pass 9)")).map fun f =>
+  (AdGlobal.model.families.filter ((·.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9))).map fun f =>
     { f with run := fun a g p =>
-        (((f.run a g p).filter fun ch => !ch.tax.startsWith "Impost sobre").map fun ch => { ch with statute := ch.statute ++ igiEv26 })
+        (((f.run a g p).filter fun ch => ch.oecd != .excise).map fun ch => { ch with statute := ch.statute ++ igiEv26 })
         ++ exciseRuleCharges rules26 g }
+
+/-- L057 (reviewer D14 2026-12-12): consumption inputs for the typed-drop guard below: every good, a household and a company
+selling it, 2025 and 2026 (60 lines, all parsed). -/
+private def d14Probe : List TaxKernel.Global.CanonGlobal :=
+  (["food", "nonAlcoholic", "beer", "wine", "spirits", "cigarettes", "tobaccoOther", "clothing", "electricity", "gas", "petrol", "diesel", "heatingOil", "restaurants", "other"].flatMap fun good =>
+    [2025, 2026].flatMap fun y => ["household", "company"].map fun e =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"{e}\",\"year\":{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":60000}],\"children\":[]},\"company\":\{\"turnover\":1300000,\"profit\":200000,\"sales\":[\{\"good\":\"{good}\",\"net\":100000}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":200000,\"quantity\":100000,\"abvBp\":{if good == "beer" then 500 else if good == "spirits" then 4000 else if good == "wine" then 1200 else 0}}]}").filterMap fun l =>
+    match (Lean.Json.parse l).bind TaxKernel.Global.parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+-- provenance: property (L057 reviewer D14: on d14Probe the typed excise test (kernel ExciseRule.toCharge_oecd, filter_excise_eq_prefix) and the tax-prefix test it replaced agree on every charge of the family; the probe makes excise charges)
+#guard d14Probe.length == 60 && (AdGlobal.model.families.filter ((·.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9))).all (fun f => d14Probe.all fun g => (f.run [] g []).all fun ch => (ch.oecd == .excise) == (["Impost sobre"].any fun t => ch.tax.startsWith t)) && (AdGlobal.model.families.filter ((·.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9))).any (fun f => d14Probe.any fun g => (f.run [] g []).any (·.oecd == .excise))
 
 def unsupported (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then ["5121 AD tobacco not modelled (Llei 11/2024 consumption tax by regime of origin)"] else [])

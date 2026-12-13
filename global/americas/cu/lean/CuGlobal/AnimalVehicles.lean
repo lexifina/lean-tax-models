@@ -66,7 +66,7 @@ def statute (g : CanonGlobal) : String :=
 
 def charges (g : CanonGlobal) : List Charge :=
   (g.vehicles.zip (Motorcycles.rawVehicles g)).flatMap fun (v,j) =>
-    if v.kind != "animalDrawn" || (issue g v j).isSome then []
+    if v.kind != .animalDrawn || (issue g v j).isSome then []
     else
       let amount := fixedAmount g.year ((Motorcycles.ownerGroup g j).getD 0) ((band j).getD 0)
       let factor := (Motorcycles.paymentFactor g j).getD 10000
@@ -75,7 +75,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 def unsupported (g : CanonGlobal) : List String :=
   (g.vehicles.zip (Motorcycles.rawVehicles g)).flatMap fun (v,j) =>
-    if v.kind != "animalDrawn" then [] else
+    if v.kind != .animalDrawn then [] else
     match issue g v j with
       | none => []
       | some why => [s!"5200 {v.source}: {why}; not computed"]

@@ -27,7 +27,7 @@ open TaxKernel TaxKernel.Global
 
 /-- Zákon o dani silniční 16/1993 Sb. § 2 (2) (od 1. 1. 2022): only N2, N3 and their trailers O3, O4 are taxable -/
 def p10czVeh : List VehicleTax :=
-  [{ name := "Daň silniční", kinds := ["car", "motorcycle", "van", "bus"],    statute := "zákon 16/1993 Sb. § 2 odst. 2: zdanitelným vozidlem je silniční vozidlo kategorie N2 a N3 a přípojná vozidla O3, O4: cars, motorcycles, vans (N1) and buses are not taxable" }]
+  [{ name := "Daň silniční", kinds := [.car, .motorcycle, .van, .bus],    statute := "zákon 16/1993 Sb. § 2 odst. 2: zdanitelným vozidlem je silniční vozidlo kategorie N2 a N3 a přípojná vozidla O3, O4: cars, motorcycles, vans (N1) and buses are not taxable" }]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

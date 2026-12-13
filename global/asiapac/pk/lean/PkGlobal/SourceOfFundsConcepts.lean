@@ -12,17 +12,17 @@ zero unexplained income is neutral.
 namespace PkGlobal.SourceOfFundsConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def unexplained (c : Canon) : Int := pos (TaxKernel.K.«unexplainedIncome».int c.raw)
-def remittance (c : Canon) : Int := pos (TaxKernel.K.«qualifyingForeignRemittance».int c.raw)
+def unexplained (c : HouseholdLine) : Int := pos (TaxKernel.K.«unexplainedIncome».int c.raw)
+def remittance (c : HouseholdLine) : Int := pos (TaxKernel.K.«qualifyingForeignRemittance».int c.raw)
 def remittanceLimit : Int := 5000000
-def taxable (c : Canon) : Int := unexplained c - min (unexplained c) (min (remittance c) remittanceLimit)
-def active (c : Canon) : Bool := unexplained c > 0
+def taxable (c : HouseholdLine) : Int := unexplained c - min (unexplained c) (min (remittance c) remittanceLimit)
+def active (c : HouseholdLine) : Bool := unexplained c > 0
 
 def addFirst (x : Int) : List Adult → List Adult
   | [] => []
   | a :: rest => { a with selfEmployment := a.selfEmployment + x } :: rest
 
-def adjusted (c : Canon) : Canon :=
+def adjusted (c : HouseholdLine) : HouseholdLine :=
   let x := taxable c
   let adults := TaxKernel.K.«adults».arr c.raw
   let raw := if adults.isEmpty then c.raw else

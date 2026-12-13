@@ -15,8 +15,11 @@ Social Security Act of 1990 (49 MIRC Ch. 1, `world/B14-pacific/mh/law/1990-0075_
 namespace MhGlobal.Social
 open TaxKernel TaxKernel.Global
 
+/-- L057 (reviewer D16 2026-12-12): the typed identity of `fam0` (WageIncome.wrap picks it by this, not by its name) -/
+def fam0Id : FamilyId := ⟨"MhGlobal.Social.fam0"⟩
+
 def fam0 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer],
+  { name := "2200 employer social contributions", id := some fam0Id, covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       g.household.adults.zipIdx.filterMap fun (worker, index) => RetirementWages.employer g worker index }
 

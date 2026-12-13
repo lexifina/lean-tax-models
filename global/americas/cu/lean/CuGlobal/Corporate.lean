@@ -44,21 +44,35 @@ def interestAddBack (g : CanonGlobal) : Int :=
   if !(has "relatedLoanInterest" && has "relatedLoanPrincipal" && has "marketInterestRateBp") then 0 else
   pos (TaxKernel.K.«relatedLoanInterest».int co - pos (TaxKernel.K.«relatedLoanPrincipal».int co) * pos (TaxKernel.K.«marketInterestRateBp».int co) / 10000)
 
+/-- L057 (reviewer D9): the corporate income tax charge's typed id (the interest add-back and the 2026 citation select it by
+the id; they compared its statute text with `citStatute`); never printed. -/
+def citId : ChargeId := ⟨"cu.cit"⟩
+
+/-- `corpFamily` (AmerCommon) with the CIT charge tagged `citId`. -/
 def citF0 : Family :=
-  corpFamily "1200 Impuesto sobre Utilidades" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+  { name := "1200 Impuesto sobre Utilidades", covers := [.cit, .incomeOther],
+    run := fun _ g _ => if g.entity != .company then [] else
+      [(regime.citCharge g.company citStatute).withId citId] ++ wht.charges g.company }
 
 def citRun (args : List String) (g : CanonGlobal) (cs : List Charge) : List Charge :=
   let ab := interestAddBack g
   if ab == 0 then citF0.run args g cs else
   (citF0.run args { g with company := { g.company with profit := g.company.profit + ab } } cs).map fun ch =>
-    if ch.oecd == .cit && ch.statute == citStatute then
+    if ch.oecd == .cit && ch.isId citId then
       { ch with tax := ch.tax ++ s!" (Ley 113 art. 88 d): interest above the prevailing commercial rate not deducted, {ab} added back)" }
     else ch
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+-- L057 (reviewer D9): the family is corpFamily's (same charges) with the CIT charge tagged
+#guard let g : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 100000 }] } }
+  ((citF0.run [] g []).map (fun c => (c.due, c.statute, c.isId citId)) ==
+    ((corpFamily "1200 Impuesto sobre Utilidades" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])).run [] g []).map
+      (fun c => (c.due, c.statute, c.statute == citStatute)))
 
 def citF : Family :=
   let f : Family := { citF0 with run := citRun }
   { f with run := fun args g cs => (f.run args g cs).map fun ch =>
-      if g.year == 2026 && ch.statute == citStatute then
+      if g.year == 2026 && ch.isId citId then
         { ch with statute := "Ley181 (2026) art53.1; Ley113 art97: general corporate rate, statutory exceptions apply" }
       else ch }
 

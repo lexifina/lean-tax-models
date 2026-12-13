@@ -17,7 +17,7 @@ def pitLine (_ : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (Compare.Us.out c).toJson
 
-def base : GlobalModel := GlobalModel.ofLine "US" "United States" "USD" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "US" "United States" "USD" 2025 pitLine
 
 /-- The 1.x federal income tax (regular tax, AMT, NIIT, Additional Medicare) of a household: for stacking. -/
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)

@@ -189,7 +189,7 @@ def hvFamily (rate : Int) (citation : String) : Family :=
               (if g.year == 2025 || g.year == 2026 then "; building: art.457 whole assessment, supplied ownership share of excess; OPANAF3738/2024,917/2026"
                else "; building: local authority's art.457 taxable value, ordinary full ownership"))))
       ++ (g.vehicles.zipIdx.filterMap fun (v, i) =>
-        if v.kind != "car" then none else
+        if v.kind != .car then none else
         match hvCarAmount rate g i with
         | .error _ => none
         | .ok (base, due) => if due == 0 then none else
@@ -204,7 +204,7 @@ def hvNotes (g : CanonGlobal) : List String :=
   let calculationNote := if g.year == 2025 || g.year == 2026 then
     "Valuation, car ownership allocation, fractional allocated building bases, filing and collection are not derived. Building roOwnershipSharePct is applied to the positive whole-building excess before tax; integral allocated RON bases are supported. home supplies the ordinary residential default unless an explicit roResidential fact says otherwise; realEstate requires roResidential. Mixed-use or malformed classification facts are unpriced. Per-property principal rounds to whole RON with exact halves up, under official Form216 validation/assistance (OPANAF3738/2024,917/2026); independently rounded amounts are summed."
     else "Valuation, joint ownership allocation, fractional-RON tax rounding, filing and collection are not derived."
-  (if (g.entity != .company && g.assets.any (hvBuildingRecord g)) || g.vehicles.any (fun v => v.kind == "car") then
+  (if (g.entity != .company && g.assets.any (hvBuildingRecord g)) || g.vehicles.any (fun v => v.kind == .car) then
     ["High-value special tax: Romanian building situs, previous-31-December ownership, Romanian car registration and ordinary full ownership are assumed unless contrary facts are stated. Building assessed is the authority's art.457 value; cars require roAcquisitionValue and, above the threshold, roHandoverYear. Market value and first registration are not substitutes. " ++ calculationNote ++ " Missing or unsupported facts are listed per record as not computed."] else [])
   ++ (g.assets.zipIdx.filterMap fun (a, i) =>
     if !hvBuildingRecord g a then none else
@@ -212,7 +212,7 @@ def hvNotes (g : CanonGlobal) : List String :=
     | .ok _ => none
     | .error why => some s!"High-value building {i + 1}: {why} (not computed)")
   ++ (g.vehicles.zipIdx.filterMap fun (v, i) =>
-    if v.kind != "car" then none else
+    if v.kind != .car then none else
     match hvCarAmount rate g i with
     | .ok _ => none
     | .error why => some s!"High-value car {i + 1}: {why} (not computed)")
@@ -228,8 +228,22 @@ def residentialRoundedTax (numerator denominator : Int) : Int :=
 /- HCGMB356/20.12.2024 and514/23.12.2025, art.1/annex1 point1.2:
 "clădirile rezidenţiale ... proprietatea persoanelor fizice", "0,1%", separately read for2025/2026.
 Municipiul București, sector budget; sources/conditions: owners/RO/BUCHAREST_RESIDENTIAL_REVIEW.md. -/
-def residentialBucharestName (s : String) : Bool :=
-  ["bucharest", "bucuresti", "bucurești", "bucureşti"].contains s.toLower
+/-- L057 (reviewer D6 2026-12-12): the place a local rate or item names, as this model declares places: `bucharest` (the
+spellings above, any case), `unstated` (`""`), or `other` (the name as given, kept for the messages; two `other` places
+are the same only if their names are). The rules below test the type, not the text. -/
+inductive RoPlace where
+  | unstated | bucharest | other (name : String)
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def RoPlace.ofName (s : String) : RoPlace :=
+  if s == "" then .unstated
+  else if ["bucharest", "bucuresti", "bucurești", "bucureşti"].contains s.toLower then .bucharest else .other s
+
+-- provenance: regression (the typed reading selects the same names as the text test it replaces)
+#guard ["Bucharest", "BUCUREȘTI", "bucurești", "bucureşti", "", "Cluj-Napoca", "Sector 1"].all fun s =>
+  (RoPlace.ofName s == .bucharest) == ["bucharest", "bucuresti", "bucurești", "bucureşti"].contains s.toLower
+
+def residentialBucharestName (s : String) : Bool := RoPlace.ofName s == .bucharest
 
 def residentialBucharest (g : CanonGlobal) (it : LocalItem) : Bool :=
   (g.year == 2025 || g.year == 2026) && residentialBucharestName it.region
@@ -247,7 +261,7 @@ def residentialCouncilTax (g : CanonGlobal) (it : LocalItem) (prior : Bool := fa
   { t with byRegion := [r] }
 
 def residentialCouncilRateValid (r : LocalRateDecl) : Bool :=
-  r.num * 10 == r.den && (r.municipality == "" || residentialBucharestName r.municipality)
+  r.num * 10 == r.den && (match RoPlace.ofName r.municipality with | .unstated | .bucharest => true | .other _ => false)
 
 def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
   let j := it.record
@@ -280,7 +294,7 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
   let value ← match hvNat? j "assessed" with
     | some v => .ok v
     | none => .error "assessed must supply the current-year art.457 taxable value as a nonnegative integer in RON; market value is not a substitute"
-  let item : LocalItem := { it with base := value, relieved := value, missing := "" }
+  let item : LocalItem := { it with base := value, relieved := value, missing := none }
   let tax := residentialCouncilTax g item
   let (r, how) ← match tax.resolve g item with
     | .rate r how => .ok (r, how)
@@ -295,7 +309,9 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
       | _ => .error "2026 requires localRates.propertyTax2025 for the same property/municipality to check art.457(1^1)"
     if municipal && !residentialCouncilRateValid prior then
       throw "supplied2025 rate or municipality conflicts with the published ordinary Bucharest rate"
-    if !municipal && r.municipality != "" && prior.municipality != "" && r.municipality != prior.municipality then
+    if !municipal && (match RoPlace.ofName r.municipality, RoPlace.ofName prior.municipality with
+        | .unstated, _ | _, .unstated => false
+        | a, b => a != b) then
       throw "current and 2025 local-rate municipalities differ"
     if r.num * prior.den < prior.num * r.den then
       throw "2026 local rate is below the supplied 2025 rate; art.457(1^1) prohibits this rate"
@@ -346,12 +362,12 @@ def companyResidentialCalculation (g : CanonGlobal) (it : LocalItem) : Except St
       source := (if g.year == 2025 then "HCGMB356/20.12.2024 art.1, annex1 point1.3" else "HCGMB514/23.12.2025 art.1, annex1 point1.3")
       date := (if g.year == 2025 then "2025-01-01" else "2026-01-01") }
   let tax : LocalTax := { lfw4100P0 with byRegion := [published] }
-  let item : LocalItem := { it with base := value, relieved := value, missing := "" }
+  let item : LocalItem := { it with base := value, relieved := value, missing := none }
   let (r, how) ← match tax.resolve g item with
     | .rate r how => .ok (r, how)
     | .outOfRange _ _ => .error "localRates.propertyTax is outside the art.460(1) residential rate range"
     | .unknown why => .error why
-  if r.num * 5 != r.den || (r.municipality != "" && !residentialBucharestName r.municipality) then
+  if r.num * 5 != r.den || (match RoPlace.ofName r.municipality with | .other _ => true | _ => false) then
     throw "supplied rate or municipality conflicts with the published ordinary Bucharest company residential rate"
   if (value * r.num) % (r.den * 100) != 0 && (lfw4100P0.items g).length != 1 then
     throw "fractional multi-property company claim aggregation is not computed"

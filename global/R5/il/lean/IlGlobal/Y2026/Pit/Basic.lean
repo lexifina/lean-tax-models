@@ -92,7 +92,7 @@ def person (female single : Bool) (kids : List Nat) (wage se pension interest di
 /-- G-res, in force throughout 2026 (ITO, held text law/il_ito.txt): s. 34 "בחישוב המס של יחיד שהיה תושב ישראל בשנת
 המס יובאו בחשבון שתי נקודות זיכוי"; s. 36 "בחישוב המס של יחיד תושב ישראל תובא בחשבון 1/4 נקודת זיכוי כזיכוי נסיעה".
 An adult with `resident` (or `taxResident`) false is not a resident individual: neither credit applies. -/
-def residentAdult (c : Canon) (k : Nat) : Bool :=
+def residentAdult (c : HouseholdLine) (k : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
   TaxKernel.K.«resident».bool a true && TaxKernel.K.«taxResident».bool a true
 
@@ -108,7 +108,7 @@ def parseSex (s : String) : Option Bool :=
 /-- Read adult `k`'s stated sex from the per-adult `adults[k].sex` field first, falling back to the
 legacy top-level `adult1Sex` / `adult2Sex` keys when `k < 2`. Returns `some true` for female,
 `some false` for male, or `none` if unspecified. -/
-def adultSex? (c : Canon) (k : Nat) : Option Bool :=
+def adultSex? (c : HouseholdLine) (k : Nat) : Option Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).getD k Lean.Json.null
   let fromAdult := match a.getObjVal? TaxKernel.K.«sex».name with
     | .ok (.str s) => parseSex s
@@ -122,12 +122,12 @@ def adultSex? (c : Canon) (k : Nat) : Option Bool :=
 National Insurance Law ss. 241(א), 351(ט)-(י)). Uses the adult's stated sex (`adults[k].sex`, or
 legacy `adult1Sex`/`adult2Sex`) whenever present. When no sex is stated, follows the OECD Taxing
 Wages convention (first adult male, second female for a 2-adult household; single adult male). -/
-def sexOf (c : Canon) (k : Nat) (n : Nat) : Bool :=
+def sexOf (c : HouseholdLine) (k : Nat) (n : Nat) : Bool :=
   match adultSex? c k with
   | some f => f
   | none => n == 2 && k == 1
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   -- ITO ss. 64ב, 65, 66(א)-(ב) (Amendment 147 ss. 12-13, Sefer HaChukim 2023, 10 Aug 2005, p. 773): non-exertion

@@ -92,21 +92,21 @@ def nssfPensionAmount (wages : Int) : Int :=
 /-- Labour Law coverage (SD32 arts.2-3); Prakas168/2022 art.17 and274/2026 art.13:
 «អាយុចាប់ពី៦០(ហុកសិប)ឆ្នាំឡើង» ends mandatory remittance for members aged60orover.
 SD32 art.18(2) places continued contributions at60 in the voluntary scheme. -/
-def nssfPensionCovered (c : Canon) (i : Nat) : Bool :=
+def nssfPensionCovered (c : HouseholdLine) (i : Nat) : Bool :=
   (c.year == 2025 || c.year == 2026) && (c.adults.getD i {}).age < 60 &&
     boolField ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null) "nssfPensionCovered" true
 
-def employeePension (c : Canon) (i : Nat) (wages : Int) : Int :=
+def employeePension (c : HouseholdLine) (i : Nat) (wages : Int) : Int :=
   if nssfPensionCovered c i then nssfPensionAmount wages else 0
 
 /-- Law on Taxation 2023 art.45(1): mandatory social-security withholdings reduce salary income. -/
-def salaryAfterPension (c : Canon) (i : Nat) (wages : Int) : Int :=
+def salaryAfterPension (c : HouseholdLine) (i : Nat) (wages : Int) : Int :=
   pos (wages - employeePension c i wages)
 
 /-- Law on Taxation 2023 art.46(2), Prakas575/2024 art.12(2):
 «ផ្អែកលើការបង្ហាញភស្តុតាងនៃស្ថានភាពគ្រួសារ» requires family evidence.
 An absent fact preserves the declared-family input convention in both years. -/
-def salaryFamilySituationShown (c : Canon) (i : Nat) : Bool :=
+def salaryFamilySituationShown (c : HouseholdLine) (i : Nat) : Bool :=
   boolField ((TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null)
     "khFamilySituationShown" true
 
@@ -117,7 +117,7 @@ structure Res where
 
 /-- Individual taxation; Law46(2) family evidence is required for each claimant.
 SD48/2024 art.3(2) assigns the child reduction to only one eligible spouse. -/
-def residentWageTax (c : Canon) : Res :=
+def residentWageTax (c : HouseholdLine) : Res :=
   let kids : Int := c.nChildren
   let ch := childRelief * kids
   match c.adults with
@@ -145,13 +145,13 @@ def residentWageTax (c : Canon) : Res :=
     ⟨sumInts (ws.map (yearTax 0)), sumInts ws, 0⟩
 
 /-- Existing factual residence classification; no inference from nationality. -/
-def salaryResident (c : Canon) (i : Nat) : Bool :=
+def salaryResident (c : HouseholdLine) (i : Nat) : Bool :=
   let a := (TaxKernel.K.«adults».arr c.raw).toList.getD i Lean.Json.null
   -- N1 (30 Nov 2026), tax year 2026 on: the household key `resident` (false = non-resident) is read as `taxResident`
   -- is (Law on Taxation 2023 art. 49; Prakas 575/2024 art. 14(2): 20 % on a non-resident's salary); 2025 unchanged
   TaxKernel.K.«taxResident».bool a true && !(decide (c.year ≥ 2026) && a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false)
 
-def hasNonresidentSalary (c : Canon) : Bool :=
+def hasNonresidentSalary (c : HouseholdLine) : Bool :=
   c.adults.zipIdx.any fun (_, i) => !salaryResident c i
 
 def salaryClass (j : Lean.Json) (key : String) : Except String String :=
@@ -166,7 +166,7 @@ The ordinary wage contract is Cambodian-source taxable cash salary from a domest
 employer, paid evenly through twelve months, before mandatory contributions.
 Explicit source/type/employer/treaty exceptions are handled below. Only exact
 whole-month salary and whole-KHR monthly tax are computed in this new branch. -/
-def nonresidentSalary (c : Canon) (i : Nat) : Except String (Int × Int) := do
+def nonresidentSalary (c : HouseholdLine) (i : Nat) : Except String (Int × Int) := do
   let wages := (c.adults.getD i {}).wages
   if wages == 0 then return (0, 0)
   if c.year != 2025 && c.year != 2026 then throw "salary rule year is not read"
@@ -191,11 +191,11 @@ def nonresidentSalary (c : Canon) (i : Nat) : Except String (Int × Int) := do
     throw "fractional monthly salary or tax: nonresident KHR rounding precision has not been established"
   return (wages / 5, wages)
 
-def salaryBase (c : Canon) (i : Nat) : Int :=
+def salaryBase (c : HouseholdLine) (i : Nat) : Int :=
   if salaryResident c i then salaryAfterPension c i (c.adults.getD i {}).wages
   else ((nonresidentSalary c i).toOption.getD (0, 0)).2
 
-def employeeSalaryTax (c : Canon) (i : Nat) (relief : Int) : Int :=
+def employeeSalaryTax (c : HouseholdLine) (i : Nat) (relief : Int) : Int :=
   if salaryResident c i then yearTax relief (salaryBase c i)
   else ((nonresidentSalary c i).toOption.getD (0, 0)).1
 
@@ -214,7 +214,7 @@ Declared children denote supported children of the employee; age/study status
 is constant throughout the input year. Birthday and graduation months require
 monthly data and are outside this annual input contract. Applied to the new
 mixed-residence branch only; the resident-only mapping is unchanged. -/
-def mixedSalaryChildren (c : Canon) : Except String Int := do
+def mixedSalaryChildren (c : HouseholdLine) : Except String Int := do
   if !(c.adults.zipIdx.any fun (a, i) =>
     salaryResident c i && salaryFamilySituationShown c i && a.wages > 0) then return 0
   let mut count : Int := 0
@@ -231,7 +231,7 @@ def mixedSalaryChildren (c : Canon) : Except String Int := do
 
 /-- Law46(2) family reductions require a resident claimant with family evidence;
 those reductions cannot reduce a nonresident base. -/
-def wageTax (c : Canon) : Res :=
+def wageTax (c : HouseholdLine) : Res :=
   if !hasNonresidentSalary c then residentWageTax c else
   match c.adults with
   | [_] => ⟨employeeSalaryTax c 0 0, salaryBase c 0, 0⟩
@@ -252,7 +252,7 @@ def wageTax (c : Canon) : Res :=
     ⟨sumInts (c.adults.zipIdx.map fun (_, i) => employeeSalaryTax c i 0),
       sumInts (c.adults.zipIdx.map fun (_, i) => salaryBase c i), 0⟩
 
-def nonresidentSalaryUnsupported (c : Canon) : List String :=
+def nonresidentSalaryUnsupported (c : HouseholdLine) : List String :=
   let employee := c.adults.zipIdx.flatMap fun (_, i) =>
     if salaryResident c i then [] else
     match nonresidentSalary c i with
@@ -264,7 +264,7 @@ def nonresidentSalaryUnsupported (c : Canon) : List String :=
     | .error why => ["nonresident salary household: resident salary component not computed: " ++ why]
     else [])
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let r := wageTax c
   let pension := sumInts (c.adults.zipIdx.map fun (a, i) => employeePension c i a.wages)
   let sp := sumInts (c.adults.map fun a => schedSP.tax Rule.unitDown (pos a.selfEmployment))

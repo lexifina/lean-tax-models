@@ -42,6 +42,7 @@ def euroDown (c : Int) : Int := c / 100
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := Int.le_max_left 0 x
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by
   unfold pos; omega
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

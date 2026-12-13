@@ -58,7 +58,7 @@ def model : GlobalModel := VeGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (VeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 -- builder B5: the 2026 PIT is the 2025 global PIT (U.T. Bs 43): 1 774 U.T. of wages (Bs 76 282) pay 50 U.T. = Bs 2 150
 #guard jsonIncomeTax (model.pit [] VeGlobal.gUT) == 2150 && jsonIncomeTax (VeGlobal.model.pit [] VeGlobal.gUT) == 2150
 #guard capF26.name == VeGlobal.Capital.capF.name

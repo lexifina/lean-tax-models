@@ -1,3 +1,4 @@
+import MxGlobal.Place
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -102,7 +103,7 @@ def numer (rows : List Band) (denom value : Int) (small : Bool := false) : Int :
 def predialEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty &&
-    g.assets.all (fun a => a.region == "CDMX" && a.kind.isRealEstate && 0 <= a.assessed) &&
+    g.assets.all (fun a => MxGlobal.MxPlace.ofText a.region == MxGlobal.MxPlace.cdmx && a.kind.isRealEstate && 0 <= a.assessed) &&
     TaxKernel.K.«mxCdmxPredialCompleteFacts».bool g.raw &&
     boolField g.raw (if g.year == 2026 then "mxCdmxPredialConstantAssessment2026" else "mxCdmxPredialConstantAssessment2025") &&
     TaxKernel.K.«mxCdmxPredialNoOtherBenefits».bool g.raw &&
@@ -131,7 +132,7 @@ def predialFamily : Family :=
 def isaiEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty &&
-    g.purchases.all (fun p => p.region == "CDMX" && p.kind.isRealEstate && 0 < p.price) &&
+    g.purchases.all (fun p => MxGlobal.MxPlace.ofText p.region == MxGlobal.MxPlace.cdmx && p.kind.isRealEstate && 0 < p.price) &&
     TaxKernel.K.«mxCdmxIsaiCompleteFacts».bool g.raw && TaxKernel.K.«mxCdmxIsaiFullInterest».bool g.raw &&
     TaxKernel.K.«mxCdmxIsaiNoOtherBenefits».bool g.raw && 0 <= TaxKernel.K.«mxCdmxIsaiAppraisal».int g.raw (-1)
 def isaiFamily : Family :=
@@ -163,3 +164,32 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
       else dm
     else dm
 end MxGlobal.Cdmx
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Código Fiscal de la Ciudad de México, texto vigente (última reforma G.O. CDMX 8.10.2026;
+law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt), "Cuotas reformadas G.O. CDMX 19/12/25", in centavos and factors
+x 100,000: art. 113 ISAI tarifa, rangos A-K (límite inferior, cuota fija, factor sobre el excedente): $0.12 / $327.29 /
+0.01446 ... $55,059,877.22 / $3,535,743.88 / 0.09018; art. 130 fracción I predial tarifa, rangos A-P: $0.12 / $231.00 /
+0.02080 ... $35,629,332.12 / $87,939.33 / 0.30909. -/
+-- provenance: statute (Código Fiscal de la Ciudad de México arts. 113 and 130 fr. I, reformed G.O. CDMX 19.12.2025, law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt)
+#guard MxGlobal.Cdmx.isaiBands26.map (fun b => (b.lower, b.quota, b.factor)) ==
+  [(12, 32729, 1446), (12398882, 212018, 3083), (19838204, 441373, 4028), (29757277, 840914, 4699), (59514568, 2239210, 5219),
+   (148786416, 6898309, 5702), (297572835, 15382112, 6185), (573247612, 32432598, 6425), (1492832393, 91515921, 6495),
+   (2752993864, 173363409, 6546), (5505987722, 353574388, 9018)]
+#guard MxGlobal.Cdmx.predialBands26.map (fun b => (b.lower, b.quota, b.factor)) ==
+  [(12, 23100, 2080), (23509503, 27991, 3889), (47018937, 37135, 12149), (94038048, 94260, 14625), (141056981, 163026, 14723),
+   (188076096, 232253, 16801), (235095028, 311251, 17052), (282113961, 391429, 18305), (329133077, 477498, 18814),
+   (376152010, 565960, 19034), (423171126, 655457, 19292), (470190057, 746167, 19490), (517208991, 837808, 20261),
+   (564272884, 933165, 26334), (1692818462, 3905078, 26142), (3562933212, 8793933, 30909)]
+-- B8 statute tests: end
+
+-- B8 statute tests (2): begin
+/- B8 (wrong-number detection): Código Fiscal de la Ciudad de México (law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt)
+art. 130 fr. I 2026, rango D: $942.60 + 0.14625 % of the excess over $940,380.48: a cadastral value of $1,000,000 ->
+942.60 + 87.19 = 1,029.79 a bimester; art. 38 rounding to the peso (up to 49 centavos down, from 50 up) -> 1,030, six bimesters 6,180;
+art. 131: the six paid in January 8 % less: 6,178.76 x 0.92 = 5,684.46 -> 5,684; in February 5 % less: 5,869.82 -> 5,870;
+art. 130 fr. III 1 (conservation land) 80 % less: 205.96 -> 206 a bimester, 1,236. -/
+-- provenance: statute (Código Fiscal de la Ciudad de México arts. 38, 130 fr. I and III, 131, law/codigo_fiscal_cdmx_26.2_consejeria_b8_20261212.txt)
+#guard [("bimonthly", "standard", 6180), ("january", "standard", 5684), ("february", "standard", 5870), ("bimonthly", "conservation", 1236)].all fun (mode, red, due) =>
+  MxGlobal.Cdmx.predialAmount MxGlobal.Cdmx.predialBands26 (Lean.Json.mkObj [("mxCdmxPredialPaymentMode", Lean.Json.str mode), ("mxCdmxPredialReduction", Lean.Json.str red)]) 1000000 == due
+-- B8 statute tests (2): end

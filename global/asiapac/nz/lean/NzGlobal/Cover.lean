@@ -44,11 +44,11 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
@@ -91,7 +91,7 @@ def giftsOf (g : CanonGlobal) (i : Nat) : Int :=
 tax year count only up to that person's taxable income (Tax Administration Act 1994 s. 41A (3), (4): the Commissioner
 reduces the total to it), after the gifts the 1.x model already credits from `charitable` (its `persons[i]`
 `donationCredit`, one third of the gifts it allowed). A gift by a person the line does not have counts nothing. -/
-def donationCredits (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def donationCredits (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let all := sumI (incomesOf g "donation") (fun j => if TaxKernel.K.«benefitToDonor».bool j then 0 else pos (TaxKernel.K.«amount».int j))
   if all == 0 then [] else
   let ps := (arrField ((pit args g.household).getObjValD TaxKernel.K.«detail».name) "persons").toList
@@ -99,7 +99,7 @@ def donationCredits (pit : List String → Canon → Json) (args : List String) 
     min (giftsOf g i) (pos (centsField p "taxableIncome" - 3 * centsField p "donationCredit") / 100)))
   [flatCharge .pit "Donation tax credit" (-(d / 3))
     (statute := "Income Tax Act 2007 s. LD 1, s. LD 3, s. LA 7 (refundable); Tax Administration Act 1994 s. 41A (3), (4) (gifts up to the person's taxable income)")]
-def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def extra (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   trustCharges g ++ (if g.companyOnly then [] else
     ((adultsJ g).zipIdx.filter (fun (a, _) => TaxKernel.K.«vouchers».hasEntry a)).map (fun (a, i) =>
       flatCharge .pit s!"Fringe benefit tax (employee {i + 1})" (fbt a) (bearer := .employer)
@@ -127,6 +127,40 @@ def dated : DatedModel := { NzGlobal.dated with base := withCover NzGlobal.dated
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard fbt (Json.mkObj [("vouchers", (1200 : Nat))]) == 0
+
+/- O6C probe pins (expected values by hand from the statute).
+PIR (ITA 2007 s YA 1 "prescribed rate", rows 4 and 6): wages 15,600 + PIE 37,900 = 53,500 -> 0.105 (1050 bp); wages 15,601
+-> 0.175; wages 15,600 + PIE 37,901 = 53,501 -> 0.175; wages 53,500 + PIE 24,600 = 78,100 -> 0.175; PIE 24,601 -> 0.28; wages
+53,501 -> 0.28.
+FBT (Sch 1 Part C table 1 rows 4 and 5; s RD 45(3)(a) "more than $1,200"): 1,201 x 0.6393 = 767.80 -> 768; 1,201 x 0.4925 =
+591.49 -> 591; 23,457 x 0.6393 = 14,996.06 -> 14996; 23,457 x 0.4925 = 11,552.57 -> 11553.
+Trustee (Sch 1 Part A cl 3 "0.39", amended 1 April 2024; 0.33 before): 1,234,567 x 0.39 = 481,481.13 -> 481481;
+1,234,567 x 0.33 = 407,407.11 -> 407407.
+GST (GST Act 1985 s 8(1) "at the rate of 15%", s 51(1)(a) "$60,000"): (54,321 - 12,345) x 0.15 = 6,296.4 -> 6296; turnover
+60,000 is not below the threshold -> no charge from this rule. -/
+-- provenance: statute (law/nz_ita2007_sch_wb20260719.txt sha256 d8d88dccfe9e39c8..., ITA 2007 as at 10 July 2026, s YA 1 prescribed rate rows 4 and 6: "$15,600 or less in taxable income", "$53,500 or less", "$78,100 or less", rates 0.105 / 0.175)
+#guard [pir (Json.mkObj [("wages", (15600 : Int))]) (Json.mkObj [("amount", (37900 : Int))]),
+        pir (Json.mkObj [("wages", (15601 : Int))]) (Json.mkObj [("amount", (0 : Int))]),
+        pir (Json.mkObj [("wages", (15600 : Int))]) (Json.mkObj [("amount", (37901 : Int))]),
+        pir (Json.mkObj [("wages", (53500 : Int))]) (Json.mkObj [("amount", (24600 : Int))]),
+        pir (Json.mkObj [("wages", (53500 : Int))]) (Json.mkObj [("amount", (24601 : Int))]),
+        pir (Json.mkObj [("wages", (53501 : Int))]) (Json.mkObj [("amount", (0 : Int))])] == [1050, 1750, 1750, 1750, 2800, 2800]
+-- provenance: statute (law/nz_ita2007_sch_wb20260719.txt, Sch 1 Part C table 1 rows 4 and 5 "0.4925", "0.6393" (replaced 1 April 2025); law/ita2007_rd45_mirror.md sha256 e2d31a82..., s RD 45(3)(a) "is more than $1,200")
+#guard [fbt (Json.mkObj [("vouchers", (1201 : Int))]), fbt (Json.mkObj [("vouchers", (1201 : Int)), ("vouchersPooled", true)]),
+        fbt (Json.mkObj [("vouchers", (23457 : Int))]), fbt (Json.mkObj [("vouchers", (23457 : Int)), ("vouchersPooled", true)])] == [768, 591, 14996, 11553]
+-- provenance: statute (law/nz_ita2007_sch_wb20260719.txt, Sch 1 Part A cl 3: "the basic rate of income tax for the trustee on each dollar of the trustee's taxable income is 0.39", amended 1 April 2024)
+def o6cTrust (d : String) : CanonGlobal :=
+  { id := "t", household := default, entity := .company, year := 2026, company := { profit := 1234567 },
+    raw := Json.mkObj [("entityKind", "trust"), ("lawAsOf", d)] }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard ((trustCharges (o6cTrust "2026-06-30")).map (·.due), (trustCharges (o6cTrust "2023-06-30")).map (·.due)) == ([481481], [407407])
+-- provenance: statute (law/gst1985_s008_mirror.md sha256 9ae33dfb..., s 8(1) "at the rate of 15%"; law/gst1985_s051_mirror.md sha256 652f5b85..., s 51(1)(a) "has exceeded $60,000")
+def o6cGst (t : Int) : CanonGlobal :=
+  { id := "c", household := default, entity := .company, year := 2026,
+    company := { turnover := t, flags := ["gstRegistered"], sales := [{ good := .food, net := 54321 }], inputs := [{ good := .food, net := 12345 }] } }
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (((extra (fun _ _ => Json.null) [] (o6cGst 54321)).filter (·.oecd == .vat)).map (·.due),
+        ((extra (fun _ _ => Json.null) [] (o6cGst 60000)).filter (·.oecd == .vat)).map (·.due)) == ([6296], [])
 
 end NzGlobal.Cover
 

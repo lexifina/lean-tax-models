@@ -1,8 +1,10 @@
+import TwGlobal.Sub
 import TaxKernel.Global2
 import TwGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import TwGlobal.ChargeIds
 
 /-!
 # Taiwan 2025: business tax (VAT, 5111), tobacco and alcohol tax and commodity tax on fuel (5121)
@@ -92,11 +94,11 @@ def twRate (good : Good) (sub : String) : Option Int :=
 def twRound (n d : Int) : Int := divR .down (2*n+d) (2*d)
 
 def twBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (_,x) => x.sub.startsWith "tw")
+  (consumptionX g).any (fun (_,x) => TwGlobal.TwScope.ofText x.sub == .scoped)
 
 def twBasketReady (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && (consumptionC g).all (fun (s,x,c) =>
-    s.amount >= 0 && !x.imported && c.origin == "" && twDateFor g x.date && (twRate s.good x.sub).isSome)
+    s.amount >= 0 && !x.imported && c.origin == TaxKernel.Global.OriginIn.absent && twDateFor g x.date.text && (twRate s.good x.sub).isSome)
 
 def twBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -106,7 +108,7 @@ def twBasket (g : CanonGlobal) : List Charge :=
     let rate := (twRate s.good x.sub).getD 0
     twRound (s.amount*rate) (BP+rate))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := twVatEvidence g "BusinessTaxAct8(1)(3)/(6)/(9)/(19)/(21),10/14; explicit domestic product/supplier qualification and nearestNTD; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
 
 def twRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
@@ -143,14 +145,14 @@ def twBusiness (g : CanonGlobal) : List Charge :=
   if twGeneral g then
     let due := isum ((g.company.sales.zip (twSalesRates g)).map fun (s,r) => twRound (s.net*r.getD 0) BP)
     [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := twVatEvidence g "BusinessTaxAct8/10/14/16: qualified domestic single-line invoices, nearestNTD; no input claim; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
   else
     let assessed := twFact g "vatAssessedSales"
     let due := max 0 (divR .down (assessed*(twAssessedBp g).getD 0) BP
       - divR .down (twFact g "vatAssessedEligibleInputTax") 10)
     [charge .vat "營業稅 (查定課徵)" assessed id (fun _ => due)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := twVatEvidence g "BusinessTaxAct13/23/25/26: authority-assessed eligible small business1% or agricultural0.1%,10%documented input tax deduction capped at current due; https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=G0340080")]
 
 def excise : Excise :=
@@ -174,7 +176,7 @@ def additional2025 : Excise :=
   { rates := [
       { good := .wine, name := "菸酒稅 (其他釀造酒)", perUnitNum := 700, onPureAlcohol := true,
         statute := "菸酒稅法 第2條三、第8條一（二）:other fermented wine7NTD/L/degree; alcohol over0.5%; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0330010" },
-      { good := .cigarettes, name := "菸品健康福利捐 (紙菸)", perUnitNum := 1000, perUnitDen := 1000,
+      { good := .cigarettes, name := "菸品健康福利捐 (紙菸)", chargeId := some TwGlobal.ChargeIds.tax, perUnitNum := 1000, perUnitDen := 1000,
         statute := "菸害防制法 第4條一、第6條; 菸酒稅法第22條:1000NTD/1000cigarettes, additional to tobacco tax; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0070021" }] }
 
 -- provenance: property (well-formedness of the parameter record)

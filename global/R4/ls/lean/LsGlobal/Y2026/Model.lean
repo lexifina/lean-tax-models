@@ -4,6 +4,7 @@ import LsGlobal.PrivateInterest
 import LsGlobal.Y2026.Consumption
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LsGlobal.FamilyIds
 
 /-!
 # LS: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -15,6 +16,12 @@ from `y2026/build/b1/ls_cfg.json`.
 |---|---|
 | 5123 customs import duties | same (B): WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read with research_m/idb5.py --year 2026 (cache customs/ |
 | 5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A) | changed (B): SACU common amounts from 25.2.2026 (Y2026/Consumption.lean) |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D14 2026-12-12): in 1 arm(s) every tax-prefix drop was vacuous and is gone (1 `.replace` wrapper(s) now `.replace (LIST)`): each dropped tax is made only in defs the arm's family does not reach (agentD14/vac6.py: agentD12/vac3.py / vac4.py R1-R7, with an inline family taken as its own struct literal, structure fields and local binders not counted as references, and no use of the earlier charges by the family), so the filter kept every charge.
 -/
 
 namespace LsGlobal.Y2026
@@ -30,9 +37,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A)" => .replace (([LsGlobal.Y2026.excise26]).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t) })
-  | "5123 customs import duties" => .replace ((LsGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C426_2026, 112 requests) for the 22 HS6 of customs/packs/ls.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C426): 89 ... (Reviewer R6; builder B7, B)" } })
+  | "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A)" => .replace ([LsGlobal.Y2026.excise26])
+  | "5123 customs import duties" => .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C426) read with research_m/idb5.py --year 2026 (cache customs/cache/idb/C426_2026, 112 requests) for the 22 HS6 of customs/packs/ls.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C426): 89 ... (Reviewer R6; builder B7, B)"
   | "5111 Value added tax" =>
     .same "NEEDS25 (reviewer RC1): Budget Speech 2026/27 (18.2.2026, read in full): revenue measures paras 31, 52-53, 70-71 name no change to the VAT rate (15 %) or its exemptions; only electronic VAT filing is expanded; the income tax, tax administration and VAT administration bills are only announced for 20 ... (builder X4, B)"
   | "1200 Company income tax" =>
@@ -53,7 +59,27 @@ def model : GlobalModel := LsGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
+
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard LsGlobal.model.families.all fun f => (f.name == "5111 Value added tax") == (f.id == some LsGlobal.FamilyIds.fam5111ValueAddedTax)
+#guard model.families.all fun f => (f.name == "5111 Value added tax") == (f.id == some LsGlobal.FamilyIds.fam5111ValueAddedTax)
+section L057D15
+open TaxKernel TaxKernel.Global
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): the tax-prefix drop that reviewer D14 removed from the arm "5121 Excise duties (SACU common excise tariff, Schedule 1 Part 2A)" on a static analysis (agentD14/vac6.py) is vacuous for all inputs: every family the arm rewrites keeps all its charges under that drop, so the plan with and without it is the same. -/
+theorem dropVacuous1 : ∀ f ∈ ([LsGlobal.Y2026.excise26]),
+    ∀ a g p, ((f.run a g p).filter fun ch => !(["Withholding on payments to non-residents", "Company income tax", "Value added tax"].any fun t => ch.tax.startsWith t)) = f.run a g p := by
+  simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true]
+  repeat' apply And.intro
+  all_goals (intro a g p; apply List.filter_taxPrefix_vacuous; intro c hc)
+  simp only [LsGlobal.Y2026.excise26] at hc
+  obtain ⟨r, hr, e⟩ := exciseRuleCharges_tax _ _ _ c hc
+  rw [e]; clear hc e; revert r
+  simp [LsGlobal.Y2026.accisesD26, LsGlobal.Y2026.upTo26, LsGlobal.Y2026.from26Rule, LsGlobal.Y2026.accises25, LsGlobal.Y2026.accises26, LsGlobal.accises, R4.Exc.toRule, LsGlobal.Y2026.amount26]
+
+end L057D15
 
 end LsGlobal.Y2026
 
@@ -124,7 +150,7 @@ def retailFuelItems (entity : CanonGlobal) : List (Spend × RetailFuelRate) :=
 
 def withRetailFuel (model : GlobalModel) : GlobalModel :=
   let adapt := fun (family : Family) =>
-    if family.name != "5111 Value added tax" then family else
+    if (family.id != some LsGlobal.FamilyIds.fam5111ValueAddedTax) then family else
     { family with run := fun args entity prior => Id.run do
         let previous := family.run args entity prior
         if entity.entity != .household || ![2025, 2026].contains entity.year then return previous
@@ -133,10 +159,10 @@ def withRetailFuel (model : GlobalModel) : GlobalModel :=
         let included := (items.filter (fun entry => entry.2 != .unresolved)).map Prod.fst
         let ordinary := (items.filter (fun entry => entry.2 == .ordinary)).map Prod.fst
         return previous.filterMap fun row =>
-          if row.oecd != .vat || row.event != "basket" then some row
+          if row.oecd != .vat || !row.isEvent .basket then some row
           else if included.isEmpty then none
           else some (charge .vat row.tax (isum (included.map (·.amount))) id (fun _ => vatX.basket ordinary)
-            (event := row.event) (bearer := row.bearer) (level := row.level)
+            (event := row.event) (eventTag := row.eventTag) (bearer := row.bearer) (level := row.level)
             (statute := row.statute ++ "; VAT Act section 6A(3)(b), inserted by Act 6 of 2003 section 5: unmixed illuminating kerosene intended for cooking, illumination or heating")) }
   { model with families := model.families.map adapt, unsupported := fun args entity =>
       let existing := model.unsupported args entity
@@ -295,15 +321,15 @@ def vendorFuelAssessment (entity : CanonGlobal) : VendorFuelAssessment := Id.run
 
 def withVendorFuel (model : GlobalModel) : GlobalModel :=
   let adapt := fun (family : Family) =>
-    if family.name != "5111 Value added tax" then family else
+    if (family.id != some LsGlobal.FamilyIds.fam5111ValueAddedTax) then family else
     {family with run := fun args entity prior => Id.run do
       let rows := family.run args entity prior
       let result := vendorFuelAssessment entity
       if !result.active then return rows
       return rows.filterMap fun row =>
-        if row.oecd != .vat || row.event != "supplies" then some row else
+        if row.oecd != .vat || !row.isEvent .supplies then some row else
         result.amount.map fun due => charge .vat row.tax row.base id (fun _ => due)
-          (event := row.event) (level := row.level) (bearer := row.bearer)
+          (event := row.event) (eventTag := row.eventTag) (level := row.level) (bearer := row.bearer)
           (statute := row.statute ++ (if result.hasKerosene then "; VAT Act sections 6A(3)(b), 6A(5) and 23: domestic zero-rated kerosene supplies and input tax payable or paid" else "") ++ (if result.statusInvariant then "; VAT Act sections 17(12), 19(1), 86(4) and 86(5): tax stated on the reported fuel sales" else "") ++ (if result.stated > 0 then "; VAT Act section 86(5), subject to section 15: tax stated on a taxable supply" else ""))}
   {model with families := model.families.map adapt, unsupported := fun args entity =>
     model.unsupported args entity ++ (vendorFuelAssessment entity).notes}
@@ -316,8 +342,8 @@ def withVendorBalanceNotice (model : GlobalModel) : GlobalModel :=
     let existing := model.unsupported args entity
     if entity.entity != .company || ![2025, 2026].contains entity.year || entity.company.sales.isEmpty then return existing
     let negative := model.families.any fun family =>
-      family.name == "5111 Value added tax" && (family.run args entity []).any fun row =>
-        row.oecd == .vat && row.event == "supplies" && row.due < 0
+      (family.id == some LsGlobal.FamilyIds.fam5111ValueAddedTax) && (family.run args entity []).any fun row =>
+        row.oecd == .vat && row.isEvent .supplies && row.due < 0
     return if negative then existing ++ [vendorBalanceNotice] else existing}
 
 structure PeriodicVat where
@@ -413,15 +439,15 @@ def periodicVat (entity : CanonGlobal) : PeriodicVat := Id.run do
 
 def withPeriodicVat (model : GlobalModel) : GlobalModel :=
   let adapt := fun (family : Family) =>
-    if family.name != "5111 Value added tax" then family else
+    if (family.id != some LsGlobal.FamilyIds.fam5111ValueAddedTax) then family else
     {family with run := fun args entity prior => Id.run do
       let rows := family.run args entity prior
       let result := periodicVat entity
       if !result.active then return rows
       return rows.filterMap fun row =>
-        if row.oecd != .vat || row.event != "supplies" then some row else
+        if row.oecd != .vat || !row.isEvent .supplies then some row else
         result.totals.map fun (net, due) => charge .vat row.tax net id (fun _ => due)
-          (event := row.event) (level := row.level) (bearer := row.bearer)
+          (event := row.event) (eventTag := row.eventTag) (level := row.level) (bearer := row.bearer)
           (statute := row.statute ++ "; VAT Act sections 9(4)(b), 20(1),(3) and 86(5), subject to section 15: successive supplies, invoice-method output and VAT stated as charged")}
   {model with families := model.families.map adapt, unsupported := fun args entity =>
     let result := periodicVat entity

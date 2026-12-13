@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TrGlobal.FamilyIds
 
 /- Emlak Vergisi Kanunu 1319 articles7/8,17/18 and29(4), actual held
 official Mevzuat PDF read; 2025 tax year and supplied assessment facts.
@@ -130,7 +131,7 @@ def family (f : Family) : Family := familyWith statute f
 
 def select26Model (m : GlobalModel) : GlobalModel :=
   let selected : GlobalModel := { m with families := m.families.map fun f =>
-      if f.name == "4400 tapu harcı, 4100 emlak vergisi" then familyWith statute26 f else f }
+      if (f.id == some TrGlobal.FamilyIds.fam4400TapuHarc4100EmlakVergisi) then familyWith statute26 f else f }
   { selected with unsupported := fun args g =>
       (selected.unsupported args g).filter fun s =>
         s != "emlak vergisi on land (arsa binde 3, arazi binde 1: art. 18) not read; not computed" }
@@ -142,11 +143,11 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     let w := lineWhen lawDate g
     if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
       let selected : GlobalModel := { dm.base with families := dm.base.families.map fun f =>
-          if f.name == "4400 tapu harcı, 4100 emlak vergisi" then family f else f }
+          if (f.id == some TrGlobal.FamilyIds.fam4400TapuHarc4100EmlakVergisi) then family f else f }
       { dm with base := { selected with unsupported := fun args g =>
           (selected.unsupported args g).filter fun s => s != "emlak vergisi on land (arsa binde 3, arazi binde 1: art. 18) not read; not computed" } }
     else if w.year == 2026 && w.eventYear == 2026 && enabled26 { g with year := 2026 } then
       { dm with years := dm.years.map fun m =>
-          if m.year == "2026" then select26Model m else m }
+          if (toString m.year) == "2026" then select26Model m else m }
     else dm
 end TrGlobal.Property2025

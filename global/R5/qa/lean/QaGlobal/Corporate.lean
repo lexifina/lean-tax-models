@@ -35,13 +35,16 @@ def wht : Wht :=
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 /-- Kernel 2.1 `CorpRule`: CIT on the share not exempt (`exemptShareBp` read as the complement). -/
-def qaRule : CorpRule := { regime := incomeTax, shareKey := "exemptShareBp", shareComplement := true }
+def qaRule : CorpRule := { regime := incomeTax, shareKey := some TaxKernel.K.«exemptShareBp», shareComplement := true }
+
+/-- L057 (reviewer D11): the typed identity of the ordinary income-tax charge (ShareLossCarry and ForeignShareIncome select it by this id). -/
+def citId : ChargeId := ⟨"qa.cit"⟩
 
 def corporate : Family :=
   { name := "1200 الضريبة على الدخل", covers := [.cit, .incomeOther],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      [qaRule.citCharge g "ITL 24/2018 art. 9 (10 %), art. 4 (exempt share as input)"] ++ wht.charges g.company }
+      [(qaRule.citCharge g "ITL 24/2018 art. 9 (10 %), art. 4 (exempt share as input)").withId citId] ++ wht.charges g.company }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false true

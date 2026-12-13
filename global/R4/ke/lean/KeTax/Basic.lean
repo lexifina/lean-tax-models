@@ -105,7 +105,7 @@ def nssfUELYear3 : Int := 2 * 36000
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard nssfMonth nssfUELYear3 100000 = 4320 ∧ nssfMonth nssfUELYear3 50000 = 3000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let uel := (c.int? "nssfUEL").getD (if w5 then nssfUELYear3 else nssfLEL)
   let ps := c.adults.map (fun a => person uel a w5)

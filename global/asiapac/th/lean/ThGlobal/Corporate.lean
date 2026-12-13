@@ -2,6 +2,7 @@ import ThGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import ThGlobal.FamilyIds
 
 /-!
 # Thailand 2025: corporate income tax and withholding on foreign companies (1200)
@@ -81,7 +82,7 @@ def decreeExemptions (g : CanonGlobal) : Int :=
   + (if g.year ≥ 2026 && g.year ≤ 2027 then p "thEtaxSystemInvestment" + p "thEtaxServiceFees" else 0)
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some ThGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [(citFor g).citCharge { g.company with profit := g.company.profit - decreeExemptions g }
            (citStatuteFor g ++ (if decreeExemptions g > 0 then s!"; Royal Decrees No. 805 s. 4 and No. 808 ss. 4, 5, 7 (B.E. 2569): income exempt {decreeExemptions g} (50 % of five-star energy-efficient equipment, 100 % of e-tax system outlay and service fees)" else ""))]

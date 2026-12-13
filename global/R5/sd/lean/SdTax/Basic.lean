@@ -58,7 +58,7 @@ def schedA : Schedule := Schedule.ofList [(0, 0), (3000, 500), (6000, 1000), (10
 -- provenance: property (well-formedness of the parameter record)
 theorem schedA_valid : TaxKernel.Schedule.wf schedA = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := c.adults.map fun a => sched.tax Rule.unitDown (pos a.wages)
   let bps := c.adults.map fun a => schedA.tax Rule.unitDown (pos a.selfEmployment)
   let unsup :=
@@ -95,5 +95,18 @@ theorem schedA_progressive : schedA.progressive = true := by decide
 #guard schedA.tax Rule.unitDown 6000 = 150
 #guard schedA.tax Rule.unitDown 10000 = 550
 #guard schedA.tax Rule.unitDown 20000 = 2050
+
+-- provenance: statute (ITA 1986 Schedule III Sector (B), Act No. 25/2013: 0 % to 9,090; 5 % to 9,210; 10 % to 9,450; 15 % above.
+-- Wages 123,457: 5 % x 120 = 6; 10 % x 240 = 24; 15 % x 114,007 = 17,101.05; total 17,131.05, rounded down 17,131)
+#guard sched.tax Rule.unitDown 123457 = 17131
+-- provenance: statute (ITA 1986 s. 29(1), Schedule III Sector (A)(A): 0 % on first 3,000; 5 % on next 3,000; 10 % on next 4,000; 15 % above.
+-- Profits 123,457: 150 + 400 + 15 % x 113,457 = 17,018.55; total 17,568.55, rounded down 17,568)
+#guard schedA.tax Rule.unitDown 123457 = 17568
+-- provenance: statute (Social Insurance Act 1990 art. 25(2): insured 8 % of the wage; 8 % x 123,457 = 9,876.56, rounded down 9,876;
+-- Sector (B) tax on the same wages 17,131 as above)
+#guard (out { id := "t", adults := [{ wages := 123457 }] }).employeeSocial = 9876
+#guard (out { id := "t", adults := [{ wages := 123457 }] }).incomeTax = 17131
+-- provenance: statute (Sector (A)(A) on self-employment 123,457 = 17,568 as above; no insured share on business profits)
+#guard (out { id := "t", adults := [{ selfEmployment := 123457 }] }).incomeTax = 17568
 
 end SdTax

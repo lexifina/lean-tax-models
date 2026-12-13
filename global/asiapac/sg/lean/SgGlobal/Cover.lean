@@ -2,6 +2,7 @@ import SgGlobal.Y2026.Model
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import SgGlobal.FamilyIds
 
 /-!
 # Singapore: optional statutory inputs (absent by default)
@@ -34,7 +35,7 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withSrsFacts (c : Canon) (i : Nat) (relief taxableWithdrawal : Int) : Canon :=
+def withSrsFacts (c : HouseholdLine) (i : Nat) (relief taxableWithdrawal : Int) : HouseholdLine :=
   { c with raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then
                     c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a =>
@@ -81,14 +82,14 @@ def srsFacts (g : CanonGlobal) : List (Nat × Int × Int) :=
     let withdrawal := pos (TaxKernel.K.«srsWithdrawal».int a - returnedSameYear)
     let taxable := if TaxKernel.K.«srsConcessionEligible».bool a then withdrawal / 2 else withdrawal
     (i, relief, taxable)
-def srsCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def srsCharge (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   let facts := srsFacts g
   if g.companyOnly || facts.all (fun (_, relief, taxable) => relief == 0 && taxable == 0) then [] else
   let c' := facts.foldl (fun c (i, relief, taxable) => withSrsFacts c i relief taxable) g.household
   [flatCharge .pit "Income tax: SRS contributions and withdrawals"
     (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household))
     (statute := "Income Tax Act 1947 s. 39(2)(o) (eligible contribution deduction subject to cap and account conditions), s. 10G (withdrawal taxable amount); IRAS SRS contribution and withdrawal guidance retrieved 27 Nov 2026; concession only with input qualification")]
-def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+def extra (pit : List String → HouseholdLine → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   absdCharges g
   ++ srsCharge pit args g
   ++ (if g.entity == .company && TaxKernel.K.«picQualifyingSpend».hasEntry (coRaw g) && lawDate g < "2018-12-31" then
@@ -110,7 +111,7 @@ def buyerDutyInput (g : CanonGlobal) : CanonGlobal :=
 
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
-  else if f.name == "4400 buyer's stamp duty" then
+  else if f.id == some SgGlobal.FamilyIds.fam4400BuyerSStampDuty then
     { f with run := fun a g p => f.run a (buyerDutyInput g) p }
   else f
 

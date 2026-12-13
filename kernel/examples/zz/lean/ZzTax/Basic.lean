@@ -25,7 +25,7 @@ def personTax (inc : Int) : Int :=
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let incs := c.adults.map fun a => a.wages + a.selfEmployment + a.pension
   let inv := c.interest + c.dividends + c.capitalGains + c.rentalIncome
   -- investment income split equally (contract)

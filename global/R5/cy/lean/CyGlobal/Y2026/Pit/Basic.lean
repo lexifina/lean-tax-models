@@ -108,6 +108,10 @@ def gesy (w s p i d r : Int) : Int × Int :=
   let (bw, bs, bp, bi) := gesyBases w s p (i + d + r)
   (mulBp bw gesyEmployee + mulBp bs gesySelf + mulBp bp gesyPension, mulBp bi gesyIncome)
 
+/-- SDC Law 117(I)/2002 art. 3(1)(α) as replaced by Law 245(I)/2025 (from 2026-01-01), rate in bp:
+"Κάθε άτομο που είναι κάτοικος στη Δημοκρατία, σε ποσοστό πέντε τοις εκατό (5%)". -/
+def sdcDividend26 : Int := 500
+
 /-- SDC on one person's investment income: (dividends, interest, rent). -/
 def sdc (o : Opts) (x : Person) : Int × Int × Int :=
   if o.nonDom then (0, 0, 0) else
@@ -122,7 +126,7 @@ def sdc (o : Opts) (x : Person) : Int × Int × Int :=
   let sdcD :=
     if o.year == 2026 then
       let pre := min (pos x.d) (pos x.dPre26)
-      mulBp (pos x.d - pre) 500 + mulBp pre sdcDividend
+      mulBp (pos x.d - pre) sdcDividend26 + mulBp pre sdcDividend
     else
       mulBp (pos x.d) sdcDividend
   (sdcD, mulBp (pos x.i) ir,
@@ -188,7 +192,7 @@ def singleParent (single : Bool) (n : Nat) (fam : Int) (year : Nat := 2025) : In
   else 0
 
 /-- The household's taxpayers, in cents, from the raw input line. -/
-def people (c : Canon) : List Person :=
+def people (c : HouseholdLine) : List Person :=
   let adults : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
@@ -218,7 +222,7 @@ def allNonResidentCy (raw : Json) : Bool :=
         (x.getObjValAs? Bool "taxResident").toOption == some false
   | _ => false
 
-def optsOf (args : List String) (c : Canon) : Opts :=
+def optsOf (args : List String) (c : HouseholdLine) : Opts :=
   { statuteSI := args.contains "--statute-si",
     nonDom := args.contains "--non-dom" || boolOf c.raw "cyNonDom" || allNonResidentCy c.raw,
     -- Y2026
@@ -231,7 +235,28 @@ def familyIncome (ps : List Person) : Int :=
 
 def sumBy (l : List PersonOut) (f : PersonOut → Int) : Int := l.foldl (fun a x => a + f x) 0
 
-def outWith (args : List String) (c : Canon) : Out :=
+/-- ITL art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026), child deduction per parent (cents):
+"(α) σε κάθε γονέα χίλια ευρώ (€1.000) για το πρώτο, χίλια διακόσια πενήντα ευρώ (€1.250) για το δεύτερο και
+χίλια πεντακόσια ευρώ (€1.500) για το τρίτο και για κάθε επιπρόσθετο εξαρτώμενο τέκνο". -/
+def kdFirst : Int := 100000
+def kdSecond : Int := 125000
+def kdThirdPlus : Int := 150000
+/-- ITL art. 14Β(1)(β) family-income ceilings (cents): €100.000 (up to two children), €150.000 (three or four),
+€200.000 (five or more). -/
+def kdLimit0to2 : Int := 10000000
+def kdLimit3to4 : Int := 15000000
+def kdLimit5plus : Int := 20000000
+/-- ITL art. 14Β(1)(γ) (Law 244(I)/2025 art. 10): "τις σαράντα χιλιάδες ευρώ (€40.000) στην περίπτωση μονήρους
+προσώπου" (cents). -/
+def hbLimitSingle : Int := 4000000
+/-- ITL art. 14Β(1), deduction (β): "έως δύο χιλιάδες ευρώ (€ 2.000) σε κάθε σύζυγο ή σύμβιο ή μονήρες πρόσωπο"
+(main-residence loan interest or rent; cents). -/
+def hbHousingCap : Int := 200000
+/-- ITL art. 14Β(1), deduction (γ): "έως χίλια ευρώ (€1.000) σε κάθε σύζυγο ή σύμβιο ή μονήρες πρόσωπο"
+(energy-efficiency, renewable and electric-vehicle capital spending; cents). -/
+def hbGreenCap : Int := 100000
+
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let o := optsOf args c
   let ps := people c
   -- 2026-11-30: ITL 118(I)/2002 art. 14Β(1) (Law 244(I)/2025 art. 10, from tax year 2026; held `cy/law/2025_1_244.txt`):
@@ -247,9 +272,9 @@ def outWith (args : List String) (c : Canon) : Out :=
     -- proviso: «“τέκνα” σημαίνει τα νόμιμα τέκνα, προγονούς, εκτός γάμου τέκνα και νόμιμα υιοθετημένα τέκνα» (no age
     -- or dependency test); only the deduction of (α) is for an «εξαρτώμενο τέκνο».
     let na : Int := (c.childrenUnder 200 : Int)
-    let limit : Int := if na ≤ 2 then 10000000 else if na ≤ 4 then 15000000 else 20000000
+    let limit : Int := if na ≤ 2 then kdLimit0to2 else if na ≤ 4 then kdLimit3to4 else kdLimit5plus
     if o.year != 2026 || nk == 0 || fam0 > limit || allNonResidentCy c.raw then 0 else
-    let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
+    let base : Int := (if nk ≥ 1 then kdFirst else 0) + (if nk ≥ 2 then kdSecond else 0) + kdThirdPlus * pos (nk - 2)
     if ps.length == 1 then 2 * base else base
   let ps := ps.map fun x => { x with kd := kdPer }
   -- 2026-11-30: ITL art. 14Β(1) (Law 244(I)/2025 art. 10, held exchange/law/CY/lw2_cy_law_244_I_2025.txt):
@@ -264,16 +289,16 @@ def outWith (args : List String) (c : Canon) : Out :=
   let hbLimit : Int :=
     -- the children of the ceiling are all children of the household, whatever their age (second proviso of (β))
     let nk : Int := (c.childrenUnder 200 : Int)
-    if nk == 0 then (if ps.length == 1 then 4000000 else 10000000)
-    else if nk ≤ 2 then 10000000 else if nk ≤ 4 then 15000000 else 20000000
+    if nk == 0 then (if ps.length == 1 then hbLimitSingle else kdLimit0to2)
+    else if nk ≤ 2 then kdLimit0to2 else if nk ≤ 4 then kdLimit3to4 else kdLimit5plus
   let hbOk := o.year == 2026 && !allNonResidentCy c.raw && familyIncome ps ≤ hbLimit
   let adultsJ : List Json := match c.raw.getObjVal? TaxKernel.K.«adults».name with
     | .ok (.arr a) => a.toList
     | _ => []
   let ps := ps.zipIdx.map fun (x, idx) =>
     let a := adultsJ.getD idx Json.null
-    let housing := min 200000 (pos (centsOf a "cyHomeLoanInterest") + pos (centsOf a "cyMainResidenceRent"))
-    let green := min 100000 (pos (centsOf a "cyGreenCapex"))
+    let housing := min hbHousingCap (pos (centsOf a "cyHomeLoanInterest") + pos (centsOf a "cyMainResidenceRent"))
+    let green := min hbGreenCap (pos (centsOf a "cyGreenCapex"))
     { x with hb := if hbOk then housing + green else 0 }
   let rs := ps.map (person o)
   let n := c.childrenUnder childAgeLimit
@@ -308,7 +333,7 @@ def outWith (args : List String) (c : Canon) : Out :=
         ["HRDA fee for self-employed from 6 April 2026: insurable-earnings ceiling and earning period not computed (Κ.Δ.Π. 128/2026 regs. 5(3), 11)"] else []) ++
       (if o.year < 2025 then ["tax year " ++ toString o.year ++ ": SI rates and ceiling, child and single-parent benefit amounts and limits are year-specific; SDC rates and the art. 8(21Α)/(23Α) statuses use the 2025 text (the 23Α threshold changed in 2022)"] else []))
 
-def out (c : Canon) : Out := outWith [] c
+def out (c : HouseholdLine) : Out := outWith [] c
 
 def country : Country :=
   { code := "CY", name := "Cyprus", currency := "EUR", year := "2025", compute := out, computeWith := outWith }

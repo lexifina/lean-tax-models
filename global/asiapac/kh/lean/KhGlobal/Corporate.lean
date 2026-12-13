@@ -1,5 +1,6 @@
 import KhGlobal.Pit
 import TaxKernel.WellFormed
+import KhGlobal.FamilyIds
 
 /-!
 # Cambodia 2025: tax on income and withholding on non-residents (1200)
@@ -34,7 +35,7 @@ def wht : Wht :=
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
 def families : List Family :=
-  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+  [{ name := "1200 corporate income tax and withholding", id := some KhGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
        ++ wht.charges g.company }]

@@ -333,3 +333,12 @@ theorem ahorro2023_cuotas : cuotasConsistent escalaAhorro2023 = true := by decid
 theorem ahorro2022_cuotas : cuotasConsistent escalaAhorro2022 = true := by decide
 
 end ESTax26
+
+-- provenance: statute (Orden PJC/297/2026 (BOE-A-2026-7296, law/pjc297_2026_boe_20261211.txt sha256 88d1d9edde6dff15), from 1.1.2026: art. 4 a) «del que el 23,60 por ciento será a cargo de la empresa»; art. 33 desempleo fijo «del que el 5,50 por ciento será a cargo de la empresa»; formación profesional «del que el 0,60 por ciento será a cargo de la empresa»; art. 16 MEI «del que el 0,75 por ciento será a cargo del empleador»: 2360 + 550 + 60 + 75 = 3045 basis points; each share checked on its own)
+#guard ESTax26.yp2026.ssEmployer == 3045
+#guard ESTax26.yp2026.ssEmployer - 550 - 60 - 75 == 2360
+#guard ESTax26.yp2026.ssEmployer - 2360 - 60 - 75 == 550
+#guard ESTax26.yp2026.ssEmployer - 2360 - 550 - 75 == 60
+#guard ESTax26.yp2026.ssEmployer - 2360 - 550 - 60 == 75
+-- provenance: statute (RD 126/2026 art. 3.1, law/boe_smi_2026.html sha256 73f3055f3daff837: «sin que en ningún caso pueda considerarse una cuantía anual inferior a 17 094 euros»: 17,094 x 100 = 1,709,400 cents)
+#guard ESTax26.yp2026.annualSmi == 1709400

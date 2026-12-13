@@ -68,26 +68,31 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -96,7 +101,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -275,7 +280,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -340,27 +345,27 @@ def zmTot (a : Json) : Bool :=
     && act != "profession" && act != "consultancy" && act != "mining" && act != "artisanalMining" && act != "smallScaleMining" -- ITA Cap. 323 s. 64A (2) (Act 1/2005; Act 22/2024 s. 8 (a); Act 17/2025 s. 7 (b)): excludes consultancy services and mining operations
 
 def rulesFor (totExempt : Int) (totStatute : String) (asmCap : Int) (asmStatute : String) : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Income tax on net business income",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Income tax on net business income",
     statute := "Income Tax Act, Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1) (net business profit taxed at progressive individual bands)",
     taxable := fun a _ => if zmTot a || zmArtisanalMining asmCap a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Turnover Tax (5 % above exempt band, up to K5 000 000)",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Turnover Tax (5 % above exempt band, up to K5 000 000)",
     statute := totStatute,
     taxable := fun a _ => if zmTot a then pos (TaxKernel.K.«businessRevenue».int a - totExempt) else 0,
     acts := [.flat "Turnover Tax (5 % on gross turnover above exempt band, up to K5 000 000)" 500] },
-  { key := "businessRevenue", who := .adult, name := "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of turnover less mineral royalty paid)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of turnover less mineral royalty paid)",
     statute := asmStatute,
     taxable := fun a _ => if zmArtisanalMining asmCap a then pos (TaxKernel.K.«businessRevenue».int a - pos (TaxKernel.K.«mineralRoyaltyPaid».int a)) else 0,
     acts := [.flat "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of gross turnover less mineral royalty paid)" 400] },
-  { key := "childInvestmentIncome", who := .child, name := "Parental attribution of unmarried minor child's settled investment income",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Parental attribution of unmarried minor child's settled investment income",
     statute := "Income Tax Act, Cap. 323 s. 19 (1) & (7) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...; unchanged 2025 & 2026 across Acts 2009-2025): income under a settlement (including transfer of assets or income) for the benefit of an unmarried child of the settlor under age 21 is deemed income of the settlor and not of any other person (preserves household incomePayers.interest.payer WHT rules under s. 82A & Charging Schedule para 7)",
     taxable := fun c _ => if TaxKernel.K.«age».int c < 21 then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0,
-    acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "Adult child's own tax on investment income (age 21 or over)",
+    acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Adult child's own tax on investment income (age 21 or over)",
     statute := "Income Tax Act, Cap. 323 ss. 14 (1) & 19 (1) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...): s. 19 (1) parental attribution ceases once the child has attained age 21; taxed in the child's own right",
     taxable := fun c _ => if 21 ≤ TaxKernel.K.«age».int c then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0,
-    acts := [.own "interest"] },
-  { key := "farmIncome", who := .adult, name := "Farming income tax (10 % maximum rate above K61 200 zero band)",
+    acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Farming income tax (10 % maximum rate above K61 200 zero band)",
     statute := "Income Tax Act, Cap. 323 Charging Schedule para 5 (b) as amended by Income Tax (Amendment) Act No. 27 of 2011 (held zm_node3420_ita27_2011.pdf, p. 9: 'fifteen' -> 'ten') and Act No. 10 of 2012 (held zm_node3182_ita_2012.pdf, p. 6: farming and agro-processing) & s. 2 (1) (Act 15/2019 s. 2 (a)); unchanged 2025 & 2026: 10 % maximum rate on net farming income above unused K61 200 zero band",
     taxable := fun a _ =>
       let f := pos (TaxKernel.K.«farmIncome».int a)
@@ -368,42 +373,42 @@ def rulesFor (totExempt : Int) (totStatute : String) (asmCap : Int) (asmStatute 
       let remZero := pos (61200 - otherInc)
       pos (f - remZero),
     acts := [.flat "Income tax on farming income (10 % maximum rate)" 1000] },
-  { key := "wagesForWorkAbroad", who := .adult, name := "Foreign-source employment income (outside Zambia territorial charge)",
+  { key := TaxKernel.K.«wagesForWorkAbroad», who := .adult, name := "Foreign-source employment income (outside Zambia territorial charge)",
     statute := "Income Tax Act, Cap. 323 s. 14 (1) (a) & s. 18 (1) (b)-(c) (held zm_ita_cap323.pdf: tax charges income from a source within or deemed within the Republic; employment exercised wholly outside Zambia is exempt except Government/statutory corporation service under s. 18 (1) (c))",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "terminationPayment", who := .adult, name := "Exempt termination / severance / gratuity benefit",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Exempt termination / severance / gratuity benefit",
     statute := "Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 (held zm_node4834_const2_2016.pdf: 'A pension benefit shall be exempt from tax'; 'pension benefit' includes compensation, gratuity or similar allowance; confirmed in ZRA Pay-As-You-Earn-2025.pdf §7: gratuity, redundancy pay, severance pay / compensation for loss of office exempt from 5 Jan 2016)",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "retirementLumpSum", who := .adult, name := "Exempt retirement / pension lump sum",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Exempt retirement / pension lump sum",
     statute := "Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 and ITA Cap. 323 Second Schedule Part IV para 7 (b) & (q) (Act 43/2021 s. 11 (c); confirmed in ZRA Pay-As-You-Earn-2025.pdf §7: pension and refund/withdrawal of employee/employer pension contributions exempt)",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "employeeShareBenefit", who := .adult, name := "Income tax on employee share and share-option benefits",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Income tax on employee share and share-option benefits",
     statute := "Income Tax Act, Cap. 323 ss. 5 (1) & 17 (b) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: income received 'in money or money's worth, or in the form of any advantage' and 'emoluments'; corroborated in ZRA Income-Tax.pdf, sha256 4cb77e8b...: proceeds from shares/options under a share option scheme net of amount paid for acquisition or exercise; unchanged 2025 & 2026 under Acts 22/2024 & 17/2025; no statutory approved-scheme exemption)",
     taxable := fun a _ => pos (TaxKernel.K.«employeeShareBenefit».int a),
-    acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer contribution to approved pension fund (not taxable to employee)",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contribution to approved pension fund (not taxable to employee)",
     statute := "Income Tax Act, Cap. 323 s. 37 (1) as substituted by Act No. 16 of 2017 s. 5 & Act No. 22 of 2024 s. 4 (held R4/fetch/zm9/zm_act_12097.pdf, sha256 9f0b2709...: 'A deduction shall be allowed in ascertaining the gains or profits of an employer for a charge year of any amount paid during the charge year by the employer by way of contribution to an approved fund'; unchanged 2026 per Act 17/2025; not taxable emolument of employee under s. 17 (b))",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "tuitionPaid", who := .household, name := "Personal/family tuition fees (non-deductible domestic or personal expense)",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Personal/family tuition fees (non-deductible domestic or personal expense)",
     statute := "Income Tax Act, Cap. 323 s. 44 (a) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... the cost incurred by an individual in the maintenance of himself, his family or establishment, or which is a domestic or personal expense'; unchanged 2025 & 2026)",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "companyCarListPrice", who := .adult, name := "Personal-to-holder employer motor vehicle (non-cash benefit not taxable to employee)",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Personal-to-holder employer motor vehicle (non-cash benefit not taxable to employee)",
     statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, held owners/ZM/law/zm_zra_tax_info_20261023.html, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return)",
     taxable := fun _ _ => 0, acts := [] },
   -- ITA Cap. 323 ss. 5 (1), 17 (b) & 44 (l): employer-provided non-cash residential housing exempt from PAYE (2025 & 2026)
-  { key := "employerHousingValue", who := .adult, name := "Employer-provided residential housing (non-cash benefit not taxable to employee)",
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Employer-provided residential housing (non-cash benefit not taxable to employee)",
     statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, held owners/ZM/law/zm_zra_tax_info_20261023.html, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return; cash housing allowances or employer payment of an employee's own rent liability remain taxable emoluments under s. 17 (b))",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "investmentLoanInterest", who := .household, name := "Investment loan interest (non-deductible against final-WHT dividends/interest and gross Rental Income Turnover Tax)",
+  { key := TaxKernel.K.«investmentLoanInterest», who := .household, name := "Investment loan interest (non-deductible against final-WHT dividends/interest and gross Rental Income Turnover Tax)",
     statute := "Income Tax Act, Cap. 323 ss. 63 (1) (i) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: dividends subject to s. 81 WHT excluded from assessment), 64A (3A) & Charging Schedule para 5 (e) (Act 43/2021 s. 9, held R4/fetch/zm9/zm_act_9980.pdf; Act 22/2024 s. 15 (a) (ii), held R4/fetch/zm9/zm_act_12097.pdf: gross turnover tax on letting of property with no expense deductions), and 82A (final WHT on individual bank/bond interest, confirmed in ZRA Turnover-Tax.pdf §5); unchanged 2025 & 2026",
     taxable := fun _ _ => 0, acts := [] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act, Cap. 323 (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Wages paid to the child deducted from the parent's business",
     statute := "Income Tax Act, Cap. 323 s. 29 (1) (a) (held owners/ZM/law/zm_ita_cap323.pdf, sha256 ee9fc06f...: 'in ascertaining business gains or profits in any charge year, there shall be deducted the losses and expenditure, other than of a capital nature, incurred in that year wholly and exclusively for the purposes of the business'; unchanged 2025 & 2026)",
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then pos (TaxKernel.K.«childEarnings».int c) else 0,
-    acts := [.sub "selfEmployment" .pit] } ]
+    acts := [.sub TaxKernel.K.«selfEmployment» .pit] } ]
 
 def rules25 : List Rule :=
   rulesFor 12000
@@ -417,10 +422,10 @@ def rules26 : List Rule :=
     5000000
     "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) as amended by Act No. 17 of 2025 s. 7 (c), held R4/zm/law/zm_ita17_2025.pdf, in operation 1 Jan 2026): 4 % on gross turnover less mineral royalty paid up to K5 000 000"
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Open market value on transfer to a connected person (PTT)",
+  { key := TaxKernel.K.«buyerConnected», name := "Open market value on transfer to a connected person (PTT)",
     statute := "Property Transfer Tax Act Cap. 340 s. 5 (1)-(2) (held zm_ptt_cap340.pdf: realised value of land or shares is open market value as determined by the Commissioner-General; s. 5 (4) immediate-family actual-price exception not separately flagged)",
     rw := connectedRw 0 false },
-  { key := "donatedToCharity", name := "Gift of property to an approved Public Benefit Organisation (money's worth deduction)",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gift of property to an approved Public Benefit Organisation (money's worth deduction)",
     statute := "Income Tax Act Cap. 323 s. 41 (1) (a) & (4) as replaced by Act No. 1 of 2009 s. 6 (donations in money or money's worth to approved PBOs deductible up to 15 % of assessable income; PTT Act Cap. 340 s. 6 (1) (d) exempts PBO transferors rather than private donors)",
     rw := charityRw2 false 2 } ]
 def disp26 : List DispRule := disp25

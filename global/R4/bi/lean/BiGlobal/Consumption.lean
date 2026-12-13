@@ -1,3 +1,4 @@
+import BiGlobal.Sub
 import TaxKernel.Global2
 import R4Common
 import R4Common.K21
@@ -44,18 +45,18 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Taxe de consommation (cigarettes)", perUnitNum := 40000, perUnitDen := 1000, vatBp := 1800, statute := "LF 2025/2026 art. 114: 40 BIF par tige (from 1 July 2025)" },
     { good := .petrol, name := "Taxe de consommation (carburant)", perUnitNum := 210000, perUnitDen := 1000, vatBp := 1800, statute := "LF 2025/2026, b) 6.: 210 BIF/litre (from 1 July 2025)" },
     { good := .diesel, name := "Taxe de consommation (carburant)", perUnitNum := 210000, perUnitDen := 1000, vatBp := 1800, statute := "LF 2025/2026, b) 6.: 210 BIF/litre (from 1 July 2025)" } ]
-def exciseWin : List (String × String) := [("", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", "")]
+def exciseWin : List (Option TaxKernel.Global.CalDay × Option TaxKernel.Global.CalDay) := [(none, none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none), (some (TaxKernel.Global.CalDay.ymd 2025 7 1), none)]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
 /-- OBR Law1/12of24June2025 FY2025/26 arts84/101/114: declaredordinarynon-sparklingwine80percentstatutorydomesticsaleprice+130BIF/L; cigarettes40BIF/stick; fuel210BIF/Lconsumptiontax+75BIF/Lroad/environmentlevy. Qualifiedroute1Julythrough30December2025 only;31Decemberamendmentandotherperiodsnotextended. Wineclassificationandlegallyestablishedbasecertifiedbycaller. https://www.obr.bi/ Caller supplies the complete legal base and stated classification. -/
 def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
-  if x.imported || x.date < "2025-07-01" || x.date >= "2025-12-31" then none else
-  if s.good == .wine && x.sub == "statutoryExciseValue" then
+  if x.imported || x.date.text < "2025-07-01" || x.date.text >= "2025-12-31" then none else
+  if s.good == .wine && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» then
     some (divR .down (s.amount * 800 + s.quantity * 130) 1000)
-  else if s.good == .cigarettes && x.sub == "kingSizeStatutoryValue" then
+  else if s.good == .cigarettes && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«kingSizeStatutoryValue» then
     some (divR .down (s.quantity * 40) 1000)
-  else if (s.good == .petrol || s.good == .diesel) && x.sub == "statutoryExciseValue" then
+  else if (s.good == .petrol || s.good == .diesel) && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» then
     some (divR .down (s.quantity * (210 + 75)) 1000)
   else none
 
@@ -67,8 +68,8 @@ def declaredCharges2025 (g : CanonGlobal) : List Charge :=
         (statute := "OBR Law1/12of24June2025 FY2025/26 arts84/101/114: declaredordinarynon-sparklingwine80percentstatutorydomesticsaleprice+130BIF/L; cigarettes40BIF/stick; fuel210BIF/Lconsumptiontax+75BIF/Lroad/environmentlevy. Qualifiedroute1Julythrough30December2025 only;31Decemberamendmentandotherperiodsnotextended. Wineclassificationandlegallyestablishedbasecertifiedbycaller. https://www.obr.bi/")]
     | none => (accisesD.filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
 
-def excise : Family :=
-  { (exciseRuleFamily "Taxe de consommation" accisesD) with run := fun _ g _ => declaredCharges2025 g }
+def excise : Family := Family.withFamilyId (
+  { (exciseRuleFamily "Taxe de consommation" accisesD) with run := fun _ g _ => declaredCharges2025 g }) ⟨"BiGlobal.excise"⟩
 def excT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
@@ -83,7 +84,7 @@ def commAdjust (g : CanonGlobal) : CanonGlobal :=
   if g.year != 2025 then g else
   { g with consumption := (consumptionX g).filterMap fun (s, x) =>
       if s.good != .communication then some s else
-      match dayOfYear? g.year x.date with
+      match dayOfYear? g.year x.date.text with
       | some d => if d < startDay g.year "2025-07-01" then some s else none
       | none => some { s with amount := scaleDays s.amount (startDay g.year "2025-07-01") (daysInYear g.year) } }
 
@@ -163,6 +164,22 @@ def commT (line : String) : CanonGlobal :=
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["the 10 % rate for listed foodstuffs and for agricultural products processed in Burundi is not applied to the processed-food basket line (list by ordinance not held; basket convention)", "hotels are at 10 % (art. 19 d); restaurants outside hotels at 18 %", "nineteenth pass (year in force, FT reviewer 7): the computed lines use art. 19 and art. 10 only; no LF read changes art. 19 rates in 2025 (the revised LF 2024/25 per the OBR page: sugar only; LF 2025/26: sugar, art. 164). Sugar at 10 % holds all 2025 (revised LF 2024/25 of 30 December 2024, then LF 2025/26) but is not a basket line", "financial line: exempt all year under art. 10 b) (credit, exchange, placements, intermediation); bank charges on the Minister's list of taxable banking operations were at 18 % until 30 June 2025 (ordinance not held) and leave VAT from 1 July 2025 (LF 2025/26 art. 164; the 8 % TAF on banks' net banking product is a tax on the bank, not modelled): the model's exempt line understates January-June bank charges on that list, hence B", "the finance laws 2021/22 to 2023/24 were not read (2023/24 copies truncated); the tax articles of the revised LF 2024/25 are known only from the OBR page (copy truncated)", "beer made from 100 % local raw materials pays 12 430 BIF/hl in LF 2025/2026 (not separated; the OBR page names the exception for the revised LF 2024/25 without its amount); imported beer bears a 100 % surtax on the customs value (customs surcharge, not modelled)", "nineteenth pass (year in force, FT reviewer 7): the LF 2025/2026 rates hold from 1 July 2025 only; for January-June 2025 the revised LF 2024/2025 (Loi du 30 décembre 2024) governs and only its beer rate is known (OBR page of 22 January 2025, same 40 000 BIF/hl)", "twentieth pass: wine (80 % + 130 BIF/litre), spirits (500 BIF/litre), soft drinks (30 400 BIF/hl), cigarettes (40 BIF par tige, art. 114) and fuel (210 BIF/litre) are computed from 1 July 2025 (a line dated before is not charged and is listed, an undated line is charged on 184/365 of it and its January-June part listed: grade C); no full copy of the original or revised LF 2024/25 is archived (Internet Archive CDX of obr.bi and finances.gov.bi, 21 Nov 2026: only the 2025/26 and 2026/27 laws and articles)"] ++ R4.exciseGapNotes "Taxe de consommation" [.wine, .spirits, .nonAlcoholic, .cigarettes, .petrol, .diesel] "" "2025-07-01" "January-June 2025 rate (revised LF 2024/25 of 30 December 2024, articles 56-147) not held" g
+  ["the 10 % rate for listed foodstuffs and for agricultural products processed in Burundi is not applied to the processed-food basket line (list by ordinance not held; basket convention)", "hotels are at 10 % (art. 19 d); restaurants outside hotels at 18 %", "nineteenth pass (year in force, FT reviewer 7): the computed lines use art. 19 and art. 10 only; no LF read changes art. 19 rates in 2025 (the revised LF 2024/25 per the OBR page: sugar only; LF 2025/26: sugar, art. 164). Sugar at 10 % holds all 2025 (revised LF 2024/25 of 30 December 2024, then LF 2025/26) but is not a basket line", "financial line: exempt all year under art. 10 b) (credit, exchange, placements, intermediation); bank charges on the Minister's list of taxable banking operations were at 18 % until 30 June 2025 (ordinance not held) and leave VAT from 1 July 2025 (LF 2025/26 art. 164; the 8 % TAF on banks' net banking product is a tax on the bank, not modelled): the model's exempt line understates January-June bank charges on that list, hence B", "the finance laws 2021/22 to 2023/24 were not read (2023/24 copies truncated); the tax articles of the revised LF 2024/25 are known only from the OBR page (copy truncated)", "beer made from 100 % local raw materials pays 12 430 BIF/hl in LF 2025/2026 (not separated; the OBR page names the exception for the revised LF 2024/25 without its amount); imported beer bears a 100 % surtax on the customs value (customs surcharge, not modelled)", "nineteenth pass (year in force, FT reviewer 7): the LF 2025/2026 rates hold from 1 July 2025 only; for January-June 2025 the revised LF 2024/2025 (Loi du 30 décembre 2024) governs and only its beer rate is known (OBR page of 22 January 2025, same 40 000 BIF/hl)", "twentieth pass: wine (80 % + 130 BIF/litre), spirits (500 BIF/litre), soft drinks (30 400 BIF/hl), cigarettes (40 BIF par tige, art. 114) and fuel (210 BIF/litre) are computed from 1 July 2025 (a line dated before is not charged and is listed, an undated line is charged on 184/365 of it and its January-June part listed: grade C); no full copy of the original or revised LF 2024/25 is archived (Internet Archive CDX of obr.bi and finances.gov.bi, 21 Nov 2026: only the 2025/26 and 2026/27 laws and articles)"] ++ R4.exciseGapNotes "Taxe de consommation" [.wine, .spirits, .nonAlcoholic, .cigarettes, .petrol, .diesel] none (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) "January-June 2025 rate (revised LF 2024/25 of 30 December 2024, articles 56-147) not held" g
+
+/- hand arithmetic (LF 2026/2027 art. 90 a) 3 « autres vins : 80% » and b) 4 « autres vins : 130 BIF/litre », VAT 18 %
+Loi TVA 2020 art. 19, base before excise and VAT): 987.654 l paid 123 456 789: specific 987654 x 130 / 1000 = 128 395;
+net of VAT 123456789 x 10000 / 11800 = 104 624 397; less specific 104 496 002; / 1.8 = 58 053 334; x 80 % = 46 442 667;
+duty 128 395 + 46 442 667 = 46 571 062. Beer (art. 90 b) 1 « 40 000 BIF/hl »): 987654 x 400 / 1000 = 395 061 (no ad
+valorem part, so the beer line's vatBp has no effect). -/
+-- provenance: statute (law/lf2026_27_ocr.txt art. 90; law/loi_tva_2020_p11_ocr.txt art. 19)
+#guard (exciseRuleCharges [accisesD.getD 1 default] (excT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"wine\",\"amount\":123456789,\"quantity\":987654,\"abvBp\":1200,\"date\":\"2026-03-01\"}]}")).map (·.due) == [46571062]
+#guard (exciseRuleCharges [accisesD.getD 0 default] (excT "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"beer\",\"amount\":123456789,\"quantity\":987654,\"abvBp\":500,\"date\":\"2026-03-01\"}]}")).map (·.due) == [395061]
+/- hand arithmetic (LF 2025/2026 arts. 84/101/114 as quoted above, year 2025, 15 September 2025): wine declared value
+12 345 678, 987.654 l: (12345678 x 800 + 987654 x 130) / 1000 = 10 004 937; cigarettes 12 345 678 sticks x 40 / 1000
+(quantity in thousandths) = 493 827; diesel 12 345.678 l x (210 + 75) = 3 518 518 (floor). -/
+-- provenance: statute (LF 2025/2026 arts. 84, 101, 114 as quoted in the declaredDuty2025 docstring)
+#guard declaredDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .wine, amount := 12345678, quantity := 987654 } { (default : SpendX) with sub := "statutoryExciseValue", date := DateIn.ofString "2025-09-15" } == some 10004937
+#guard declaredDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .cigarettes, amount := 0, quantity := 12345678 } { (default : SpendX) with sub := "kingSizeStatutoryValue", date := DateIn.ofString "2025-09-15" } == some 493827
+#guard declaredDuty2025 { (default : CanonGlobal) with year := 2025 } { good := .diesel, amount := 0, quantity := 12345678 } { (default : SpendX) with sub := "statutoryExciseValue", date := DateIn.ofString "2025-09-15" } == some 3518518
 
 end BiGlobal

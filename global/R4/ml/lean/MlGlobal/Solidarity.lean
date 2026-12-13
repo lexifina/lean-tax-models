@@ -1,3 +1,4 @@
+import MlGlobal.Sub
 import R4Common
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -24,7 +25,9 @@ namespace MlGlobal
 open TaxKernel TaxKernel.Global
 
 /-- The ordinance's date: signature and JO issue of 7.2.2025. -/
-def ord2025_007 : String := "2025-02-07"
+-- L057 D5: the day as a typed value (table bounds); its text below for the input-date tests
+def ord2025_007Day : TaxKernel.Global.CalDay := TaxKernel.Global.CalDay.ymd 2025 2 7
+def ord2025_007 : String := ord2025_007Day.iso
 
 /-- Days of `year` on which the CSS is due: 0 before 2025, 328 in 2025, the whole year from 2026. -/
 def cssDays (year : Nat) : Nat := daysInYear year - startDay year ord2025_007
@@ -99,34 +102,34 @@ def alcStatute (s : String) : String :=
 def alcRules : List ExciseRule :=
   [Good.beer, Good.wine, Good.spirits].flatMap fun gd =>
     [{ good := gd, name := alcName, perUnitNum := 1000, minAbvBp := 600, maxAbvBp := 1500, imported := some false,
-       validFrom := ord2025_007, statute := alcStatute "local drinks above 6° up to 15°, 1 000 F CFA per litre" },
+       validFrom := some ord2025_007Day, statute := alcStatute "local drinks above 6° up to 15°, 1 000 F CFA per litre" },
      { good := gd, name := alcName, perUnitNum := 3000, minAbvBp := 1500, imported := some false,
-       validFrom := ord2025_007, statute := alcStatute "local drinks above 15°, 3 000 F CFA per litre" },
+       validFrom := some ord2025_007Day, statute := alcStatute "local drinks above 15°, 3 000 F CFA per litre" },
      { good := gd, name := alcName, perUnitNum := 2000, minAbvBp := 600, maxAbvBp := 1500, imported := some true,
-       validFrom := ord2025_007, statute := alcStatute "imported drinks (HS 2203, 2204, 2205, 2208) above 6° up to 15°, 2 000 F CFA per litre" },
+       validFrom := some ord2025_007Day, statute := alcStatute "imported drinks (HS 2203, 2204, 2205, 2208) above 6° up to 15°, 2 000 F CFA per litre" },
      { good := gd, name := alcName, perUnitNum := 6000, minAbvBp := 1500, imported := some true,
-       validFrom := ord2025_007, statute := alcStatute "imported drinks above 15°, 6 000 F CFA per litre" }]
+       validFrom := some ord2025_007Day, statute := alcStatute "imported drinks above 15°, 6 000 F CFA per litre" }]
 
 def volumeBasketFacts (year : Nat) (spend : Spend) (extra : SpendX) (customs : CustomsX) : Except String (Option SpendX) := do
   if cssDays year == 0 || ![Good.beer, Good.wine, Good.spirits].contains spend.good then return none
-  if !extra.date.isEmpty then
-    let some (eventYear, _, _) := isoYmd? extra.date | throw "invalid release date"
-    if eventYear != year || (extra.date.splitOn "-").map String.length != [4, 2, 2] then throw "release date outside the rule year or invalid"
-    if extra.date < ord2025_007 then return none
-  if extra.sub == "medicinalAlcohol" || extra.sub == "warehousedForReexport" then return none
-  let localOrigin := customs.origin == "domestic" || customs.origin == "ML"
+  if !extra.date.text.isEmpty then
+    let some (eventYear, _, _) := isoYmd? extra.date.text | throw "invalid release date"
+    if eventYear != year || (extra.date.text.splitOn "-").map String.length != [4, 2, 2] then throw "release date outside the rule year or invalid"
+    if extra.date.text < ord2025_007 then return none
+  if MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«medicinalAlcohol» || MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«warehousedForReexport» then return none
+  let localOrigin := customs.origin == TaxKernel.Global.OriginIn.domestic || customs.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.ML)
   if extra.imported && localOrigin then throw "domestic origin and import both stated; release not determined"
-  let imported := extra.imported || (!customs.origin.isEmpty && !localOrigin)
-  if extra.sub == "domesticAlcoholForExport" then
+  let imported := extra.imported || (!(customs.origin == TaxKernel.Global.OriginIn.absent) && !localOrigin)
+  if MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«domesticAlcoholForExport» then
     if imported then throw "export of local manufacture inconsistent with import facts"
     return none
-  if extra.sub == "importedAlcoholForProduction" then
+  if MlGlobal.MlSub.ofText extra.sub == MlGlobal.MlSub.«importedAlcoholForProduction» then
     if !imported then throw "imported production input without import facts"
     return none
   if spend.quantity ≤ 0 || spend.abvBp ≤ 0 || spend.abvBp > 10000 then throw "missing or invalid volume or alcoholic strength"
   if spend.abvBp ≤ 600 then return none
   if imported then
-    let some tariff := hsNormalize customs.hsRaw | throw "missing or invalid import tariff heading"
+    let some tariff := customs.hsRaw.code? | throw "missing or invalid import tariff heading"
     if tariff.length < 4 then throw "import tariff heading too broad"
     let heading := (tariff.take 4).toString
     let listed := if spend.abvBp ≤ 1500 then ["2203", "2204", "2205", "2208"].contains heading else heading == "2207"
@@ -164,5 +167,21 @@ def alcT (y : Nat) : CanonGlobal :=
 #guard alcNotes (alcT 2025) == []
 #guard (alcNotes { alcT 2025 with consumption := [{ good := .beer, amount := 1000 }] }).length == 1
 #guard alcNotes { alcT 2024 with consumption := [{ good := .beer, amount := 1000 }] } == []
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D15 2026-12-12): every charge of an assessed CSS carries the CSS name (the 2026 plan's vacuity
+theorem reads this). -/
+theorem cssAssessment_tax (g : CanonGlobal) (cs : List Charge) (h : cssAssessment g = .ok cs) :
+    ∀ c ∈ cs, c.tax = cssName := by
+  unfold cssAssessment at h
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h
+  repeat' split at h
+  all_goals (try simp only [Except.ok.injEq, reduceCtorEq] at h)
+  all_goals (try subst h)
+  all_goals (intro c hc)
+  all_goals (try simp only [cssCharges] at hc)
+  all_goals (repeat' split at hc)
+  all_goals (try simp only [List.mem_cons, List.not_mem_nil, or_false] at hc)
+  all_goals (subst hc; rfl)
 
 end MlGlobal

@@ -50,7 +50,7 @@ def model : GlobalModel := AzGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard AzGlobal.model.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end AzGlobal.Y2026
 

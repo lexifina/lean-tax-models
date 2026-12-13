@@ -24,3 +24,14 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end GhGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (National Pensions Act 2008 (Act 766) s. 3 (1)-(3), 63 as amended by Act 883 of 2014 (GhaLII consolidation at 2014-12-31, an archived copy 2026-04-16, R4/fetch/gh11); SSN; rate 8 %, ceiling monthly 61,000 a month x 12 = 732,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GhGlobal.ssnit.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7319990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [585599200]
+#guard ((GhGlobal.ssnit.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7320000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [585600000]
+#guard ((GhGlobal.ssnit.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7320010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [585600000]
+-- provenance: statute (National Pensions Act 2008 (Act 766) s. 3 (1)-(3), 63 as amended by Act 883 of 2014 (GhaLII consolidation at 2014-12-31, an archived copy 2026-04-16, R4/fetch/gh11); SSN; rate 8 %, ceiling monthly 69,000 a month x 12 = 828,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((GhGlobal.ssnit26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8279990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [662399200]
+#guard ((GhGlobal.ssnit26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8280000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [662400000]
+#guard ((GhGlobal.ssnit26.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 8280010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [662400000]
+-- B2 payroll tests: end

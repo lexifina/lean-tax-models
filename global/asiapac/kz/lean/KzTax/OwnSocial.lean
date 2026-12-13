@@ -17,7 +17,7 @@ open TaxKernel TaxKernel.Global Lean
 2025 Law141-VIII art.9(1), 2026 Law239-VIII art.7(1). -/
 def mzp : Int := 85000
 
-def adultRaw (c : Canon) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
+def adultRaw (c : HouseholdLine) (i : Nat) : Json := (TaxKernel.K.«adults».arr c.raw)[i]?.getD Json.null
 
 /-- Social Code art.207(1), 2025/2026: “мужчинам ... 63 лет”,
 “с 1 января 2023 года ... 61 года” for women. Missing sex at 61-62 is unsupported. -/
@@ -29,7 +29,7 @@ def retirementAge? (a : Adult) (j : Json) : Option Bool :=
   | "male" => some false
   | _ => none
 
-def employeeNotes (c : Canon) : List String :=
+def employeeNotes (c : HouseholdLine) : List String :=
   c.adults.zipIdx.flatMap fun (a, i) =>
     if a.wages > 0 && (retirementAge? a (adultRaw c i)).isNone then
       [s!"adult {i + 1}: age 61-62 requires sex female/male for Social Code art.207(1); employee OPV, employer pension/Fund and dependent PIT/payroll tax unsupported"]
@@ -123,10 +123,10 @@ def socialTaxCharges (g : CanonGlobal) : List Charge :=
       else []
     | none => []
 
-def medicalFor (c : Canon) (a : Adult) (i : Nat) : Int := medical a (adultRaw c i)
-def pensionFor (c : Canon) (a : Adult) (i : Nat) : Int := pension a (adultRaw c i)
+def medicalFor (c : HouseholdLine) (a : Adult) (i : Nat) : Int := medical a (adultRaw c i)
+def pensionFor (c : HouseholdLine) (a : Adult) (i : Nat) : Int := pension a (adultRaw c i)
 
-def notes (c : Canon) : List String :=
+def notes (c : HouseholdLine) : List String :=
   c.adults.zipIdx.flatMap fun (a, i) =>
     let j := adultRaw c i
     if a.selfEmployment < 0 then

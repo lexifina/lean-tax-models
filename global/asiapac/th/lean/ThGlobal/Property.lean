@@ -42,8 +42,8 @@ Both2025/2026, RD2818 updated12January2024; source/conditions: owners/TH/TH16_SO
 def sellerF : Family :=
   { name := "4400 SBT / stamp duty on property sales", covers := [.transactions],
     run := fun _ g _ => (g.disposals.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
-      if g.entity == .company || d.heldMonths < 60 then charge .transactions "Specific business tax (3.3 %)" d.proceeds pos (fun b => divR .down (330 * b) BP) (event := s!"disposal {i + 1}") (statute := if g.entity == .company then "Revenue Code s. 91/2 (6), 91/6; Royal Decree342 s.4(5); RD order82/2542 cl.6" else "Revenue Code s. 91/2 (6), 91/6")
-      else charge .transactions "Stamp duty on transfer (0.5 %)" d.proceeds pos transferStampDuty (event := s!"disposal {i + 1}") (statute := "Revenue Code Ch. 6, Stamp Duty Schedule item 28(b); RD6162 updated9September2025") }
+      if g.entity == .company || d.heldMonths < 60 then charge .transactions "Specific business tax (3.3 %)" d.proceeds pos (fun b => divR .down (330 * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := if g.entity == .company then "Revenue Code s. 91/2 (6), 91/6; Royal Decree342 s.4(5); RD order82/2542 cl.6" else "Revenue Code s. 91/2 (6), 91/6")
+      else charge .transactions "Stamp duty on transfer (0.5 %)" d.proceeds pos transferStampDuty (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "Revenue Code Ch. 6, Stamp Duty Schedule item 28(b); RD6162 updated9September2025") }
 
 def families : List Family := [fam0, sellerF]
 

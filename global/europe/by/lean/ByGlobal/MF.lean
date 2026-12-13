@@ -29,7 +29,7 @@ open TaxKernel TaxKernel.Global Lean
 
 def roundPct (bp x : Int) : Int := divR .halfUp (bp * x) BP
 
-def addAdultField (c : Canon) (i : Nat) (fld : String) (d : Int) : Canon :=
+def addAdultField (c : HouseholdLine) (i : Nat) (fld : String) (d : Int) : HouseholdLine :=
   if d == 0 then c else
   let cAdults := c.adults.zipIdx.map fun (a, k) =>
     if k == i then
@@ -48,8 +48,8 @@ def addAdultField (c : Canon) (i : Nat) (fld : String) (d : Int) : Canon :=
       else c.raw
   { c with adults := cAdults, raw := raw' }
 
-/-- Fold domestic (`!foreign`) `.dividend`, `.wages`, and `.selfEmployment` records from `incomes[]` into `Canon`. -/
-def foldDomesticRecords (g : CanonGlobal) (c : Canon) : Canon :=
+/-- Fold domestic (`!foreign`) `.dividend`, `.wages`, and `.selfEmployment` records from `incomes[]` into `HouseholdLine`. -/
+def foldDomesticRecords (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let dom := g.incomes.filter (fun inc => !inc.foreign && inc.amount > 0)
   if dom.isEmpty then c else
   let dSum := isum ((dom.filter (·.kind == .dividend)).map (·.amount))
@@ -101,7 +101,7 @@ def isResidentAdult (g : CanonGlobal) (idx : Nat) : Bool :=
   TaxKernel.K.«resident».bool g.raw true && TaxKernel.K.«taxResident».bool hh true && TaxKernel.K.«taxResident».bool ra true
 
 /-- Art. 214(3): 30 % rate (instead of 20 %) on the entire current period's entrepreneurial base when > 500 000 BYN. -/
-def seHighRateCharges (g : CanonGlobal) (c : Canon) : List Charge :=
+def seHighRateCharges (g : CanonGlobal) (c : HouseholdLine) : List Charge :=
   let hh := rawHousehold g
   let as := TaxKernel.K.«adults».arr hh
   c.adults.zipIdx.flatMap fun (a, i) =>
@@ -118,7 +118,7 @@ def seHighRateCharges (g : CanonGlobal) (c : Canon) : List Charge :=
         "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 214 п. 3 ч. 2 (2025): ставка 30 % при доходах индивидуального предпринимателя свыше 500 000 BYN")]
 
 /-- Resident-company ordinary loan interest + domestic `.services`, `.royalty`, `.other` + foreign `incomes[]` with FTC. -/
-def householdCorrectionCharges (g : CanonGlobal) (c : Canon) : List Charge :=
+def householdCorrectionCharges (g : CanonGlobal) (c : HouseholdLine) : List Charge :=
   let n := max 1 c.adults.length
   let initAgg : List Int := (List.range n).map fun i =>
     let w := match c.adults[i]? with | some a => pos a.wages | none => 0

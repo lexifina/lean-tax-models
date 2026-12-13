@@ -448,3 +448,20 @@ def splitEq (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 #guard (txnsOf [({ kind := .land, price := 20000 }, none, "a"), ({ kind := .land, price := 16100 }, some 20250901, "a"), ({ kind := .land, price := 5 }, some 20250801, "a")]).map (·.2) == [some 20250801]
 
 end AuGlobal.Property
+
+-- B2 statute tests: begin (expected values hand-computed from the Revenue NSW tables saved in au/law/au_revnsw_transfer_duty_wb*.html and the land tax rule quoted above; not the model's output)
+-- provenance: statute (Land Tax Act 1956 (NSW) s. 9 for 2025: "$100 + 1.6 % of land value above the $1,075,000 threshold, 2 % above the premium threshold $6,571,000", quoted): land value 1,075,000 / 1,075,100 / 6,571,000 / 6,571,100
+#guard AuGlobal.Property.landTax 1075000 == 0
+#guard AuGlobal.Property.landTax 1075100 == 101
+#guard AuGlobal.Property.landTax 6571000 == 88036
+#guard AuGlobal.Property.landTax 6571100 == 88038
+-- provenance: statute (Duties Act 1997 (NSW) s. 32 as published by Revenue NSW "From 1 July 2024": "$10,909 plus $4.50 for every $100 over $364,000", "$49,069 plus $5.50 for every $100 over $1,212,000"; premium "$182,389 plus $7.00 for every $100 over $3,636,000"; "From 1 July 2025": "$11,152 plus $4.50 ... over $372,000", "$50,212 plus $5.50 ... over $1,240,000", "$186,667 plus $7.00 ... over $3,721,000", quoted): values at the band starts and $100 above
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.duty AuGlobal.Property.published24 ({ kind := .realEstate, price := 364000 } : TaxKernel.Global.Purchase) == 10909
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.duty AuGlobal.Property.published24 ({ kind := .realEstate, price := 1212000 } : TaxKernel.Global.Purchase) == 49069
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.duty AuGlobal.Property.published24 ({ kind := .realEstate, price := 1212100 } : TaxKernel.Global.Purchase) == 49075
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.dutyHome AuGlobal.Property.publishedHome24 ({ kind := .home, price := 3636000 } : TaxKernel.Global.Purchase) == 182389
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.dutyHome AuGlobal.Property.publishedHome24 ({ kind := .home, price := 3636100 } : TaxKernel.Global.Purchase) == 182396
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.duty25 AuGlobal.Property.published25 ({ kind := .realEstate, price := 372000 } : TaxKernel.Global.Purchase) == 11152
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.duty25 AuGlobal.Property.published25 ({ kind := .realEstate, price := 1240000 } : TaxKernel.Global.Purchase) == 50212
+#guard AuGlobal.Property.publishedAmount AuGlobal.Property.dutyHome25 AuGlobal.Property.publishedHome25 ({ kind := .home, price := 3721000 } : TaxKernel.Global.Purchase) == 186667
+-- B2 statute tests: end

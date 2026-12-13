@@ -85,7 +85,7 @@ def gainAmount (ds : List Disposal) (p : Nat) : Int := divR .down (5000 * pos (n
 
 /-- An adult's self-employment income raised by `d`: the income-tax model taxes it at art. 15 lit. a) with the
 art. 33 (1) test, and charges no health premium on it. -/
-def addIncome (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addIncome (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -104,7 +104,7 @@ def gainChargesFrom (args : List String) (g : CanonGlobal) : List (Nat × Int) �
   | prev, p :: rest =>
     let a := gainAmount g.disposals p
     let due := incomeTaxWith args g (prev ++ [(p, a)]) - incomeTaxWith args g prev
-    flatCharge .pit "Impozitul pe venit: creșterea de capital" due (event := s!"disposals, adult {p + 1}")
+    flatCharge .pit "Impozitul pe venit: creșterea de capital" due (event := s!"disposals, adult {p + 1}") (onDisposal := true)
       (statute := gainStatute) (base := a) :: gainChargesFrom args g (prev ++ [(p, a)]) rest
 
 def gainFamily : Family :=
@@ -221,15 +221,15 @@ def roadName : String := "Taxa pentru folosirea drumurilor"
 def heavyNote : String := "as read by Anikor in the 2025 edition (global-law#35); the edition of 01.11.2026 adds rows for electric vehicles only (grade B for 2026)"
 
 def lorry (lo hi amount : Int) (row : String) : VehicleTax :=
-  { name := roadName, kinds := ["truck", "lorry"], «when» := [(.massKg, lo, hi)], fixed := amount, proRata := false,
+  { name := roadName, kinds := [.truck, .lorry], «when» := [(.massKg, lo, hi)], fixed := amount, proRata := false,
     statute := s!"Codul fiscal titlul IX anexa nr. 1 pct. 6 lit. {row} (autocamioane, masa totală): {amount} lei, " ++ heavyNote }
 
 def bus (lo hi amount : Int) (row : String) : VehicleTax :=
-  { name := roadName, kinds := ["bus"], «when» := [(.seats, lo, hi)], fixed := amount, proRata := false,
+  { name := roadName, kinds := [.bus], «when» := [(.seats, lo, hi)], fixed := amount, proRata := false,
     statute := s!"Codul fiscal titlul IX anexa nr. 1 pct. 7 lit. {row} (autobuze, locuri fără locul şoferului): {amount} lei, " ++ heavyNote }
 
 def tractor : VehicleTax :=
-  { name := roadName, kinds := ["tractor"], fixed := 2250, proRata := false,
+  { name := roadName, kinds := [.tractor], fixed := 2250, proRata := false,
     statute := "Codul fiscal titlul IX anexa nr. 1 pct. 5 (autoremorchere, tractoare): 2250 lei, " ++ heavyNote }
 
 def heavy : List VehicleTax :=

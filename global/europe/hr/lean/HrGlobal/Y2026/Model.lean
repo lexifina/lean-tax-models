@@ -3,6 +3,7 @@ import HrGlobal.Y2026.Consumption
 import HrGlobal.Y2026.PitLine
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import HrGlobal.ChargeIds
 
 /-!
 # Croatia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -34,7 +35,7 @@ def carriedInput (g : CanonGlobal) : CanonGlobal :=
 def carriedExcise : Family :=
   { name := "5121 carried forward entries", covers := [.excise],
     run := fun a g p =>
-      ((HrGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && ["Excise duty on unleaded petrol", "Excise duty on gas oil used as propellant", "Excise duty on gas oil used as heating fuel (non-business use)"].contains ch.tax).map fun ch =>
+      ((HrGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && (ch.isId HrGlobal.ChargeIds.ExciseDutyOnUnleadedPetrol || ch.isId HrGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsPropellant || ch.isId HrGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsHeatingFuelNonBu)).map fun ch =>
         { ch with statute := ch.statute ++ "; carried forward, 2026 unverified" } }
 
 def familyYear (n : String) : FamilyYear :=
@@ -114,7 +115,7 @@ def model : GlobalModel := HrGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (HrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 end HrGlobal.Y2026
 

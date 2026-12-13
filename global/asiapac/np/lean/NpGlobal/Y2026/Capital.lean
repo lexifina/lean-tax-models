@@ -60,7 +60,7 @@ def family : Family :=
         if d.kind == .listedShares then
           let bp := if post then (if long then 750 else 1000) else (if long then 500 else 750)
           some (charge .pit "Advance tax on listed-share gains" d.gain pos (fun b => divR .down (bp * b) BP)
-            (event := s!"disposal {i + 1}") (statute := if post then statute else
+            (event := s!"disposal {i + 1}") (onDisposal := true) (statute := if post then statute else
               "ITA95ka prior5%/7.5% listedshares rule retained before14July2026 or when residentnatural scope not established; carried forward, 2026 unverified. Undatedtiming and heldMonths/dayclassification qualified."))
         else if d.kind == .unlistedShares && resident then
           -- ITA 2058 s. 95क (2) (ख) (IRD consolidation to the Finance Act 2082, `ita2058.txt`): gain on the
@@ -68,12 +68,12 @@ def family : Family :=
           -- person: ten per cent of the gain, collected by the entity. The Finance Act 2083 changes read
           -- above (art. 58 (21)) are to the listed-share and property rates; this clause is as in the 2025 model.
           some (charge .pit "Advance tax on unlisted-share gains (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP)
-            (event := s!"disposal {i + 1}") (level := .central) (statute := "ITA 2058 s. 95A(2)(kha): interest in an entity not listed, resident natural person, 10 % of the gain"))
+            (event := s!"disposal {i + 1}") (onDisposal := true) (level := .central) (statute := "ITA 2058 s. 95A(2)(kha): interest in an entity not listed, resident natural person, 10 % of the gain"))
         else if post && d.kind.isRealEstate && TaxKernel.K.«npNonBusinessTaxable».bool j false then
           let bp := if TaxKernel.K.«npGovernmentGift».bool j false then 0 else
             if TaxKernel.K.«npCompulsoryAcquisition».bool j false then 250 else if fiveYears g d j then 750 else 1000
           some (charge .pit "Advance tax on declared nonbusiness taxable property gains" d.gain pos
-            (fun b => divR .down (bp * b) BP) (event := s!"disposal {i + 1}") (statute := statute))
+            (fun b => divR .down (bp * b) BP) (event := s!"disposal {i + 1}") (onDisposal := true) (statute := statute))
         else none }
 
 def notes (g : CanonGlobal) : List String :=

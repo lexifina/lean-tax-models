@@ -5,6 +5,8 @@ import BrGlobal.Pit
 import BrGlobal.Social
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BrGlobal.FamilyIds
+import BrGlobal.ChargeIds
 
 /-!
 # Brazil: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -181,7 +183,7 @@ def plrSplit (a : Json) (y : Nat) : Option PlrSplit := Id.run do
 /-- Lei 8.212/1991 art. 20, art. 28 I and § 9º "j" (held Planalto consolidation l8212cons.htm, SHA-256 f6360fe3...):
 PLR paid outside Lei 10.101/2000 integrates the employee salário-de-contribuição under the year's INSS table
 (`BrTax.inssAnnual` in 2025; `Y2026.inssAnnual26` under Portaria Interministerial MPS/MF 13/2026 in 2026). -/
-def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : Family :=
+def plrF (pitOf : List String → HouseholdLine → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : Family :=
   { name := "1100 IR on profit sharing (PLR, optional input)", covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
@@ -197,7 +199,7 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int
           let x := assessment.remuneration
           exclusive ++ (if x <= 0 then [] else
             let w := (g.household.adults.getD i default).wages
-            let addW (c : Canon) : Canon :=
+            let addW (c : HouseholdLine) : HouseholdLine :=
               { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages + x } else ad),
                        raw := match (c.raw.getObjValD TaxKernel.K.«adults».name) with
                          | .arr xs => c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
@@ -226,8 +228,12 @@ def itcmdBase (t : Json) : Int :=
   else if kind == "home" || kind == "realEstate" || kind == "land" then max v (TaxKernel.K.«assessed».int t (-1))
   else v
 
+/-- Lei SP 10.705/2000 art. 16 rate (bp) and art. 6 II a gift limit (UFESP count). -/
+def itcmdSpBp : Int := 400
+def itcmdSpGiftUfesp : Int := 2500
+
 def itcmdF (y : Nat) : Family :=
-  { name := "4300 ITCMD (São Paulo, optional input)", covers := [],
+  { name := "4300 ITCMD (São Paulo, optional input)", id := some BrGlobal.FamilyIds.fam4300ItcmdSaoPauloOptionalInput, covers := [],
     run := fun _ g _ =>
       -- The 2025 Property family computes the same São Paulo transfer once, including
       -- the optional valuation facts. The 2026 dated model drops this optional family.
@@ -240,8 +246,8 @@ def itcmdF (y : Nat) : Family :=
         else
           let b := itcmdBase t
           let gift := TaxKernel.K.«kind».str t == "gift"
-          let ex := if gift && b ≤ 2500 * ufesp y / 100 then b else 0
-          [charge .estate "ITCMD (SP)" b (fun x => pos (x - ex)) (fun x => bp x 400) (event := s!"transfer {i + 1}") (level := .state)
+          let ex := if gift && b ≤ itcmdSpGiftUfesp * ufesp y / 100 then b else 0
+          [charge .estate "ITCMD (SP)" b (fun x => pos (x - ex)) (fun x => bp x itcmdSpBp) (event := s!"transfer {i + 1}") (level := .state)
             (statute := "Lei SP 10.705/2000 art. 16 (4 %), art. 9 (valor venal), art. 13 I (IPTU value floor), art. 14 § 3 (unlisted quotas at book value), art. 6 II a (gift up to 2,500 UFESP exempt)")] }
 
 def itcmdUnsupported (g : CanonGlobal) : List String :=
@@ -387,6 +393,10 @@ def presumidoCsllStatute (y : Nat) (apr : Bool) (co : Company) : String :=
     else if y > 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year prorated)"
     else "" 
 
+/-- Lei 9.249/1995 art. 3 caput (15 %) and § 1 (adicional 10 %), in bp. -/
+def irpjBp : Int := 1500
+def irpjAdicionalBp : Int := 1000
+
 def presumidoFVersion (y : Nat) (apr : Bool) : Family :=
   { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
     run := fun _ g0 _ =>
@@ -412,16 +422,16 @@ def presumidoFVersion (y : Nat) (apr : Bool) : Family :=
       let bC := presumedBase y rev pC true months div apr + other
       let thr := BrGlobal.Corporate.adicionalThreshold g
       let csllRate := presumidoCsllBp y apr g.company
-      [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
+      [charge .cit "IRPJ" bI id (fun b => bp b irpjBp + bp (pos (b - thr)) irpjAdicionalBp) (chargeId := some BrGlobal.ChargeIds.irpjPresumido)
          (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 arts. 1, 25-26 (quarterly/period assessment; other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year, prorated by assessment period)" else "")),
-       charge .cit "CSLL" bC id (fun b => bp b csllRate) (statute := presumidoCsllStatute y apr g.company),
+       charge .cit "CSLL" bC id (fun b => bp b csllRate) (statute := presumidoCsllStatute y apr g.company) (chargeId := some BrGlobal.ChargeIds.csll),
        charge .vat "PIS/COFINS (cumulativo)" rev id (fun b => bp b 365)
          (statute := "Lei 9.718/1998 arts. 2-3, 8 (0,65 % + 3 %); Lei 10.637/2002 art. 8 II, Lei 10.833/2003 art. 10 II (presumed-profit companies stay cumulative)")] }
 
 def presumidoF (y : Nat) : Family :=
   if y ≥ 2026 then
     Family.dated "1200 IRPJ and CSLL, lucro presumido (optional input)" []
-      (versions [("2026-01-01", presumidoFVersion y false), ("2026-04-01", presumidoFVersion y true)])
+      (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), presumidoFVersion y false), ((TaxKernel.Global.CalDay.ymd 2026 4 1), presumidoFVersion y true)])
   else presumidoFVersion y false
 
 /-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
@@ -590,19 +600,19 @@ divisions and profit after the goodwill exclusion (and without its IRPJ/CSLL und
 employer payroll families on aggregated divisions and total remuneration including non-qualifying PLR;
 the ITBI family without contributions to capital. -/
 def wrapFam (y : Nat) (f : Family) : Family :=
-  if f.name == "1200 IRPJ" then
+  if (f.id == some BrGlobal.FamilyIds.fam1200Irpj) then
     { f with run := fun a g p =>
         if !keyed g then f.run a g p else
         let g' := aggregateDivisions g
         let cs := f.run a (adjProfit g') p
-        if presumido g' then cs.filter (fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL") else cs }
-  else if f.name == "2200 contribuição patronal (Lei 8.212 art. 22 I)"
-      || f.name == "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
-      || f.name == "3000 salário-educação (Lei 9.424 art. 15)" then
+        if presumido g' then cs.filter (fun ch => !BrGlobal.ChargeIds.isIrpj ch && !BrGlobal.ChargeIds.isCsll ch) else cs }
+  else if (f.id == some BrGlobal.FamilyIds.fam2200ContribuicaoPatronalLei8212Art22I)
+      || f.id == some BrGlobal.FamilyIds.fam2200RatGilratLei8212Art22IiA
+      || (f.id == some BrGlobal.FamilyIds.fam3000SalarioEducacaoLei9424Art15) then
     { f with run := fun a g p =>
         let g1 := if !TaxKernel.K.«divisions».has (co g) then g else aggregateDivisions g
         f.run a (addPlrRemuneration y g1) p }
-  else if f.name == "4400 ITBI São Paulo" then
+  else if f.id == some BrGlobal.FamilyIds.fam4400ItbiSaoPaulo then
     { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (withoutContrib g) p }
   else f
 
@@ -611,7 +621,7 @@ The generated K3 insurance family covers other, health, life and VGBL document c
 country-owned rule handles the separate rural class on both 2025 and 2026 keys. -/
 def ruralInsuranceRecords : List RecordLevy :=
   [{ list := .documents, oecd := .goodsOther, tax := "IOF-Seguros", kinds := ["insurancePolicy"],
-     conds := [.text "class" ["rural"]], rate := { bands := [{ rateNum := 0 }], rateDen := 10000 },
+     conds := [.text TaxKernel.K.«class» ["rural"]], rate := { bands := [{ rateNum := 0 }], rateDen := 10000 },
      statute := "RIOF (Decreto 6.306/2007) art. 23 III: isenta do IOF a operação de seguro rural" }]
 
 def ruralInsuranceRecordF : Family :=
@@ -780,8 +790,12 @@ def dividendMonthValid (all : List Json) (j : Json) : Bool :=
     TaxKernel.K.«recipientIsHouseholdMemberConfirmed».bool j && TaxKernel.K.«allPaymentsIncluded».bool j &&
     ps.all (dividendPaymentValid month)
 
+/-- Lei 9.250/1995 art. 6º-A (Lei 15.270/2025): R$ 50,000 a month (money unit) and 10 % (bp). -/
+def dividendMonthLimit : Int := 50000
+def dividendMonthBp : Int := 1000
+
 def dividendMonthTax (total : Int) : Int :=
-  if total ≤ 50000 then 0 else bp total 1000
+  if total ≤ dividendMonthLimit then 0 else bp total dividendMonthBp
 
 def dividendMonthF : Family :=
   { name := "1100 IRRF resident dividends, complete payer-month (2026 optional input)", covers := [],
@@ -790,8 +804,8 @@ def dividendMonthF : Family :=
       let groups := dividendMonths g
       groups.zipIdx.flatMap fun (j, i) =>
         let total := dividendMonthTotal j
-        if !dividendMonthValid groups j || total ≤ 50000 then [] else
-        [charge .pit "IRRF, dividendos residentes, payer-month" total id (fun x => bp x 1000)
+        if !dividendMonthValid groups j || total ≤ dividendMonthLimit then [] else
+        [charge .pit "IRRF, dividendos residentes, payer-month" total id (fun x => bp x dividendMonthBp)
           (event := s!"payer-month {i + 1}")
           (statute := "Lei 9.250/1995 art. 6º-A caput, §§ 1º-3º (Lei 15.270/2025): same payer and resident individual in one 2026 month above R$ 50,000; 10 % on the full taxable monthly sum, no deductions; art. 6º-A § 3º I-III historical-profit exception applied only where all three conditions are proven")] }
 
@@ -916,7 +930,7 @@ def irpfmSeriesAdvance6A (g : CanonGlobal) : Int :=
   isum (groups.map fun j =>
     if dividendMonthValid groups j then dividendMonthTax (dividendMonthTotal j) else 0)
 
-def irpfmF (pitOf : List String → Canon → Int) : Family :=
+def irpfmF (pitOf : List String → HouseholdLine → Int) : Family :=
   { name := "1100 IRPFM annual minimum tax and art. 16-B reducer (2026 optional input)", covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
@@ -963,7 +977,7 @@ def irpfmF (pitOf : List String → Canon → Int) : Family :=
         (event := "year")
         (statute := s!"Lei 9.250/1995 arts. 13, 16-A (caput, §§ 1º-7º) and 16-B (Lei 15.270/2025): base R$ {rend} after § 1º/§ 7º exclusions; pre-reducer credits R$ {preReducerCredits} (§ 3º I-IV); art. 16-B reducer R$ {totalReducer} (§ 3º V, conditioned on § 4º financial statements or § 6º simplified records); refundable art. 6º-A advance credit R$ {advance6A} (§§ 5º-6º)")] }
 
-def families (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : List Family :=
+def families (pitOf : List String → HouseholdLine → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : List Family :=
   [icmsF y, plrF pitOf y inssOf, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
     (if y ≥ 2026 then [dividendMonthF, irpfmF pitOf] else [])
 
@@ -1022,7 +1036,7 @@ unchanged in 2025/2026; `declOf` and `inssOf` select that year's existing calcul
 Official PDF: https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/dirpf/p-r-irpf-2026-v1-00-2026-04-23.pdf
 SHA-256 f3740385c07fa4dc52f8614d009dd5bd038fbeb8bd935f89da4e9bc26ed2a3b0. -/
 def annualWithRentShares (declOf : Int → Int → Nat → Int × Bool)
-    (inssOf : Int → Int) (c : Canon) (rent0 rent1 : Int) : Int :=
+    (inssOf : Int → Int) (c : HouseholdLine) (rent0 rent1 : Int) : Int :=
   let a0 := c.adult1
   let tax0 := fun n => (declOf (BrTax.taxable a0 rent0) (inssOf a0.wages) n).1
   match c.adult2? with
@@ -1033,9 +1047,9 @@ def annualWithRentShares (declOf : Int → Int → Nat → Int × Bool)
 
 /-- Explicit domestic `incomes[].person` identifies the rental owner. Unattributed legacy
 household rent retains its common-property convention; other capital categories are unchanged. -/
-def rentalOwnerFamily (pitOf : List String → Canon → Int)
+def rentalOwnerFamily (pitOf : List String → HouseholdLine → Int)
     (declOf : Int → Int → Nat → Int × Bool) (inssOf : Int → Int) (f : Family) : Family :=
-  if f.name != "1100 capital income and gains stacked on the 1.x model" then f else
+  if (f.id != some AmerCommon.capitalStackId) then f else
   { f with run := fun args g previous =>
       if g.entity == .company || g.household.adults.length > 2 then f.run args g previous else
       let raw := arr (g.raw.getObjValD TaxKernel.K.«incomes».name)
@@ -1065,7 +1079,7 @@ def rentalOwnerFamily (pitOf : List String → Canon → Int)
         (fun _ => tax) (event := "capital income")
         (statute := "RIR/2018 arts. 42, 689; RFB IRPF2026 Q207/Q077: explicit rental ownership; Lei 9.250 arts. 8, 10 and 11-A, year-specific annual assessment")] }
 
-def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel)
+def wrapModel (pitOf : List String → HouseholdLine → Int) (y : Nat) (m : GlobalModel)
     (inssOf : Int → Int := BrTax.inssAnnual)
     (declOf : Int → Int → Nat → Int × Bool := BrTax.decl) : GlobalModel :=
   { m with families := m.families.map (fun f => wrapFam y (rentalOwnerFamily pitOf declOf inssOf f)) ++ families pitOf y inssOf,
@@ -1166,3 +1180,21 @@ example : BrGlobal.Cover.bp 12345 10000 = 12345 := by decide
 -- provenance: property (independent expected value: 1 bp of 10,000 is 1)
 example : BrGlobal.Cover.bp 10000 1 = 1 := by decide
 -- B1 helper tests: end
+
+-- B6 statute tests: begin (reais; expected values by arithmetic from the anchored rate (BrGlobal/Anchors.lean) and the quoted statutes; not the model's output)
+/- Lei 9.249/1995 art. 9 § 2 as amended by LC 224/2025 art. 8 (from 2026): juros sobre capital próprio withheld at 17,5 %;
+   Lei 11.033/2004 art. 1: fixed income 22,5 % to 180 days, 20 % to 360. JCP 100 000 received by an individual in 2026:
+   17 500; the rate the line reads: 1 750 bp; a 200-day fixed-income term: 2 000 bp. -/
+-- provenance: statute (Lei 9.249/1995 art. 9 § 2 (LC 224/2025 art. 8), via anchor anchor_BrGlobal_Cover_jcpBp; Lei 11.033/2004 art. 1 II)
+#guard (BrGlobal.Cover.jurosRate 2026 (Lean.Json.mkObj [("class", "jcp"), ("payer", "company")])).map (·.1) == some 1750
+#guard (BrGlobal.Cover.jurosRate 2026 (Lean.Json.mkObj [("class", "fixedIncome"), ("termDays", 200)])).map (·.1) == some 2000
+#guard ((BrGlobal.Cover.jurosF 2026).run [] { id := "b", year := 2026, household := default, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", "interest"), ("class", "jcp"), ("payer", "company"), ("amount", 100000)]])] } []).map (·.due) == [17500]
+-- B6 statute tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): Lei 9.250/1995 art. 6º-A caput (Lei 15.270/2025; law/l9250_planalto_20261211.txt): one
+payer's dividends to one resident individual "em montante superior a R$ 50.000,00 ... em um mesmo mês" bear 10 % on the
+whole sum: 50.000 -> nothing; 50.001 -> 5.000 (5.000,10, the real dropped); 100.000 -> 10.000. -/
+-- provenance: statute (Lei 9.250/1995 art. 6º-A (Lei 15.270/2025), law/l9250_planalto_20261211.txt)
+#guard BrGlobal.Cover.dividendMonthTax 50000 == 0 && BrGlobal.Cover.dividendMonthTax 50001 == 5000 && BrGlobal.Cover.dividendMonthTax 100000 == 10000
+-- B8 statute tests: end

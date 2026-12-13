@@ -1,4 +1,5 @@
 import RuGlobal.Y2026.Consumption
+import RuGlobal.FamilyIds
 
 /- National company VAT on the stated continuing simplified regime,2025/2026.
 TaxCode145(1),(5),164(8),(9),170(2)(8),346.12(2);176-FZart8(11.1).
@@ -46,17 +47,17 @@ def replacement (g : CanonGlobal) : Charge :=
   let due := if normal then v.outputTax g.company.sales - v.inputTax g.company.inputs
     else isum (g.company.sales.map (fun s => divR .down (s.net * rate) BP))
   charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer)
+    (eventTag := some .supplies) (bearer := .consumer)
     (statute := if normal then
       "TaxCode145(1),(5),164(3): prior statutory income exceeds the simplified exemption limit; ordinary domestic VAT with the year's standard rate, no special-rate election stated"
     else "TaxCode145(1),(5),164(8),(9),170(2)(8),346.12(2);2026exemption20m,current5%/7%incomeceilings272.5m/490.5m(FNS20.11.2026coefficient1.090);prior2025profile250m/450m;noinputVATdeduction")
 
 def wrapFamily (f : Family) : Family :=
-  if f.name != "5111 Налог на добавленную стоимость" then f else
+  if f.id != some RuGlobal.FamilyIds.fam5111 then f else
     { f with run := fun args g prev =>
         let original := f.run args g prev
         if !active g then original else
-          original.filter (fun c => !(c.oecd == .vat && c.event == "supplies")) ++ [replacement g] }
+          original.filter (fun c => !(c.oecd == .vat && c.isEvent .supplies)) ++ [replacement g] }
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with

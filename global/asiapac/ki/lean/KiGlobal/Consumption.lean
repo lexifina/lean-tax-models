@@ -52,3 +52,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.net { turnover := 100000, sales := [{ good := .other, net := 100000 }] } == 0
 
 end KiGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ki_vat2013_paclii.html: "e supply or import. (3) The rate of VAT is — (a) in the case of a taxable supply that is a zero-rated supply, zero percent; or (b) in any other case, 12.5%. (4) The liability for VAT on a ta", quoted): standard rate 12.5 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 125,000, and a tax-inclusive price of 1,125,000 holds 125,000
+#guard KiGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 125000
+#guard KiGlobal.Consumption.vat.embedded { good := .other, amount := 1125000 } == 125000
+-- B3 statute tests: end
+
+-- O3b literal pins: begin
+-- provenance: statute (law/ki_vat2013_paclii.html, VAT Act 2013 s. 8(2): "The registration threshold is $100,000."; s. 7(3)(b) 12.5 %): turnover 100,001 exceeds the threshold -> 12.5 % x 100,001 = 12,500.125, floor 12,500
+#guard KiGlobal.Consumption.vat.net { turnover := 100001, sales := [{ good := .other, net := 100001 }] } == 12500
+-- O3b literal pins: end

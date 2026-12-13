@@ -50,7 +50,7 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 def taxMonth (slab : Bool) (m : Int) : Int :=
   if slab then pct (slabRate (pos m)) (pos m) else sched.tax Rule.unitDown (pos m)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let slab := (c.bool? "ssSlabReading").getD false
   /- Fixer 3, 2 Dec 2026 (X-2fd5f1db): s. 4(1) charges the tax "on taxable income from wages and entrepreneurial
   Activities after standard allowable expenses of twenty percent (20%)": the allowance is on both, so it is the default
@@ -100,5 +100,32 @@ theorem sched_progressive : sched.progressive = true := by decide
 /- The slab reading makes the tax jump at each bracket edge: 40,000 -> 2,000; 40,001 -> 4,000.1 (notch of 2,000). -/
 #guard taxMonth true 40000 = 2000 ∧ taxMonth true 40001 = 4000
 #guard taxMonth true 90000 = 13500 ∧ taxMonth true 90001 = 18000
+
+
+/- Financial Act 2024/25 s. 4(2) and Sch. 1 (law/fa2425_ocr1-45_20261213.txt): "exemption level is raised to SSP 20,000 per month";
+   "Taxable incomes ranging from 20,001" (5 %) ... "SSP 57,001" (15 %) ... "SSP 90,001" (20 %). Slab reading: 20,000 -> 0;
+   20,001 x 5 % = 1,000.05 -> 1,000; 57,000 x 10 % = 5,700; 57,001 x 15 % = 8,550.15 -> 8,550. -/
+-- provenance: statute (Financial Act 2024/25 s. 4(2), monthly brackets)
+#guard taxMonth true 20000 = 0 ∧ taxMonth true 20001 = 1000
+#guard taxMonth true 57000 = 5700 ∧ taxMonth true 57001 = 8550
+/- s. 5(2): "five percent (5%) of gross wages to GRS approved funded pension scheme". Wages 1,234,567 a year paid over 12
+   months: 7 months of 102,881 and 5 of 102,880; 5 % of each = 5,144.05 / 5,144.0 -> 5,144; 12 x 5,144 = 61,728. Income tax
+   (graduated, 5 % pension and 20 % standard expenses deducted): base 102,881 - 5,144 - 20,576 = 77,161 -> 1,000 + 1,700 +
+   (77,161 - 57,000) x 15 % = 3,024.15 -> 5,724; base 102,880 - 5,144 - 20,576 = 77,160 -> 5,724; 12 x 5,724 = 68,688. -/
+-- provenance: statute (Financial Act 2024/25 ss. 4(1)-(2), 5(2))
+#guard (out { id := "p", adults := [{ wages := 1234567 }], raw := Lean.Json.mkObj [("pensionMember", Lean.Json.bool true)] }).employeeSocial = 61728
+#guard (out { id := "p", adults := [{ wages := 1234567 }], raw := Lean.Json.mkObj [("pensionMember", Lean.Json.bool true)] }).incomeTax = 68688
+/- Wages 600,000 with 634,567 entrepreneurial income (total 1,234,567 over 12 months; wages 50,000 a month): month of 102,881:
+   wages 50,000 - 2,500 - 10,000 = 37,500, other 52,881 - 10,576 = 42,305, base 79,805 -> 1,000 + 1,700 + 22,805 x 15 % = 3,420.75
+   -> 6,120; month of 102,880: other 52,880 - 10,576 = 42,304, base 79,804 -> 6,120; 12 x 6,120 = 73,440. -/
+-- provenance: statute (Financial Act 2024/25 ss. 4(1)-(2), 5(2))
+#guard (out { id := "q", adults := [{ wages := 600000, selfEmployment := 634567 }], raw := Lean.Json.mkObj [("pensionMember", Lean.Json.bool true)] }).incomeTax = 73440
+
+/-- Anchor: s. 4(2) graduated scale (bp). -/
+-- provenance: statute (Financial Act 2024/25 s. 4(2))
+theorem sched_anchor : sched = Schedule.ofList [(0, 0), (20000, 500), (40000, 1000), (57000, 1500), (90000, 2000)] := rfl
+-- provenance: statute (Financial Act 2024/25 s. 4(2) and Sch. 1, slab reading)
+theorem slabRate_anchor : slabRate 20000 = 0 ∧ slabRate 20001 = 500 ∧ slabRate 40000 = 500 ∧ slabRate 40001 = 1000 ∧
+    slabRate 57000 = 1000 ∧ slabRate 57001 = 1500 ∧ slabRate 90000 = 1500 ∧ slabRate 90001 = 2000 := by decide
 
 end SsTax

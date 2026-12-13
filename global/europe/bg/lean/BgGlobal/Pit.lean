@@ -13,9 +13,9 @@ def pitLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => _root_.outJson (BgTax.country.computeWith args c)
 
-def base : GlobalModel := GlobalModel.ofLine "BG" "Bulgaria" "BGN" "2025" pitLine
+def base : GlobalModel := GlobalModel.ofLine "BG" "Bulgaria" "BGN" 2025 pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (pitLine args c.raw)
 
 end BgGlobal

@@ -159,9 +159,72 @@ def baseArticle (raw : String) : String :=
   let digits := raw.toList.dropWhile (fun c => !c.isDigit) |>.takeWhile (fun c => c.isDigit)
   String.ofList digits
 
+/-- L057 (reviewer D4 2026-12-12): four readings of Law 08/L-257 art. 110 that were Strings compared with literals; a value
+outside each list is `other`, read as before (the default branch) and reported in the notes. -/
+inductive PenTextLanguage where
+  | sq | sr | en | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PenTextLanguage.ofString : String → PenTextLanguage
+  | "sq" => .sq | "sr" => .sr | "en" => .en | s => .other s
+/-- art. 110(3)/(4)/(7) cross-reference: as enacted (`literal`) or harmonized to art. 103 (`"harmonized_103"`) -/
+inductive CrossRefMode where
+  | literal | harmonized103 | other (text : String)
+  deriving Repr, BEq, Inhabited
+def CrossRefMode.ofString : String → CrossRefMode
+  | "literal" => .literal | "harmonized_103" => .harmonized103 | s => .other s
+/-- art. 110(3) "zbriten në 30%": reduced to 30 % (`"reduced_to"`) or by 30 % (`"reduced_by"`) -/
+inductive ReductionReading where
+  | reducedTo | reducedBy | other (text : String)
+  deriving Repr, BEq, Inhabited
+def ReductionReading.ofString : String → ReductionReading
+  | "reduced_to" => .reducedTo | "reduced_by" => .reducedBy | s => .other s
+/-- the taxpayer category of the penalty scales (art. 98 ff.) -/
+inductive PenTaxpayer where
+  | legalEntity | businessIndividual | nonBusinessIndividual | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PenTaxpayer.ofString : String → PenTaxpayer
+  | "legal_entity" => .legalEntity | "business_individual" => .businessIndividual
+  | "non_business_individual" => .nonBusinessIndividual | s => .other s
+
+/-- L057 (reviewer D5 2026-12-12): the article of Law 08/L-257 a penalty item falls under (the base number of the input
+`penaltyArticle`, or inferred from the amounts given); was a String matched against "98" … "109". `other` is an article
+number outside the modelled list (the fallback branch, as before, reported in the notes); `none` none given or inferred. -/
+inductive PenArticle where
+  | a98 | a99 | a100 | a103 | a104 | a105 | a109 | other (num : String) | none
+  deriving Repr, BEq, Inhabited
+def PenArticle.ofString : String → PenArticle
+  | "" => .none | "98" => .a98 | "99" => .a99 | "100" => .a100 | "103" => .a103 | "104" => .a104 | "105" => .a105
+  | "109" => .a109 | s => .other s
+/-- The article number as printed in the citation (`""` for `none`). -/
+def PenArticle.text : PenArticle → String
+  | .a98 => "98" | .a99 => "99" | .a100 => "100" | .a103 => "103" | .a104 => "104" | .a105 => "105" | .a109 => "109"
+  | .other s => s | .none => ""
+-- provenance: regression (the typed reading names the same articles as the text it replaces)
+#guard [PenArticle.a98, .a99, .a100, .a103, .a104, .a105, .a109, .none].all fun a => PenArticle.ofString a.text == a
+
+/-- L057 (reviewer D5 2026-12-12): the art. 110 reduction route (`settlementMode` / `reductionRoute` or the input flags);
+was a String matched against five labels. `other` is a label outside the list: no reduction, as before, now reported. -/
+inductive PenRoute where
+  | voluntaryPreNotice | voluntaryPostNotice | lumpSum | installment | prompt15d | none | other (text : String)
+  deriving Repr, BEq, Inhabited
+def PenRoute.ofString : String → PenRoute
+  | "voluntary_pre_notice" => .voluntaryPreNotice | "voluntary_post_notice" => .voluntaryPostNotice
+  | "lump_sum" => .lumpSum | "installment" => .installment | "prompt_15d" => .prompt15d | "none" => .none
+  | s => .other s
+/-- Its input label (printed in the event label). -/
+def PenRoute.text : PenRoute → String
+  | .voluntaryPreNotice => "voluntary_pre_notice" | .voluntaryPostNotice => "voluntary_post_notice"
+  | .lumpSum => "lump_sum" | .installment => "installment" | .prompt15d => "prompt_15d" | .none => "none"
+  | .other s => s
+-- provenance: regression (the typed reading names the same routes as the text it replaces)
+#guard [PenRoute.voluntaryPreNotice, .voluntaryPostNotice, .lumpSum, .installment, .prompt15d, .none].all fun r =>
+  PenRoute.ofString r.text == r
+
 structure PenaltyItem where
-  articleRaw : String := ""
-  article : String := ""
+  /-- art. 104: the input article names paragraph 2 (its text holds a `2` and is not plain `"104"`, e.g. `"104(2)"`);
+  L057 (reviewer D5): was the raw text, tested in the rule. -/
+  articlePara2 : Bool := false
+  article : PenArticle := .none
   assessedPenalty : Int := 0
   correctTax : Int := 0
   declaredTax : Int := 0
@@ -177,10 +240,10 @@ structure PenaltyItem where
   levyAmount : Int := 0
   setAsideAmount : Int := 0
   undocumentedGoodsValue : Int := 0
-  taxpayerCategory : String := "legal_entity"
+  taxpayerCategory : PenTaxpayer := .legalEntity
   unfiledDeclarations : Int := 1
   resultsInTaxLiability : Bool := true
-  route : String := "none"
+  route : PenRoute := .none
   daysToPayPenalty : Int := 15
   hasDaysToPay : Bool := false
   hasUnpaidTaxLiability : Bool := true
@@ -189,9 +252,9 @@ structure PenaltyItem where
   installments : Int := 2
   agreementTermsFulfilled : Bool := true
   otherTaxesTimely : Bool := true
-  crossRefMode : String := "literal"
-  reductionReading : String := "reduced_to"
-  textLanguage : String := "sq"
+  crossRefMode : CrossRefMode := .literal
+  reductionReading : ReductionReading := .reducedTo
+  textLanguage : PenTextLanguage := .sq
   discretionaryReliefRequested : Bool := false
   officialMisconductReported : Bool := false
   deriving Repr, Inhabited
@@ -202,8 +265,8 @@ structure PenaltyInput where
   deriving Repr, Inhabited
 
 structure PenaltyOutcome where
-  article : String
-  route : String
+  article : PenArticle
+  route : PenRoute
   taxBase : Int
   unreduced : Int
   reduction : Int
@@ -262,7 +325,8 @@ private def parseItem (j parent : Json) (defaultCat : String) (parentRoute paren
     if TaxKernel.K.«penaltyArticle».has j then TaxKernel.K.«penaltyArticle».str j
     else if TaxKernel.K.«article».has j then TaxKernel.K.«article».str j
     else TaxKernel.K.«penaltyArticle».str parent
-  let article := inferArticle j articleRaw
+  let article := PenArticle.ofString (inferArticle j articleRaw)
+  let articlePara2 := articleRaw.contains '2' && articleRaw != "104"
   let assessedPenalty :=
     if TaxKernel.K.«assessedPenalty».has j then max 0 (TaxKernel.K.«assessedPenalty».int j 0)
     else if TaxKernel.K.«unreducedPenalty».has j then max 0 (TaxKernel.K.«unreducedPenalty».int j 0)
@@ -285,10 +349,10 @@ private def parseItem (j parent : Json) (defaultCat : String) (parentRoute paren
     else max 0 (TaxKernel.K.«marketValue».int j 0)
   let taxpayerCategory :=
     let c := TaxKernel.K.«taxpayerCategory».str j
-    if c != "" then c else defaultCat
+    PenTaxpayer.ofString (if c != "" then c else defaultCat)
   let unfiledDeclarations := max 0 (TaxKernel.K.«unfiledDeclarations».int j 1)
   let resultsInTaxLiability := TaxKernel.K.«resultsInTaxLiability».bool j true
-  let route := resolveRoute j parent parentRoute
+  let route := PenRoute.ofString (resolveRoute j parent parentRoute)
   let hasDaysToPay := TaxKernel.K.«daysToPayPenalty».has j || TaxKernel.K.«daysToPayPenalty».has parent
   let daysToPayPenalty :=
     if TaxKernel.K.«daysToPayPenalty».has j then TaxKernel.K.«daysToPayPenalty».int j 15
@@ -304,16 +368,16 @@ private def parseItem (j parent : Json) (defaultCat : String) (parentRoute paren
   let otherTaxesTimely := TaxKernel.K.«otherTaxesTimely».bool j (TaxKernel.K.«otherTaxesTimely».bool parent true)
   let crossRefMode :=
     let m := TaxKernel.K.«crossRefMode».str j
-    if m != "" then m else parentCrossRef
+    CrossRefMode.ofString (if m != "" then m else parentCrossRef)
   let reductionReading :=
     let r := TaxKernel.K.«reductionReading».str j
-    if r != "" then r else parentReading
+    ReductionReading.ofString (if r != "" then r else parentReading)
   let textLanguage :=
     let l := TaxKernel.K.«textLanguage».str j
-    if l != "" then l else parentLang
+    PenTextLanguage.ofString (if l != "" then l else parentLang)
   let discretionaryReliefRequested := TaxKernel.K.«discretionaryReliefRequested».bool j (TaxKernel.K.«discretionaryReliefRequested».bool parent false)
   let officialMisconductReported := TaxKernel.K.«officialMisconductReported».bool j (TaxKernel.K.«officialMisconductReported».bool parent false)
-  { articleRaw, article, assessedPenalty, correctTax, declaredTax, hasDeclaredTax, paidTax, unpaidTax,
+  { articlePara2, article, assessedPenalty, correctTax, declaredTax, hasDeclaredTax, paidTax, unpaidTax,
     understatedTax, understatementOver10Pct, failedToFile, turnoverUnderstatement,
     unpaidWithholdingTax, unpaidContributions, levyAmount, setAsideAmount, undocumentedGoodsValue,
     taxpayerCategory, unfiledDeclarations, resultsInTaxLiability, route, daysToPayPenalty, hasDaysToPay,
@@ -379,7 +443,7 @@ def readInput (g : CanonGlobal) : PenaltyInput :=
 /-- Compute the statutory underlying penalty (base, unreduced fine, base citation) before Art. 110 reductions. -/
 def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × String :=
   if it.assessedPenalty > 0 then
-    let artRef := if it.article != "" then s!"art. {it.article}" else "arts. 98–109"
+    let artRef := if it.article != .none then s!"art. {it.article.text}" else "arts. 98–109"
     let base :=
       if it.unpaidTax > 0 then it.unpaidTax
       else if it.unpaidWithholdingTax + it.unpaidContributions > 0 then it.unpaidWithholdingTax + it.unpaidContributions
@@ -390,18 +454,18 @@ def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × Str
     (base, it.assessedPenalty, artRef)
   else
     match it.article with
-    | "98" =>
+    | .a98 =>
       (500, 500, "art. 98(1)")
-    | "99" =>
+    | .a99 =>
       if !it.resultsInTaxLiability then (0, 0, "art. 99(1)")
       else
         let perDecl : Int :=
-          if it.taxpayerCategory == "business_individual" then 50
-          else if it.taxpayerCategory == "non_business_individual" then 20
+          if it.taxpayerCategory == .businessIndividual then 50
+          else if it.taxpayerCategory == .nonBusinessIndividual then 20
           else 150
         let fine := perDecl * it.unfiledDeclarations
         (fine, fine, "art. 99(1)")
-    | "100" =>
+    | .a100 =>
       if it.turnoverUnderstatement > 0 then
         let fine := divR .down (it.turnoverUnderstatement * 25) 100
         (it.turnoverUnderstatement, fine, "art. 100(3)")
@@ -426,7 +490,7 @@ def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × Str
         let sub := if over10 then "art. 100(1.2)" else "art. 100(1.1)"
         let fine := divR .down (diff * ratePct) 100
         (diff, fine, sub)
-    | "103" =>
+    | .a103 =>
       let diff :=
         let wht := it.unpaidWithholdingTax + it.unpaidContributions
         if wht > 0 then wht
@@ -435,8 +499,8 @@ def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × Str
         else fallbackTax
       let fine := divR .down (diff * 25) 100
       (diff, fine, "art. 103(1)-(2)")
-    | "104" =>
-      let isPara2 := it.articleRaw.contains '2' && it.articleRaw != "104" || it.setAsideAmount > 0
+    | .a104 =>
+      let isPara2 := it.articlePara2 || it.setAsideAmount > 0
       if isPara2 then
         let amt :=
           if it.setAsideAmount > 0 then it.setAsideAmount
@@ -452,9 +516,9 @@ def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × Str
           else fallbackTax
         let fine := divR .down (amt * 50) 100
         (amt, fine, "art. 104(1)")
-    | "105" =>
+    | .a105 =>
       (150, 150, "art. 105")
-    | "109" =>
+    | .a109 =>
       let mv := it.undocumentedGoodsValue
       let fine := divR .down (mv * 30) 100
       (mv, fine, "art. 109(1)")
@@ -471,24 +535,24 @@ def computeUnderlying (it : PenaltyItem) (fallbackTax : Int) : Int × Int × Str
 
 def evalItem (it : PenaltyItem) (fallbackTax : Int) : PenaltyOutcome :=
   let (taxBase, unreduced, baseRef) := computeUnderlying it fallbackTax
-  let isEn := it.textLanguage == "en"
-  let isHarmonized := it.crossRefMode == "harmonized_103"
-  let isReducedBy := it.reductionReading == "reduced_by"
+  let isEn := it.textLanguage == .en
+  let isHarmonized := it.crossRefMode == .harmonized103
+  let isReducedBy := it.reductionReading == .reducedBy
   let art := it.article
   let (payablePct, routeRef, exclCross, art103Lit, art104Inst15, redByUsed, intBlkSq, intAlwEn, instBlkSq, instAlwEn, art109Vol) :=
     match it.route with
-    | "voluntary_pre_notice" =>
-      if art == "109" then
+    | .voluntaryPreNotice =>
+      if art == PenArticle.a109 then
         (100, "art. 110(1) (art. 109 excluded)", false, false, false, false, false, false, false, false, true)
       else
         (25, "art. 110(1) (25% payable)", false, false, false, false, false, false, false, false, false)
-    | "voluntary_post_notice" =>
-      if art == "109" then
+    | .voluntaryPostNotice =>
+      if art == PenArticle.a109 then
         (100, "art. 110(2) (art. 109 excluded)", false, false, false, false, false, false, false, false, true)
       else
         (50, "art. 110(2) (50% payable)", false, false, false, false, false, false, false, false, false)
-    | "lump_sum" =>
-      let excluded := if isHarmonized then art == "103" else art == "104"
+    | .lumpSum =>
+      let excluded := if isHarmonized then art == PenArticle.a103 else art == PenArticle.a104
       if excluded then
         let ref := if isHarmonized then "art. 110(3) (harmonized: art. 103 excluded)" else "art. 110(3) (literal: art. 104 excluded)"
         (100, ref, true, false, false, false, false, false, false, false, false)
@@ -501,9 +565,9 @@ def evalItem (it : PenaltyItem) (fallbackTax : Int) : PenaltyOutcome :=
         let ref :=
           if isReducedBy then "art. 110(3) (reduced by 30%: 70% payable)"
           else "art. 110(3) (reduced to 30%: 30% payable)"
-        (pct, ref, false, !isHarmonized && art == "103", false, isReducedBy, false, !it.interestPaid && isEn, false, false, false)
-    | "installment" =>
-      if art == "103" then
+        (pct, ref, false, !isHarmonized && art == PenArticle.a103, false, isReducedBy, false, !it.interestPaid && isEn, false, false, false)
+    | .installment =>
+      if art == PenArticle.a103 then
         (100, "art. 110(4) (art. 103 excluded)", true, false, false, false, false, false, false, false, false)
       else if !it.hasUnpaidTaxLiability || !it.writtenAgreement || !it.agreementTermsFulfilled || !it.otherTaxesTimely then
         (100, "art. 110(4) (statutory conditions unmet)", false, false, false, false, false, false, false, false, false)
@@ -512,14 +576,14 @@ def evalItem (it : PenaltyItem) (fallbackTax : Int) : PenaltyOutcome :=
       else if it.installments < 1 then
         (100, "art. 110(4) (invalid installment count)", false, false, false, false, false, false, false, false, false)
       else
-        (50, "art. 110(4) (50% payable)", false, false, art == "104", false, false, false, false, it.installments == 1 && isEn, false)
-    | "prompt_15d" =>
-      if art == "103" then
+        (50, "art. 110(4) (50% payable)", false, false, art == PenArticle.a104, false, false, false, false, it.installments == 1 && isEn, false)
+    | .prompt15d =>
+      if art == PenArticle.a103 then
         (100, "art. 110(7) (art. 103 excluded)", true, false, false, false, false, false, false, false, false)
       else if it.daysToPayPenalty < 0 || it.daysToPayPenalty > 15 then
         (100, "art. 110(7) (paid after 15 calendar days)", false, false, false, false, false, false, false, false, false)
       else
-        (50, "art. 110(7) (50% payable within 15 days)", false, false, art == "104", false, false, false, false, false, false)
+        (50, "art. 110(7) (50% payable within 15 days)", false, false, art == PenArticle.a104, false, false, false, false, false, false)
     | _ =>
       (100, "no art. 110 reduction", false, false, false, false, false, false, false, false, false)
   let payable := divR .down (unreduced * payablePct) 100
@@ -556,7 +620,7 @@ def evalCharge (g : CanonGlobal) (prevTaxDue : Int := 0) : Option (Charge × Pen
       | _ => "Law 08/L-257 arts. 97–110 (administrative penalties and art. 110 reductions)"
     let eventLabel :=
       match outcomes with
-      | [o] => s!"admin penalty ({o.route})"
+      | [o] => s!"admin penalty ({o.route.text})"
       | _ => "admin penalties"
     let c := charge .other taxLabel totalBase (fun _ => totalBase) (fun _ => totalGross)
       (credit := totalReduction) (refundable := false)
@@ -588,7 +652,7 @@ def notes (g : CanonGlobal) : List String :=
     let readingNote :=
       if outcomes.any (·.reducedByReadingUsed) then
         ["6000 XK Law 08/L-257 art. 110(3): 'reduced_by' reading applied (70% payable / 30% reduction); literal Albanian ('zbriten në 30%') and Serbian ('smanjuju se na 30%') state reduction to 30% (30% payable / 70% reduction)"]
-      else if outcomes.any (fun o => o.route == "lump_sum" && o.reduction > 0) then
+      else if outcomes.any (fun o => o.route == PenRoute.lumpSum && o.reduction > 0) then
         ["6000 XK Law 08/L-257 art. 110(3): literal Albanian ('zbriten në 30%') and Serbian ('smanjuju se na 30%') applied (30% payable / 70% reduction; set reductionReading='reduced_by' for 70% payable)"]
       else []
     let langNote :=
@@ -615,7 +679,15 @@ def notes (g : CanonGlobal) : List String :=
       else []
     let capNote :=
       ["6000 XK Law 08/L-257 art. 97(2) & art. 110(9): Law on Minor Offences statutory upper limits and unissued ministerial by-law are not modelled"]
-    crossRefNote ++ readingNote ++ langNote ++ vol109Note ++ discNote ++ miscNote ++ capNote
+    -- L057/L018 (reviewer D4 2026-12-12): a reading outside its list is reported (read as the default branch)
+    let unknownNote := ((readInput g).items.flatMap fun it =>
+      (match it.taxpayerCategory with | .other v => [s!"6000 XK art. 98: taxpayerCategory \"{v}\" is not legal_entity, business_individual or non_business_individual"] | _ => []) ++
+      (match it.crossRefMode with | .other v => [s!"6000 XK art. 110: crossRefMode \"{v}\" is not literal or harmonized_103: read as literal"] | _ => []) ++
+      (match it.reductionReading with | .other v => [s!"6000 XK art. 110(3): reductionReading \"{v}\" is not reduced_to or reduced_by: read as reduced_to"] | _ => []) ++
+      (match it.textLanguage with | .other v => [s!"6000 XK art. 110: textLanguage \"{v}\" is not sq, sr or en: the Albanian text is read"] | _ => []) ++
+      (match it.route with | .other v => [s!"6000 XK art. 110: reduction route \"{v}\" is not voluntary_pre_notice, voluntary_post_notice, lump_sum, installment or prompt_15d: no reduction applied"] | _ => []) ++
+      (match it.article with | .other v => [s!"6000 XK arts. 98–109: penaltyArticle \"{v}\" is not 98, 99, 100, 103, 104, 105 or 109: the art. 100 fallback is applied"] | _ => [])).eraseDups
+    crossRefNote ++ readingNote ++ langNote ++ vol109Note ++ discNote ++ miscNote ++ capNote ++ unknownNote
 
 -- Unit tests (#guard)
 private def mkPenCompany (extra : List (String × Json)) : CanonGlobal :=

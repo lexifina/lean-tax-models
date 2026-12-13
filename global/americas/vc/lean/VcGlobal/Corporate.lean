@@ -82,3 +82,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 0
 
 end VcGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ird_taxes_20250425024416.txt: "CIT - Corporate Income Tax ... This is a tax paid by all incorporated companies on profits ... What is the current rate? Twenty-Eight percent (28%)", quoted): 28 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 280,000 / 2,800,000
+#guard VcGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 280000
+#guard VcGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 2800000
+-- B3 statute tests: end

@@ -25,7 +25,7 @@ def msdCombinedMonthly26 (m : Int) : Int :=
 #guard msdEmployeeMonthly26 12500 = 113 ∧ msdEmployeeMonthly26 20000 = 113 ∧ msdEmployeeMonthly26 11000 = 99 ∧
   msdEmployeeMonthly26 499 = 0
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let o := NaTax.out c
   let msd := sumInts (c.adults.map fun a => 12 * msdCombinedMonthly26 (divR .down a.wages 12))
   let w5 := (c.bool? "w5Contrib").getD true
@@ -47,11 +47,11 @@ def k26 : Country :=
 
 /- Guards: 240 000 of wages (20 000 a month): employee MSD 12 x 113 = 1 356 in 2026, 12 x 99 = 1 188 in 2025; income
 tax equal. 120 000 (10 000 a month, below both ceilings): equal. -/
-def hM : Canon := { id := "m", adults := [{ age := 40, wages := 240000 }] }
+def hM : HouseholdLine := { id := "m", adults := [{ age := 40, wages := 240000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hM).employeeSocial == 1356 ∧ (NaTax.country.computeWith [] hM).employeeSocial == 1188
 #guard (k26.computeWith [] hM).incomeTax == (NaTax.country.computeWith [] hM).incomeTax
-def hL : Canon := { id := "l", adults := [{ age := 40, wages := 120000 }] }
+def hL : HouseholdLine := { id := "l", adults := [{ age := 40, wages := 120000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hL).employeeSocial == (NaTax.country.computeWith [] hL).employeeSocial
 #guard (k26.computeWith [] hL).incomeTax == (NaTax.country.computeWith [] hL).incomeTax

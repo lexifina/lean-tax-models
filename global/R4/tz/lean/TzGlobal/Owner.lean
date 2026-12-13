@@ -1,9 +1,11 @@
+import TzGlobal.Sub
 import TzGlobal.HouseholdConcepts
 import TzGlobal.ResidentInterest
 import TzGlobal.Consumption
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TzGlobal.FamilyIds
 
 /-!
 Tanzania, Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A
@@ -28,17 +30,17 @@ open TaxKernel TaxKernel.Global
 def vehicleLevy (year : String) : VehicleTax :=
   { name := "HIV Response Levy on first registration",
     occasion := .registration,
-    kinds := ["car", "motorcycle", "van", "truck", "bus"],
+    kinds := [.car, .motorcycle, .van, .truck, .bus],
     parts := [(.engineCcm, QtyTable.ofCeilings [(1000, 50000), (1500, 100000), (2500, 150000)] 200000)],
-    regFromDate := if year == "2025" then "2025-07-01" else "",
+    regFromDate := if year == "2025" then (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) else none,
     statute := "Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A, Third Schedule (Finance Act 2025 ss. 80, 82, effective 1 July 2025); Finance Act 2026 s. 57 leaves Third Schedule unchanged" }
 
 def machineryLevy (year : String) : VehicleTax :=
   { name := "HIV Response Levy on first registration of named machinery",
     occasion := .registration,
-    kinds := ["excavator", "bulldozer", "forklift"],
+    kinds := [.excavator, .bulldozer, .forklift],
     fixed := 250000,
-    regFromDate := if year == "2025" then "2025-07-01" else "",
+    regFromDate := if year == "2025" then (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) else none,
     statute := "Motor Vehicle (Tax on Registration and Transfer) Act Cap. 124 s. 5A, Third Schedule item 2 (Finance Act 2025 ss. 80, 82, effective 1 July 2025): named machinery of headings 84.29 and 84.27, TZS 250,000; Finance Act 2026 s. 57 leaves Third Schedule unchanged" }
 
 /-! Motorcycle registration tax, distinct from the first-registration licence fee.
@@ -60,17 +62,17 @@ FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
 def motorcycleRegistrationBase : VehicleTax :=
   { name := "Motorcycle registration tax on first registration",
-    occasion := .registration, kinds := ["motorcycle"], fixed := 95000,
+    occasion := .registration, kinds := [.motorcycle], fixed := 95000,
     statute := "Motor Vehicles (Tax on Registration and Transfer) Act Cap. 124 R.E. 2023 ss. 3(1)(b), 4(1)(a), 6, First Schedule para. 4; Finance Act 2024 s. 63(b) includes electric and other motorcycles; Finance Act 2025 s. 81 leaves para. 4 unchanged" }
 
 def motorcycleRegistrationTaxes (year : String) : List VehicleTax :=
   if year == "2025" then [motorcycleRegistrationBase]
   else if year == "2026" then
     let base := motorcycleRegistrationBase
-    let pre := { base with regToDate := "2026-06-30" }
+    let pre := { base with regToDate := some (TaxKernel.Global.CalDay.ymd 2026 6 30) }
     let pre := { pre with statute := "Cap. 124 First Schedule para. 4, TZS 95,000 through 30 June 2026; Finance Act 2026 ss. 2, 57" }
     let post := { base with fixed := 150000 }
-    let post := { post with regFromDate := "2026-07-01" }
+    let post := { post with regFromDate := some (TaxKernel.Global.CalDay.ymd 2026 7 1) }
     let post := { post with statute := "Cap. 124 First Schedule para. 4 as amended by Finance Act 2026 ss. 2, 57, TZS 150,000 from 1 July 2026" }
     [pre, post]
   else []
@@ -88,14 +90,14 @@ def motorcycleRegistrationReady (line : Lean.Json) : Bool :=
 def motorcycleRegistrationCharges (year : String) (g : CanonGlobal) : List Charge :=
   if year != "2025" && year != "2026" then [] else
     (vehicleRecords g).zipIdx.flatMap fun ((v, line, _), k) =>
-      if v.kind == "motorcycle" && v.newReg && motorcycleRegistrationReady line then
+      if v.kind == .motorcycle && v.newReg && motorcycleRegistrationReady line then
         ((motorcycleRegistrationTaxes year).filter (·.computesIn g v)).map (·.toChargeIn g v k)
       else []
 
 def motorcycleRegistrationNotes (year : String) (g : CanonGlobal) : List String :=
   if year != "2025" && year != "2026" then [] else
     (vehicleRecords g).zipIdx.filterMap fun ((v, line, _), k) =>
-      if v.kind != "motorcycle" || !v.newReg then none
+      if v.kind != .motorcycle || !v.newReg then none
       else if motorcycleRawBool? line "mvFirstTZRegistration" == some false
            || motorcycleRawBool? line "mvMainland" == some false
            || motorcycleRawBool? line "mvRegistrationExempt" == some true then none
@@ -108,13 +110,13 @@ def motorcycleRegistrationNotes (year : String) (g : CanonGlobal) : List String 
 def motorcycleRegistrationFamily (m : GlobalModel) : Family :=
   { name := "5200 Motorcycle registration tax on first registration",
     covers := [.useOfGoods],
-    run := fun _ g _ => motorcycleRegistrationCharges m.year g }
+    run := fun _ g _ => motorcycleRegistrationCharges (toString m.year) g }
 
 def levyTaxes (year : String) : List VehicleTax := [vehicleLevy year, machineryLevy year]
 
 def unhandledVehicleKinds (year : String) (g : CanonGlobal) : List String :=
   g.vehicles.zipIdx.filterMap fun (v, k) =>
-    if v.newReg && !(["car", "motorcycle", "van", "truck", "bus", "excavator", "bulldozer", "forklift"].contains v.kind)
+    if v.newReg && !(([.car, .motorcycle, .van, .truck, .bus, .excavator, .bulldozer, .forklift] : List TaxKernel.Global.VehicleKind).contains v.kind)
       && (vehicleLevy year).window? v != some false then
       some s!"5200 first-registration levy: vehicle {k + 1} ({v.source}, {v.kind}): vehicle class not modelled (grade C)"
     else none
@@ -123,7 +125,7 @@ def vehicleLevyFamily (m : GlobalModel) : Family :=
   { name := "5200 HIV Response Levy on first registration",
     covers := [.useOfGoods],
     run := fun _ g _ =>
-      if m.year == "2025" || m.year == "2026" then vehicleTaxCharges (levyTaxes m.year) g else [] }
+      if m.year == 2025 || m.year == 2026 then vehicleTaxCharges (levyTaxes (toString m.year)) g else [] }
 
 /-! 2026 ordinary Mainland cash sales: VAT Act Cap. 148 R.E. 2023 s. 5(1):
 "the value added tax rate, which shall be eighteen percent". FA2025 s. 124
@@ -181,7 +183,7 @@ def ordinaryCashVat26 : Family :=
         let base := isum (g.consumption.map (·.amount))
         let due := isum (g.consumption.map (fun s => divR .down (s.amount * 1800) 11800))
         [charge .vat "Value Added Tax" base id (fun _ => due)
-          (event := "basket") (bearer := .consumer)
+          (eventTag := some .basket) (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 5(1), 18 % ordinary Mainland supply; FA2025 s. 124 s. 5(6) bank/electronic 16 % condition excluded by cash payment; FA2025 s. 135 restricts Schedule I item 9(3) newspapers to locally printed and licensed; Schedule I items 3 and 10 limit exempt food and health classes; items 11(2), 12, 13(1), 16 and 17 limit occupancy, education, financial, water and passenger transport exemptions; FA2026 ss. 91, 96 leave these rules unchanged")]
       else [] }
 
@@ -230,7 +232,7 @@ def exemptCashVat26 : Family :=
     run := fun _ g _ =>
       if exemptCashVat26Ready g then
         [charge .vat "Value Added Tax" (isum (g.consumption.map (·.amount))) id
-          (fun _ => 0) (event := "basket") (bearer := .consumer)
+          (fun _ => 0) (eventTag := some .basket) (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 adds item 34 sewerage; FA2025 s. 135 limits item 9(3) and adds item 13(7) reinsurance from 1 July 2025; FA2026 s. 96 leaves these exemptions unchanged")]
       else [] }
 
@@ -280,7 +282,7 @@ def exemptBankVat25 : Family :=
     run := fun _ g _ =>
       if exemptBankVat25Ready g then
         [charge .vat "Value Added Tax" (isum (g.consumption.map (·.amount))) id
-          (fun _ => 0) (event := "basket") (bearer := .consumer)
+          (fun _ => 0) (eventTag := some .basket) (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 item 34 sewerage; FA2025 s. 135 item 13(7) reinsurance from 1 July 2025; FA2025 s. 124 s. 5(6) applies only to standard-rated bank/electronic supplies")]
       else [] }
 
@@ -362,7 +364,7 @@ def exemptCompanyVat26 : Family :=
     run := fun _ g _ =>
       if exemptCompanyVat26Ready g then
         [charge .vat "Value Added Tax" (isum (g.company.sales.map (·.net))) id
-          (fun _ => 0) (event := "supplies") (bearer := .consumer)
+          (fun _ => 0) (eventTag := some .supplies) (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I items 3(8),(11),(17)-(18), 7(1), 9(2)-(3), 11(2), 13(3), 16, 17, 19, 21; FA2024 s. 110 adds item 34 sewerage; FA2025 s. 135 limits item 9(3) and adds item 13(7) reinsurance from 1 July 2025; FA2026 s. 96 leaves these exemptions unchanged")]
       else [] }
 
@@ -443,7 +445,7 @@ def educationVat : Family :=
         let company := g.entity == .company
         [charge .vat "Value Added Tax"
           (if company then isum (g.company.sales.map (·.net)) else isum (g.consumption.map (·.amount)))
-          id (fun _ => 0) (event := if company then "supplies" else "basket")
+          id (fun _ => 0) (eventTag := some (if company then .supplies else .basket))
           (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I item 12(a)-(e): tuition or instruction for students by a Minister-approved listed institution; FA2025 s. 135 and FA2026 s. 96 leave item 12 unchanged")]
       else [] }
@@ -516,7 +518,7 @@ def propertyInsuranceVat : Family :=
           let rate := (propertyInsuranceLineRate g line).getD 1800
           charge .vat "Value Added Tax" (intField line (if company then "net" else "amount") 0)
             id (fun n => divR .down (n * rate) (if company then 10000 else 10000 + rate))
-            (event := if company then "supplies" else "basket") (bearer := .consumer)
+            (eventTag := some (if company then .supplies else .basket)) (bearer := .consumer)
             (statute := "VAT Act Cap. 148 R.E. 2023 s. 5(1): eighteen percent; s. 6(1), Schedule Part I item 13(2)-(6); FA2025 s. 135 item 13(7), unchanged by FA2026 s. 96")
       else [] }
 
@@ -589,7 +591,7 @@ def oilVat : Family :=
         let company := g.entity == .company
         [charge .vat "Value Added Tax"
           (if company then isum (g.company.sales.map (·.net)) else isum (g.consumption.map (·.amount)))
-          id (fun _ => 0) (event := if company then "supplies" else "basket")
+          id (fun _ => 0) (eventTag := some (if company then .supplies else .basket))
           (bearer := .consumer)
           (statute := "VAT Act Cap. 148 R.E. 2023 s. 6(1), Schedule Part I item 27: double refined edible oil from locally grown seeds supplied by a local manufacturer; FA2024 s. 110(e), FA2025 s. 135(ix), FA2026 s. 96(a)(iv) extend the exemption through 30 June 2027")]
       else [] }
@@ -641,12 +643,12 @@ def unresolvedShareStampEvents (g : CanonGlobal) : List String :=
 def ownerStampFamilies (year : String) (fs : List Family) : List Family :=
   fs.map fun f =>
     if (year == "2025" || year == "2026") &&
-       f.name == "4400 Stamp duty on conveyances on sale (immovable property)" then
+       (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnConveyancesOnSaleImmov) then
       { f with run := fun es g rs =>
           let blocked := unresolvedLandStampEvents g
           (f.run es g rs).filter (fun c => !blocked.contains c.event) }
     else if (year == "2025" || year == "2026") &&
-            f.name == "4400 Stamp duty on transfers of shares (unlisted)" then
+            (f.id == some TzGlobal.FamilyIds.fam4400StampDutyOnTransfersOfSharesUnlis) then
       { f with run := fun es g rs =>
           let blocked := unresolvedShareStampEvents g
           (f.run es g rs).filter (fun c => !blocked.contains c.event) }
@@ -695,7 +697,7 @@ def sdlUnclassifiedExemptionNotes (g : CanonGlobal) : List String :=
 def ownerSdlFamilies (year : String) (fs : List Family) : List Family :=
   fs.map fun f =>
     if (year == "2025" || year == "2026") &&
-       f.name == "3000 Skills and Development Levy (3,5 % of gross monthly emoluments)" then
+       (f.id == some TzGlobal.FamilyIds.fam3000SkillsAndDevelopmentLevy35OfGross) then
       { f with run := fun es g rs =>
           let blocked := sdlSuppressedEvents g
           (f.run es g rs).filter (fun c => !blocked.contains c.event) }
@@ -785,8 +787,8 @@ the existing excise family. Held official PDFs: FA2025 SHA-256
 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
 FA2026 SHA-256 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
-def localBarleyRule (rate den : Int) (fromDate toDate : String) : ExciseRule :=
-  { good := .beer, sub := "localBarley100", imported := some false,
+def localBarleyRule (rate den : Int) (fromDate toDate : Option TaxKernel.Global.CalDay) : ExciseRule :=
+  { good := .beer, sub := TzGlobal.TzSub.«localBarley100».text, imported := some false,
     name := "Excise duty (beer, 100% locally grown barley)",
     perUnitNum := rate, perUnitDen := den,
     validFrom := fromDate, validTo := toDate,
@@ -794,24 +796,24 @@ def localBarleyRule (rate den : Int) (fromDate toDate : String) : ExciseRule :=
 
 def localBarleyRules (year : String) : List ExciseRule :=
   if year == "2025" then
-    [localBarleyRule 620 1 "" "2025-07-01",
-     localBarleyRule 630 1 "2025-07-01" ""]
+    [localBarleyRule 620 1 none (some (TaxKernel.Global.CalDay.ymd 2025 7 1)),
+     localBarleyRule 630 1 (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) none]
   else if year == "2026" then
-    [localBarleyRule 630 1 "" "2026-07-01",
-     localBarleyRule 68040 100 "2026-07-01" ""]
+    [localBarleyRule 630 1 none (some (TaxKernel.Global.CalDay.ymd 2026 7 1)),
+     localBarleyRule 68040 100 (some (TaxKernel.Global.CalDay.ymd 2026 7 1)) none]
   else []
 
 def localBarleyActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .beer && x.sub == "localBarley100"
+  (consumptionX g).any fun (s, x) => s.good == .beer && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100»
 
 def localBarleyCharges (year : String) (g : CanonGlobal) : List Charge :=
   if year != "2025" && year != "2026" then [] else
     let raw := TaxKernel.K.«consumption».arr g.raw
     (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
       let line := (raw[i]?).getD Lean.Json.null
-      if s.good == .beer && x.sub == "localBarley100" &&
+      if s.good == .beer && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» &&
          (match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false) &&
-         (dayOfYear? g.year x.date).isSome &&
+         (dayOfYear? g.year x.date.text).isSome &&
          exciseExemptionStatus line == 0 && !exciseRemissionClaimed line then
         ((localBarleyRules year).filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
       else []
@@ -825,11 +827,11 @@ def localBarleyNotes (g : CanonGlobal) : List String :=
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
-    else if s.good == .beer && x.sub == "localBarley100" &&
+    else if s.good == .beer && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» &&
        !(match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false) then
       some s!"5121 beer line {i + 1}: domestic production not established (grade C)"
-    else if s.good == .beer && x.sub == "localBarley100" &&
-            (dayOfYear? g.year x.date).isNone then
+    else if s.good == .beer && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» &&
+            (dayOfYear? g.year x.date.text).isNone then
       some s!"5121 beer line {i + 1}: dated supply required for the applicable rate (grade C)"
     else none
 
@@ -846,17 +848,17 @@ FA2025 a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641;
 FA2026 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7;
 Cap147 c76627e27923c9d4a4bdced0b1e993b253c386c1f825c2d9227df61c2656fefb.
 -/
-def margarineExciseRule (rate : Int) (fromDate toDate : String) : ExciseRule :=
-  { good := .food, sub := "tzImportedNonliquidMargarine", imported := some true,
+def margarineExciseRule (rate : Int) (fromDate toDate : Option TaxKernel.Global.CalDay) : ExciseRule :=
+  { good := .food, sub := TzGlobal.TzSub.«tzImportedNonliquidMargarine».text, imported := some true,
     name := "Excise duty (imported nonliquid margarine)",
     perKgNum := rate, validFrom := fromDate, validTo := toDate,
     statute := "Excise (Management and Tariff) Act Cap. 147 Fourth Schedule HS 1517.10.00; Finance Act 2025 s. 34(a), Finance Act 2026 s. 10; imported nonliquid margarine by kg, no remission" }
 
 def margarineExciseRules (year : String) : List ExciseRule :=
-  if year == "2025" then [margarineExciseRule 500 "2025-07-01" ""]
+  if year == "2025" then [margarineExciseRule 500 (some (TaxKernel.Global.CalDay.ymd 2025 7 1)) none]
   else if year == "2026" then
-    [margarineExciseRule 500 "" "2026-07-01",
-     margarineExciseRule 540 "2026-07-01" ""]
+    [margarineExciseRule 500 none (some (TaxKernel.Global.CalDay.ymd 2026 7 1)),
+     margarineExciseRule 540 (some (TaxKernel.Global.CalDay.ymd 2026 7 1)) none]
   else []
 
 def margarineExciseReady (g : CanonGlobal) (line : Lean.Json) (x : SpendX) : Bool :=
@@ -864,14 +866,14 @@ def margarineExciseReady (g : CanonGlobal) (line : Lean.Json) (x : SpendX) : Boo
   (match line.getObjVal? TaxKernel.K.«exciseRemission».name with | .ok (.bool false) => true | _ => false) &&
   (match line.getObjVal? TaxKernel.K.«exciseExempt».name with | .ok (.bool false) => true | _ => false) &&
   (match line.getObjVal? TaxKernel.K.«exciseMainland».name with | .ok (.bool true) => true | _ => false) &&
-  0 < x.massG && (dayOfYear? g.year x.date).isSome
+  0 < x.massG && (dayOfYear? g.year x.date.text).isSome
 
 def margarineExciseCharges (year : String) (g : CanonGlobal) : List Charge :=
   if year != "2025" && year != "2026" then [] else
     let raw := TaxKernel.K.«consumption».arr g.raw
     (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
       let line := (raw[i]?).getD Lean.Json.null
-      if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
+      if s.good == .food && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«tzImportedNonliquidMargarine» &&
          margarineExciseReady g line x then
         let measured := { s with quantity := x.massG }
         ((margarineExciseRules year).filter (·.appliesTo g.year measured x)).map (·.toCharge g.year measured x)
@@ -886,8 +888,8 @@ def margarineExciseNotes (g : CanonGlobal) : List String :=
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
     if exciseExemptionStatus line != 0 || exciseRemissionClaimed line then none
-    else if s.good == .food && x.sub == "tzImportedNonliquidMargarine" &&
-       !(g.year == 2025 && (dayOfYear? g.year x.date).isSome && x.date < "2025-07-01") &&
+    else if s.good == .food && TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«tzImportedNonliquidMargarine» &&
+       !(g.year == 2025 && (dayOfYear? g.year x.date.text).isSome && x.date.text < "2025-07-01") &&
        !margarineExciseReady g line x then
       some s!"5121 margarine line {i + 1}: Mainland import, positive mass, date, no-remission or no-exemption fact not established (grade C)"
     else none
@@ -904,20 +906,20 @@ a294f4b5bfb17bc58035b09d26b433b8a84fd2be0f001f2842f27e24e185e641,
 ea7ad0181a36a7d23b78670e430868903a6a55e2a9d05ed2c8e77c8bd619e9f7.
 -/
 def beerBaseBlocked (g : CanonGlobal) (s : Spend) (x : SpendX) (line : Lean.Json) : Bool :=
-  if s.good != .beer || x.sub == "localBarley100" then false
-  else if (dayOfYear? g.year x.date).isNone ||
-          !(x.date.startsWith s!"{g.year}-") then true
+  if s.good != .beer || TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» then false
+  else if (dayOfYear? g.year x.date.text).isNone ||
+          !(x.date.text.startsWith s!"{g.year}-") then true
   else if x.imported then false
-  else !(x.sub == "importedBarley" &&
+  else !(TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«importedBarley» &&
     (match line.getObjVal? TaxKernel.K.«imported».name with | .ok (.bool false) => true | _ => false))
 
 def beerBaseNotes (g : CanonGlobal) : List String :=
   let raw := TaxKernel.K.«consumption».arr g.raw
   (consumptionX g).zipIdx.filterMap fun ((s, x), i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || s.good != .beer || x.sub == "localBarley100" then none
-    else if (dayOfYear? g.year x.date).isNone ||
-            !(x.date.startsWith s!"{g.year}-") then
+    if exciseExemptionStatus line != 0 || exciseRemissionClaimed line || s.good != .beer || TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» then none
+    else if (dayOfYear? g.year x.date.text).isNone ||
+            !(x.date.text.startsWith s!"{g.year}-") then
       some s!"5121 beer line {i + 1}: dated supply in the tax year required (grade C)"
     else if beerBaseBlocked g s x line then
       some s!"5121 beer line {i + 1}: domestic production and barley class not established (grade C)"
@@ -926,7 +928,7 @@ def beerBaseNotes (g : CanonGlobal) : List String :=
 def ownerExciseFamilies (year : String) (fs : List Family) : List Family :=
   fs.map fun f =>
     if (year == "2025" || year == "2026") &&
-       f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)" then
+       f.id == some TzGlobal.FamilyIds.fam5121ExciseDuty then
       { f with run := fun es g rs =>
           let raw := TaxKernel.K.«consumption».arr g.raw
           (consumptionX g).zipIdx.flatMap fun ((s, x), i) =>
@@ -935,12 +937,15 @@ def ownerExciseFamilies (year : String) (fs : List Family) : List Family :=
             else
               let one := { g with consumption := [s] }
               let one := { one with raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Lean.Json.arr #[line]) }
-              (f.run es one rs).filter (fun c => c.event != "localBarley100") }
+              -- L057 (reviewer D16): a line of the declared class localBarley100 is priced by localBarleyFamily, not here
+              -- (typed: the line's sub read into TzSub; every charge this family makes for the line carries the line's
+              -- sub as its event, so this is the former drop of the charges whose event text was "localBarley100")
+              if TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100» then [] else f.run es one rs }
     else f
 
 def ownerVatFamilies (m : GlobalModel) : List Family :=
   m.families.map fun f =>
-    if (m.year == "2025" || m.year == "2026") && f.name == "5111 Value Added Tax" then
+    if (m.year == 2025 || m.year == 2026) && (f.id == some TzGlobal.FamilyIds.fam5111ValueAddedTax) then
       { f with run := fun es g rs =>
           if educationVatActive g || insuranceBroadAmbiguous g || exemptCompanyVat26Active g || oilVatActive g then [] else f.run es g rs }
     else f
@@ -1030,7 +1035,7 @@ def privateShareNotes (g : CanonGlobal) : List String :=
 
 def withOwner (m : GlobalModel) : GlobalModel :=
   { m with
-    families := ownerExciseFamilies m.year (ownerStampFamilies m.year (ownerSdlFamilies m.year (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily m.year, margarineExciseFamily m.year, ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat, propertyInsuranceVat, privateShareFamily],
+    families := ownerExciseFamilies (toString m.year) (ownerStampFamilies (toString m.year) (ownerSdlFamilies (toString m.year) (ownerVatFamilies m))) ++ [vehicleLevyFamily m, motorcycleRegistrationFamily m, localBarleyFamily (toString m.year), margarineExciseFamily (toString m.year), ordinaryCashVat26, exemptCashVat26, exemptBankVat25, exemptCompanyVat26, oilVat, educationVat, propertyInsuranceVat, privateShareFamily],
     unsupported := fun args g =>
       privateShareNotes g ++
       (if oilVatActive g || educationVatReady g then
@@ -1051,12 +1056,51 @@ def withOwner (m : GlobalModel) : GlobalModel :=
         ["5111 nonlife property insurance: stated class, date or domestic liability facts not supported (grade C)"] else []) ++
       (if exemptCompanyVat26Active g && !exemptCompanyVat26Ready g then
         ["5111 2026 named exempt company supplies: mixed or incomplete exemption facts (grade C)"] else []) ++
-      (if m.year == "2025" || m.year == "2026" then
-        vehicleTaxUnknown "HIV Response Levy on first registration" (levyTaxes m.year) g ++ unhandledVehicleKinds m.year g ++
-        motorcycleRegistrationNotes m.year g ++ localBarleyNotes g ++ beerBaseNotes g ++ margarineExciseNotes g ++ exciseExemptionNotes g ++ exciseRemissionNotes g ++ sdlUnclassifiedExemptionNotes g
+      (if m.year == 2025 || m.year == 2026 then
+        vehicleTaxUnknown "HIV Response Levy on first registration" (levyTaxes (toString m.year)) g ++ unhandledVehicleKinds (toString m.year) g ++
+        motorcycleRegistrationNotes (toString m.year) g ++ localBarleyNotes g ++ beerBaseNotes g ++ margarineExciseNotes g ++ exciseExemptionNotes g ++ exciseRemissionNotes g ++ sdlUnclassifiedExemptionNotes g
        else []) }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := TzGlobal.ResidentInterest.wrap (withOwner d.base), years := d.years.map (fun m => TzGlobal.ResidentInterest.wrap (withOwner m)) }
+
+section L057D16
+open TaxKernel TaxKernel.Global
+
+/-- L057 (reviewer D16 2026-12-12): household lines of 2025 (both halves) and 2026 buying beer of each declared barley class
+and unstated, local spirits and wine, and holding interest records. -/
+private def d16Probe : List CanonGlobal :=
+  (["\"year\":2025,\"date\":\"2025-03-15\"", "\"year\":2025,\"date\":\"2025-09-15\"", "\"year\":2026,\"date\":\"2026-03-15\"", "\"year\":2026,\"date\":\"2026-09-15\""].flatMap fun y =>
+    ["localBarley100", "importedBarley", ""].map fun sb =>
+      s!"\{\"schema\":\"global/2.0\",\"entity\":\"household\",{y},\"id\":\"p\",\"household\":\{\"id\":\"h\",\"adults\":[\{\"age\":40,\"wages\":6000000}],\"children\":[]},\"incomes\":[\{\"kind\":\"interest\",\"amount\":100000}],\"consumption\":[\{\"good\":\"beer\",\"amount\":50000,\"quantity\":10000,\"abvBp\":500,\"sub\":\"{sb}\",\"imported\":false,\"domestic\":true},\{\"good\":\"spirits\",\"amount\":50000,\"quantity\":1000,\"abvBp\":4000,\"sub\":\"localVodka\"},\{\"good\":\"wine\",\"amount\":50000,\"quantity\":1000,\"abvBp\":1200}]}")
+  |>.filterMap fun l =>
+    match (Lean.Json.parse l).bind parseGlobal with
+    | .ok g => some g
+    | .error _ => none
+
+private def d16Models : List GlobalModel :=
+  let inner := TzGlobal.HouseholdConcepts.dated TzGlobal.MF.dated
+  [TzGlobal.model, TzGlobal.Y2026.model, TzGlobal.MF.dated.base] ++ TzGlobal.MF.dated.years ++ [inner.base] ++ inner.years ++
+    [withOwner inner.base] ++ inner.years.map withOwner
+
+-- provenance: property (L057 reviewer D16: on the base, 2026, MF, pre-Owner and pre-ResidentInterest models the typed family ids select exactly the families the former name tests did (5121 excise; 1100 final withholding on residents' interest), and each occurs)
+#guard d16Models.all fun m =>
+  (m.families.all fun f => (f.id == some TzGlobal.FamilyIds.fam5121ExciseDuty) == (f.name == "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)") &&
+    (f.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents) == (f.name == "1100 " ++ TzGlobal.ResidentInterest.oldTax)) &&
+  m.families.any (·.id == some TzGlobal.FamilyIds.fam5121ExciseDuty) && m.families.any (·.id == some TzGlobal.FamilyIds.fam1100FinalWhtInterestResidents)
+
+-- provenance: property (L057 reviewer D16: ownerExciseFamilies now skips a localBarley100 line instead of dropping the charges whose event text is "localBarley100": on d16Probe, for every line run alone through the 5121 family of the pre-Owner models, every charge's event is "localBarley100" exactly when the line's sub reads as the declared class, so both forms select the same charges; such lines occur and are charged)
+#guard d16Probe.length == 12 && ([TzGlobal.MF.dated.base] ++ TzGlobal.MF.dated.years ++ (let inner := TzGlobal.HouseholdConcepts.dated TzGlobal.MF.dated; [inner.base] ++ inner.years)).all fun m =>
+  (m.families.filter (·.id == some TzGlobal.FamilyIds.fam5121ExciseDuty)).all fun f => d16Probe.all fun g =>
+    let raw := TaxKernel.K.«consumption».arr g.raw
+    (consumptionX g).zipIdx.all fun ((s, x), i) =>
+      let line := (raw[i]?).getD Lean.Json.null
+      let one := { g with consumption := [s] }
+      let one := { one with raw := g.raw.setObjVal! TaxKernel.K.«consumption».name (Lean.Json.arr #[line]) }
+      (f.run [] one []).all fun c => (c.event == "localBarley100") == (TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100»)
+#guard (d16Probe.filter fun g => g.year == 2025 && (consumptionX g).any fun (_, x) => TzGlobal.TzSub.ofText x.sub == TzGlobal.TzSub.«localBarley100»).any fun g =>
+  (TzGlobal.MF.dated.base.families.filter (·.id == some TzGlobal.FamilyIds.fam5121ExciseDuty)).any fun f => (f.run [] g []).any (·.event == "localBarley100")
+
+end L057D16
 
 end TzGlobal.Owner

@@ -65,7 +65,7 @@ private def family (year : Nat) (original : Family) : Family :=
 
 def attach (year : Nat) (model : GlobalModel) : GlobalModel :=
   { model with
-    families := model.families.map fun existing => if existing.name == TdGlobal.pv.name then family year existing else existing
+    families := model.families.map fun existing => if existing.isFamily TdGlobal.pv then family year existing else existing
     unsupported := fun args g =>
       let items := decisions year g
       let original := model.unsupported args g

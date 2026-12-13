@@ -21,7 +21,7 @@ namespace IlGlobal
 open Lean TaxKernel TaxKernel.Global
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "IL", vatOf := some IlGlobal.vat,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.IL), vatOf := some IlGlobal.vat,
     lines := [
       { hs := "090121", adValoremBp := 0, statute := "0901.21 (national lines 0901210000): 0.0%" },
       { hs := "100630", adValoremBp := 0, statute := "1006.30 (national lines 1006300000): 0.0%" },

@@ -1,6 +1,7 @@
 import MaGlobal.Model
 import MaGlobal.Y2026.Pit
 import MaGlobal.Y2026.Consumption
+import MaGlobal.FamilyIds
 
 /-!
 # Morocco: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -73,17 +74,20 @@ def model : GlobalModel := MaGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (MaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-- MA 8: 2 000 cigarettes bought for 6 000 DH: TIC 3 303 DH in 2026 (fifth-year row, `ticStatute26 5000 2000`), 3 362 DH in 2025 (`ticStatute 5000 2000`). -/
 def ticCase : CanonGlobal := { id := "t", household := { id := "t" }, consumption := [{ good := .cigarettes, amount := 6000, quantity := 2000000 }] }
 def ticDues (m : GlobalModel) : List Int :=
-  ((m.families.filter (·.name == "5111 TVA, 5121 TIC")).flatMap fun f => (f.run [] ticCase []).filter (·.tax.startsWith "Taxe intérieure")).map (·.due)
+  ((m.families.filter ((·.id == some MaGlobal.FamilyIds.fam5111Tva5121Tic))).flatMap fun f => (f.run [] ticCase []).filter (·.tax.startsWith "Taxe intérieure")).map (·.due)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ticDues model == [3303]
 #guard ticDues MaGlobal.model == [3362]
 #guard (plan.unsupported [] ticCase).all (fun s => !(s.startsWith "Taxe intérieure"))
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard MaGlobal.model.families.all fun f => (f.name == "5111 TVA, 5121 TIC") == (f.id == some MaGlobal.FamilyIds.fam5111Tva5121Tic)
+#guard model.families.all fun f => (f.name == "5111 TVA, 5121 TIC") == (f.id == some MaGlobal.FamilyIds.fam5111Tva5121Tic)
 end MaGlobal.Y2026
 
 namespace MaGlobal

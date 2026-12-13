@@ -50,11 +50,15 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
-private def assessmentRate (year : Nat) (services activity group : Int) : Option Int := do
-  let ias ← match year with
+/-- IAS of the service year (assessment year minus one; CRC 150.º(3), 155.º(3)) used for the CRC 140.º(2) test. -/
+def assessmentIas (year : Nat) : Option Int :=
+  match year with
     | 2025 => some 50926 -- Portaria 421/2023 art. 2.º: «para o ano de 2024 é de € 509,26».
     | 2026 => some 52250 -- Portaria 6-B/2025/1 art. 2.º: «para o ano de 2025 é de € 522,50».
     | _ => none
+
+private def assessmentRate (year : Nat) (services activity group : Int) : Option Int := do
+  let ias ← assessmentIas year
   if services < 6 * ias || 2 * group ≤ activity then return 0 -- CRC 140.º: «igual ou superior a seis vezes ... IAS», «mais de 50 %».
   return if 5 * group > 4 * activity then 10 else 7 -- CRC 168.º(7): «10 % ... superior a 80 %»; «7 % nas restantes situações».
 

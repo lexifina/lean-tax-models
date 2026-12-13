@@ -28,9 +28,18 @@ work abroad (input `wagesForWorkAbroad`), the carry-forward of 제57조 제2항.
 namespace KrGlobal.ForeignIncome
 open TaxKernel TaxKernel.Global Lean
 
+/-- L057 (reviewer D9 2026-12-12): the foreign income kinds this rule reads (was the record's text; other kinds are not
+records of this rule, as before). -/
+inductive FiKind where
+  | wages | interest | dividend
+  deriving Repr, DecidableEq, Inhabited, BEq
+
+def FiKind.ofString? : String → Option FiKind
+  | "wages" => some .wages | "interest" => some .interest | "dividend" => some .dividend | _ => none
+
 structure Rec where
   person : Nat
-  kind : String
+  kind : FiKind
   amount : Int
   taxable : Int
   tax : Int
@@ -65,13 +74,14 @@ def recs (g : CanonGlobal) : List Rec :=
   (incomeRecs g).filterMap fun j =>
     let k := kindOf j
     let x := TaxKernel.K.«amount».int j
-    if !(TaxKernel.K.«foreign».bool j false) || x ≤ 0 || !(["wages", "interest", "dividend"].contains k) then none else
+    if !(TaxKernel.K.«foreign».bool j false) || x ≤ 0 then none else
+    (FiKind.ofString? k).bind fun kk =>
     let p := TaxKernel.K.«person».nat j
     let t := if shortTerm (as.getD p Json.null) then min x (max 0 (TaxKernel.K.«remittedAmount».int j)) else x
     let ft := max 0 (TaxKernel.K.«withheld».int j)
-    some { person := p, kind := k, amount := x, taxable := t, tax := if t == x then ft else ft * t / x }
+    some { person := p, kind := kk, amount := x, taxable := t, tax := if t == x then ft else ft * t / x }
 
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
@@ -86,8 +96,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let rs := (recs g).filter fun r => decide (r.taxable > 0)
   if rs.isEmpty then [] else
   let c := m.route g
-  let cw := rs.foldl (fun acc r => if r.kind == "wages" then addWages acc r.person r.taxable else acc) c
-  let fin := isum ((rs.filter fun r => r.kind != "wages").map (·.taxable))
+  let cw := rs.foldl (fun acc r => if r.kind == .wages then addWages acc r.person r.taxable else acc) c
+  let fin := isum ((rs.filter fun r => r.kind != .wages).map (·.taxable))
   let c1 := addToRaw cw { interest := fin }
   let o1 := m.pit args c1
   let add := jsonIncomeTax o1 - jsonIncomeTax (m.pit args c)
@@ -95,7 +105,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let tax := isum (ps.map fun p => pos (TaxKernel.K.«calculatedTax_55_62».int p))
   let total := isum (ps.map fun p => pos (TaxKernel.K.«comprehensiveIncome».int p))
   let earned := isum (ps.zipIdx.map fun (p, i) =>
-    let fw := isum (((rs.filter fun r => r.kind == "wages" && r.person == i)).map (·.taxable))
+    let fw := isum (((rs.filter fun r => r.kind == .wages && r.person == i)).map (·.taxable))
     let w := TaxKernel.K.«totalWages_chongGeubyeo».int p
     if w ≤ 0 then 0 else pos (TaxKernel.K.«earnedIncome».int p) * (min fw w) / w)
   let finc := min total (fin + earned)

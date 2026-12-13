@@ -80,7 +80,7 @@ def notes (g : CanonGlobal) : List String :=
     ["Domestic dividend withholding: one confirmed ET48/49(3) payment to first national corporate recipient; profits generated from2017 and not payable by31Dec2022. Ordinary parties, no applicable noncontributor/special/CHC/group/SIMPLE/megainvestment/Andean-origin exception. Gross is included in dividendsPaid and distinct from paymentsAbroad. Withholding only; final-beneficiary credit/certification and declaration/payment rounding require other facts."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   let families := m.families ++ [family]
   let unsupported := fun args g => m.unsupported args g ++ notes g
   { m with families, unsupported }

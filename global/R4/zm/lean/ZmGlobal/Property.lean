@@ -102,6 +102,9 @@ def pttExemptTransferor (g : CanonGlobal) : Bool :=
   let ek := TaxKernel.K.«entityKind».str g.raw ""
   pttHasExemptTag secs || pttHasExemptTag g.company.flags || pttExemptTags.contains ek
 
+/-- Property Transfer Tax rate in basis points: Cap. 340 s. 5 as amended by Act No. 27 of 2024 ("eight percent of the realised value"). -/
+def pttRateBp : Int := 800
+
 def pttFor (is2026 : Bool := false) : Family :=
   { name := "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)",
     covers := [.transactions],
@@ -114,13 +117,13 @@ def pttFor (is2026 : Bool := false) : Family :=
         let rv := pttRealisedValue g i d
         if [.home, .realEstate, .land].contains d.kind then
           some (charge .transactions "Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)"
-            rv id (fun y => divR .down (800 * pos y) 10000)
-            (event := s!"disposal {i + 1}")
+            rv id (fun y => divR .down (pttRateBp * pos y) 10000)
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Property Transfer Tax Act Cap. 340 ss. 4 (1)-(2) (d), 5 (1), (4), (5), (5A) as amended by Property Transfer Tax (Amendment) Act No. 27 of 2024 ss. 3-4 (in operation 1 Jan 2025; 2026 Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements), charged on the transferor"))
         else if d.kind == .unlistedShares && !d.listed then
           some (charge .transactions "Property Transfer Tax on unlisted Zambian shares (8 % of the realised value, charged on the transferor)"
-            rv id (fun y => divR .down (800 * pos y) 10000)
-            (event := s!"disposal {i + 1}")
+            rv id (fun y => divR .down (pttRateBp * pos y) 10000)
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e), 5 (2), (2B), (4), 6 (1) (g)-(h) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025) & Act No. 21 of 2025 ss. 2-3 (in operation 1 Jan 2026): 8 % of realised value on unlisted shares, charged on the transferor; LuSE-listed shares exempt"))
         else none }
 
@@ -149,9 +152,9 @@ def pttShareLevies : List RecordLevy := [
     oecd := .transactions
     tax := "Property Transfer Tax on unlisted Zambian shares (8 %, transferor)"
     kinds := ["share"]
-    conds := [.flag "domestic" true, .flag "listed" false, .textOr "side" ["sell"] "buy"]
+    conds := [.flag TaxKernel.K.«domestic» true, .flag TaxKernel.K.«listed» false, .textOr TaxKernel.K.«side» ["sell"] "buy"]
     base := .field "value"
-    rate := { bands := [{ rateNum := 800 }], rateDen := 10000 }
+    rate := { bands := [{ rateNum := pttRateBp }], rateDen := 10000 }
     statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e) (as amended by Act No. 27 of 2024 s. 3, in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % on transfer of unlisted domestic shares, paid by transferor; shares listed on a recognised exchange (LuSE) exempt" }
 ]
 
@@ -182,7 +185,7 @@ def pttPropertyTransfers : List TransferLevy := [
     tax := "Property Transfer Tax on land and buildings (8 %, seller)"
     base := .price
     side := .seller
-    rate := { bands := [{ rateNum := 800 }], rateDen := 10000 }
+    rate := { bands := [{ rateNum := pttRateBp }], rateDen := 10000 }
     bearer := .entity
     statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d), 5 (1) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements), charged on the transferor (seller)" }
 ]
@@ -215,7 +218,7 @@ def pttIsImmediateFamily (r : Relation) : Bool :=
   r == .spouse || r == .child
 
 def pttTransferPart (t : Transfer) (x : TransferX) : Option Int :=
-  if 0 ≤ x.realPropertyValue then some (min x.realPropertyValue (pos t.statutoryValue))
+  if let some v := x.realPropertyValue then some (min v (pos t.statutoryValue))
   else match x.assetKind with
     | some k => some (if k.isRealEstate || k == .unlistedShares then pos t.statutoryValue else 0)
     | none => none
@@ -226,7 +229,7 @@ def pttGratuitousCharges (g : CanonGlobal) : List Charge :=
     else match pttTransferPart t x with
       | some v =>
         if v ≤ 0 then none else
-        let due := divR .down (800 * v) 10000
+        let due := divR .down (pttRateBp * v) 10000
         if due ≤ 0 then none else
         let kindLabel := if t.kind == .gift then "gift" else "inheritance"
         some (flatCharge .transactions "Property Transfer Tax on gratuitous transfer of land or unlisted shares (8 %, outside immediate family)" due

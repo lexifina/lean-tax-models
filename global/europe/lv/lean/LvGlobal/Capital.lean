@@ -24,7 +24,7 @@ def securitiesNetByOwner (g : CanonGlobal) : List Int :=
   (List.range g.household.adults.length).map fun owner =>
     pos (isum ((securities.filter (fun disposal => disposal.person == owner)).map (·.gain)))
 
-def p6cgSurtax (g : CanonGlobal) (household : Canon) : List Charge :=
+def p6cgSurtax (g : CanonGlobal) (household : HouseholdLine) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) || g.entity != .household || household.capitalGains != 0 then [] else
   let bases := securitiesNetByOwner g
   if bases.all (· == 0) then [] else
@@ -37,7 +37,7 @@ def p6cgSurtax (g : CanonGlobal) (household : Canon) : List Charge :=
   if after ≤ before then [] else
     let base := isum (pairs.map fun (income, gain) => excess (income + LvTax.eur gain) - excess income)
     [flatCharge .pit "Iedzīvotāju ienākuma nodokļa papildu likme (securities)" (after - before)
-      (base := LvTax.toEur base) (event := s!"disposals {g.year}") (statute := "IIN likums 15.¹ panta 1., 2. daļa")]
+      (base := LvTax.toEur base) (event := s!"disposals {g.year}") (onDisposal := true) (statute := "IIN likums 15.¹ panta 1., 2. daļa")]
 
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .household then [] else
@@ -45,7 +45,7 @@ def p6cgCharges (g : CanonGlobal) : List Charge :=
     let bases := securitiesNetByOwner g
     [charge .pit "Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma (securities)"
       (isum bases) id (fun _ => isum (bases.map p6cgSecTax))
-      (event := s!"disposals {g.year}") (statute := securitiesStatute)]
+      (event := s!"disposals {g.year}") (onDisposal := true) (statute := securitiesStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

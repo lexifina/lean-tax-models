@@ -2,13 +2,14 @@ import MmGlobal.Model
 import MmGlobal.Y2026.Model
 import MmGlobal.Qualified2026
 import MmGlobal.CxeConcepts
+import MmGlobal.FamilyIds
 
 namespace MmGlobal
 open TaxKernel TaxKernel.Global
 
 /-- Surface the 1.x interest limitation on the global entity output as well. -/
 def withInterestNotes (m : GlobalModel) : GlobalModel :=
-  let unpriced := { m with families := m.families.filter (fun f => f.name != "2200 employer social contributions") }
+  let unpriced := { m with families := m.families.filter (fun f => f.id != some MmGlobal.FamilyIds.fam2200EmployerSocialContributions) }
   { unpriced with unsupported := fun args g =>
     (m.unsupported args g).filter (fun s => !s.startsWith "2200 Myanmar social security:") ++
     (if (g.entity == .household && g.household.adults.any (fun a => a.wages > 0)) ||

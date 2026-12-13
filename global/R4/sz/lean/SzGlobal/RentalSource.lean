@@ -32,7 +32,7 @@ def dated (model : DatedModel) : DatedModel :=
 private def domesticRentRecord (income : Income) : Bool :=
   income.kind == .rent && !income.foreign && income.amount != 0
 
-private def withRecipients (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+private def withRecipients (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine :=
   if entity.entity != .household || !(entity.incomes.any domesticRentRecord) then model.route entity
   else
     let shared := model.route { entity with incomes := entity.incomes.filter fun income => !domesticRentRecord income }

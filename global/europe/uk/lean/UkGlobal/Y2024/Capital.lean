@@ -1,5 +1,7 @@
+import UkGlobal.ChargeIds
 import UkGlobal.Capital
 import TaxKernel.Global2.Dated
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2024-25 (key 2024): 1100 CGT on disposals (builder 5, reviewer request 2026-11-22, kernel 2.13.1)
@@ -38,7 +40,7 @@ def lineWith (p : UkTax.Params) (args : List String) (j : Json) : Json :=
   _root_.outputJson hh (UkTax.householdCalc p (UkGlobal.readingOf args) hh)
 
 /-- the 1.x income tax and CGT with gains `x` added, less without them -/
-def stacked (p : UkTax.Params) (args : List String) (c : Canon) (x : Int) : Int :=
+def stacked (p : UkTax.Params) (args : List String) (c : HouseholdLine) (x : Int) : Int :=
   stackedTax (fun c => jsonIncomeTax (lineWith p args c.raw)) c { capitalGains := x }
 
 def residential (d : Disposal) : Bool := (d.kind == .home || d.kind == .realEstate) && !d.mainHome
@@ -50,7 +52,7 @@ def aea : Int := 3000
 def badrLimit : Int := 1000000
 
 /-- CGT 2024-25 with main rates `lo` / `hi` -/
-def tax (lo hi : Int) (args : List String) (c : Canon) (ds : List Disposal) : Int :=
+def tax (lo hi : Int) (args : List String) (c : HouseholdLine) (ds : List Disposal) : Int :=
   let x := gains ds
   let b := min x (min badrLimit (pos (isum ((ds.filter badrQualifies).map chargeable))))
   let o := x - b
@@ -79,11 +81,12 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
   | some (lo, hi) =>
     let x := gains g.disposals
     [charge .pit "Capital gains tax (disposals, 2024-25)" (isum (g.disposals.map (·.gain))) (fun _ => x)
-       (fun _ => tax lo hi args g.household g.disposals) (event := "disposals") (statute := statuteOf lo)]
+       (fun _ => tax lo hi args g.household g.disposals) (event := "disposals") (onDisposal := true) (statute := statuteOf lo)
+       (chargeId := some UkGlobal.ChargeIds.CapitalGainsTax)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "1100 CGT on disposals", covers := [],
+  [{ name := "1100 CGT on disposals", id := some UkGlobal.FamilyIds.fam1100CgtOnDisposals, covers := [],
      run := fun args g prev => charges args g }]
 
 set_option linter.unusedVariables false in
@@ -95,12 +98,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 /-! ## guards (1.x 2024-25 income tax: personal allowance £12,570, basic rate band £37,700) -/
 
-def hh (s : String) : Canon :=
+def hh (s : String) : HouseholdLine :=
   match Json.parse s with
   | .ok j => (match parseCanon j with | .ok c => c | .error _ => { id := "err" })
   | .error _ => { id := "err" }
 
-def single : Canon := hh r#"{"id":"g","year":2024,"adults":[{"age":40,"wages":30000}]}"#
+def single : HouseholdLine := hh r#"{"id":"g","year":2024,"adults":[{"age":40,"wages":30000}]}"#
 def shares (gain : Int) : Disposal := { kind := .listedShares, proceeds := gain + 10000, cost := 10000 }
 def biz (gain : Int) : Disposal := { kind := .business, proceeds := gain + 10000, cost := 10000, heldMonths := 36 }
 def flat (gain : Int) : Disposal := { kind := .realEstate, proceeds := gain + 10000, cost := 10000 }

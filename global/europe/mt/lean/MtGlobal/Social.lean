@@ -45,7 +45,7 @@ def employerUpperBand (year : Nat) (adult : Adult) : Option Int :=
     some (MtTax.toEuro (MtTax.contribWeeks year * MtTax.class1WeeklyY year adult.age adult.wages))
   else none
 
-def employerHouseholdCharge (year : Nat) (household : Canon) (adult : Adult) (index : Nat) (tariff : Contribution)
+def employerHouseholdCharge (year : Nat) (household : HouseholdLine) (adult : Adult) (index : Nat) (tariff : Contribution)
     (basis : String) : Charge :=
   let excepted := MtTax.soleJobBelowEight year household index
   let payroll := MtTax.soleJobPayroll? year household adult index

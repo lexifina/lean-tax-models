@@ -20,13 +20,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -35,7 +35,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -70,14 +70,14 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025" || m.year == "2026") then (let bpc : Int := if m.year == "2026" then 6864 else 6576
+  (if (m.year == 2025 || m.year == 2026) then (let bpc : Int := if m.year == 2026 then 6864 else 6576
   let scale := Schedule.ofList [(0, 0), (108 * bpc, 600), (180 * bpc, 2400), (600 * bpc, 3000)]
   let ps := g.incomes.filter fun p => p.kind == .pension && !p.foreign
   let n := max h.adults.length (ps.foldl (fun n p => max n (p.person + 1)) 0)
@@ -103,5 +103,14 @@ def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++
 def before : DatedModel := UyGlobal.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+-- O6C pins (13 Dec 2026). Ley 18.314 art. 8 (law/impo_ley18314_art8_o6c.txt): exempt «hasta 108 BPC»; «Más de 108 BPC y
+-- hasta 180 BPC» 6 % «a partir del 1º de enero de 2025»; «Más de 180 BPC y hasta 600 BPC 24%»; «Más de 600 BPC 30%».
+-- provenance: statute (2026, BPC 6 864: 108/180/600 BPC = 741 312 / 1 235 520 / 4 118 400; pension 5 000 000:
+-- 6 % of 494 208 = 29 652.48 + 24 % of 2 882 880 = 691 891.2 + 30 % of 881 600 = 264 480 -> 986 023.68 -> 986 024)
+#guard ((charges UyGlobal.Y2026.model [] (CanonGlobal.ofCanon { id := "h", year := 2026, adults := [{ pension := 5000000 }] })).map (·.due)) == [986024]
+-- provenance: statute (2025, BPC 6 576: 710 208 / 1 183 680 / 3 945 600; 6 % of 473 472 = 28 408.32 + 24 % of 2 761 920 =
+-- 662 860.8 + 30 % of 1 054 400 = 316 320 -> 1 007 589.12 -> 1 007 589)
+#guard ((charges { UyGlobal.Y2026.model with year := 2025 } [] (CanonGlobal.ofCanon { id := "h", year := 2025, adults := [{ pension := 5000000 }] })).map (·.due)) == [1007589]
 
 end UyGlobal.MF

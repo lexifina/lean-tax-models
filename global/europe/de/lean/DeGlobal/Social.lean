@@ -2,6 +2,7 @@ import DeGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import DeGlobal.FamilyIds
 
 /-!
 # DE 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -44,7 +45,7 @@ household, not a public body), as for the Minijob reading of SGB IV § 8 (1) Nr.
 namespace DeGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Rentenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 930, ceiling := 96600 }
+def c0 : Contribution := Contribution.withContribId ( { name := "Rentenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 930, ceiling := 96600 }) ⟨"DeGlobal.Social.c0"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c0_valid : TaxKernel.Contribution.wf c0 = true := by decide
@@ -52,16 +53,16 @@ def c1 : Contribution := { name := "Krankenversicherung (Arbeitgeberanteil, allg
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_valid : TaxKernel.Contribution.wf c1 = true := by decide
-def c2 : Contribution := { name := "Pflegeversicherung (Arbeitgeberanteil)", sched := Schedule.flat 180, ceiling := 66150 }
+def c2 : Contribution := Contribution.withContribId ( { name := "Pflegeversicherung (Arbeitgeberanteil)", sched := Schedule.flat 180, ceiling := 66150 }) ⟨"DeGlobal.Social.c2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c2_valid : TaxKernel.Contribution.wf c2 = true := by decide
-def c3 : Contribution := { name := "Arbeitslosenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 130, ceiling := 96600 }
+def c3 : Contribution := Contribution.withContribId ( { name := "Arbeitslosenversicherung (Arbeitgeberanteil)", sched := Schedule.flat 130, ceiling := 96600 }) ⟨"DeGlobal.Social.c3"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c3_valid : TaxKernel.Contribution.wf c3 = true := by decide
 /-- SGB III § 358 (2), § 360: 0,15 % of the RV Arbeitsentgelt (no InsoGeldFestV for 2025). -/
-def c4 : Contribution := { name := "Insolvenzgeldumlage", sched := Schedule.flat 15, ceiling := 96600 }
+def c4 : Contribution := Contribution.withContribId ( { name := "Insolvenzgeldumlage", sched := Schedule.flat 15, ceiling := 96600 }) ⟨"DeGlobal.Social.c4"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c4_valid : TaxKernel.Contribution.wf c4 = true := by decide
@@ -71,8 +72,8 @@ Official GKV-Spitzenverband history read 2026-11-26:
 https://www.gkv-spitzenverband.de/krankenversicherung/zusatzbeitragssatz-36848.html
 This is the same published-average assumption as employee PIT, not an insurer-specific rate.
 Keep c1 unchanged because the separate 2026 module imports that general-rate definition. -/
-def c1_2025 : Contribution :=
-  { c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 855 }
+def c1_2025 : Contribution := Contribution.withContribId (
+  { c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 855 }) ⟨"DeGlobal.Social.c1_2025"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem c1_2025_valid : TaxKernel.Contribution.wf c1_2025 = true := by decide
@@ -93,13 +94,13 @@ theorem m1_valid : TaxKernel.Contribution.wf m1 = true := by decide
 /-- AAG §§ 1(1), 3(1), 7: U1 depends on the employer's participation, not the employee's household size.
 Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26,
 SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768): "01.01.2025 ... U1 ... 1,1 Prozent". -/
-def mU1 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2025)", sched := Schedule.flat 110 }
+def mU1 : Contribution := Contribution.withContribId ( { name := "Umlage U1 (geringfügige Beschäftigung, 2025)", sched := Schedule.flat 110 }) ⟨"DeGlobal.Social.mU1"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem mU1_valid : TaxKernel.Contribution.wf mU1 = true := by decide
 /-- AAG § 7 (1)+(2), § 1 (2): U2 applies to ALL employers without size restriction ("erstatten den Arbeitgebern in
 vollem Umfang"); Minijob-Zentrale Abgabenentwicklung: "01.01.2025 ... U2 ... 0,22 Prozent". -/
-def mU2 : Contribution := { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }
+def mU2 : Contribution := Contribution.withContribId ( { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }) ⟨"DeGlobal.Social.mU2"⟩
 
 -- provenance: property (well-formedness of the parameter record)
 theorem mU2_valid : TaxKernel.Contribution.wf mU2 = true := by decide
@@ -156,10 +157,10 @@ def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
     (avExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents w
-    if c.name == c4.name then
+    if c.isContrib c4 then
       -- SGB III §358(2): the RV assessment base also governs this levy.
       divR .down (c.sched.topRate * totalBase) (100 * BP)
-    else if (rvExempt && c.name == c0.name) || (avExempt && c.name == c3.name) then
+    else if (rvExempt && c.isContrib c0) || (avExempt && c.isContrib c3) then
       -- SGB VI§172(1), DRV GRA§172(02Feb2024)§7.2: half RV on BE for
       -- an RV-exempt ordinary employee after the retirement age.
       -- Sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
@@ -214,7 +215,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let a : Adult := { member with wages := member.wages + employerPensionPayrollOnly g i }
     if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
-      minijobHouseholdCharges (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i))
+      minijobHouseholdCharges (minijob.filter (fun (c, _) => !c.isContrib mU1 || g.year != 2025 || householdU1Applies g i))
         a.wages s!"adult {i + 1}"
     else
     -- SGB V §5(5), SGB XI §20: the same confirmed principal status
@@ -226,7 +227,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       | .ok (.bool b) => b && a.pension ≤ 0
       | _ => incomeEstimate
     (contribs.filter (fun (c, _, _) => !principal ||
-      (c.name != c1_2025.name && c.name != c2.name))).map fun (c, o, st) =>
+      (!c.isContrib c1_2025 && !c.isContrib c2))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => employerAmount2025 c x (a.age ≥ 67 && a.pension > 0) (a.age ≥ 67)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -238,7 +239,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let cs := if avg ≤ minijobAnnual then
     -- AAG §§ 1, 3, 7, 11: company U1/U2 are calculated once by
     -- MinijobLevies from the confirmed statutory participation flags.
-    (minijob.filter (fun (c, _) => c.name != mU1.name && c.name != mU2.name)).map
+    (minijob.filter (fun (c, _) => !c.isContrib mU1 && !c.isContrib mU2)).map
       (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
@@ -314,7 +315,7 @@ def withEmployerComparison (record : Lean.Json) (answer : String) : String := Id
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+  [{ name := "2200/3000 employer contributions", id := some DeGlobal.FamilyIds.fam22003000EmployerContributions, covers := [.sscEmployer],
      run := fun args g prev =>
        if let some wages := (if args.contains comparisonFlag then comparisonWage? g else none) then
          [charge .sscEmployer "EUROMOD DE_2025: Arbeitgeberbeiträge (tscer_s)" wages id comparisonEmployer2025
@@ -361,3 +362,21 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c4.amount 6000 == 9
 
 end DeGlobal.Social
+
+-- B4 contribution ceiling statute tests: begin (expected values: the ceiling and rate printed in the saved official text, arithmetic only; not the model's output)
+-- provenance: statute (law/ssc_svbezgrv_2025.txt, SvBezGrV 2025 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2025 auf 66 150 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 96,600; earnings above 96,600 add nothing, 96,599 counts less
+#guard DeGlobal.Social.c0.ticks 96601 == DeGlobal.Social.c0.ticks 96600 && DeGlobal.Social.c0.ticks 193200 == DeGlobal.Social.c0.ticks 96600
+#guard decide (DeGlobal.Social.c0.ticks 96599 < DeGlobal.Social.c0.ticks 96600)
+-- provenance: statute (law/ssc_svbezgrv_2025.txt, SvBezGrV 2025 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2025 auf 66 150 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 96,600; earnings above 96,600 add nothing, 96,599 counts less
+#guard DeGlobal.Social.c3.ticks 96601 == DeGlobal.Social.c3.ticks 96600 && DeGlobal.Social.c3.ticks 193200 == DeGlobal.Social.c3.ticks 96600
+#guard decide (DeGlobal.Social.c3.ticks 96599 < DeGlobal.Social.c3.ticks 96600)
+-- provenance: statute (law/ssc_svbezgrv_2025.txt, SvBezGrV 2025 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2025 auf 66 150 Euro festgesetzt" (AV: SGB III § 341 (4), Umlage: § 358 (2) take the RV ceiling), quoted): ceiling 96,600; earnings above 96,600 add nothing, 96,599 counts less
+#guard DeGlobal.Social.c4.ticks 96601 == DeGlobal.Social.c4.ticks 96600 && DeGlobal.Social.c4.ticks 193200 == DeGlobal.Social.c4.ticks 96600
+#guard decide (DeGlobal.Social.c4.ticks 96599 < DeGlobal.Social.c4.ticks 96600)
+-- provenance: statute (law/ssc_svbezgrv_2025.txt, SvBezGrV 2025 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2025 auf 66 150 Euro festgesetzt" (KV: SGB V § 223 (3), PV: SGB XI § 55 (2) take the § 6 (7) limit), quoted): ceiling 66,150; earnings above 66,150 add nothing, 66,149 counts less
+#guard DeGlobal.Social.c1.ticks 66151 == DeGlobal.Social.c1.ticks 66150 && DeGlobal.Social.c1.ticks 132300 == DeGlobal.Social.c1.ticks 66150
+#guard decide (DeGlobal.Social.c1.ticks 66149 < DeGlobal.Social.c1.ticks 66150)
+-- provenance: statute (law/ssc_svbezgrv_2025.txt, SvBezGrV 2025 § 4 (1) 1.: "in der allgemeinen Rentenversicherung auf 96 600 Euro jährlich" and § 3 (2): "Die Jahresarbeitsentgeltgrenze nach § 6 Absatz 7 des Fünften Buches Sozialgesetzbuch wird für das Jahr 2025 auf 66 150 Euro festgesetzt" (KV: SGB V § 223 (3), PV: SGB XI § 55 (2) take the § 6 (7) limit), quoted): ceiling 66,150; earnings above 66,150 add nothing, 66,149 counts less
+#guard DeGlobal.Social.c2.ticks 66151 == DeGlobal.Social.c2.ticks 66150 && DeGlobal.Social.c2.ticks 132300 == DeGlobal.Social.c2.ticks 66150
+#guard decide (DeGlobal.Social.c2.ticks 66149 < DeGlobal.Social.c2.ticks 66150)
+-- B4 contribution ceiling statute tests: end

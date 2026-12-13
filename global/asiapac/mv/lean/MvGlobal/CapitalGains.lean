@@ -178,7 +178,7 @@ private def gains (g : CanonGlobal) : Except String (Option (List Int)) := do
     let gain ← ownerGain own adult
     afterCapitalLosses g.year adult gain)
 
-private def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
+private def routed (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   match c.raw with
   | .obj fields =>
@@ -208,7 +208,7 @@ private def routed (m : GlobalModel) (g : CanonGlobal) : Canon :=
     { c with raw := .obj stored }
   | _ => c
 
-private def incomeAmounts (c : Canon) (field : String) : Option (List Int) :=
+private def incomeAmounts (c : HouseholdLine) (field : String) : Option (List Int) :=
   ((c.raw.getObjVal? field).bind (fromJson? (α := List Int))).toOption
 
 private def applyTo (m : GlobalModel) : GlobalModel :=
@@ -232,6 +232,62 @@ private def applyTo (m : GlobalModel) : GlobalModel :=
       m.unsupported args g ++ gainNotes ++ (ForeignDividends.calculate g).2 ++ (Interest.calculate g).2 ++
         (PensionReceipts.calculate g).2 ++ (Royalties.calculate g).2 ++ (RentalReceipts.calculate g).2 ++
         (BusinessReceipts.calculate g).2 }
+
+private def cg26 (adultExtra disposals : String) : CanonGlobal :=
+  match Lean.Json.parse ("{\"id\": \"h\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"household\", \"household\": {\"adults\": [{\"age\": 40, \"wages\": 0" ++ adultExtra ++ "}]}, \"disposals\": [" ++ disposals ++ "]}") with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default) | .error _ => default
+
+private def land26 (proceeds cost : Nat) (grp : String) : String :=
+  "{\"kind\": \"land\", \"mainHome\": false, \"assetUse\": \"private\", \"acquiredYear\": 2021, \"date\": \"2026-05-05\", \"proceeds\": " ++ toString proceeds ++
+    ", \"cost\": " ++ toString cost ++ (if grp.isEmpty then "" else ", \"sameClassDisposalGroup\": \"" ++ grp ++ "\"") ++ "}"
+
+private def cgOk (g : CanonGlobal) (v : List Int) : Bool :=
+  match gains g with | .ok (some xs) => xs == v | _ => false
+
+private def cgErr (g : CanonGlobal) : Bool :=
+  match gains g with | .error _ => true | _ => false
+
+-- provenance: statute (ITA 25/2019 s. 30 (ބ)(1) excludes a disposal whose consideration «-/40,000 (ސާޅީސް ހާސް) ރުފިޔާއަށްވުރެ އިތުރުނުވުން»: one land sale at 40,001 with cost 12,345 is taxed, gain 40,001 - 12,345 = 27,656)
+#guard cgOk (cg26 "" (land26 40001 12345 "")) [27656]
+-- provenance: statute (s. 30 (ބ)(1): two ungrouped sales of 20,000 + 20,001 = 40,001 exceed 40,000 and cannot be treated as one excluded disposal; the model asks for grouping, so the result is an error; at 20,000 + 20,000 = 40,000 the gain is 0)
+#guard cgErr (cg26 "" (land26 20000 1000 "" ++ ", " ++ land26 20001 1000 ""))
+#guard cgOk (cg26 "" (land26 20000 1000 "" ++ ", " ++ land26 20000 1000 "")) [0]
+-- provenance: statute (s. 30 (ބ)(1): group A 40,001 (> 40,000, taxed, gain 40,001 - 12,345 = 27,656) and group B 30,000 (excluded); period total 70,001 «-/100,000 (އެއް ލައްކަ) ރުފިޔާއަށްވުރެ އިތުރުނުވުން» -> taxable gain 27,656)
+#guard cgOk (cg26 ", \"privateDisposalPeriodProceeds\": 70001" (land26 40001 12345 "A" ++ ", " ++ land26 30000 10000 "B")) [27656]
+-- provenance: statute (s. 30 (ބ)(1): period total 40,001 + 30,000 + 30,000 = 100,001 > 100,000 while the small groups total 60,000; the model does not compute this mixed case and reports an error)
+#guard cgErr (cg26 ", \"privateDisposalPeriodProceeds\": 100001" (land26 40001 12345 "A" ++ ", " ++ land26 30000 10000 "B" ++ ", " ++ land26 30000 10000 "C"))
+-- provenance: statute (s. 30 (ބ)(1): small groups 30,000 + 30,000 + 40,000 = 100,000 do not exceed 100,000 and group A 40,001 is not small, period 140,001: mixed case, error)
+#guard cgErr (cg26 ", \"privateDisposalPeriodProceeds\": 140001" (land26 40001 12345 "A" ++ ", " ++ land26 30000 10000 "B" ++ ", " ++ land26 30000 10000 "C" ++ ", " ++ land26 40000 10000 "D"))
+-- provenance: statute (s. 30 (ބ)(1): small groups 40,000 + 30,000 + 30,001 = 100,001 > 100,000, so no group is excluded: gains 27,656 + 30,000 + 20,000 + 20,001 = 97,657)
+#guard cgOk (cg26 ", \"privateDisposalPeriodProceeds\": 140002" (land26 40001 12345 "A" ++ ", " ++ land26 40000 10000 "B" ++ ", " ++ land26 30000 10000 "C" ++ ", " ++ land26 30001 10000 "D")) [97657]
+
+private def home26 (acquired : String) : String :=
+  "{\"kind\": \"home\", \"assetUse\": \"private\", \"acquiredYear\": " ++ acquired.take 4 ++ ", \"acquired\": \"" ++ acquired ++
+    "\", \"uninterruptedResidenceFrom\": \"" ++ acquired ++ "\", \"date\": \"2026-03-16\", \"proceeds\": 500000, \"cost\": 123456, \"mainHome\": true, \"wholeResidentialHome\": true, \"soleOwner\": true, \"soleOwnedPlace\": true}"
+
+-- provenance: statute (s. 12 (ޒ)(2): a principal home is one lived in uninterruptedly «2 (ދޭއް) އަހަރަށްވުރެ ކުރުނޫން މުއްދަތެއް»: occupied from 2024-03-16 and sold 2026-03-16 = exactly 2 years -> exempt, gain 0; from 2024-03-17 -> taxed, 500,000 - 123,456 = 376,544)
+#guard cgOk (cg26 "" (home26 "2024-03-16")) [0]
+#guard cgOk (cg26 "" (home26 "2024-03-17")) [376544]
+
+-- provenance: statute (ITA s. 34 (ށ) losses carried «ގިނަވެގެން 5 (ފަހެއް) އަހަރުދުވަހުގެ މުއްދަތަކަށެވެ» from the end of the loss period; (ނ) oldest first: land gain 27,656 in 2026; a 2021 loss (period ended 2021-12-31, 5 years reach 2026) of 7,001 is used, 27,656 - 7,001 = 20,655; a 2020 loss of 5,000 has expired)
+#guard cgOk (cg26 ", \"capitalLossBalances\": [{\"periodEnded\": \"2021-12-31\", \"unused\": 7001}, {\"periodEnded\": \"2020-12-31\", \"unused\": 5000}]" (land26 40001 12345 "")) [20655]
+-- provenance: statute (s. 34: a period ending other than 31 December is not computed by the model; error)
+#guard cgErr (cg26 ", \"capitalLossBalances\": [{\"periodEnded\": \"2021-12-30\", \"unused\": 7001}]" (land26 40001 12345 ""))
+
+-- provenance: property (Gregorian calendar: 2026 is not a leap year, 2028 is, 2100 is not, 2000 is; April has 30 days, December 31, November 30)
+#guard fullDate (Lean.Json.mkObj [("d", "2026-02-28")]) "d" == some 20260228
+#guard fullDate (Lean.Json.mkObj [("d", "2026-02-29")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2028-02-29")]) "d" == some 20280229
+#guard fullDate (Lean.Json.mkObj [("d", "2100-02-29")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2000-02-29")]) "d" == some 20000229
+#guard fullDate (Lean.Json.mkObj [("d", "2026-04-31")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2026-04-30")]) "d" == some 20260430
+#guard fullDate (Lean.Json.mkObj [("d", "2026-11-31")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2026-12-31")]) "d" == some 20261231
+#guard fullDate (Lean.Json.mkObj [("d", "2026-06-31")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2026-09-31")]) "d" == none
+#guard fullDate (Lean.Json.mkObj [("d", "2026-10-31")]) "d" == some 20261031
+#guard fullDate (Lean.Json.mkObj [("d", "2026-01-31")]) "d" == some 20260131
 
 def dated (model : DatedModel) : DatedModel :=
   { base := applyTo model.base, years := model.years.map applyTo }

@@ -143,10 +143,12 @@ def readUseVal (v : Json) : PropRead :=
   | .str s => if (PropUse.ofKey? s).isSome then .text s else .bad v.compress
   | _ => .bad v.compress
 
-/-- A `"YYYY-MM-DD"` string. -/
+/-- A `"YYYY-MM-DD"` string: D5 (L057) validated as a real day (before, `parseIsoDate` also took `"2026-02-30"`); D7
+2026-12-12: read by `CalDay.ofText?`, so a one-digit month or day (`"2026-7-1"`) is a day again, as in the release,
+and an impossible day stays `.bad` (reported by the readers as an unreadable date). -/
 def readDateVal (v : Json) : PropRead :=
   match v with
-  | .str s => if (parseIsoDate s).isSome then .text s else .bad v.compress
+  | .str s => if (CalDay.ofText? s).isSome then .text s else .bad v.compress
   | _ => .bad v.compress
 
 /-- One key of an object, read with `rd`. -/
@@ -389,6 +391,8 @@ structure PropertyLevy where
   level : Level := .local
   bearer : Bearer := .entity
   statute : String := ""
+  /-- L057 (reviewer D14): the typed id its charges carry (`Charge.isId`), for a later rule that selects them; not printed -/
+  chargeId : Option ChargeId := none
   deriving Inhabited
 
 namespace PropertyLevy
@@ -427,7 +431,7 @@ def zoneNote (l : PropertyLevy) (g : CanonGlobal) : String :=
 def charges (l : PropertyLevy) (g : CanonGlobal) : List Charge :=
   match l.status g with
   | .go a => [charge l.oecd l.tax a l.relieved l.rate.due (event := "property") (level := l.level)
-      (bearer := l.bearer) (statute := l.statute ++ l.zoneNote g)]
+      (bearer := l.bearer) (statute := l.statute ++ l.zoneNote g) (chargeId := l.chargeId)]
   | _ => []
 
 /-- The `unsupported` line of a levy that may apply but is not computed. -/
@@ -549,15 +553,18 @@ structure TransferLevy where
   conds : List TransferCond := []
   defaultZone : Option String := none
   side : TransferSide := .buyer
-  /-- the levy applies to transfers dated `validFrom <= date < validTo` (`""`: open); an undated transfer is
-  computed only when the window holds the whole year -/
-  validFrom : String := ""
-  validTo : String := ""
+  /-- the levy applies to transfers dated `validFrom <= date < validTo` (`none`: open); an undated transfer is
+  computed only when the window holds the whole year. L058 (reviewer D4 2026-12-12): typed calendar days checked when the
+  table is built (were `"YYYY-MM-DD"` Strings, `""` open, where a malformed date silently read as open) -/
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   entity : Option EntityKind := none
   level : Level := .central
   bearer : Bearer := .entity
   statute : String := ""
+  /-- L057 (reviewer D14): the typed id its charges carry (`Charge.isId`), for a later rule that selects them; not printed -/
+  chargeId : Option ChargeId := none
   deriving Inhabited
 
 namespace TransferLevy
@@ -569,10 +576,10 @@ def forEntity (l : TransferLevy) (g : CanonGlobal) : Bool :=
 
 def head (l : TransferLevy) : String := l.oecd.code ++ " " ++ l.tax
 
-def openWindow (l : TransferLevy) : Bool := l.validFrom == "" && l.validTo == ""
+def openWindow (l : TransferLevy) : Bool := l.validFrom.isNone && l.validTo.isNone
 
 /-- Days of `year` inside the window. -/
-def windowDays (l : TransferLevy) (year : Nat) : Nat := endDay year l.validTo - startDay year l.validFrom
+def windowDays (l : TransferLevy) (year : Nat) : Nat := endDayOf year l.validTo - startDayOf year l.validFrom
 
 /-- The transfer's role holds the levy's side (`"role"` absent: the buyer). -/
 def roleRes (l : TransferLevy) (t : Json) (i : Nat) : CondRes :=
@@ -604,7 +611,7 @@ def dateRes (l : TransferLevy) (g : CanonGlobal) (t : Json) (i : Nat) : CondRes 
       match parseIsoDate d with
       | some (y, day) =>
         if y != g.year then .unknown s!"transfer {i} dated {d} is outside {g.year}"
-        else if l.openWindow || (decide (startDay g.year l.validFrom ≤ day) && decide (day < endDay g.year l.validTo))
+        else if l.openWindow || (decide (startDayOf g.year l.validFrom ≤ day) && decide (day < endDayOf g.year l.validTo))
           then .holds else .fails
       | none => .fails
     | none =>
@@ -670,8 +677,8 @@ def zoneNote (l : TransferLevy) (g : CanonGlobal) : String :=
 
 def chargeAt (l : TransferLevy) (g : CanonGlobal) (t : Json) (i : Nat) : Option Charge :=
   match l.statusAt g t i with
-  | .go a => some (charge l.oecd l.tax a l.relieved l.rate.due (event := s!"property transfer {i}") (level := l.level)
-      (bearer := l.bearer) (statute := l.statute ++ l.zoneNote g))
+  | .go a => some { charge l.oecd l.tax a l.relieved l.rate.due (event := s!"property transfer {i}") (level := l.level)
+      (bearer := l.bearer) (statute := l.statute ++ l.zoneNote g) (chargeId := l.chargeId) with transfer := some i }  -- L057 (reviewer D10): typed transfer
   | _ => none
 
 def charges (l : TransferLevy) (g : CanonGlobal) : List Charge :=
@@ -727,6 +734,18 @@ theorem charges_length_le (l : TransferLevy) (g : CanonGlobal) (ts : List Json) 
   exact Nat.le_trans (List.length_filterMap_le _ _) (by simp)
 
 end TransferLevy
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14 2026-12-12): every charge of a property levy carries the levy's typed id (and its tax name). -/
+theorem PropertyLevy.charges_chargeId (l : PropertyLevy) (g : CanonGlobal) :
+    ∀ c ∈ l.charges g, c.chargeId = l.chargeId ∧ c.tax = l.tax := by
+  intro c hc; unfold PropertyLevy.charges at hc; split at hc <;> simp_all [charge]
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D14): a transfer levy's charge carries the levy's typed id (and its tax name). -/
+theorem TransferLevy.chargeAt_chargeId (l : TransferLevy) (g : CanonGlobal) (t : Json) (i : Nat) (c : Charge)
+    (h : l.chargeAt g t i = some c) : c.chargeId = l.chargeId ∧ c.tax = l.tax := by
+  unfold TransferLevy.chargeAt at h; split at h <;> simp_all [charge] <;> (subst h; exact ⟨rfl, rfl⟩)
 
 /-! ## Families -/
 

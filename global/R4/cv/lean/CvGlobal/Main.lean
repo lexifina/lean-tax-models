@@ -59,7 +59,7 @@ def diagnosed : DatedModel :=
   { CvGlobal.MF.dated with
     base := withFireNotice (withForeignRecordScope (withIncomeRecordNotes CvGlobal.MF.dated.base)),
     years := CvGlobal.MF.dated.years.map fun m =>
-      withFireNotice (withForeignRecordScope (withIncomeRecordNotes (if m.year == "2026" then withDiagnostics26 m else m))) }
+      withFireNotice (withForeignRecordScope (withIncomeRecordNotes (if (toString m.year) == "2026" then withDiagnostics26 m else m))) }
 
 def dated : DatedModel :=
   { diagnosed with base := withLocalAlcohol2025 diagnosed.base }

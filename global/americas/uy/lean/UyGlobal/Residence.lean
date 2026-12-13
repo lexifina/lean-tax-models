@@ -43,7 +43,7 @@ def family : TaxKernel.Global.Family :=
     run := fun _ g prev =>
       if !inScope g then [] else
       let w := pos (TaxKernel.K.«wages».int (adult0 g.household.raw))
-      let irpf2 := isum ((prev.filter (fun c => c.oecd == .pit && (c.tax == "incomeTax" || c.tax == "localIncomeTax"))).map (·.due))
+      let irpf2 := isum ((prev.filter (fun c => c.oecd == .pit && (c.isId legacyIncomeTaxId || c.isId legacyLocalIncomeTaxId))).map (·.due))
       [flatCharge .pit "IRPF Categoría II (residentes), no aplicable a un no residente" (-irpf2)
          (statute := "Texto Ordenado Título 7 (IRPF, residentes); Título 8 art. 1"),
        flatCharge .pit "IRNR: rendimientos del trabajo de fuente uruguaya (12 % del total de los ingresos)"
@@ -53,5 +53,9 @@ def family : TaxKernel.Global.Family :=
 def withNR (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
+
+-- O6C pins (13 Dec 2026). T.O. 2024 Título 8 art. 18 (law/todgi_t8_2024.txt): «Restantes Rentas 12%».
+-- provenance: statute (art. 18 B: 12 % of wages 1 234 567 = 148 148.04 -> 148 148; no IRPF to reverse when prev = [])
+#guard ((family.run [] { id := "s", household := { id := "s", year := 2026, adults := [{ wages := 1234567 }], raw := Json.mkObj [("adults", Json.arr #[Json.mkObj [("wages", toJson (1234567:Int)), ("resident", Json.bool false)]])] } } []).map (·.due)) == [0, 148148]
 
 end UyGlobal.Residence

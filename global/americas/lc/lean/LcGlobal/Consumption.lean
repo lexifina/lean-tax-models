@@ -1,3 +1,4 @@
+import LcGlobal.Sub
 import LcGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -78,13 +79,13 @@ def constructionCode (raw : String) : Option String := do
 
 def constructionVat (year : Nat) (line : Spend) (extras : SpendX) (facts : CustomsX) : ConstructionVat :=
   if line.good != .other || extras.imported || facts.customsValue ≥ 0 ||
-      !(facts.origin.isEmpty || facts.origin == "domestic" || facts.origin == "LC") ||
+      !((facts.origin == TaxKernel.Global.OriginIn.absent) || facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.LC)) ||
       (year != 2025 && year != 2026) then .ordinary else
-  match constructionCode facts.hsRaw with
+  match constructionCode facts.hsRaw.text with
   | none => .ordinary
   | some code =>
-    if year == 2025 && code != switchPlateCode && extras.date.isEmpty then .relieved
-    else match supplyMonthDay year extras.date with
+    if year == 2025 && code != switchPlateCode && extras.date.text.isEmpty then .relieved
+    else match supplyMonthDay year extras.date.text with
          | none => .dateRequired
          | some (month, day) =>
            if year == 2026 && month == 6 then .juneUnresolved
@@ -95,7 +96,7 @@ def constructionVat (year : Nat) (line : Spend) (extras : SpendX) (facts : Custo
 def constructionNotes (g : CanonGlobal) : List String :=
   if ((lineDate? g).bind dateYear?).getD g.year != g.year then [] else
   (consumptionC g).zipIdx.filterMap fun ((line, extras, facts), index) =>
-    let code := (constructionCode facts.hsRaw).getD facts.hsRaw
+    let code := (constructionCode facts.hsRaw.text).getD facts.hsRaw.text
     let label := s!"VAT: line {index + 1} (HS {code}) not computed: "
     match constructionVat g.year line extras facts with
     | .dateRequired => some (label ++ "date missing or outside the applicable rule year")
@@ -158,53 +159,53 @@ def isScheduledFuel (year : Nat) (date heading : String) : Bool :=
 def domesticBasketClass (year : Nat) (line : Spend) (extras : SpendX) (facts : CustomsX)
     (details : Lean.Json := .null) : DomesticVat :=
   if (year != 2025 && year != 2026) || extras.imported || facts.customsValue ≥ 0 ||
-      !(facts.origin.isEmpty || facts.origin == "domestic" || facts.origin == "LC") then .ordinary
-  else if line.good == .health && extras.sub == "electiveCosmeticService" && facts.hsRaw.isEmpty then .electiveCosmetic
-  else if (line.good == .health || line.good == .other) && extras.sub == "veterinaryService" && facts.hsRaw.isEmpty then
+      !((facts.origin == TaxKernel.Global.OriginIn.absent) || facts.origin == TaxKernel.Global.OriginIn.domestic || facts.origin == (TaxKernel.Global.OriginIn.code TaxKernel.Global.Iso3166.LC)) then .ordinary
+  else if line.good == .health && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«electiveCosmeticService» && (facts.hsRaw == TaxKernel.Global.HsIn.absent) then .electiveCosmetic
+  else if (line.good == .health || line.good == .other) && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«veterinaryService» && (facts.hsRaw == TaxKernel.Global.HsIn.absent) then
     match TaxKernel.K.«veterinaryAnimalClass».str details with
     | "liveFoodBird" | "liveFoodLivestock" | "otherLiveFoodAnimal" => .foodAnimalVeterinaryService
     | "otherLiveNonFoodAnimal" => .nonFoodAnimalVeterinaryService
     | _ => .ordinary
-  else if line.good == .financial && facts.hsRaw.isEmpty &&
-      ["nonbankDebtCollectionService", "nonbankFactoringService", "nonbankSecuritiesCustodyService"].contains extras.sub then
+  else if line.good == .financial && (facts.hsRaw == TaxKernel.Global.HsIn.absent) &&
+      [LcGlobal.LcSub.«nonbankDebtCollectionService», LcGlobal.LcSub.«nonbankFactoringService», LcGlobal.LcSub.«nonbankSecuritiesCustodyService»].contains (LcGlobal.LcSub.ofText extras.sub) then
     .nonbankFinancialService
-  else if line.good == .transport && facts.hsRaw.isEmpty && extras.sub == "standaloneDomesticFreightService" then
+  else if line.good == .transport && (facts.hsRaw == TaxKernel.Global.HsIn.absent) && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«standaloneDomesticFreightService» then
     .standaloneDomesticFreight
-  else if line.good == .education && facts.hsRaw.isEmpty && extras.sub == "standaloneNoninstitutionalTuition" then
+  else if line.good == .education && (facts.hsRaw == TaxKernel.Global.HsIn.absent) && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«standaloneNoninstitutionalTuition» then
     .standaloneNoninstitutionalTuition
-  else if line.good == .rent && facts.hsRaw.isEmpty &&
-      ["officePremisesLease", "retailPremisesLease"].contains extras.sub then
+  else if line.good == .rent && (facts.hsRaw == TaxKernel.Global.HsIn.absent) &&
+      [LcGlobal.LcSub.«officePremisesLease», LcGlobal.LcSub.«retailPremisesLease»].contains (LcGlobal.LcSub.ofText extras.sub) then
     .businessPremisesLease
-  else if line.good == .other && facts.hsRaw.isEmpty &&
-      ["daycareService", "afterSchoolCare"].contains extras.sub && TaxKernel.K.«daycareMinistryRecognized».bool details then
+  else if line.good == .other && (facts.hsRaw == TaxKernel.Global.HsIn.absent) &&
+      [LcGlobal.LcSub.«daycareService», LcGlobal.LcSub.«afterSchoolCare»].contains (LcGlobal.LcSub.ofText extras.sub) && TaxKernel.K.«daycareMinistryRecognized».bool details then
     .recognizedDaycare
-  else if line.good == .other && facts.hsRaw.isEmpty &&
-      ["onSiteNursingHomeCare", "onSiteResidentialFacilityCare"].contains extras.sub &&
+  else if line.good == .other && (facts.hsRaw == TaxKernel.Global.HsIn.absent) &&
+      [LcGlobal.LcSub.«onSiteNursingHomeCare», LcGlobal.LcSub.«onSiteResidentialFacilityCare»].contains (LcGlobal.LcSub.ofText extras.sub) &&
       ["aged", "indigent", "disabled"].contains (TaxKernel.K.«careRecipientClass».str details) &&
       TaxKernel.K.«careRequired».bool details then
     .onSiteResidentialCare
-  else if line.good == .other && facts.hsRaw.isEmpty && extras.sub == "educationalPrinting" &&
+  else if line.good == .other && (facts.hsRaw == TaxKernel.Global.HsIn.absent) && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«educationalPrinting» &&
       TaxKernel.K.«printingProofRetained».bool details &&
       (hsNormalize (TaxKernel.K.«printingOutputHs».str details)).any
         (fun heading => ["4901", "4902", "4903", "4904", "4905"].any (fun listedHeading => hsCovers listedHeading heading)) then
     .educationalPrintingService
-  else if line.good == .other && facts.hsRaw.isEmpty && TaxKernel.K.«reconnectionProofRetained».bool details &&
-      ["waterReconnectionService", "electricityReconnectionService"].contains extras.sub then
+  else if line.good == .other && (facts.hsRaw == TaxKernel.Global.HsIn.absent) && TaxKernel.K.«reconnectionProofRetained».bool details &&
+      [LcGlobal.LcSub.«waterReconnectionService», LcGlobal.LcSub.«electricityReconnectionService»].contains (LcGlobal.LcSub.ofText extras.sub) then
     match extras.sub, TaxKernel.K.«reconnectionUtility».str details with
     | "waterReconnectionService", "WASCO" => .waterReconnection
     | "electricityReconnectionService", "LUCELEC" => .electricityReconnection
     | _, _ => .ordinary
-  else if line.good == .other && extras.sub == "documentedPhotovoltaicInstallationService" && facts.hsRaw.isEmpty then
-    photovoltaicInstallationVat year extras.date
-  else match hsNormalize facts.hsRaw with
+  else if line.good == .other && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«documentedPhotovoltaicInstallationService» && (facts.hsRaw == TaxKernel.Global.HsIn.absent) then
+    photovoltaicInstallationVat year extras.date.text
+  else match facts.hsRaw.code? with
     | some heading =>
       if line.good == .other && hsCovers "4818.10" heading then .toiletPaper
-      else if line.good == .other && extras.sub == "documentedFuelSupply" && isScheduledFuel year extras.date heading then
+      else if line.good == .other && LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.«documentedFuelSupply» && isScheduledFuel year extras.date.text heading then
         .documentedFuel
-      else if line.good == .other && extras.sub.isEmpty &&
+      else if line.good == .other && (LcGlobal.LcSub.ofText extras.sub == LcGlobal.LcSub.unstated) &&
           ["49.01", "49.02", "49.03", "49.05"].any (fun code => hsCovers code heading) then .printedEducationalGoods
-      else if line.good == .other && hsCovers "9619" heading then sanitaryGoodsVat year extras.date
-      else if line.good == .other && heading == "8541430000" then photovoltaicPanelsVat year extras.date
+      else if line.good == .other && hsCovers "9619" heading then sanitaryGoodsVat year extras.date.text
+      else if line.good == .other && heading == "8541430000" then photovoltaicPanelsVat year extras.date.text
       else if line.good == .other &&
           ["8471.30.00", "8471.41.00", "8471.49.00", "8471.50.00", "8471.60.00", "8471.70.00",
             "8473.30.00"].any (fun code => hsCovers code heading) then .computerItem
@@ -286,7 +287,7 @@ def domesticBasket (g : CanonGlobal) (original : List Charge) : List Charge :=
         | .onSiteResidentialCare => 0
         | .ordinary => vat.embedded line)
     original.filterMap fun result =>
-      if result.event != "basket" then some result
+      if !result.isEvent .basket then some result
       else if assessed.isEmpty then none
       else
         let statute := result.statute
@@ -317,7 +318,7 @@ def domesticBasket (g : CanonGlobal) (original : List Charge) : List Charge :=
                 "; VAT Act Cap. 15.42 ss. 10, 17, Sched. 2 items 1 and 2(m) (business premises lease)" else "")
           ++ (if hasRecognizedDaycare then "; VAT Act Cap. 15.42 s. 17, Sched. 2 item 2(i) (recognized daycare)" else "")
           ++ (if hasResidentialCare then "; VAT Act Cap. 15.42 s. 17, Sched. 2 item 2(c) (on-site residential care)" else "")
-        some (flatCharge .vat result.tax due (event := result.event) (level := result.level)
+        some (flatCharge .vat result.tax due (event := result.event) (eventTag := result.eventTag) (level := result.level)
           (bearer := result.bearer) (base := base) (statute := statute))
 
 def vatF : Family :=
@@ -352,3 +353,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .rent, amount := 1125 } == 0
 
 end LcGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ird_a-z_of_taxes_2025-09-07.txt: "ied on goods imported into or manufactured in the State, with rates ranging from 0% to 35%. What is the VAT rate in Saint Lucia? The standard rate is 12.5%, with a reduced rate of ten per ce", quoted): standard rate 12.5 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 125,000, and a tax-inclusive price of 1,125,000 holds 125,000
+#guard LcGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 125000
+#guard LcGlobal.Consumption.vat.embedded { good := .other, amount := 1125000 } == 125000
+-- B3 statute tests: end
+
+-- B4 statute tests: begin (expected values: arithmetic on the rate printed in the saved official text; not the model's output)
+-- provenance: statute (law/lc_si188-2020_gl_20261212.md, S.I. 188/2020 s. 3 (a), in force 1 December 2020, not amended or revoked by any later S.I. or Act to 12 Dec 2026: "the rate of seven per cent tax applies with regard to a supply of a tourism accommodation service", quoted): hotel accommodation of net 1,000,000 bears 70,000; a price of 1,070,000 including VAT holds 70,000 (the IRD FAQ's 10 % on hotel accommodation is the S.I. 64/2014 rate that s. 4 revoked)
+#guard LcGlobal.Consumption.vat.outputTax [{ good := .hotels, net := 1000000 }] == 70000
+#guard LcGlobal.Consumption.vat.embedded { good := .hotels, amount := 1070000 } == 70000
+-- provenance: statute (law/vat_s10.txt, VAT Act Cap. 15.42 s. 10 (1) as amended by S.I. 101/2016: "at the rate of 12.5% of the value of taxable goods or services", quoted): clothing (not listed in Schedules 1 / 2 or S.I. 188/2020) of net 1,000,000 bears 125,000
+#guard LcGlobal.Consumption.vat.outputTax [{ good := .clothing, net := 1000000 }] == 125000
+-- B4 statute tests: end

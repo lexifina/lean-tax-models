@@ -114,7 +114,7 @@ def family (y : Nat) : Family :=
          (statute := "Income Tax Rates Act 1986 Sch. 7 Part II; ITAA 1936 ss. 128D, 251U (1) (d)")] ++ nrCharges g }
 
 def withNR (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family (m.year.toNat?.getD 2025)] }
+  { m with families := m.families ++ [family (m.year)] }
 
 def dated (d : DatedModel) : DatedModel := { d with base := withNR d.base, years := d.years.map withNR }
 

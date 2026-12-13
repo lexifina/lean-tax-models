@@ -1,3 +1,4 @@
+import BdGlobal.Sub
 import BdGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -37,25 +38,36 @@ def calendar2025 (date : String) : Bool :=
 
 def in2025 (date : String) : Bool := calendar2025 date
 
+/-- VAT and SD Act 2012 s15(3): "মূসক হার হইবে ১৫ শতাংশ" (standard rate, basis points). -/
+def standardRateBp : Int := 1500
+/-- VAT and SD Act 2012 s2(48) as amended by Act 77 of 2026 s2(ক), in force 09-01-2025: "৩০ (ত্রিশ) লক্ষ" taka. -/
+def enlistmentLimit : Int := 3000000
+/-- Pre-09-01-2025 enlistment limit: s2(48) before Act 77 of 2026, "৫০ (পঞ্চাশ) লক্ষ" taka. -/
+def enlistmentLimitBefore : Int := 5000000
+/-- VAT and SD Act 2012 s2(57) as amended by Act 77 of 2026 s2(খ), in force 09-01-2025: "৫০ (পঞ্চাশ) লক্ষ" taka. -/
+def registrationLimit : Int := 5000000
+/-- Pre-09-01-2025 registration limit: s2(57) before Act 77 of 2026, "৩ (তিন) কোটি" taka. -/
+def registrationLimitBefore : Int := 30000000
+
 def headlineBp (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
   -- VAT and SD Act 2012 s15(3): "মূসক হার হইবে ১৫ শতাংশ"; standard-rated domestic basket scope.
   -- Third Schedule para3: local-trader supplies have a distinct rate; explicit clothing subtypes remain unpriced.
-  if s.good == .other || (s.good == .clothing && x.sub == "") then some 1500 else
-  if !in2025 x.date || dateKey x.date < 20250701 then none else
+  if s.good == .other || (s.good == .clothing && BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.unstated) then some standardRateBp else
+  if !in2025 x.date.text || dateKey x.date.text < 20250701 then none else
   match s.good with
   | .electricity => some 500
-  | .gas => if x.sub == "lpg" then some 750 else none
+  | .gas => if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«lpg» then some 750 else none
   | .health | .books | .newspapers => some 0
-  | .education => if x.sub == "government" then some 0 else if x.sub == "englishMedium" then some 500 else none
-  | .food => if x.sub == "freshUnpackedVegetables" then some 0 else if x.sub == "powderMilkFromLiquid" then some 500 else none
-  | .financial => if x.sub == "deposit" then some 0 else none
-  | .insurance => if x.sub == "life" then some 0 else none
+  | .education => if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«government» then some 0 else if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«englishMedium» then some 500 else none
+  | .food => if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«freshUnpackedVegetables» then some 0 else if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«powderMilkFromLiquid» then some 500 else none
+  | .financial => if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«deposit» then some 0 else none
+  | .insurance => if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«life» then some 0 else none
   | _ => none
 
 def basketReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (consumptionC g).all (fun (s,x,c) =>
-    (x.date == "" || in2025 x.date) && !x.imported && c.origin == "" && (headlineBp s x).isSome)
+    (x.date == TaxKernel.Global.DateIn.absent || in2025 x.date.text) && !x.imported && c.origin == TaxKernel.Global.OriginIn.absent && (headlineBp s x).isSome)
 
 def basketCharges (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty || !basketReady g then [] else
@@ -63,15 +75,15 @@ def basketCharges (g : CanonGlobal) : List Charge :=
     let rate := (headlineBp s x).getD 0
     divR .down (s.amount * rate) (BP + rate))
   [charge .vat "Value added tax" (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer) (statute := source)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := source)]
 
 def regime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def fact (g : CanonGlobal) (key : String) : Int := intField (g.raw.getObjValD TaxKernel.K.«company».name) key (-1)
 def businessDate (g : CanonGlobal) : String := (g.str? "date").getD ""
-def enlistment (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then 5000000 else 3000000
-def registration (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then 30000000 else 5000000
-def outputVat (g : CanonGlobal) : Int := isum (g.company.sales.map fun s => divR .down (s.net * 1500) BP)
-def inputVat (g : CanonGlobal) : Int := isum (g.company.inputs.map fun s => divR .down (s.net * 1500) BP)
+def enlistment (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then enlistmentLimitBefore else enlistmentLimit
+def registration (g : CanonGlobal) : Int := if dateKey (businessDate g) < 20250109 then registrationLimitBefore else registrationLimit
+def outputVat (g : CanonGlobal) : Int := isum (g.company.sales.map fun s => divR .down (s.net * standardRateBp) BP)
+def inputVat (g : CanonGlobal) : Int := isum (g.company.inputs.map fun s => divR .down (s.net * standardRateBp) BP)
 
 def businessReadyWithLimits (g : CanonGlobal) (lower upper : Int) : Bool :=
   g.year == 2025 && in2025 (businessDate g)
@@ -92,10 +104,10 @@ def businessChargesWithLimits (g : CanonGlobal) (lower upper : Int) : List Charg
   if g.entity != .company || g.company.sales.isEmpty || !businessReadyWithLimits g lower upper then [] else
   let due := if regime g == "registered" then outputVat g - inputVat g else 0
   [charge .vat "Value added tax" (isum (g.company.sales.map (·.net))) id (fun _ => due)
-    (event := "supplies") (bearer := .consumer) (statute := source)] ++
+    (eventTag := some .supplies) (bearer := .consumer) (statute := source)] ++
   (if regime g == "turnover" then
     [charge .salesTax "Turnover tax" (fact g "vatTurnoverTaxBase") id (fun b => divR .down (b * 400) BP)
-      (event := "supplies") (bearer := .consumer)
+      (eventTag := some .supplies) (bearer := .consumer)
       (statute := "VATAct2012 s63(1),(4), authenticNov2025text:4%of statutory turnover, no input credit; kernel5112 groups general sales/turnover5113; http://bdlaws.minlaw.gov.bd/act-print-1106.html")]
    else [])
 
@@ -111,15 +123,15 @@ including applicable customs/regulatory duties or section58 designated MRP.
 The country does not derive that value or a product's MRP from its purchase price.
 HS2208 spirits require an alcoholic strength below80percent; otherethanol classifications are unpriced. -/
 def supplementaryReady (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  g.year == 2025 && calendar2025 x.date && dateKey x.date >= 20251113
+  g.year == 2025 && calendar2025 x.date.text && dateKey x.date.text >= 20251113
   && x.imported && s.amount >= 0
-  && (x.sub == "sdImportHomeValue" || x.sub == "sdImportForExportValue")
+  && (BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«sdImportHomeValue» || BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«sdImportForExportValue»)
   && (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .cigarettes)
   && (s.good != .spirits || (s.abvBp > 0 && s.abvBp < 8000))
 
 def supplementaryCharges (g : CanonGlobal) : List Charge :=
   ((consumptionX g).filter fun (s,x) => supplementaryReady g s x).map fun (s,x) =>
-    let rate : Int := if x.sub == "sdImportForExportValue" then 0 else if s.good == .beer then 25000 else 35000
+    let rate : Int := if BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«sdImportForExportValue» then 0 else if s.good == .beer then 25000 else 35000
     charge .excise "Supplementary duty on imports" s.amount id
       (fun b => divR .down (b * rate) BP) (event := "import") (bearer := .consumer)
       (statute := "VATandSDAct2012 ss55(1),(2),(4),56(a),57/58 andSecondScheduleTable1; authenticEnglishgazette13Nov2025:beer250%,wine/spirits/tobaccocigarettes350%; importsforexport exempt; http://bdlaws.minlaw.gov.bd/act-print-1106.html")
@@ -134,7 +146,7 @@ http://bdlaws.minlaw.gov.bd/act-print-1106.html, held26Nov2026, SHA256
 6710a61bc6f2bdd0f72cd9e809fa7be0a3d35c258233be75230a1e805f257993.
 Full sources, years and conditions: owners/BD/VAT_2026_THRESHOLDS.md. -/
 def carriedCharges2026 (g : CanonGlobal) : List Charge :=
-  basketCharges g ++ businessChargesWithLimits g 3000000 5000000 ++ supplementaryCharges g
+  basketCharges g ++ businessChargesWithLimits g enlistmentLimit registrationLimit ++ supplementaryCharges g
 
 def families : List Family :=
   [{ name := "5111 VAT and 5112 turnover tax", covers := [.vat,.salesTax,.excise],
@@ -143,7 +155,7 @@ def absent : List Absent := []
 def notes : List String := ["BD2025: headline VAT and turnover tax under VATAct2012; qualified domestic supplies and valid company status; import supplementary duty priced only for explicitly declared section57 values and November-December2025; domestic SD remains unpriced"]
 def unsupportedWithBusinessReady (g : CanonGlobal) (businessIsReady : Bool) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
-    (x.sub == "sdImportHomeValue" || x.sub == "sdImportForExportValue") && !supplementaryReady g s x) then
+    (BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«sdImportHomeValue» || BdGlobal.BdSub.ofText x.sub == BdGlobal.BdSub.«sdImportForExportValue») && !supplementaryReady g s x) then
       ["5121 grade C: declared statutory SDvalue needs importedgoods inNovember-December2025; spirits must have knownstrength below80percent (SecondScheduleTable1HS2208); otherethanol categories unpriced"] else []) ++
   (if !g.consumption.isEmpty && !basketReady g then
     ["5111 grade C: domestic registered-supplier ordinary goods or explicitly qualified July-December2025 headline category needed; imports and unresolved basket categories unpriced"] else []) ++
@@ -160,7 +172,7 @@ do not restart the earlier January2025 interval in the notice path.
 No charge, rate or eligibility is added. Held official sources and conditions:
 owners/BD/VAT_2026_THRESHOLDS.md and VAT_NOTICE_SCOPE.md. -/
 def carriedUnsupported2026 (g : CanonGlobal) : List String :=
-  (unsupportedWithBusinessReady g (businessReadyWithLimits g 3000000 5000000)).map
+  (unsupportedWithBusinessReady g (businessReadyWithLimits g enlistmentLimit registrationLimit)).map
     (fun s => s.replace "2025" "2026" ++ "; 2026 carried category rules remain unverified")
 
 end BdGlobal.Consumption

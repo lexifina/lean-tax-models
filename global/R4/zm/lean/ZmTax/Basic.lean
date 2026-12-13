@@ -94,7 +94,7 @@ def rentalTax25 (grossRent : Int) : Int := rentalSched25.tax Rule.unitDown (pos 
 * National Health Insurance (General) Regulations, SI 63 of 2019 (held `R4/fetch/p14/zm_nhi_si63.raw.txt`, sha256 `87fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af`), reg. 3 (2) & reg. 9 (contributions at Third Schedule rates).
 * Official NHIMA Registration Steps reproducing Third Schedule (held `R4/fetch/p14/zm_nhima_reg.html`, sha256 `bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9`): "Employee Payroll Based 1% of Basic Salary Monthly" ("Basic Pay 1% Employee Contribution 1% Employer Contribution"). Fixed statutory rate, unchanged in ZambiaLII legislation index for 2025/2026.
 * General rule: mandatory for ordinary resident employees aged 19-65 (`a.age > 18 && a.age ≤ 65`) with `a.wages > 0`, unless opted out by `zmNHIMA1/2 = false` or `w5Contrib = false`; `zmNHIMA1/2 = true` overrides age exemption. When `zmBasicSalary1/2` is supplied, uses `min (pos basic) (pos a.wages)`; when absent, uses `pos a.wages` (same base as employer NHIMA in `ZmGlobal/Social.lean`). -/
-def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
+def nhimaEmployee (c : HouseholdLine) (i : Nat) (a : Adult) : Int :=
   let w5 := (c.bool? "w5Contrib").getD true
   let eligible := (c.bool? (if i = 0 then "zmNHIMA1" else "zmNHIMA2")).getD (a.age > 18 && a.age ≤ 65)
   if w5 && eligible && a.wages > 0 then
@@ -134,7 +134,7 @@ def applyCharitable (rem : Int) : List Int → List Int × Int
 * Non-refundable abatement of that individual's own progressive PIT (does not spill over to spouse's PIT or standalone
   rental turnover tax). Triggered when adult `i` in `c.raw.adults` carries `disabled`, `personWithDisability`, or
   `zapdRegistered` = `true`, or top-level `zmDisabled1` / `zmDisabled2` = `true` (default `false`). -/
-def adultIsDisabled (c : Canon) (i : Nat) : Bool :=
+def adultIsDisabled (c : HouseholdLine) (i : Nat) : Bool :=
   let topKey := if i = 0 then "zmDisabled1" else if i = 1 then "zmDisabled2" else ""
   let topFlag := if topKey.isEmpty then false else (c.bool? topKey).getD false
   let adultFlag :=
@@ -148,7 +148,7 @@ def adultIsDisabled (c : Canon) (i : Nat) : Bool :=
     | _ => false
   topFlag || adultFlag
 
-def adultDisabilityCredit (c : Canon) (i : Nat) (pit : Int) : Int :=
+def adultDisabilityCredit (c : HouseholdLine) (i : Nat) (pit : Int) : Int :=
   if adultIsDisabled c i then min 7200 (pos pit) else 0 -- Charging Schedule para 1 (1) (b) (Act 24/2022 s. 13 (a), 2025 & 2026)
 
 /-- ITA Cap. 323 s. 30 (1)-(2), replaced by Act No. 22 of 2024 s. 3 from 1 Jan 2025:
@@ -163,12 +163,12 @@ positive receipts or carried losses within the trading source; no carry-forward 
 def adultAssessableIncome (a : Adult) : Int :=
   pos a.wages + pos a.selfEmployment -- s. 30 (1): distinct employment and trading sources
 
-def totalDisabilityCredit (c : Canon) : Int :=
+def totalDisabilityCredit (c : HouseholdLine) : Int :=
   let rawIncs := c.adults.map adultAssessableIncome
   let (tis, _) := applyCharitable (pos c.charitable) rawIncs
   sumInts ((tis.zipIdx).map fun (ti, i) => adultDisabilityCredit c i (personTax ti))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   -- Pension benefits are exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266
   -- (held `owners/ZM/law/acts/zm_node4834_const2_2016.pdf`, sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
   -- Part IV para 7 (b) & (q) as amended by Act No. 43 of 2021 s. 11 (c) (`R4/fetch/zm9/zm_act_9980.pdf`).

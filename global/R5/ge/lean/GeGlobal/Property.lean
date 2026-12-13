@@ -231,4 +231,14 @@ def propertyUnsupported (g : CanonGlobal) : List String :=
 #guard landTaxM2 600 == 216
 #guard enterprisePropTax 500000 == 5000
 
+-- provenance: statute (Tax Code art. 205(8): months/12 share of the annual tax; floor(123457*7/12)=72016)
+#guard prorateMonths 123457 7 == 72016
+-- provenance: statute (art. 202(3¹): leasing company 0.6 %; floor(1234567*60/10000)=7407; art. 202(1): 1 %, 12345)
+#guard enterprisePropTaxFor { id := "t", year := 2026, entity := .company, household := { id := "t", year := 2026 }, company := { flags := ["leasing"] } } 1234567 == 7407
+#guard enterprisePropTaxFor { id := "t", year := 2026, entity := .company, household := { id := "t", year := 2026 } } 1234567 == 12345
+-- provenance: statute (art. 202(6)(დ.ა), law/ge_gitlaw_3591_art202_20261212.txt: simplified-regime business income 25 % of revenue up to GEL 500,000; floor(123457*2500/10000)=30864; 500000 -> 125000; 500001 - 1 costs -> 500000)
+#guard (match Lean.Json.parse "{\"adults\":[{\"businessRevenue\":123457,\"simplifiedRegime\":true}]}" with | .ok j => businessFamilyInc j | .error _ => -1) == 30864
+#guard (match Lean.Json.parse "{\"adults\":[{\"businessRevenue\":500000,\"simplifiedRegime\":true,\"businessCosts\":1}]}" with | .ok j => businessFamilyInc j | .error _ => -1) == 125000
+#guard (match Lean.Json.parse "{\"adults\":[{\"businessRevenue\":500001,\"simplifiedRegime\":true,\"businessCosts\":1}]}" with | .ok j => businessFamilyInc j | .error _ => -1) == 500000
+
 end GeGlobal

@@ -71,23 +71,23 @@ def input (g : CanonGlobal) (key : TaxKernel.InputKey) (_h : key.kind ∈ TaxKer
 
 /-- § 12-704c (b)(1)(C), (c): the lesser of the property tax paid and $300, reduced by 15 % for each $10,000 ($5,000
 married filing separately), or fraction, of Connecticut AGI above the filing status threshold. -/
-def credit704c (filing : String) (agi paid : Int) : Int :=
+def credit704c (filing : StateEngine26.StFiling) (agi paid : Int) : Int :=
   let base := min (pos paid) 300
   let (start, step) : Int × Int :=
-    if filing == "mfj" then (70500, 10000)
-    else if filing == "hoh" then (54500, 10000)
-    else if filing == "mfs" then (35250, 5000)
+    if filing == UsGlobal.StateEngine26.StFiling.mfj then (70500, 10000)
+    else if filing == UsGlobal.StateEngine26.StFiling.hoh then (54500, 10000)
+    else if filing == UsGlobal.StateEngine26.StFiling.mfs then (35250, 5000)
     else (49500, 10000)
   let steps := StateEngine26.ceilDiv (agi - start) step
   let pct := pos (100 - 15 * steps)
   divR .halfUp (base * pct) 100
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard credit704c "single" 80000 4000 == 120
-#guard credit704c "mfj" 80000 5000 == 255
-#guard credit704c "hoh" 60000 200 == 170
-#guard credit704c "single" 45000 4000 == 300
-#guard credit704c "single" 120000 4000 == 0
+#guard credit704c UsGlobal.StateEngine26.StFiling.single 80000 4000 == 120
+#guard credit704c UsGlobal.StateEngine26.StFiling.mfj 80000 5000 == 255
+#guard credit704c UsGlobal.StateEngine26.StFiling.hoh 60000 200 == 170
+#guard credit704c UsGlobal.StateEngine26.StFiling.single 45000 4000 == 300
+#guard credit704c UsGlobal.StateEngine26.StFiling.single 120000 4000 == 0
 
 def propertyCreditCharges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw

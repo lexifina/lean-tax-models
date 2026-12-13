@@ -7,12 +7,12 @@ CN-HK 2025-FIX-W2: the stub line before it computed nothing). The SAR's other ta
 namespace CnhkGlobal
 open TaxKernel TaxKernel.Global Lean
 
-def pitLine (args : List String) (c : Canon) : Json := Salaries.line Salaries.p25 args c
+def pitLine (args : List String) (c : HouseholdLine) : Json := Salaries.line Salaries.p25 args c
 
 def base : GlobalModel :=
   { code := "CN-HK", name := "Hong Kong SAR", currency := "HKD", pit := pitLine, pitCharges := Salaries.charges }
 
 /-- The salaries tax of a household (for stacking). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end CnhkGlobal

@@ -1,4 +1,5 @@
 import TaxKernel.Global
+import TaxKernel.Global2.InputVocab
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 
@@ -136,9 +137,74 @@ private def arrField2 (p s : Json) (k : String) : Array Json :=
   if hasKey p k then arrField p k
   else arrField s k
 
+/-- The physical form of a gold item (AI MF-05/2016 art. 3(1.7): bars or wafers, coins). L057 (reviewer D4 2026-12-12): was
+a String compared with literals; a value outside the list is `other`, which qualifies as no investment gold (as the
+String did) and is now reported in the notes. -/
+inductive GoldForm where
+  | bar | wafer | coin | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def GoldForm.ofString : String → GoldForm
+  | "bar" => .bar | "wafer" => .wafer | "coin" => .coin | s => .other s
+
+/-- The supplier's role for the option to tax (Law 05/L-037 art. 62(3.3.1)–(3.3.2)). L057 (reviewer D4 2026-12-12): was a
+String; a value outside the list is `other` (no option to tax, as before) and is reported in the notes. -/
+inductive GoldRole where
+  | dealer | producer | transformer | industrial | other (text : String)
+  deriving Repr, BEq, Inhabited
+
+def GoldRole.ofString : String → GoldRole
+  | "dealer" => .dealer | "producer" => .producer | "transformer" => .transformer | "industrial" => .industrial
+  | s => .other s
+
+def GoldForm.isBarOrWafer : GoldForm → Bool | .bar | .wafer => true | _ => false
+def GoldRole.isProducer : GoldRole → Bool | .producer | .transformer => true | _ => false
+
+/-- L057 (reviewer D9 2026-12-12): the gold transaction's kind (was the input text): the kinds this rule names; any other
+text is kept (`other`) and meets none of them, as the text did. -/
+inductive GoldTxKind where
+  | supply | «import» | processedGoldImport | processedGoldSupply | agentService | certificate
+  | account | loan | swap | futures | forward
+  | other (text : String)
+  deriving Repr, DecidableEq, Inhabited, BEq
+
+def GoldTxKind.ofString : String → GoldTxKind
+  | "supply" => .supply
+  | "import" => .«import»
+  | "processedGoldImport" => .processedGoldImport
+  | "processedGoldSupply" => .processedGoldSupply
+  | "agentService" => .agentService
+  | "certificate" => .certificate
+  | "account" => .account
+  | "loan" => .loan
+  | "swap" => .swap
+  | "futures" => .futures
+  | "forward" => .forward
+  | s => .other s
+
+def GoldTxKind.text : GoldTxKind → String
+  | .supply => "supply"
+  | .«import» => "import"
+  | .processedGoldImport => "processedGoldImport"
+  | .processedGoldSupply => "processedGoldSupply"
+  | .agentService => "agentService"
+  | .certificate => "certificate"
+  | .account => "account"
+  | .loan => "loan"
+  | .swap => "swap"
+  | .futures => "futures"
+  | .forward => "forward"
+  | .other s => s
+
+instance : ToString GoldTxKind := ⟨GoldTxKind.text⟩
+
+-- provenance: regression (the reader round-trips every text)
+#guard ["supply", "import", "processedGoldImport", "processedGoldSupply", "agentService", "certificate", "account", "loan", "swap",
+  "futures", "forward", "Supply", ""].all fun t => (GoldTxKind.ofString t).text == t
+
 structure GoldTx where
-  kind : String := "supply"
-  form : String := "bar"
+  kind : GoldTxKind := .supply
+  form : GoldForm := .bar
   value : Int := 0
   purityThousandths : Int := 995
   weightMg : Int := 100000
@@ -148,7 +214,7 @@ structure GoldTx where
   goldContentValue : Int := 0
   numismatic : Bool := false
   optToTax : Bool := false
-  supplierRole : String := "dealer"
+  supplierRole : GoldRole := .dealer
   buyerTaxable : Bool := true
   supplierOptedToTax : Bool := false
   rawGoldValue : Int := 0
@@ -160,7 +226,7 @@ structure GoldInput where
   active : Bool := false
   txs : List GoldTx := []
   strictLawText : Bool := false
-  supplierRole : String := "dealer"
+  supplierRole : GoldRole := .dealer
   vatRegistered : Bool := false
   effectiveTurnover : Int := 0
   inputVatOptedGold : Int := 0
@@ -178,14 +244,14 @@ private def parseTx (j parent : Json) (defaultValue : Int) (parentRole : String)
       if k2 != "" then k2 else "supply"
   let form :=
     let f := TaxKernel.K.«form».str j
-    if f != "" then f else "bar"
+    GoldForm.ofString (if f != "" then f else "bar")
   let value :=
     if TaxKernel.K.«value».has j then TaxKernel.K.«value».int j
     else if TaxKernel.K.«amount».has j then TaxKernel.K.«amount».int j
     else if TaxKernel.K.«net».has j then TaxKernel.K.«net».int j
     else if TaxKernel.K.«investmentGoldValue».has j then TaxKernel.K.«investmentGoldValue».int j
     else defaultValue
-  let defaultPurity := if form == "coin" then 900 else 995
+  let defaultPurity := if form == .coin then 900 else 995
   let purityThousandths := TaxKernel.K.«purityThousandths».int j defaultPurity
   let weightMg :=
     if TaxKernel.K.«weightMg».has j then TaxKernel.K.«weightMg».int j
@@ -200,13 +266,13 @@ private def parseTx (j parent : Json) (defaultValue : Int) (parentRole : String)
   let optToTax := TaxKernel.K.«optToTax».bool j (TaxKernel.K.«optToTax».bool parent false)
   let supplierRole :=
     let r := TaxKernel.K.«supplierRole».str j
-    if r != "" then r else parentRole
+    GoldRole.ofString (if r != "" then r else parentRole)
   let buyerTaxable := TaxKernel.K.«buyerTaxable».bool j (TaxKernel.K.«buyerTaxable».bool parent true)
   let supplierOptedToTax := TaxKernel.K.«supplierOptedToTax».bool j (TaxKernel.K.«supplierOptedToTax».bool parent false)
   let rawGoldValue := TaxKernel.K.«rawGoldValue».int j 0
   let goldValueSeparatedOnInvoice := TaxKernel.K.«goldValueSeparatedOnInvoice».bool j false
   let strictLawText := TaxKernel.K.«strictLawText».bool j parentStrict
-  { kind, form, value := max 0 value, purityThousandths, weightMg, marketAcceptedWeight,
+  { kind := GoldTxKind.ofString kind, form, value := max 0 value, purityThousandths, weightMg, marketAcceptedWeight,
     mintYear, legalTender, goldContentValue := max 0 goldContentValue, numismatic,
     optToTax, supplierRole, buyerTaxable, supplierOptedToTax,
     rawGoldValue := max 0 rawGoldValue, goldValueSeparatedOnInvoice, strictLawText }
@@ -242,22 +308,29 @@ def readInput (g : CanonGlobal) : GoldInput :=
           if TaxKernel.K.«investmentGold».has p || TaxKernel.K.«investmentGoldValue».has p || TaxKernel.K.«goldTransactionKind».has p
           then p else s
         let tx0 := parseTx flatObj p fallbackVal parentRole parentStrict
-        let kind' := if flatKind != "" then flatKind else tx0.kind
+        let kind' := if flatKind != "" then GoldTxKind.ofString flatKind else tx0.kind
         [{ tx0 with kind := kind' }]
       else
         []
-    let domesticSum := isum ((txs.filter (fun t => t.kind != "import" && t.kind != "processedGoldImport")).map (·.value))
+    let domesticSum := isum ((txs.filter (fun t => t.kind != .«import» && t.kind != .processedGoldImport)).map (·.value))
     let effectiveTurnover := max revenue domesticSum
     let vatRegistered :=
       boolField2 p s "vatRegistered" false || boolField2 p s "consumptionTaxRegistered" false
-    { active := true, txs, strictLawText := parentStrict, supplierRole := parentRole,
+    { active := true, txs, strictLawText := parentStrict, supplierRole := GoldRole.ofString parentRole,
       vatRegistered, effectiveTurnover,
       inputVatOptedGold := inOpt, inputVatNonInvestmentGold := inNonInv,
       inputVatGoldTransformServices := inTrans, inputVatProductionLinked := inProd }
 
+/-- L057 (reviewer D10 2026-12-12): every gold transaction whose kind is not a `GoldTxKind` the rule names (kept as
+`other` text, meeting no kind test), named in `"assumedInputs"` (the 2026 model's `inputNotes`). -/
+def goldKindNotes (g : CanonGlobal) : List String :=
+  (readInput g).txs.zipIdx.filterMap fun (t, i) => match t.kind with
+    | .other s => TaxKernel.Global.vocabNote s!"investment gold transaction {i + 1} kind" "GoldTxKind (the gold transaction kinds the gold VAT rule names)" s false
+    | _ => none
+
 /-- Law 05/L-037 art. 62(2) and AI MF-05/2016 art. 3(1.7) investment gold qualification. -/
 def isInvestmentGold (tx : GoldTx) : Bool :=
-  if tx.form == "coin" then
+  if tx.form == .coin then
     let minPurity := if tx.strictLawText then 900000 else 900
     tx.purityThousandths >= minPurity &&
     tx.mintYear > 1800 &&
@@ -265,7 +338,7 @@ def isInvestmentGold (tx : GoldTx) : Bool :=
     tx.goldContentValue > 0 &&
     100 * tx.value <= 180 * tx.goldContentValue &&
     !tx.numismatic
-  else if tx.form == "bar" || tx.form == "wafer" then
+  else if tx.form.isBarOrWafer then
     let minPurity := if tx.strictLawText then 995000 else 995
     tx.purityThousandths >= minPurity &&
     tx.weightMg >= 1000 &&
@@ -273,21 +346,21 @@ def isInvestmentGold (tx : GoldTx) : Bool :=
   else
     false
 
-def isImportKind (kind : String) : Bool :=
-  kind == "import" || kind == "processedGoldImport"
+def isImportKind (kind : GoldTxKind) : Bool :=
+  kind == .«import» || kind == .processedGoldImport
 
-def isProcessedKind (kind : String) : Bool :=
-  kind == "processedGoldSupply" || kind == "processedGoldImport"
+def isProcessedKind (kind : GoldTxKind) : Bool :=
+  kind == .processedGoldSupply || kind == .processedGoldImport
 
-def isInvestmentSupplyKind (kind : String) : Bool :=
-  kind == "supply" || kind == "import" || kind == "certificate" || kind == "account" ||
-  kind == "loan" || kind == "swap" || kind == "futures" || kind == "forward"
+def isInvestmentSupplyKind (kind : GoldTxKind) : Bool :=
+  kind == .supply || kind == .«import» || kind == .certificate || kind == .account ||
+  kind == .loan || kind == .swap || kind == .futures || kind == .forward
 
 /-- Law 05/L-037 art. 62(3.3.1)–(3.3.2) and AI MF-05/2016 art. 9(1)–(3) valid supplier option to tax. -/
 def validSupplierOptionToTax (tx : GoldTx) : Bool :=
-  tx.optToTax && tx.buyerTaxable && tx.kind != "import" &&
-  (tx.supplierRole == "producer" || tx.supplierRole == "transformer" ||
-   (tx.supplierRole == "industrial" && (tx.form == "bar" || tx.form == "wafer")))
+  tx.optToTax && tx.buyerTaxable && tx.kind != .«import» &&
+  (tx.supplierRole.isProducer ||
+   (tx.supplierRole == .industrial && tx.form.isBarOrWafer))
 
 /-- Law 05/L-037 art. 62(3.3.3) and AI MF-05/2016 art. 9(4) valid agent option to tax.
 Under `strictLawText = true`, literal art. 62(3.3.3) cross-references `3.3.2` instead of `3.2`. -/
@@ -323,7 +396,7 @@ def evalTx (withinDomesticScope : Bool) (tx : GoldTx) : TxOutcome :=
       exemptByArt62 := false, belowThreshold := false, optedToTax := false,
       processedPartial := tx.goldValueSeparatedOnInvoice && tx.rawGoldValue > 0,
       failedStrictPurity := false, blockedStrictAgentOption := false }
-  else if tx.kind == "agentService" then
+  else if tx.kind == .agentService then
     let qual := isInvestmentGold tx
     let qualSubstantive := isInvestmentGold { tx with strictLawText := false }
     if qual then
@@ -365,8 +438,7 @@ def evalTx (withinDomesticScope : Bool) (tx : GoldTx) : TxOutcome :=
         blockedStrictAgentOption := false }
 
 def hasProducerRole (inp : GoldInput) : Bool :=
-  inp.supplierRole == "producer" || inp.supplierRole == "transformer" ||
-  inp.txs.any (fun t => t.supplierRole == "producer" || t.supplierRole == "transformer")
+  inp.supplierRole.isProducer || inp.txs.any (fun t => t.supplierRole.isProducer)
 
 def evalCharge (g : CanonGlobal) : Option (Charge × GoldInput × List TxOutcome) :=
   let inp := readInput g
@@ -442,14 +514,22 @@ def notes (g : CanonGlobal) : List String :=
         ["5111 XK art. 62(4.2): literal Albanian text ('nëse furnizimi pasues ... është tatuar') denies producer/transformer input VAT on exempt output; English text and AI MF-05/2016 art. 8(2) allow deduction 'as if taxed'"]
       else []
     let oneGramNote :=
-      if inp.txs.any (fun t => (t.form == "bar" || t.form == "wafer") && t.weightMg == 1000) then
+      if inp.txs.any (fun t => t.form.isBarOrWafer && t.weightMg == 1000) then
         ["5111 XK art. 62(2.1): 1 g bar/wafer qualifies under Albanian Law 05/L-037 art. 62(2.1) and Albanian AI MF-05/2016 art. 3(1.7.1) (excludes '< 1 g'); English AI text states '1 g or less'"]
       else []
     let creditNote :=
       if c.due < 0 then
         ["5111 XK art. 62(4): net VAT credit shown as negative due; carry-forward and refund claims by tax period are governed by Law 05/L-037 art. 40"]
       else []
-    purityNote ++ crossRefNote ++ prodVatNote ++ oneGramNote ++ creditNote
+    -- L057/L018 (reviewer D4 2026-12-12): a form or role outside the lists is reported (it qualifies for nothing)
+    let unknownNote :=
+      inp.txs.filterMap (fun t => match t.form with
+        | .other s => some s!"5111 XK art. 62(2): gold form \"{s}\" is not bar, wafer or coin: not investment gold"
+        | _ => none) ++
+      ((inp.supplierRole :: inp.txs.map (·.supplierRole)).filterMap (fun r => match r with
+        | .other s => some s!"5111 XK art. 62(3.3): supplier role \"{s}\" is not dealer, producer, transformer or industrial: no option to tax"
+        | _ => none)).eraseDups
+    purityNote ++ crossRefNote ++ prodVatNote ++ oneGramNote ++ creditNote ++ unknownNote
 
 -- Unit tests (#guard)
 private def mkGoldCompany (extra : List (String × Json)) : CanonGlobal :=

@@ -23,7 +23,7 @@ def vatX : Vat :=
 -- provenance: property (well-formedness of the parameter record)
 theorem vatX_valid : TaxKernel.Global.Vat.wf vatX = true := by decide
 
-def vat : Family := R4.vatFamily vatX "Ley 1/2024 art. 155 (15 %; 5 %; 0 %)"
+def vat : Family := Family.withFamilyId ( R4.vatFamily vatX "Ley 1/2024 art. 155 (15 %; 5 %; 0 %)") ⟨"GqGlobal.vat"⟩
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -35,7 +35,7 @@ def accises : List R4.Exc :=
     { good := .spirits, name := "Impuesto especial (bebidas alcohólicas)", perUnitNum := 7500, advBp := 3000, vatBp := 1500, onPureAlcohol := true, statute := "Ley 1/2024 art. 176 1)" },
     { good := .nonAlcoholic, name := "Impuesto especial (bebidas no alcohólicas)", perUnitNum := 50, advBp := 3000, vatBp := 1500, statute := "Ley 1/2024 art. 176 3) a) (30 % + 50 FCFA/l, sugared)" },
     { good := .cigarettes, name := "Impuesto especial (tabaco)", perUnitNum := 15000, perUnitDen := 1000, advBp := 3000, vatBp := 1500, statute := "Ley 1/2024 art. 176 4) b) (30 % + 15.000 FCFA per 1.000)" } ]
-def excise : Family := R4.exciseFamily "Impuestos especiales al consumo" accises
+def excise : Family := Family.withFamilyId ( R4.exciseFamily "Impuestos especiales al consumo" accises) ⟨"GqGlobal.excise"⟩
 -- Ley 1/2024 art. 176 1) (30 % + 75 FCFA per degree and litre): 10000 paid for 1 unit(s) at 5 % vol → 2295
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (R4.exciseCharges [{ good := .beer, name := "Impuesto especial (bebidas alcohólicas)", perUnitNum := 7500, advBp := 3000, vatBp := 1500, onPureAlcohol := true, statute := "Ley 1/2024 art. 176 1) (30 % + 75 FCFA per degree and litre)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [2295]
@@ -57,3 +57,9 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   ["Ley 1/2024 art. 155: the 5 % list (children's food, hygiene, milk …) sits inside the food and other lines, taxed at 15 %; exemptions not read", "Ley 1/2024 art. 176 3): energy drinks (+100 FCFA/l) and other soft drinks (+30 FCFA/l) not separated from sugared drinks (+50)", "fuel: no impuesto especial line read for petrol and diesel"]
 
 end GqGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/gq_ley1-2024_boe_print_ocr.txt: "jan de la siguiente manera: 1) Para el cdlculo del IVA, la base imponible se redondeara a la ultima unidad inferior a la milésima. 2) Tipo general de 15%: aplicable a todas las operaciones i", quoted): standard rate 15 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 150,000, and a tax-inclusive price of 1,150,000 holds 150,000
+#guard GqGlobal.vatX.outputTax [{ good := .other, net := 1000000 }] == 150000
+#guard GqGlobal.vatX.embedded { good := .other, amount := 1150000 } == 150000
+-- B3 statute tests: end

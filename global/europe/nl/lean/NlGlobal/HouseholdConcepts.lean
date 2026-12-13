@@ -73,33 +73,38 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   /-- Supplementary current wages in cents; preserves wagesExact for income tax. -/
   | addWagesCents
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -117,7 +122,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -417,7 +422,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -621,10 +626,10 @@ def rules25 : List Rule := [
   -- https://wetten.overheid.nl/BWBR0017745/2026-01-01
   -- owners/NL/wfsv-2026.html SHA256b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99
   -- Zvw43 dated 2025/2026 official copies and hashes: the share-pay rule below.
-  { key := "farmIncome", who := .adult, name := "Winst uit landbouwonderneming",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Winst uit landbouwonderneming",
     statute := "Wet IB 2001 arts.3.2,3.8,3.12; Wfsv8(1),Zvw43(2)(b): recognised ordinary agricultural operating profit in income tax and contribution bases",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "Winst uit onderneming",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Winst uit onderneming",
     statute := "Wet IB 2001 arts.3.2,3.8,3.76,3.79a; Wfsv8(1),Zvw43(2)(b): recognised operating profit after costs in income tax and contribution bases",
     -- Wet IB3.8 and3.148(2), 2025/2026: "Indien de berekening van de
     -- belastbare winst uit onderneming leidt tot een negatief bedrag".
@@ -637,7 +642,7 @@ def rules25 : List Rule := [
     -- https://wetten.overheid.nl/BWBR0011353/2026-01-01
     -- global/y2026/research/src/nl/wetib-2.10-2026.html
     -- SHA256e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; r - TaxKernel.K.«businessCosts».int a, acts := [.add "selfEmployment" .income] },
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; r - TaxKernel.K.«businessCosts».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
   -- Wet IB8.1(1)(e): "met tegenwoordige arbeid is genoten";8.11(1):
   -- "De arbeidskorting geldt ... die arbeidsinkomen geniet". Ordinary past-service
   -- pay belongs in Box1/general-credit income, outside current-work income.
@@ -647,10 +652,10 @@ def rules25 : List Rule := [
   -- current-service pay or an election. Explicit existing payment inputs prevail.
   -- Original2025/2026 texts, source versions and full hashes: ownnl/Xe863_law.json
   -- and ownnl/Xe863_social_law.json; existing Cover law comments name the URLs.
-  { key := "terminationPayment", who := .adult, name := "Heffingen op loon uit vroegere dienstbetrekking",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Heffingen op loon uit vroegere dienstbetrekking",
     statute := "Wet LB1964 art.10; Wet IB2001 arts.3.81,8.1(1)(e),8.10,8.11; Wfsv8(1),(3),16(2)(a); Zvw42-43: ordinary former-employment cash in annual Box1 and national-insurance bases, outside current-work income and employee-insurance wages",
     taxable := fun a _ => if TaxKernel.K.«formerEmploymentPayment».has a || TaxKernel.K.«severanceToOwnCompany».has a then 0 else TaxKernel.K.«terminationPayment».int a,
-    acts := [.alias "formerEmploymentPayment"] },
+    acts := [.alias TaxKernel.K.«formerEmploymentPayment»] },
   -- Requested optional payment under Pensioenwet69a, supported2025/2026 keys:
   -- Stb2021,21 enig artikel: "met uitzondering van de artikelen I, II, III,
   -- IV en V, onderdelen C en F, die in werking treden op een nader bij
@@ -669,7 +674,7 @@ def rules25 : List Rule := [
   -- SHA2568b427227d7ec8f5302caa6a5b853a6b5b2ae99b0999effaae62237dbe9c6bbcb
   -- A request produces no payment in2025/2026. Actual ordinary pension cash
   -- belongs in pension or retirementLumpSumReceived, regardless of an election.
-  { key := "retirementLumpSum", who := .adult, name := "Keuze voor bedrag ineens bij pensioeningang",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Keuze voor bedrag ineens bij pensioeningang",
     statute := "Stb2021,21 enig artikel; Kamerstuk36154K/L: Pensioenwet69a election not commenced in2025/2026; requested amount is not received income",
     taxable := fun _ _ => 0, acts := [] },
   -- Actually received ordinary taxable pension cash: the existing pension
@@ -678,9 +683,9 @@ def rules25 : List Rule := [
   -- Zvw43(2)(a): pension wage in individual contribution income, subject to43(5).
   -- Official2025/2026 Wfsv/Zvw copies, URLs/hashes: Corporate/Cover and the
   -- share-pay rule below; operative text retained in pension_receipt_law.json.
-  { key := "retirementLumpSumReceived", who := .adult, name := "Ontvangen eenmalige pensioenuitkering",
+  { key := TaxKernel.K.«retirementLumpSumReceived», who := .adult, name := "Ontvangen eenmalige pensioenuitkering",
     statute := "Wet IB2001 arts.3.81,3.82; Wfsv8(1); Zvw43(2)(a),(5): actually received ordinary taxable pension cash in annual income and contribution bases,2025/2026",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSumReceived».int a, acts := [.add "pension" .income] },
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSumReceived».int a, acts := [.add TaxKernel.K.«pension» .income] },
   -- WetLB13a(1)(b),2025/2026: "vorderbaar en tevens inbaar wordt".
   -- Already collectible cash redirected at payment, without a valid prospective
   -- change of terms, retains wage character. The declared amount is separate
@@ -688,11 +693,11 @@ def rules25 : List Rule := [
   -- the existing treatment. This classification does not adjudicate agreements.
   -- https://wetten.overheid.nl/BWBR0002471/2025-01-01 and /2026-01-01;
   -- held officialXML/handbook9.2, dated versions/full hashes: ownnl/X24c04da3_law.json.
-  { key := "employerPensionContribution", who := .adult, name := "Werkgeverspensioenpremie",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Werkgeverspensioenpremie",
     statute := "WetLB10(1)-(2),11(1)(c),13a(1)(b),18(3),18a(1)-(3),18ga(1); UR LB2011 3.12(1),4.1: declared current cash, ordinary pension/cash allocation, or fresh nonqualifying third-party funded right valued at deposit less explicitly inspector-separated ordinary qualifying funding; existing rights under19b require separate valuation",
     taxable := pensionCashWagesCents,
     acts := [.addWagesCents] },
-  { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Bijtelling auto van de zaak",
     statute := "Wet LB 1964 art.13bis; Wet IB2001 art.3.81; Handboek Loonheffingen 2025/2026 section23.3.12: highest addition for the ordinary single-driver simultaneous-car profile; existing annual valuation retained",
     -- WetLB13bis; Handboek23.3.12, both2025/2026:
     -- "U houdt alleen rekening met de bijtelling van de auto met de hoogste
@@ -710,7 +715,7 @@ def rules25 : List Rule := [
       if singleDriver && 0 < TaxKernel.K.«carListPrice».int a && 0 < TaxKernel.K.«companyCarListPrice».int a then
         pos (TaxKernel.K.«companyCarListPrice».int a - TaxKernel.K.«carListPrice».int a)
       else TaxKernel.K.«companyCarListPrice».int a,
-    acts := [.alias "carListPrice"] },
+    acts := [.alias TaxKernel.K.«carListPrice»] },
   -- Ordinary recognised current-employment share pay, 2025/2026.
   -- Wet LB10: "Loon is al hetgeen uit een dienstbetrekking ... wordt genoten";
   -- 10a(1): "de waarde in het economische verkeer ... ten tijde van" exercise
@@ -731,7 +736,7 @@ def rules25 : List Rule := [
   -- owners/NL/zvw-2025-01-01.html SHA2565944921ba840420b50df66d4b69d0a4e3a67e062d2fce54c14a5b19c9fc840ca
   -- https://wetten.overheid.nl/BWBR0018450/2026-01-01
   -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
-  { key := "employeeShareBenefit", who := .adult, name := "Loon uit werknemersaandelen en -opties",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Loon uit werknemersaandelen en -opties",
     statute := "Wet LB arts.10,10a; Wfsv art.16(1); Zvw art.42(1)(a): recognised ordinary current-employment share pay in wage tax and contribution bases; annual rates/caps and ordinary employee profile retained",
     -- WetLB10(1), Wfsv16(1), both2025/2026: "al hetgeen uit een
     -- dienstbetrekking ... wordt genoten". Preserve the same complete wage
@@ -741,13 +746,13 @@ def rules25 : List Rule := [
       | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
       | _ => (0 : Int),
     acts := [.addWagesCents] },
-  { key := "homeLoanInterest", who := .household, name := "Hypotheekrenteaftrek eigen woning",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Hypotheekrenteaftrek eigen woning",
     statute := "Wet IB 2001 art. 3.119a, 3.120 (aftrekbare kosten eigen woning), art. 3.112 (eigenwoningforfait), art. 2.10 lid 2-3 (aftrekbeperking)",
-    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias "ownHomeMortgageInterest"] },
-  { key := "childEarnings", who := .child, name := "Loonbelasting van het kind",
+    taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [.alias TaxKernel.K.«ownHomeMortgageInterest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Loonbelasting van het kind",
     statute := "Wet IB 2001 art. 2.1 (ieder natuurlijk persoon is belastingplichtig), art. 3.80",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Huisvesting door de werkgever",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Huisvesting door de werkgever",
     statute := "Wet LB 1964 arts.10(1),13(1); Wfsv arts.8(1),(3),16(1): recognised taxable current-employment private housing value in the common wage basis",
     -- WetLB10(1),13(1), Wfsv8(1),(3),16(1), both2025/2026:
     -- "Niet in geld genoten loon wordt in aanmerking genomen naar de waarde";
@@ -775,29 +780,29 @@ def rules25 : List Rule := [
   -- nl/law/ib2001_g2025.html SHA25602dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c
   -- https://wetten.overheid.nl/BWBR0011353/2026-02-21
   -- owners/NL/ib-2026-february.html SHA2567dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f
-  { key := "ownCompanyDividends", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
+  { key := TaxKernel.K.«ownCompanyDividends», who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < TaxKernel.K.«ownCompanyDividends».int a then ownCompanyBox2Total a else 0,
-    acts := [.add "nlBox2" .income] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
+    acts := [.add TaxKernel.K.«nlBox2» .income] },
+  { key := TaxKernel.K.«ownCompanyShareGain», who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < TaxKernel.K.«ownCompanyDividends».int a || TaxKernel.K.«ownCompanyShareGain».int a == 0 then 0
       else ownCompanyBox2Total a,
-    acts := [.add "nlBox2" .income] },
-  { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
+    acts := [.add TaxKernel.K.«nlBox2» .income] },
+  { key := TaxKernel.K.«ownCompanyLiquidationGain», who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < TaxKernel.K.«ownCompanyDividends».int a || TaxKernel.K.«ownCompanyShareGain».int a != 0 then 0
       else ownCompanyBox2Total a,
-    acts := [.add "nlBox2" .income] } ]
+    acts := [.add TaxKernel.K.«nlBox2» .income] } ]
 
 def rules26 : List Rule := rules25.map fun r =>
-  if ["ownCompanyDividends", "ownCompanyShareGain", "ownCompanyLiquidationGain"].contains r.key then
+  if [TaxKernel.K.«ownCompanyDividends», TaxKernel.K.«ownCompanyShareGain», TaxKernel.K.«ownCompanyLiquidationGain»].contains r.key then
     { r with statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2026: gezamenlijke voordelen, 24,5% tot EUR68.843, vaste voet EUR16.866, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2026-01-01",
-             acts := [.add "nlBox2" .income] }
+             acts := [.add TaxKernel.K.«nlBox2» .income] }
   else r
 
 def disp25 : List DispRule := [
-  { key := "donatedToCharity", name := "Gift aan een ANBI",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gift aan een ANBI",
     statute := "Wet IB 2001 art. 6.32-6.39 (giftenaftrek boven 1 % en tot 10 % van het verzamelinkomen; een gift in natura voor de waarde in het economisch verkeer)",
     rw := charityRw2 true 2 } ]
 
@@ -859,8 +864,8 @@ def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
   { m with
       pit := fun args c =>
         let prior := m.pit args c
-        if !["2025", "2026"].contains m.year then prior else
-        let year := if m.year == "2026" then 2026 else 2025
+        if !["2025", "2026"].contains (toString m.year) then prior else
+        let year := if m.year == 2026 then 2026 else 2025
         let missing := box3StockInputsMissing c.raw ++
           (if ((TaxKernel.K.«adults».arr c.raw).toList).any (pensionFundingNeedsReview year) then
             ["employerPensionContribution"] else [])
@@ -872,8 +877,8 @@ def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
             TaxKernel.K.«uncomputedInputs».name (toJson inputs),
       unsupported := fun args g =>
       let prior := m.unsupported args g
-      if !["2025", "2026"].contains m.year then prior else
-      let year := if m.year == "2026" then 2026 else 2025
+      if !["2025", "2026"].contains (toString m.year) then prior else
+      let year := if m.year == 2026 then 2026 else 2025
       let funding := "1100/2100/2200 grade C: positive employer pension funding is unclassified. Pension qualification, applicable annual limits or special entitlement and taxable valuation are not computed; displayed charges exclude this uncomputed funding. The PIT result marks assessmentStatus=incomplete. WetLB10(2),11(1)(c),18(3),18a/18ga/19b require the legal facts; an amount below an ordinary ceiling does not establish exemption."
       let prior := if ((TaxKernel.K.«adults».arr (hhJ g)).toList).any (pensionFundingNeedsReview year) &&
           !prior.contains funding then prior ++ [funding] else prior
@@ -930,3 +935,6 @@ example : NlGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
+
+-- provenance: property (L057 reviewer D14: the typed key test agrees with the name test it replaced on every rule of the lists the code runs on)
+#guard (NlGlobal.HouseholdConcepts.rules25).all fun r => (r.key == TaxKernel.K.«ownCompanyDividends») == (r.key.name == "ownCompanyDividends") && (r.key == TaxKernel.K.«ownCompanyShareGain») == (r.key.name == "ownCompanyShareGain") && (r.key == TaxKernel.K.«ownCompanyLiquidationGain») == (r.key.name == "ownCompanyLiquidationGain")

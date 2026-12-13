@@ -3,6 +3,7 @@ import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UkGlobal.FamilyIds
 
 /-!
 # United Kingdom 2025: VAT (5111), tobacco products duty and alcohol duty (5121)
@@ -81,7 +82,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   if !flatActive g then [vat.businessCharge g.company vatStatute] else
   if !flatReady g then [] else
   [charge .vat "Value added tax (period accounting)" (flatFact g "vatFlatRateTurnover") id
-    (fun base => divR .down (base * flatBp g) BP) (event := "supplies") (bearer := .consumer)
+    (fun base => divR .down (base * flatBp g) BP) (eventTag := some .supplies) (bearer := .consumer)
     (statute := "VATRegulations1995regs55B/D/G/H/JB/K/KA: authorised period accounting, VAT-inclusive relevantturnover, category or limited-cost rate, validnew-registration reduction; no input claim; https://www.legislation.gov.uk/uksi/1995/2518/part/VIIA/2025-07-01/data.xht")]
 
 def excise : Excise :=
@@ -133,18 +134,18 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
   ((consumptionX g).filter fun (s, _) => s.good == .cigarettes).map fun (s, x) => charge .excise "Tobacco products duty (cigarettes)" s.quantity id
-    (fun _ => cigaretteDue2025 s x.date) (event := "cigarettes") (bearer := .consumer)
+    (fun _ => cigaretteDue2025 s x.date.text) (event := "cigarettes") (bearer := .consumer)
     (statute := "TPDA 1979 Sch. 1 item 1: FA 2025 s. 65(1) (16.5 % + 334.58 GBP/1000, min 446.67) to 6pm 26 Nov 2025; FA 2026 s. 90(1),(3) (16.5 % + 353.50 GBP/1000, min 471.93) after; dated line: the table in force on its date; undated: hours in force in the 2025-26 tax year (5634/8760, 3126/8760); one final floor; one final floor")
 
 def families : List Family :=
-  [{ name := "5111 VAT, 5121 tobacco and alcohol duty", covers := [.vat, .excise],
+  [{ name := "5111 VAT, 5121 tobacco and alcohol duty", id := some UkGlobal.FamilyIds.fam5111Vat5121TobaccoAndAlcoholDuty, covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g
        ++ alcoholCharges g.consumption },
-   { name := "5121 hydrocarbon oil duty", covers := [.excise],
+   { name := "5121 hydrocarbon oil duty", id := some UkGlobal.FamilyIds.fam5121HydrocarbonOilDuty, covers := [.excise],
      run := fun _ g _ => exciseRuleCharges hoRules g }]
 
 def absent : List Absent :=
@@ -187,6 +188,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard hoRules.map (·.perUnitNum) == [5295, 5295]
 #guard hoRules.map (·.perUnitDen) == [10000, 10000]
 #guard (5795 * (10000 - 863) + 5000) / 10000 == 5295
-#guard hoRules.all (fun r : ExciseRule => r.validFrom == "" && r.validTo == "")
+#guard hoRules.all (fun r : ExciseRule => r.validFrom == none && r.validTo == none)
 
 end UkGlobal.Consumption
+
+-- B4 excise statute tests: begin (expected values: the specific rate printed in the saved official text x a round quantity, arithmetic only; not the model's output)
+-- provenance: statute (law/tpda_sch1_2025-07-01.txt: "Rates) Order 2020 (S.I. 2020/1256) , arts. 1 , 2 , Sch. [ F1 TABLE 1 Cigarettes An amount equal to the higher of— (a) 16.5% of the retail price plus £334.58 per thousand cigarettes, or (b) £446.67", quoted; 334.58 £ per thousand cigarettes (plus 16.5 % of the retail price)): 100,000 sticks x 0.33458 = 33,458.00000
+#guard (UkGlobal.Consumption.excise.rates[0]!).specific { good := .cigarettes, amount := 0, quantity := 100000000 } == 33458
+-- B4 excise statute tests: end

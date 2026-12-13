@@ -1,6 +1,7 @@
 import SrGlobal.Pit
 import SrGlobal.F1Property9
 import TaxKernel.Keys
+import SrGlobal.FamilyIds
 
 /-!
 # SR: rental-value assessments and net wealth
@@ -38,11 +39,11 @@ def rentBasis (g : CanonGlobal) : RentBasis := Id.run do
   | _ => return .unpriced "free market value absent or unreadable; contractual-rent condition cannot be checked"
 
 def checkedFamily (family : Family) : Family :=
-  if family.name != SrGlobal.F1Property9.name then family else
+  if (family.id != some SrGlobal.FamilyIds.fam4100HuurwaardebelastingAgentF1) then family else
   { family with run := fun args g prior =>
     let basis := rentBasis g
     (family.run args g prior).filterMap fun line =>
-      if line.tax != "Huurwaardebelasting (verhuurd)" then some line else
+      if !line.isId SrGlobal.ChargeIds.HuurwaardebelastingVerhuurd then some line else
       match basis with
       | .other => some line
       | .unpriced _ => none
@@ -58,8 +59,10 @@ def checkedRent (model : GlobalModel) : GlobalModel :=
 
 def checkedProperty (model : GlobalModel) : GlobalModel :=
   let reviewed := checkedRent model
-  let retained := reviewed.absent.filter fun item =>
-    !(item.oecd == .estate && item.why.contains "DSD_REV_COMP_GLOBAL@DF_RSGLOBAL")
+  -- L057 (reviewer D6 2026-12-12): selected by the typed heading, no longer by the reason's text: the only 4300 entry in
+  -- `absent` (SrGlobal.Model, SrGlobal.Y2026.Model) is the dataset note "not levied" (OECD DSD_REV_COMP_GLOBAL), which a
+  -- nil revenue share does not establish; it is dropped and a transfer is reported below.
+  let retained := reviewed.absent.filter fun item => !(item.oecd == .estate)
   { reviewed with
     absent := retained
     unsupported := fun args input => reviewed.unsupported args input ++

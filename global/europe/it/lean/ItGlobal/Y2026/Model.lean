@@ -1,3 +1,4 @@
+import ItGlobal.Place
 import ItGlobal.Model
 import ItGlobal.Y2026.Consumption
 import ItGlobal.Y2026.Social
@@ -9,6 +10,8 @@ import ItGlobal.Y2026.Req82CalabriaOnlusBollo
 import ItGlobal.Y2026.Req88PugliaSurtax
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import ItGlobal.Social
+import ItGlobal.Y2026.Pit.Auu
 
 /-!
 # Italy: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -68,10 +71,16 @@ individuals); nota 3-ter: pension funds and health funds are not subject. Read f
 household of kind listedShares, unlistedShares or bonds held at home (a region starting "FOREIGN:" falls under IVAFE,
 DL 201/2011 art. 19 c. 20, not modelled here). Deposits (EUR 34.20 a year above an average EUR 5,000) are not read. -/
 def bolloFinAsset (a : Asset) : Bool :=
-  (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds) && !a.region.startsWith "FOREIGN:"
+  (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds) && !(ItGlobal.ItPlace.ofText a.region).isForeign
 def bolloFinBase (g : CanonGlobal) : Int := isum ((g.assets.filter bolloFinAsset).map (fun a => pos a.value))
-def bolloFinDue (b : Int) : Int := divR .halfUp (20 * pos b) BP
+/-- DPR 642/1972 Tariffa parte I art. 13 c. 2-ter: «2 per mille a decorrere dall' anno 2014»; basis points. -/
+def bolloFinRateBp : Int := 20
+def bolloFinDue (b : Int) : Int := divR .halfUp (bolloFinRateBp * pos b) BP
 
+/-- c. 2-bis lett. a) «euro 34,20», whole euros (rounded down, the Out contract carries whole units). -/
+def bolloDepositDuty : Int := 34
+/-- nota 3-bis: «non è dovuta quando il valore medio di giacenza ... è complessivamente non superiore a euro 5.000». -/
+def bolloDepositExemptMax : Int := 5000
 /-- DPR 642/1972 Tariffa parte I art. 13 c. 2-bis (lett. a) and nota 3-bis, as read by Agenzia delle Entrate Risoluzione
 84/E of 16 Sep 2014: bank and postal current account and savings-book statements of a natural person bear «euro 34,20»
 a year, not due when the average balance is not above EUR 5,000; deposits that are financial products (conti deposito,
@@ -86,8 +95,8 @@ def bolloDeposits (g : CanonGlobal) : List Charge :=
     if TaxKernel.K.«itAccountKind».str j == "time" then
       (if v == 0 then none else some (charge .wealth "Imposta di bollo sui prodotti finanziari (2 per mille, deposito vincolato)" v id bolloFinDue
         (event := s!"asset {i + 1}") (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-ter: 2 per mille")))
-    else if v ≤ 5000 then none
-    else some (flatCharge .wealth "Imposta di bollo su conto corrente / libretto (persona fisica)" 34 (event := s!"asset {i + 1}") (base := v)
+    else if v ≤ bolloDepositExemptMax then none
+    else some (flatCharge .wealth "Imposta di bollo su conto corrente / libretto (persona fisica)" bolloDepositDuty (event := s!"asset {i + 1}") (base := v)
       (statute := "DPR 642/1972 Tariffa parte I art. 13 c. 2-bis lett. a), nota 3-bis; Risoluzione 84/E 2014: euro 34,20 a year, nil at an average balance up to EUR 5,000"))
 
 def bolloFinFamily : Family :=
@@ -140,7 +149,7 @@ def model : GlobalModel := ItGlobal.Cover.wrapModel 2026 (ItGlobal.model0.forYea
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ItGlobal.model0.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-- A household line for the guards. -/
 def hh (w : Int) : Lean.Json := (Lean.Json.parse s!"\{\"id\":\"x\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}").toOption.getD Lean.Json.null
@@ -161,6 +170,23 @@ def hh (w : Int) : Lean.Json := (Lean.Json.parse s!"\{\"id\":\"x\",\"adults\":[\
 #guard jsonIncomeTax (pitLine26 [] (hh 130000)) == 47554
 #guard jsonIncomeTax (ItGlobal.pitLine [] (hh 130000)) == 48072
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [ITTax26.inpsContribution, ItGlobal.Social.c0, ItGlobal.Social.c1, ItGlobal.Social.c2, ItGlobal.Social.c3, ItGlobal.Social.c4, ItGlobal.Social.c5, ItGlobal.Social.c6, ItGlobal.Social.c7, ItGlobal.Social.c8, ItGlobal.Y2026.Social.c0].all fun c => (c.name == ItGlobal.Social.c0.name) == c.isContrib ItGlobal.Social.c0
+#guard (ItGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c0.name) == c.isContrib ItGlobal.Social.c0
+#guard (ItGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c0.name) == c.isContrib ItGlobal.Social.c0
+#guard ItGlobal.Social.c0.id.isSome
+#guard [ITTax26.inpsContribution, ItGlobal.Social.c0, ItGlobal.Social.c1, ItGlobal.Social.c2, ItGlobal.Social.c3, ItGlobal.Social.c4, ItGlobal.Social.c5, ItGlobal.Social.c6, ItGlobal.Social.c7, ItGlobal.Social.c8, ItGlobal.Y2026.Social.c0].all fun c => (c.name == ItGlobal.Social.c1.name) == c.isContrib ItGlobal.Social.c1
+#guard (ItGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c1.name) == c.isContrib ItGlobal.Social.c1
+#guard (ItGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c1.name) == c.isContrib ItGlobal.Social.c1
+#guard ItGlobal.Social.c1.id.isSome
+#guard [ITTax26.inpsContribution, ItGlobal.Social.c0, ItGlobal.Social.c1, ItGlobal.Social.c2, ItGlobal.Social.c3, ItGlobal.Social.c4, ItGlobal.Social.c5, ItGlobal.Social.c6, ItGlobal.Social.c7, ItGlobal.Social.c8, ItGlobal.Y2026.Social.c0].all fun c => (c.name == ItGlobal.Social.c2.name) == c.isContrib ItGlobal.Social.c2
+#guard (ItGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c2.name) == c.isContrib ItGlobal.Social.c2
+#guard (ItGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c2.name) == c.isContrib ItGlobal.Social.c2
+#guard ItGlobal.Social.c2.id.isSome
+#guard [ITTax26.inpsContribution, ItGlobal.Social.c0, ItGlobal.Social.c1, ItGlobal.Social.c2, ItGlobal.Social.c3, ItGlobal.Social.c4, ItGlobal.Social.c5, ItGlobal.Social.c6, ItGlobal.Social.c7, ItGlobal.Social.c8, ItGlobal.Y2026.Social.c0].all fun c => (c.name == ItGlobal.Social.c8.name) == c.isContrib ItGlobal.Social.c8
+#guard (ItGlobal.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c8.name) == c.isContrib ItGlobal.Social.c8
+#guard (ItGlobal.Y2026.Social.contribs.map (·.1)).all fun c => (c.name == ItGlobal.Social.c8.name) == c.isContrib ItGlobal.Social.c8
+#guard ItGlobal.Social.c8.id.isSome
 end ItGlobal.Y2026
 
 namespace ItGlobal
@@ -180,5 +206,8 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard modelledYears dated.forYear == [2025, 2026]
+
+-- provenance: property (L057 reviewer D14: the typed family test agrees with the name test it replaced on every family of the base and 2026 models)
+#guard (ItGlobal.model0.families ++ (ItGlobal.model0.forYear ItGlobal.Y2026.plan).families).all fun f => (f.name.startsWith "4300") == (f.covers.contains .estate)
 
 end ItGlobal

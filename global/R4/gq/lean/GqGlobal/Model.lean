@@ -1,3 +1,5 @@
+import GqGlobal.Sub
+import GqGlobal.Place
 import GqTax.Legacy
 import GqGlobal.Consumption
 import GqGlobal.Corporate
@@ -16,12 +18,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry GqTax.country) with
+    inputNotes := fun g => GqGlobal.placeNotes g ++ GqGlobal.subNotes g,  -- L057 (reviewer D10): places and sub-categories outside the model's types, reported
     families := [vat, excise, corporate, itp, ibi, patrimonio, inseso], unsupported, absent := [] ++ [{ oecd := .estate, why := "4300: not levied in 2025 and 2026: reviewer RF 2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, GNQ, general government S13, heading 4300, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years.  Grade B (dataset, no tax guide reviewed in 2026 contradicts). (reviewer X3)" }],
     notes := ["Equatorial Guinea 2025 (R4): Ley Tributaria Núm. 1/2024 (in force for 2025)"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (GqTax.country.computeWith args c).toJson :=
   conservative_pit model GqTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

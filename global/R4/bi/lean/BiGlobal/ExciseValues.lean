@@ -1,3 +1,4 @@
+import BiGlobal.Sub
 import BiGlobal.Y2026.Model
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -26,38 +27,38 @@ def valueDateValid (year : Nat) (date : String) : Bool :=
 
 /-- An explicit statutory-value date must be a real date of the calculation year. -/
 def invalidValueDate (g : CanonGlobal) (x : SpendX) : Bool :=
-  (x.sub == "statutoryExciseValue" || x.sub == "kingSizeStatutoryValue") &&
-    x.date != "" && !valueDateValid g.year x.date
+  (BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» || BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«kingSizeStatutoryValue») &&
+    x.date != TaxKernel.Global.DateIn.absent && !valueDateValid g.year x.date.text
 
 def extensionLine (g : CanonGlobal) (x : SpendX) : Bool :=
-  ((g.year == 2025 && x.date == "2025-12-31") || g.year == 2026) &&
-    (x.sub == "statutoryExciseValue" || x.sub == "kingSizeStatutoryValue")
+  ((g.year == 2025 && x.date == (TaxKernel.Global.DateIn.day (TaxKernel.Global.CalDay.ymd 2025 12 31))) || g.year == 2026) &&
+    (BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» || BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«kingSizeStatutoryValue»)
 
 def valueDuty (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if s.amount < 0 || s.quantity < 0 || x.imported then none else
-  if g.year == 2026 && x.date != "" && !valueDateValid g.year x.date then none else
-  if s.good == .wine && x.sub == "statutoryExciseValue" then
+  if g.year == 2026 && x.date != TaxKernel.Global.DateIn.absent && !valueDateValid g.year x.date.text then none else
+  if s.good == .wine && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» then
     -- « les autres vins : 80% »; « autres vins : 130 BIF/litre ».
     some (divR .down (s.amount * 800 + s.quantity * 130) 1000)
-  else if s.good == .cigarettes && x.sub == "kingSizeStatutoryValue" then
+  else if s.good == .cigarettes && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«kingSizeStatutoryValue» then
     -- « quarante francs ... (40 BIF) par tige de cigarette ».
     some (divR .down (s.quantity * 40) 1000)
-  else if (s.good == .petrol || s.good == .diesel) && x.sub == "statutoryExciseValue" then
+  else if (s.good == .petrol || s.good == .diesel) && BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» then
     -- « le carburant : 210 BIF/litre »; « (75 BIF) par litre de carburant consommé ».
     some (divR .down (s.quantity * (210 + 75)) 1000)
   else none
 
 /-- Rejected explicit-value facts do not select an ordinary retail-basket rule. -/
 def invalidValueFacts (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  (x.sub == "statutoryExciseValue" || x.sub == "kingSizeStatutoryValue") &&
+  (BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«statutoryExciseValue» || BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.«kingSizeStatutoryValue») &&
     (valueDuty g s x).isNone
 
 def citation (g : CanonGlobal) (x : SpendX) : String :=
   if g.year == 2025 then
     "Loi n°1/12 du 24 juin 2025, arts84/101/114; amended law art252 starts 1 January2026: ordinary domestic statutory values remain applicable on31December2025; owners/BI/EXCISE_LAW.md"
-  else if x.date != "" && x.date < "2026-07-01" then
+  else if x.date != TaxKernel.Global.DateIn.absent && x.date.text < "2026-07-01" then
     "Loi n°1/09 du 31 décembre 2025, arts91/108/123/252: effective1January2026; ordinary domestic statutory values; owners/BI/EXCISE_LAW.md"
-  else if x.date != "" then
+  else if x.date != TaxKernel.Global.DateIn.absent then
     "Loi n°1/10 du 30 juin 2026, arts90/113/130/277: effective1July2026; ordinary domestic statutory values; owners/BI/EXCISE_LAW.md"
   else
     "Calendar2026: Loi n°1/09 du 31 décembre 2025 arts91/108/123 and Loi n°1/10 du 30 juin 2026 arts90/113/130 retain the same ordinary domestic statutory values; owners/BI/EXCISE_LAW.md"
@@ -85,8 +86,8 @@ LF2025/2026 art84, modified LF art91 and LF2026/2027 art90 distinguish
 sparkling wine, champagne, liqueurs, mineral water and beer composition.
 The two established value selectors are checked separately. -/
 def unsupportedSubcategory (s : Spend) (x : SpendX) : Bool :=
-  x.sub != "" && x.sub != "statutoryExciseValue" &&
-    x.sub != "kingSizeStatutoryValue" &&
+  BiGlobal.BiSub.ofText x.sub != BiGlobal.BiSub.unstated && BiGlobal.BiSub.ofText x.sub != BiGlobal.BiSub.«statutoryExciseValue» &&
+    BiGlobal.BiSub.ofText x.sub != BiGlobal.BiSub.«kingSizeStatutoryValue» &&
     BiGlobal.accisesD.any (fun e => e.good == s.good)
 
 def subcategoryNotes (g : CanonGlobal) : List String :=
@@ -135,7 +136,7 @@ def basketDateValid (date : String) : Bool :=
 
 def unsupportedBasketFacts (g : CanonGlobal) (s : Spend) (x : SpendX) (i : Nat) : Bool :=
   BiGlobal.accisesD.any (fun e => e.good == s.good) &&
-    (!rawFactsSupported g i || (x.sub == "" && x.date != "" && !basketDateValid x.date))
+    (!rawFactsSupported g i || (BiGlobal.BiSub.ofText x.sub == BiGlobal.BiSub.unstated && x.date != TaxKernel.Global.DateIn.absent && !basketDateValid x.date.text))
 
 def basketNotes (g : CanonGlobal) : List String :=
   if (consumptionX g).zipIdx.any (fun ((s, x), i) => unsupportedBasketFacts g s x i) then
@@ -163,7 +164,7 @@ def valueNotes (g : CanonGlobal) : List String :=
 def model2025 : GlobalModel :=
   { BiGlobal.model with
     families := BiGlobal.model.families.map fun f =>
-      if f.name == BiGlobal.excise.name then { f with run := fun _ g _ => charges g } else f
+      if f.isFamily BiGlobal.excise then { f with run := fun _ g _ => charges g } else f
     unsupported := fun a g => BiGlobal.model.unsupported a g ++ valueNotes g ++ subcategoryNotes g ++ basketNotes g ++ numericNotes g }
 
 def plan2026 : YearPlan :=
@@ -172,5 +173,11 @@ def plan2026 : YearPlan :=
 
 def dated : DatedModel :=
   { base := model2025, years := [model2025.forYear plan2026] }
+
+/- hand arithmetic (LF 2026/2027 art. 90 a) 3 80 %, b) 4 130 BIF/l, b) 6 210 BIF/l, art. 113 75 BIF/l, art. 130 40 BIF/tige):
+wine value 12 345 678, 987.654 l: (12345678 x 800 + 987654 x 130) / 1000 = 10 004 937; petrol 12 345.678 l x 285 = 3 518 518. -/
+-- provenance: statute (law/lf2026_27_ocr.txt arts. 90, 113, 130)
+#guard valueDuty { (default : CanonGlobal) with year := 2026 } { good := .wine, amount := 12345678, quantity := 987654 } { (default : SpendX) with sub := "statutoryExciseValue" } == some 10004937
+#guard valueDuty { (default : CanonGlobal) with year := 2026 } { good := .petrol, amount := 0, quantity := 12345678 } { (default : SpendX) with sub := "statutoryExciseValue" } == some 3518518
 
 end BiGlobal.ExciseValues

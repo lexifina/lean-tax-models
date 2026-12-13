@@ -3,6 +3,7 @@ import MyGlobal.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import MyGlobal.ChargeIds
 
 /-!
 # Malaysia YA 2025: income tax on companies and withholding (1200)
@@ -17,7 +18,7 @@ namespace MyGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Income tax on companies",
+  { name := "Income tax on companies", chargeId := some MyGlobal.ChargeIds.IncomeTaxOnCompanies,
     sched := Schedule.flat 2400 }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -35,7 +36,7 @@ def wht : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem wht_valid : TaxKernel.Global.Wht.wf wht = true := by decide
 
-def citSme : CorpRegime := { name := "Income tax on companies (SME)", sched := Schedule.ofList [(0, 1500), (150000, 1700), (600000, 2400)] }
+def citSme : CorpRegime := { name := "Income tax on companies (SME)", chargeId := some MyGlobal.ChargeIds.IncomeTaxOnCompaniesSme, sched := Schedule.ofList [(0, 1500), (150000, 1700), (600000, 2400)] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem citSme_valid : TaxKernel.Global.CorpRegime.wf citSme = true := by decide
@@ -109,12 +110,12 @@ def cgtUnlistedCharges (g : CanonGlobal) : List Charge :=
         let gross := pos d.proceeds
         some (charge .cit "Capital gains tax on unlisted shares (2 % gross election)" gross id
           (fun b => divR .down (200 * b) BP)
-          (event := s!"disposal {i + 1}")
+          (event := s!"disposal {i + 1}") (onDisposal := true)
           (statute := "ITA 1967 s. 4(aa), s. 65E(3), Sch. 1 Part XXI(a)(ii): 2 % of gross disposal price for unlisted MY shares acquired before 1 Jan 2024 where elected (AGC text as at 2026-01-01)"))
       else
         some (charge .cit "Capital gains tax on unlisted shares (10 % net gain)" d.gain pos
           (fun b => divR .down (1000 * b) BP)
-          (event := s!"disposal {i + 1}")
+          (event := s!"disposal {i + 1}") (onDisposal := true)
           (statute := "ITA 1967 s. 4(aa), s. 65E(1)-(2), Sch. 1 Part XXI(a)(i)/(b): 10 % on chargeable income from disposal of unlisted shares of a MY-incorporated company (AGC text as at 2026-01-01)")))
 
 /-- Real Property Gains Tax on Malaysian real property disposed by a company
@@ -139,7 +140,7 @@ def rpgtCompanyCharges (g : CanonGlobal) : List Charge :=
           "RPGT Act 1976 [Act 169] ss. 3(1), 4(1), Sch. 5 Part II (company incorporated in Malaysia): 30 %/20 %/15 %/10 %, no Sch. 4 exemption (HASiL updated 2026-06-23)"
       some (charge .cit "Real property gains tax (company)" d.gain pos
         (fun b => divR .down (rate * b) BP)
-        (event := s!"disposal {i + 1}")
+        (event := s!"disposal {i + 1}") (onDisposal := true)
         (statute := stat))
 
 def families : List Family :=

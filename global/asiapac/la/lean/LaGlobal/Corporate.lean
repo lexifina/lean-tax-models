@@ -51,4 +51,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000 } == 30
 #guard wht.amount { kind := .royalty, amount := 1000, toCompany := false } == 50
 
+/- Law 67/NA (2019) withholding, amount 123,456,789: dividend and interest 10 % = 12,345,678; royalty 5 % = 6,172,839.45 -> 6,172,839;
+   services to a company 3 % = 3,703,703.67 -> 3,703,703; services to an individual 10 % = 12,345,678. -/
+-- provenance: statute (Law on Income Tax 67/NA (2019) art. 39(4)-(5) and the articles cited in each rule; law/la_ita2019_67NA_ocr.txt)
+#guard [wht.amount { kind := .dividend, amount := 123456789 }, wht.amount { kind := .interest, amount := 123456789 },
+  wht.amount { kind := .royalty, amount := 123456789 }, wht.amount { kind := .services, amount := 123456789 },
+  wht.amount { kind := .services, amount := 123456789, toCompany := false }] == [12345678, 12345678, 6172839, 3703703, 12345678]
+
 end LaGlobal.Corporate

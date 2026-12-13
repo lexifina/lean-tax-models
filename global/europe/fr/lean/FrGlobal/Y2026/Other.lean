@@ -15,7 +15,7 @@ def malus26 : QtyTable := QtyTable.ofCeilings [(107, 0), (108, 50), (109, 75), (
 
 def veh26 : List VehicleTax :=
   p10frVeh ++
-  [{ name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := ["car"], occasion := .registration,
+  [{ name := "Taxe sur les émissions de CO2 des véhicules de tourisme (malus)", kinds := [.car], occasion := .registration,
      regFrom := 2026, regTo := 2026, parts := [(.co2GKm, malus26)],
      statute := "CIBS L. 421-59 1°, L. 421-62: barème WLTP pour l'année 2026 (LFI 2025 art. 27; france-law HEAD)" }]
 
@@ -36,22 +36,22 @@ def masseBareme26 : QtyTable := { steps := [(1499, 1000), (1699, 1500), (1799, 2
 def masseBareme26h : QtyTable := { steps := [(1599, 1000), (1799, 1500), (1899, 2000), (1999, 2500), (2099, 3000)], den := 100 }
 def masseBareme26p : QtyTable := { steps := [(1699, 1000), (1899, 1500), (1999, 2000), (2099, 2500), (2199, 3000)], den := 100 }
 def masse26 : List VehicleTax :=
-  [{ name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+  [{ name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.petrol, .diesel, .lpg, .cng, .other], parts := [(.massKg, masseBareme26)],
      statute := "CIBS L. 421-72, L. 421-75: barème pour les années à compter de 2026 (0 to 1 499 kg; 10 / 15 / 20 / 25 / 30 € per kg from 1 500 / 1 700 / 1 800 / 1 900 / 2 000 kg)" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 2, 12)],
      statute := "CIBS L. 421-79 2° (loi 2026-103 art. 58, from 1.3.2026): hydrogen and electric vehicles exempt" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.hybrid], «when» := [(.firstRegMonth, 2, 12)], parts := [(.massKg, masseBareme26h)],
      statute := "CIBS L. 421-75, L. 421-79-1 (loi 2026-103, from 1.3.2026): hybrids, mass less 100 kg" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.pluginHybrid], «when» := [(.firstRegMonth, 2, 12)], parts := [(.massKg, masseBareme26p)],
      statute := "CIBS L. 421-75, L. 421-79-1 (loi 2026-103, from 1.3.2026): plug-in hybrids, mass less 200 kg (within 15 % of the mass)" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 0, 2)],
      statute := "CIBS L421-78, version2022-01-01 to2026-03-01 (LEGIARTI000044603109): exclusively electric/hydrogen vehicles exempt in January-February2026" },
-   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+   { name := masseName, kinds := [.car], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.hybrid], «when» := [(.firstRegMonth, 0, 2)], parts := [(.massKg, masseBareme26h)],
      statute := "CIBS L421-79-1, version2023-12-31 to2026-03-01 (LEGIARTI000048806661): 100kg allowance for electricity-containing vehicles outside L421-78/79; ordinary non-rechargeable hybrid January-February2026" }]
 
@@ -115,6 +115,16 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (masse26[2]!).amount 2026 { kind := "car", massKg := 1600, fuel := .hybrid, firstRegYear := 2026, firstRegMonth := 4, newReg := true } == 10
 #guard (masse26[1]!).amount 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 4, newReg := true } == 0
 #guard (masse26.filter (·.selects 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 2, newReg := true })).length == 1
+
+-- O2D statute tests (13 Dec 2026): mass tax 2026 marginal barème, hand-computed from the law
+-- provenance: statute (CIBS L. 421-75, france-law blob ccb17e68 / law/legi/cibs_L421-75_LEGIARTI000051214824.txt: « Barème pour les années à compter de 2026 »: « Jusqu'à 1 499 » 0, « De 1 500 et 1 699 » 10, « De 1 700 à 1 799 » 15, « De 1 800 à 1 899 » 20, « De 1 900 à 1 999 » 25, « A partir de 2 000 » 30 €/kg)
+-- 2 345 kg: 200*10 + 100*15 + 100*20 + 100*25 + 346*30 = 2000+1500+2000+2500+10380 = 18380; 1 777 kg: 200*10 + 78*15 = 3170
+#guard masseBareme26.amount 2345 == 18380 && masseBareme26.amount 1777 == 3170
+-- provenance: statute (CIBS L. 421-79-1, france-law blob 9b688a7a, 2026 rows: « Hybride non rechargeable » « Abattement de 100 kg », « Hybride rechargeable » « Abattement de 200 kg* » (within 15 % of the mass), applied to the L. 421-75 2026 barème)
+-- hybrid 2 345 kg -> 2 245 kg: 2000+1500+2000+2500 + 246*30 (7380) = 15380; hybrid 1 777 -> 1 677: 178*10 = 1780
+#guard masseBareme26h.amount 2345 == 15380 && masseBareme26h.amount 1777 == 1780
+-- plug-in 2 345 kg -> 2 145 kg (15 % of 2 345 = 351 > 200): 8000 + 146*30 (4380) = 12380; plug-in 1 777 -> 1 577 (15 % = 266 > 200): 78*10 = 780
+#guard masseBareme26p.amount 2345 == 12380 && masseBareme26p.amount 1777 == 780
 
 end FrGlobal.Y2026.Other
 

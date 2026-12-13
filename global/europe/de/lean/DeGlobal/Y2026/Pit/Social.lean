@@ -289,3 +289,49 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate principalSelfEmployment
 
 end DeTax26
+
+-- B2 statute tests: begin (2025, cents; expected values hand-computed from the rates and ceilings quoted in Params.lean; not the model's output)
+-- provenance: statute (SGB VI § 158 / BeitrSV 2025: RV 18,6 %, employee half 9,3 %; SGB III § 341: AV 2,6 %, half 1,3 %; SVBezGrV 2025 § 4 (1) Nr. 1 BBG RV/AV "96 600 Euro jährlich", § 2 (2) KV/PV "66 150 Euro"; PBAV 2025 § 1 (1) PV 3,6 %, employee 1,8 %; SGB XI § 55 (3) "0,6 Beitragssatzpunkten" for the childless, "0,25 Beitragssatzpunkten" for each child from the second to the fifth under 25, quoted): wages 50 000 and 100 000 euros
+#guard (DeTax26.svPerson 40 50000 0 0 false 1).rv == 465000
+#guard (DeTax26.svPerson 40 50000 0 0 false 1).av == 65000
+#guard (DeTax26.svPerson 40 50000 0 0 false 1).pv == 90000
+#guard (DeTax26.svPerson 40 100000 0 0 false 1).rv == 898380
+#guard (DeTax26.svPerson 40 96601 0 0 false 1).rv == 898380
+#guard (DeTax26.svPerson 40 100000 0 0 false 1).av == 125580
+#guard (DeTax26.svPerson 40 100000 0 0 false 1).pv == 119070
+#guard (DeTax26.svPerson 30 50000 0 0 true 0).pv == 120000
+#guard (DeTax26.svPerson 40 50000 0 0 false 3).pv == 65000
+#guard (DeTax26.svPerson 40 50000 0 0 false 5).pv == 40000
+#guard (DeTax26.svPerson 40 50000 0 0 false 6).pv == 40000
+-- B2 statute tests: end
+
+-- B7 statute tests: begin (euro cents, 2026; expected values by arithmetic from the anchored SGB V § 241 rate (DeGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- SGB V § 241: allgemeiner Beitragssatz 14,6 %, the employee bears half (§ 249 Abs. 1): 7,3 %; § 242a with the BMG notice
+   for 2026: durchschnittlicher Zusatzbeitragssatz 2,9 %, half 1,45 %. Below the 2026 KV ceiling (69 750 EUR) each further
+   10 000 EUR of wages costs the employee 8,75 % = 875 EUR (87 500 cents) of KV. -/
+-- provenance: statute (SGB V §§ 241, 242a, 249 (1), via anchor anchor_DeTax26_P_kvEmployeeBp)
+#guard (DeTax26.svPersonP DeTax26.y2026 40 40000 0 0 false 0).kv - (DeTax26.svPersonP DeTax26.y2026 40 30000 0 0 false 0).kv == 87500
+#guard (DeTax26.svPersonP DeTax26.y2026 40 60000 0 0 false 0).kv - (DeTax26.svPersonP DeTax26.y2026 40 50000 0 0 false 0).kv == 87500
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (contributions 2026, wrong-number detection)
+/- B9 (euro cents, 2026): SGB VI § 168 (1) Nr. 1b (law/sgb_6___172_20261211.txt with § 172 (3)): the employer of a Minijob
+with pension insurance pays 15 % of the pay, the employee the rest of 18,6 %; § 163 (8): at least on 175 Euro a month;
+SGB V § 249b (law/sgb_5___249b_20261211.txt) 13 % employer health flat rate. Minijob 6 000 a year (500 a month): employer RV
+15 % = 900,00, employee 18,6 % - 15 % = 3,6 % = 216,00, employer KV 13 % = 780,00; 1 800 a year (150 a month): employee
+18,6 % x 175 - 15 % x 150 = 32,55 - 22,50 = 10,05 a month -> 120,60, employer 270,00.
+SGB III § 28 (1) Nr. 1 (AV-frei after the month the Regelaltersgrenze is reached) and SGB VI § 5 (4) Nr. 1 (RV-frei with a
+Vollrente wegen Alters after it), § 235 (2): aged 67 at the end of 2026 (born 1959: 66 years 2 months, reached in 2025) with a
+pension, wages 40 000: AV 0, RV 0; aged 66 (born 1960: 66 years 4 months, reached in 2027): AV 1,3 % = 520,00, RV 9,3 % =
+3 720,00; aged 67 without a pension: RV 3 720,00. -/
+-- provenance: statute (SGB VI §§ 163 (8), 168 (1) Nr. 1b, 172 (3); SGB V § 249b, law/sgb_6___172_20261211.txt, law/sgb_5___249b_20261211.txt)
+#guard (DeTax26.svPersonP DeTax26.y2026 40 6000 0 0 false 0 (miniPensionInsured := true)).erRv == 90000
+#guard (DeTax26.svPersonP DeTax26.y2026 40 6000 0 0 false 0 (miniPensionInsured := true)).rv == 21600
+#guard (DeTax26.svPersonP DeTax26.y2026 40 6000 0 0 false 0 (miniPensionInsured := true)).erKv == 78000
+#guard (DeTax26.svPersonP DeTax26.y2026 40 1800 0 0 false 0 (miniPensionInsured := true)).rv == 12060
+#guard (DeTax26.svPersonP DeTax26.y2026 40 1800 0 0 false 0 (miniPensionInsured := true)).erRv == 27000
+-- provenance: statute (SGB III § 28 (1) Nr. 1, SGB VI §§ 5 (4) Nr. 1, 235 (2), via anchor anchor_DeTax26_P_avEmployeeBp)
+#guard (DeTax26.svPersonP DeTax26.y2026 67 40000 0 12000 false 0).av == 0 && (DeTax26.svPersonP DeTax26.y2026 67 40000 0 12000 false 0).rv == 0
+#guard (DeTax26.svPersonP DeTax26.y2026 66 40000 0 12000 false 0).av == 52000 && (DeTax26.svPersonP DeTax26.y2026 66 40000 0 12000 false 0).rv == 372000
+#guard (DeTax26.svPersonP DeTax26.y2026 67 40000 0 0 false 0).rv == 372000
+-- B9 statute tests: end

@@ -1,6 +1,7 @@
 import TwGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TwGlobal.ChargeIds
 
 /-!
 # Taiwan 2025: estate and gift tax (4300)
@@ -42,7 +43,7 @@ def ordinaryEstateScope (g : CanonGlobal) : Bool :=
     t.prior.isEmpty && t.statutoryValue == TaxKernel.K.«estateGrossValue».int g.raw)
 
 def ordinaryEstate (g : CanonGlobal) : List Charge :=
-  [estateCharge "遺產稅"
+  [estateCharge "遺產稅" (chargeId := some TwGlobal.ChargeIds.EstateTax)
     (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]) {}
     (13330000 + 1380000) [] g.transfers
     (if g.year == 2026 then
@@ -59,7 +60,7 @@ def survivingSpouseEstateScope (g : CanonGlobal) : Bool :=
       transfer.prior.isEmpty && transfer.statutoryValue > 0
   | _ => false
 
-def inhF : Family :=
+def inhF : Family := Family.withFamilyId (
   { name := "4300 遺產稅・贈與稅", covers := [.estate],
     run := fun _ g _ =>
       if ordinaryEstateScope g then ordinaryEstate g else
@@ -69,9 +70,9 @@ def inhF : Family :=
        let statute := if spouseEstate then
          "遺產及贈與稅法 arts. 12-1, 13, 17(1)(1), 17(1)(10), 18; MOF 2025/2026 amounts"
        else "遺產及贈與稅法 arts. 13, 18 (2025 amounts)"
-       if ts.isEmpty then [] else [estateCharge "遺產稅" (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]) {} (13330000 + deductions) [.charity] ts statute])
+       if ts.isEmpty then [] else [estateCharge "遺產稅" (chargeId := some TwGlobal.ChargeIds.EstateTax) (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]) {} (13330000 + deductions) [.charity] ts statute])
       ++ (let ts := g.transfers.filter (·.kind == .gift)
-          if ts.isEmpty then [] else [estateCharge "贈與稅" (Schedule.ofList [(0, 1000), (28110000, 1500), (56210000, 2000)]) {} 2440000 [.spouse, .charity] ts "遺產及贈與稅法 arts. 19, 20(6), 22 (2025 amounts)"]) }
+          if ts.isEmpty then [] else [estateCharge "贈與稅" (Schedule.ofList [(0, 1000), (28110000, 1500), (56210000, 2000)]) {} 2440000 [.spouse, .charity] ts "遺產及贈與稅法 arts. 19, 20(6), 22 (2025 amounts)"]) }) ⟨"TwGlobal.Transfers.inhF"⟩
 
 def families : List Family := [inhF]
 

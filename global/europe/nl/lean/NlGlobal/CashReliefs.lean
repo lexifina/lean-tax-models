@@ -1,6 +1,7 @@
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import NlGlobal.FamilyIds
 
 /- Successiewet 1956, official 2025 and 2026 texts, arts.1/1a,24,26,32(1)4b/(2),33(5)a.
 https://wetten.overheid.nl/BWBR0002226/2025-07-01 (valid throughout 2025)
@@ -105,9 +106,9 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     if (w.year == 2025 || w.year == 2026) && w.eventYear == w.year && enabled { g with year := w.year } then
       let apply := fun (m : GlobalModel) =>
         let selected : GlobalModel := { m with families := m.families.map fun f =>
-            if f.name == "4300 erfbelasting" then family w.year f else f }
+            if (f.id == some NlGlobal.FamilyIds.fam4300Erfbelasting) then family w.year f else f }
         { selected with unsupported := revisedUnsupported selected }
       if w.year == 2025 then { dm with base := apply dm.base }
-      else { dm with years := dm.years.map fun m => if m.year == "2026" then apply m else m }
+      else { dm with years := dm.years.map fun m => if (toString m.year) == "2026" then apply m else m }
     else dm
 end NlGlobal.CashReliefs

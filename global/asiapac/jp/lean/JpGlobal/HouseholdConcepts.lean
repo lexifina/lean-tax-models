@@ -74,31 +74,39 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- the child's investment income as one amount, split by `childLine` into dividends (its own dividends, up to the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`) -/
+def interest_dividendsKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "as the 1.x model reads it", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +124,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -409,7 +417,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -470,6 +478,13 @@ private def ordinaryDCMonthLimit (year month : Nat) : Nat :=
 private def ordinaryDCCalendarLimit (year : Nat) : Nat :=
   ((List.range 12).map fun index => ordinaryDCMonthLimit year (index + 1)).sum
 
+-- provenance: statute (expected values = amounts printed in the in-force text: 確定拠出年金法施行令 第11条第1号, law/egov/dc_rei_2026-01-01.txt and law/egov/dc_rei_2026-12-11.txt)
+/-- 確定拠出年金法施行令 第11条第1号 (e-Gov): 他制度加入者以外の企業型年金加入者 「五万五千円」 (version in force 2026-01-01) and 「六万二千円」
+(version of 2026-12-11, from 2026-12-01, 令和7年政令442号). Private definition: anchored here, not in Anchors.lean. -/
+theorem anchor_JpGlobal_HouseholdConcepts_ordinaryDCMonthLimit :
+    ordinaryDCMonthLimit 2026 1 = 55000 ∧ ordinaryDCMonthLimit 2026 11 = 55000 ∧ ordinaryDCMonthLimit 2026 12 = 62000 := by
+  decide
+
 private def confirmedOrdinaryDC (year : Nat) (adult : Json) : Bool := Id.run do
   let profile := adult.getObjValD TaxKernel.K.«jpOrdinaryEmployerDC».name
   let .ok payments := profile.getObjValAs? (List Nat) "employerYenByContributionMonth" | return false
@@ -478,10 +493,10 @@ private def confirmedOrdinaryDC (year : Nat) (adult : Json) : Bool := Id.run do
     payments.zipIdx.all fun (amount, index) => amount ≤ ordinaryDCMonthLimit year (index + 1)
 
 private def employerDCRule (year : Nat) : Rule :=
-  { key := "employerPensionContribution", who := .adult, name := "企業型確定拠出年金の事業主掛金 (拠出限度額超)",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "企業型確定拠出年金の事業主掛金 (拠出限度額超)",
     statute := "所得税法施行令64条1項4号; 確定拠出年金法20条・同施行令11条1号 (各月末の区分; 令和7年政令442号)",
     taxable := fun adult _ => if TaxKernel.K.«jpOrdinaryEmployerDC».has adult then 0 else
-      pos (TaxKernel.K.«employerPensionContribution».int adult - ordinaryDCCalendarLimit year), acts := [.add "wages" .income] }
+      pos (TaxKernel.K.«employerPensionContribution».int adult - ordinaryDCCalendarLimit year), acts := [.add TaxKernel.K.«wages» .income] }
 
 private def employerDCDiagnostics (year : Nat) (adult : Json) (index : Nat) : List String :=
   if TaxKernel.K.«employerPensionContribution».int adult ≤ 0 && !TaxKernel.K.«jpOrdinaryEmployerDC».has adult then [] else
@@ -501,56 +516,56 @@ def kidLead (c : Json) (k : String) : Bool := (kidKeys.find? (fun q => has c q))
 def kidDiv (c : Json) : Int := max 0 (TaxKernel.K.«dividends».int c)
 def kidOrd (c : Json) : Int := max 0 (TaxKernel.K.«interest».int c) + max 0 (TaxKernel.K.«unearnedIncome».int c)
 def kidAll (c : Json) : Int := kidDiv c + kidOrd c
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "子の利子・配当 (本人課税)",
     statute := "所得税法 5条 (居住者は納税義務者), 12条 (実質所得者課税), 23条, 24条; 租税特別措置法 3条, 8条の4, 8条の5",
-    taxable := fun c _ => if kidLead c k && (true) then kidAll c else 0, acts := [.own "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (true) then kidAll c else 0, acts := [.own interest_dividendsKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "farmIncome", who := .adult, name := "事業所得 (農業)",
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "事業所得 (農業)",
     statute := "所得税法 27条 (農業から生ずる所得は事業所得), 37条",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] },
-  { key := "businessRevenue", who := .adult, name := "事業所得",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "事業所得",
     statute := "所得税法 27条 (事業所得: 総収入金額から必要経費を控除), 37条",
-    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .income] },
-  { key := "terminationPayment", who := .adult, name := "退職によらない一時金 (給与所得)",
+    taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; pos (r - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "退職によらない一時金 (給与所得)",
     statute := "所得税法 30条1項: 退職所得とは「退職手当、一時恩給その他の退職により一時に受ける給与及びこれらの性質を有する給与」; 28条1項: a lump sum stated with employmentContinues true is not received by reason of retirement and is employment income (給与等), with social insurance on it as pay",
-    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then TaxKernel.K.«terminationPayment».int a else 0, acts := [.add "wages" .income] },
-  { key := "terminationPayment", who := .adult, name := "退職所得 (分離課税)",
+    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then TaxKernel.K.«terminationPayment».int a else 0, acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "退職所得 (分離課税)",
     statute := "所得税法 30条 (退職所得控除: 勤続20年まで1年40万円、超える部分70万円; 2分の1; 特定役員・短期退職手当等), 89条, 201条; 地方税法 50条の2, 328条",
-    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then 0 else TaxKernel.K.«terminationPayment».int a, acts := [.alias "retirementAllowance"] },
-  { key := "retirementLumpSum", who := .adult, name := "確定拠出年金等の一時金 (退職所得とみなす)",
+    taxable := fun a _ => if TaxKernel.K.«employmentContinues».bool a then 0 else TaxKernel.K.«terminationPayment».int a, acts := [.alias TaxKernel.K.«retirementAllowance»] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "確定拠出年金等の一時金 (退職所得とみなす)",
     statute := "所得税法 31条 (確定給付企業年金・確定拠出年金の一時金は退職手当等とみなす), 30条",
-    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias "retirementAllowance"] },
+    taxable := fun a _ => TaxKernel.K.«retirementLumpSum».int a, acts := [.alias TaxKernel.K.«retirementAllowance»] },
   employerDCRule 2025,
-  { key := "employeeShareBenefit", who := .adult, name := "ストックオプション等の経済的利益",
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "ストックオプション等の経済的利益",
     statute := "所得税法 28条, 所得税法施行令 84条 (権利行使時の経済的利益は給与所得); 租税特別措置法 29条の2 (税制適格ストックオプション: 行使時課税なし)",
-    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "homeLoanBalance", who := .household, name := "住宅借入金等特別控除",
+    taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«homeLoanBalance», who := .household, name := "住宅借入金等特別控除",
     statute := "租税特別措置法 41条 (年末残高の0.7%、借入限度額は住宅の区分による)",
-    taxable := fun h _ => TaxKernel.K.«homeLoanBalance».int h, acts := [.alias "mortgageBalance"] },
-  { key := "childInvestmentIncome", who := .child, name := "子の利子・配当 (本人課税)",
+    taxable := fun h _ => TaxKernel.K.«homeLoanBalance».int h, acts := [.alias TaxKernel.K.«mortgageBalance»] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "子の利子・配当 (本人課税)",
     statute := "所得税法 5条 (居住者は納税義務者), 23条, 24条; 租税特別措置法 3条 (利子の源泉分離課税 15.315%)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "子の給与所得 (本人課税)",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "子の給与所得 (本人課税)",
     statute := "所得税法 5条, 28条 (給与所得); 56条 (生計を一にする親の事業から受ける対価は子の所得の計算上ないものとみなす)",
-    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "生計を一にする親族への給与 (事業所得の必要経費不算入)",
+    taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then 0 else TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "生計を一にする親族への給与 (事業所得の必要経費不算入)",
     statute := "所得税法 56条 (生計を一にする親族に支払う対価は必要経費に算入しない; 57条 青色事業専従者給与の特例は届出が必要、適用しない)",
     taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Dividends on listed shares held in a tax-exempt account",
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Dividends on listed shares held in a tax-exempt account",
     statute := "租税特別措置法 第九条の八（非課税口座内の少額上場株式等に係る配当所得の非課税：非課税口座内上場株式等の配当等については、所得税を課さない）、第三十七条の十四",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add "dividends" .income] } ]
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«dividends».int h)), acts := [.add TaxKernel.K.«dividends» .income] } ]
 
 def rules26 : List Rule := rules25.map fun rule =>
-  if rule.key == "employerPensionContribution" then employerDCRule 2026 else rule
+  if rule.key.name == TaxKernel.K.«employerPensionContribution».name then employerDCRule 2026 else rule
 
 def disp25 : List DispRule := [
-  { key := "acquiredBy", name := "贈与・相続・遺贈により取得した資産の取得費",
+  { key := TaxKernel.K.«acquiredBy», name := "贈与・相続・遺贈により取得した資産の取得費",
     statute := "所得税法 60条 1項 1号 (贈与、相続又は遺贈により取得した資産は、前所有者の取得費と取得時期を引き継ぐ)",
     rw := basisRw false false false },
-  { key := "donatedToCharity", name := "法人に対する資産の贈与 (時価による譲渡とみなす) と寄附金控除",
+  { key := TaxKernel.K.«donatedToCharity», name := "法人に対する資産の贈与 (時価による譲渡とみなす) と寄附金控除",
     statute := "所得税法 59条 1項 1号 (法人への贈与は時価で譲渡したものとみなす), 78条 (寄附金控除); 租税特別措置法 40条 (国税庁長官の承認による非課税は適用しない)",
     rw := charityRw false true } ]
 
@@ -619,6 +634,29 @@ private def tokyoMedicalCareBp (year month : Nat) (care : Bool) : Int :=
   else if care then 1147 else 985
 
 private def tokyoSupportBp (year month : Nat) : Int := if year == 2026 && month ≥ 4 then 23 else 0
+
+-- provenance: statute (expected values = rates printed in the in-force text: 協会けんぽ 東京支部 令和8年度 保険料額表, law/kyoukai_r8_13tokyo_20261211.txt)
+/-- 協会けんぽ 東京支部 保険料額表 令和８年４月分: 健康保険料率 9.85% (介護保険第２号被保険者に該当しない場合), 11.47% (該当する場合),
+子ども・子育て支援金 0.23% (from 令和８年４月分). Private definitions: anchored here, not in Anchors.lean. -/
+theorem anchor_JpGlobal_HouseholdConcepts_tokyoMedicalCareBp :
+    tokyoMedicalCareBp 2026 4 false = 985 ∧ tokyoMedicalCareBp 2026 4 true = 1147 ∧ tokyoMedicalCareBp 2026 12 false = 985 := by
+  decide
+
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
+/-- See above: 子ども・子育て支援金 0.23% from 令和８年４月分, none before. -/
+theorem anchor_JpGlobal_HouseholdConcepts_tokyoSupportBp :
+    tokyoSupportBp 2026 4 = 23 ∧ tokyoSupportBp 2026 12 = 23 ∧ tokyoSupportBp 2026 3 = 0 := by
+  decide
+
+-- provenance: statute (expected values = amounts printed in the in-force text: 厚生年金保険法 第24条の4, 第81条, law/egov/kosei_nenkin_2026-12-11.txt)
+/-- 厚生年金保険法 第24条の4: 標準賞与額 = 賞与額の千円未満の端数を切り捨て, 「百五十万円」を超えるときは百五十万円; 第81条: 保険料率
+「平成二十九年九月以後の月分 千分の百八十三・〇〇」. Private definition: anchored here, not in Anchors.lean. -/
+theorem anchor_JpGlobal_HouseholdConcepts_pensionAward :
+    (pensionAward? (Json.mkObj [("age", toJson (40 : Nat)), ("employeeShareBenefit", toJson (1 : Int)), (TaxKernel.K.«jpPensionShareBonus».name, Json.mkObj [("paymentMonth", toJson (6 : Nat)), ("finalInKindValueYen", toJson (2000000 : Int)), ("singleAnnualDirectAwardForWork", toJson true), ("ordinaryNonExemptPensionMonth", toJson true)])])).map (·.standard) = some 1500000 ∧
+    (pensionAward? (Json.mkObj [("age", toJson (40 : Nat)), ("employeeShareBenefit", toJson (1 : Int)), (TaxKernel.K.«jpPensionShareBonus».name, Json.mkObj [("paymentMonth", toJson (6 : Nat)), ("finalInKindValueYen", toJson (2000000 : Int)), ("singleAnnualDirectAwardForWork", toJson true), ("ordinaryNonExemptPensionMonth", toJson true)])])).map (·.premium) = some (1500000 * 183 / 1000) ∧
+    (pensionAward? (Json.mkObj [("age", toJson (40 : Nat)), ("employeeShareBenefit", toJson (1 : Int)), (TaxKernel.K.«jpPensionShareBonus».name, Json.mkObj [("paymentMonth", toJson (6 : Nat)), ("finalInKindValueYen", toJson (1234567 : Int)), ("singleAnnualDirectAwardForWork", toJson true), ("ordinaryNonExemptPensionMonth", toJson true)])])).map (·.standard) = some 1234000 ∧
+    (pensionAward? (Json.mkObj [("age", toJson (40 : Nat)), ("employeeShareBenefit", toJson (1 : Int)), (TaxKernel.K.«jpPensionShareBonus».name, Json.mkObj [("paymentMonth", toJson (6 : Nat)), ("finalInKindValueYen", toJson (1234567 : Int)), ("singleAnnualDirectAwardForWork", toJson true), ("ordinaryNonExemptPensionMonth", toJson true)])])).map (·.premium) = some (1234000 * 183 / 1000) := by
+  decide
 
 private def premiumShares (numerator : Int) (cash standalone : Bool) : Option Int × Option Int :=
   if numerator % 20000 != 0 && !cash then (none, none) else

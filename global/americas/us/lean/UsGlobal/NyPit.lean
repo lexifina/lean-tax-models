@@ -3,6 +3,7 @@ import UsGlobal.Y2026.Pit.Compare.Us
 import UsGlobal.IncomePaymentFacts
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # New York State personal income tax, tax years 2025 and 2026
@@ -791,7 +792,7 @@ def charges (g : CanonGlobal) (agi0 : Int) : List Charge :=
     else if TaxKernel.K.«schoolTaxRateMills».has h then
       divR .down (starBase * pos (TaxKernel.K.«schoolTaxRateMills».int h)) 1000
     else 0
-  [charge .pit "New York State personal income tax" (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr + starCr) (refundable := true) (level := .state)
+  [charge .pit "New York State personal income tax" (chargeId := some (UsGlobal.ChargeIds.statePit .NY)) (if hasPtet then nyAgi else agi) (fun _ => ti) (fun _ => due) (credit := nonref + escc + care + eicUsed + rpt + tuitCr + nyPtetCr + starCr) (refundable := true) (level := .state)
     (statute := s!"N.Y. Tax Law § 601 (a)-(c) ({if y ≥ 2026 then "(vii), 2026" else "(vi), 2023-2025"} rates; {status}), § 601 (d-1) supplemental tax (IT-201-I 2025 / IT-2105-I 2026 worksheets), § 601 (e) (nonresidents), § 614 (standard deduction, (f) adjusted amounts), § 616 ($1,000 per dependent), § 620 (resident credit), § 606 (b) (household credit), (c) (child care, 2025), (c-1) (1-a) (Empire State child credit); § 612 (c) (3) (i), (3-a) and taxable social security subtracted (IT-201 lines 26, 27, 29), other § 612 modifications and § 606 (d) earned income credit (30 % of federal, less household credit; IT-215 2025), § 606 (e) real property tax credit (IT-214; heat-inclusion rent factors as input `nyAdjustedRent`, six-month residence not modelled) and (t) college tuition credit (IT-272; itemized-deduction alternative not modelled); (d) (6) noncustodial parent EIC (IT-209, input `nyNoncustodialParent`); STAR and other § 606 credits not modelled")] ++ mctmtCharges g ++ nyAdditionalCharges g
 
 /-- Tax Law § 801 (a) (1): MCTMT on an employer's payroll expense in the MCTD, per calendar quarter, at one rate on the

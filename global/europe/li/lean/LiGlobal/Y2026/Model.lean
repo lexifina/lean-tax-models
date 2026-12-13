@@ -1,5 +1,6 @@
 import LiGlobal.Model
 import TaxKernel.Global2
+import LiGlobal.FamilyIds
 
 /-!
 # LI: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -49,8 +50,18 @@ def model : GlobalModel := LiGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard LiGlobal.model.families.all fun f => (f.name == "1200 Ertragssteuer") == (f.id == some LiGlobal.FamilyIds.fam1200Ertragssteuer)
+#guard model.families.all fun f => (f.name == "1200 Ertragssteuer") == (f.id == some LiGlobal.FamilyIds.fam1200Ertragssteuer)
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard LiGlobal.model.families.all fun f => (f.name == "1100 Grundstücksgewinnsteuer (reviewer F2)") == (f.id == some LiGlobal.FamilyIds.fam1100GrundstucksgewinnsteuerAgentF2)
+#guard model.families.all fun f => (f.name == "1100 Grundstücksgewinnsteuer (reviewer F2)") == (f.id == some LiGlobal.FamilyIds.fam1100GrundstucksgewinnsteuerAgentF2)
+#guard LiGlobal.model.families.all fun f => (f.name == "5121 Verbrauchssteuern (Schweizer Recht, Zollvertrag) (reviewer F2)") == (f.id == some LiGlobal.FamilyIds.fam5121VerbrauchssteuernSchweizerRechtZo)
+#guard model.families.all fun f => (f.name == "5121 Verbrauchssteuern (Schweizer Recht, Zollvertrag) (reviewer F2)") == (f.id == some LiGlobal.FamilyIds.fam5121VerbrauchssteuernSchweizerRechtZo)
+#guard LiGlobal.model.families.all fun f => (f.name == "5200 Motorfahrzeugsteuer (reviewer X1)") == (f.id == some LiGlobal.FamilyIds.fam5200MotorfahrzeugsteuerAgentX1)
+#guard model.families.all fun f => (f.name == "5200 Motorfahrzeugsteuer (reviewer X1)") == (f.id == some LiGlobal.FamilyIds.fam5200MotorfahrzeugsteuerAgentX1)
 end LiGlobal.Y2026
 
 namespace LiGlobal

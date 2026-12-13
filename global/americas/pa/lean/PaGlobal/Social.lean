@@ -111,6 +111,9 @@ def pensionNotes (g : CanonGlobal) : List String :=
   when (g.household.adults.any (·.pension > 0))
     "CSS pensioner quota: the pension field denotes an ordinary CSS, state or special retirement-fund pension under Ley51 art.96(6),(11); paCssPensionCovered1/2=false identifies private or other uncovered payments. paCssPensionBase1/2 supplies the covered gross annual component. Monthly linear amounts are summed and rounded once to whole balboas; pension PIT treatment remains uncomputed; independent-worker contributions require their own declared CSS bases."
 
+-- Texto Único Ley51 art.76 (2026 in force): independent IVM quota 9.36 %, basis points.
+def independentRateBp : Int := 936
+
 /-- National independent-worker IVM quota under the reform, continuing in 2026.
 Texto Único Ley51, G.O.30284-B of22May2025, art.1(23), PDFp16 (printed3):
 "Ingreso cotizable del trabajador independiente. Ingreso que declare el trabajador independiente a la
@@ -130,7 +133,7 @@ services in Panama; an explicit declared independent base supplies that classifi
 All 2026 periods are under the reform. In 2025 paCssIndependentPostReform1/2=true identifies a base for periods
 under the reform; undated full-year and earlier-regime contributions are not inferred. No indexed amount,
 health contribution or PIT deduction is introduced. -/
-def independentQuota (declaredBase : Int) : Int := divR .halfUp (936 * pos declaredBase) BP
+def independentQuota (declaredBase : Int) : Int := divR .halfUp (independentRateBp * pos declaredBase) BP
 
 /-- Ley462/2025 art.244: "Esta Ley comenzará a regir desde su promulgación, salvo aquellas
     disposiciones en las que se haya previsto una vigencia diferente."
@@ -160,7 +163,7 @@ def independentFamily : Family :=
     run := fun _ g _ =>
       let base := independentBase g
       if base > 0 then
-        [charge .sscSelf "CSS independent IVM quota" base id (fun _ => divR .halfUp (936 * independentWeightedBase g) (BP * 365))
+        [charge .sscSelf "CSS independent IVM quota" base id (fun _ => divR .halfUp (independentRateBp * independentWeightedBase g) (BP * 365))
           (event := "independent services") (level := .social) (bearer := .entity)
           (statute := "Texto Único Ley51, G.O.30284-B22May2025, arts.1(23),71,76,96(3): 9.36% of explicitly declared CSS independent income for periods under the reform; voluntary health and earlier-regime contributions not computed")]
       else [] }
@@ -226,4 +229,20 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard cssOld.amount 7600000 == 931000
 #guard cssNew.amount 28900000 == 3829250
 
+-- provenance: statute (law/ley51_2005_texto_unico_go_2025-05-22.txt art.76, 9.36 % independent IVM quota): rate pinned at 936 bp; 2026 day-weighted quota on a declared base 123,457 over 365 days = 123457*365*936/(10000*365) = 11555.575 -> half-up 11,556
+#guard independentRateBp == 936
+#guard divR .halfUp (independentRateBp * (365 * 123457)) (BP * 365) == 11556
+
 end PaGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/ley462_gaceta30238.ocr.txt: "La cuota pagada por los empleadores, la cual sera: a. A partir de la entrada en vigencia de la presente Ley y hasta el 28 de febrero de 2027, el equivalente a 13.25 % de los sueldos que paguen a sus", quoted; employer 13.25 %): earnings 10,000 and 50,000, below any ceiling, bear 1,325 and 6,625
+#guard PaGlobal.Social.css.amount 10000 == 1325
+#guard PaGlobal.Social.css.amount 50000 == 6625
+-- provenance: statute (law/ley51_2005_css_version_2024.txt: "el equivalente a doce por ciento (12%) de los sueldos que paguen a sus empleados. d. A partir del 1 de enero de 2013, el equivalente a doce punto veinticinco (12.25%) de los sueldos que paguen a sus", quoted; employer 12.25 %): earnings 10,000 and 50,000, below any ceiling, bear 1,225 and 6,125
+#guard PaGlobal.Social.cssOld.amount 10000 == 1225
+#guard PaGlobal.Social.cssOld.amount 50000 == 6125
+-- provenance: statute (law/ley462_gaceta30238.ocr.txt: "La cuota pagada por los empleadores, la cual sera: a. A partir de la entrada en vigencia de la presente Ley y hasta el 28 de febrero de 2027, el equivalente a 13.25 % de los sueldos que paguen a sus", quoted; employer 13.25 %): earnings 10,000 and 50,000, below any ceiling, bear 1,325 and 6,625
+#guard PaGlobal.Social.cssNew.amount 10000 == 1325
+#guard PaGlobal.Social.cssNew.amount 50000 == 6625
+-- B3 social statute tests: end

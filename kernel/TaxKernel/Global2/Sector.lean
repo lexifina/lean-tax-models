@@ -62,6 +62,8 @@ structure SectorRule where
   sectors : List String
   rule : CorpRule
   statute : String
+  /-- L057 (reviewer D9): the id its charge carries, for a later rule that selects it -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 /-- 2.7.0 (R4-18-2): sectors taxed under another Act, not this tax (NA petroleum: Petroleum (Taxation) Act). -/
@@ -80,6 +82,8 @@ structure SectorCorp where
   ifAbsent : SectorAbsent
   /-- 2.7.0 (R4-18-2): sectors outside this tax (no charge; `unknown` names the other Act, grade C) -/
   outside : List SectorOutside := []
+  /-- L057 (reviewer D9): the id the general rule's charge carries, for a later rule that selects it -/
+  chargeId : Option ChargeId := none
   deriving Repr, Inhabited
 
 namespace SectorCorp
@@ -97,6 +101,17 @@ def pick (s : SectorCorp) (g : CanonGlobal) : Option (CorpRule × String) :=
     | .general => some (s.general, s.statute ++ absentSectorNote)
     | .gradeC => none
 
+/-- L057 (reviewer D9): the id of the rule `pick` takes (the `bySector` rule's, else the general rule's); typed, so a later
+rule tests which rule applied without reading the provision text. -/
+def pickId (s : SectorCorp) (g : CanonGlobal) : Option ChargeId :=
+  if s.bySector.isEmpty then s.chargeId else
+  match companySectors g with
+  | some secs =>
+    match s.bySector.find? (fun r => r.sectors.any secs.contains) with
+    | some r => r.chargeId
+    | none => s.chargeId
+  | none => s.chargeId
+
 /-- 2.7.0: the `outside` entry the company's given sectors meet, if any (absent sector: none). -/
 def outsideOf (s : SectorCorp) (g : CanonGlobal) : Option SectorOutside :=
   if s.outside.isEmpty then none else
@@ -107,7 +122,7 @@ def outsideOf (s : SectorCorp) (g : CanonGlobal) : Option SectorOutside :=
 def citCharges (s : SectorCorp) (g : CanonGlobal) (credit : Int := 0) : List Charge :=
   if (s.outsideOf g).isSome then [] else
   match s.pick g with
-  | some (r, st) => [r.citCharge g st credit]
+  | some (r, st) => [(r.citCharge g st credit).withIdOpt (s.pickId g)]
   | none => []
 
 /-- For `unsupported`: the CIT not computed for want of a sector (company entities). -/
@@ -134,12 +149,14 @@ def family (s : SectorCorp) (name : String) (w : Wht) (extra : Company → List 
 /-- A rule without sector rates never reads the sector: exactly the `CorpRule`'s charge. -/
 theorem ofRule_citCharges (r : CorpRule) (st : String) (a : SectorAbsent) (g : CanonGlobal) (cr : Int) :
     ({ general := r, statute := st, ifAbsent := a } : SectorCorp).citCharges g cr = [r.citCharge g st cr] := by
-  simp [citCharges, pick, outsideOf]
+  simp [citCharges, pick, outsideOf, pickId, Charge.withIdOpt]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
-/-- 2.7.0: without `outside` entries the charges are those of 2.6.0 (the pick). -/
+/-- 2.7.0: without `outside` entries the charges are those of 2.6.0 (the pick), tagged with the picked rule's id
+(L057, reviewer D9; the id is not printed: `Charge.toJson_withIdOpt`). -/
 theorem citCharges_noOutside (s : SectorCorp) (g : CanonGlobal) (cr : Int) (h : s.outside = []) :
-    s.citCharges g cr = (match s.pick g with | some (r, st) => [r.citCharge g st cr] | none => []) := by
+    s.citCharges g cr =
+      (match s.pick g with | some (r, st) => [(r.citCharge g st cr).withIdOpt (s.pickId g)] | none => []) := by
   simp [citCharges, outsideOf, h]
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

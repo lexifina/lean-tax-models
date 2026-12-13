@@ -73,31 +73,40 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D5 2026-12-12, as D4 for the other copies): a rule's `key` and an act's `field` / `key` are declared
+input keys (`TaxKernel.K`), not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed
+it is `InputKey.name`, read through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
+/-- The child's investment income as one amount, split by `childLine` into dividends (the child's own dividends, up to
+the amount) and interest (the rest): a split target, not an input key; declared here (`registered := false`). -/
+def interestDividendsSplitKey : TaxKernel.InputKey := ⟨"interest+dividends", .amount, "split target: dividends then interest", .zero, false⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +124,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -408,7 +417,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -458,7 +467,7 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
 /-! ## Optional transfer-record rewrites -/
 
 structure TransferRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   rw : CanonGlobal → List Json → List Json
@@ -485,7 +494,7 @@ def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
 def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
   let d' := { d with base := wrapTransfer t25 d.base }
   { d' with years := d.years.map (fun m =>
-      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+      if (m.year) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
 
 end UkGlobal.HouseholdConcepts
 
@@ -507,83 +516,83 @@ parent's income when it exceeds £100 in the year (s. 629 (3)); the gift is stat
 Otherwise the income is the child's own: a child is an individual with the personal allowance (ITA 2007 s. 35), the
 starting rate for savings and the savings and dividend allowances (ss. 12, 12B, 13A). -/
 def ukKidParent (c : Json) : Bool := TaxKernel.K.«age».int c < 18 && TaxKernel.K.«incomeFromParentGift».bool c && kidAll c > 100
-def kidRulesFor (k : String) : List Rule := [
+def kidRulesFor (k : TaxKernel.InputKey) : List Rule := [
   { key := k, who := .child, name := "Income of a minor child from a parent's gift taxed on the parent (interest)",
     statute := "ITTOIA 2005 ss. 620, 629 (1), (3) (income over £100 a year arising to an unmarried minor child from a settlement made by a parent is the parent's income)",
-    taxable := fun c _ => if kidLead c k && (ukKidParent c) then kidOrd c else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (ukKidParent c) then kidOrd c else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   { key := k, who := .child, name := "Income of a minor child from a parent's gift taxed on the parent (dividends)",
     statute := "ITTOIA 2005 ss. 620, 629 (1), (3) (income over £100 a year arising to an unmarried minor child from a settlement made by a parent is the parent's income)",
-    taxable := fun c _ => if kidLead c k && (ukKidParent c) then kidDiv c else 0, acts := [.add "dividends" .pit] },
+    taxable := fun c _ => if kidLead c k.name && (ukKidParent c) then kidDiv c else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
   { key := k, who := .child, name := "The child's own income tax on its investment income",
     statute := "ITA 2007 ss. 35 (personal allowance of every individual), 12, 12B, 13A; ITTOIA 2005 ss. 371, 385 (the person receiving or entitled to the income is liable); s. 629 (3)",
-    taxable := fun c _ => if kidLead c k && (!ukKidParent c) then kidAll c else 0, acts := [.ownPit "interest+dividends"] } ]
-def kidRules : List Rule := kidRulesFor "dividends" ++ kidRulesFor "interest" ++ kidRulesFor "unearnedIncome"
+    taxable := fun c _ => if kidLead c k.name && (!ukKidParent c) then kidAll c else 0, acts := [.ownPit interestDividendsSplitKey] } ]
+def kidRules : List Rule := kidRulesFor TaxKernel.K.«dividends» ++ kidRulesFor TaxKernel.K.«interest» ++ kidRulesFor TaxKernel.K.«unearnedIncome»
 
 def rules25 : List Rule := kidRules ++ [
-  { key := "businessRevenue", who := .adult, name := "Profits of the trade (trading allowance)",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Profits of the trade (trading allowance)",
     statute := "ITTOIA 2005 ss. 5, 25 (profits: receipts less allowable expenses); ss. 783A, 783AD-783AF, 783AH (trading allowance: receipts up to £1,000 exempt, or £1,000 deducted instead of expenses on election); SSCBA 1992 s. 15",
     taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a; if r ≤ 1000 then 0 else if TaxKernel.K.«simplifiedRegime».bool a then r - 1000 else pos (r - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .income] },
-  { key := "terminationPayment", who := .adult, name := "Income tax on a termination payment above £30,000",
+    acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Income tax on a termination payment above £30,000",
     statute := "ITEPA 2003 ss. 401, 403 (1)-(2) (the first £30,000 is exempt, the excess is employment income); SSCBA 1992 s. 10 (1A), s. 9 (2) as amended by NICs Act 2025 s. 1 (Class 1A NICs on the excess, 15 %)",
     taxable := fun a _ => pos (TaxKernel.K.«terminationPayment».int a - 30000),
-    acts := [.add "wages" .pit, .levy .sscEmployer .employer .social "Class 1A NICs on a termination award" 1500] },
-  { key := "retirementLumpSum", who := .adult, name := "Income tax on a pension lump sum beyond the tax-free quarter",
+    acts := [.add TaxKernel.K.«wages» .pit, .levy .sscEmployer .employer .social "Class 1A NICs on a termination award" 1500] },
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Income tax on a pension lump sum beyond the tax-free quarter",
     statute := "ITEPA 2003 ss. 637A, 637P (inserted by FA 2024 Sch. 9 para. 41) and FA 2004 Sch. 29 para. 1 (pension commencement lump sum up to a quarter, within the lump sum allowance of £268,275); ITEPA 2003 s. 579A (the rest is pension income)",
     taxable := fun a _ => let x := TaxKernel.K.«retirementLumpSum».int a; pos (x - min (x / 4) 268275),
-    acts := [.add "pension" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer pension contributions (annual allowance)",
+    acts := [.add TaxKernel.K.«pension» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer pension contributions (annual allowance)",
     statute := "ITEPA 2003 s. 308 (employer contributions to a registered scheme are not earnings); FA 2004 ss. 227-228A, 228ZA (annual allowance charge on the excess over £60,000, tapered, with unused allowance carried forward)",
-    taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [.alias "employerPlanContributions"] },
-  { key := "companyCarListPrice", who := .adult, name := "Company car benefit",
+    taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [.alias TaxKernel.K.«employerPlanContributions»] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Company car benefit",
     statute := "ITEPA 2003 ss. 114-148 (cash equivalent: list price times the appropriate percentage by CO2 emissions), ss. 149-153 (car fuel benefit); SSCBA 1992 s. 10 (Class 1A)",
-    taxable := fun a _ => TaxKernel.K.«companyCarListPrice».int a, acts := [.alias "carListPrice"] },
-  { key := "employeeShareBenefit", who := .adult, name := "Income tax and NICs on employment-related securities",
+    taxable := fun a _ => TaxKernel.K.«companyCarListPrice».int a, acts := [.alias TaxKernel.K.«carListPrice»] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Income tax and NICs on employment-related securities",
     statute := "ITEPA 2003 Part 7 (ss. 421B, 476-477: shares and options acquired by reason of employment give employment income; ss. 519, 524, 530 and Schs. 3-5: no charge on exercise of SAYE, CSOP and EMI options); SSCBA 1992 s. 4 (4) (a) and SSCR 2001 reg. 22 (readily convertible assets are earnings)",
     taxable := fun a _ => if TaxKernel.K.«employeeShareScheme».bool a then 0 else TaxKernel.K.«employeeShareBenefit».int a,
-    acts := [.add "wages" .income] },
-  { key := "farmIncome", who := .adult, name := "Income tax and Class 4 NICs on farming profits",
+    acts := [.add TaxKernel.K.«wages» .income] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Income tax and Class 4 NICs on farming profits",
     statute := "ITTOIA 2005 s. 9 (farming is the carrying on of a trade) and Part 2; SSCBA 1992 s. 15 (Class 4); ss. 221-225 farmers' averaging is an election, not applied",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add "selfEmployment" .income] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of a minor child from a parent's settlement taxed on the parent",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.add TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of a minor child from a parent's settlement taxed on the parent",
     statute := "ITTOIA 2005 ss. 620, 629 (1), (3) (income over £100 a year arising to an unmarried minor child from a settlement made by a parent is the parent's income)",
     taxable := fun c _ => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > 100 then x else 0,
-    acts := [.add "interest" .pit] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own income tax on investment income not taxed on the parent",
+    acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own income tax on investment income not taxed on the parent",
     statute := "ITTOIA 2005 ss. 369, 629 (3) (an adult child, or a minor with settlement income up to £100, is taxed on their own return)",
     taxable := fun c _ => let x := TaxKernel.K.«childInvestmentIncome».int c; if TaxKernel.K.«age».int c < 18 && x > 100 then 0 else x,
-    acts := [.ownPit "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own income tax and NICs on earnings",
+    acts := [.ownPit TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income tax and NICs on earnings",
     statute := "ITEPA 2003 ss. 6, 62 (earnings taxed on the employee); SSCBA 1992 s. 6 (Class 1 from age 16)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's trading profits",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "Wages paid to the child deducted from the parent's trading profits",
     statute := "ITTOIA 2005 s. 34 (expenses incurred wholly and exclusively for the trade: wages paid to a child for work done)",
     taxable := fun c _ => if TaxKernel.K.«childEmployedByParent».bool c then TaxKernel.K.«childEarnings».int c else 0,
-    acts := [.sub "selfEmployment" .income] },
-  { key := "employerHousingValue", who := .adult, name := "Living accommodation provided by the employer",
+    acts := [.sub TaxKernel.K.«selfEmployment» .income] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Living accommodation provided by the employer",
     statute := "ITEPA 2003 ss. 97, 102, 105 (cash equivalent: the annual value of the accommodation; s. 99 job-related accommodation exempt, not applied); SSCBA 1992 s. 10 (Class 1A, 15 %)",
     taxable := fun a _ => TaxKernel.K.«employerHousingValue».int a,
-    acts := [.add "wages" .pit, .levy .sscEmployer .employer .social "Class 1A NICs on living accommodation" 1500] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in an individual savings account (interest)",
+    acts := [.add TaxKernel.K.«wages» .pit, .levy .sscEmployer .employer .social "Class 1A NICs on living accommodation" 1500] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income arising in an individual savings account (interest)",
     statute := "ITTOIA 2005 s. 694 (1) (regulations may provide that income of an individual from investments under a plan is exempt from income tax); Individual Savings Account Regulations 1998 (S.I. 1998/1870) reg. 22 (1) (a) (i) (no tax chargeable on the account investor in respect of interest, dividends, distributions or gains in respect of account investments)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«interest».int h)), acts := [.add "interest" .income] },
-  { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in an individual savings account (dividends)",
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h)) (pos (TaxKernel.K.«interest».int h)), acts := [.add TaxKernel.K.«interest» .income] },
+  { key := TaxKernel.K.«taxFavouredAccountIncome», who := .household, name := "Income arising in an individual savings account (dividends)",
     statute := "ITTOIA 2005 s. 694 (1) (regulations may provide that income of an individual from investments under a plan is exempt from income tax); Individual Savings Account Regulations 1998 (S.I. 1998/1870) reg. 22 (1) (a) (i) (no tax chargeable on the account investor in respect of interest, dividends, distributions or gains in respect of account investments)",
-    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h - pos (TaxKernel.K.«interest».int h))) (pos (TaxKernel.K.«dividends».int h)), acts := [.add "dividends" .income] },
-  { key := "unusedContributionRoom", who := .adult, name := "Unused contribution room from preceding years",
+    taxable := fun h _ => 0 - min (pos (TaxKernel.K.«taxFavouredAccountIncome».int h - pos (TaxKernel.K.«interest».int h))) (pos (TaxKernel.K.«dividends».int h)), acts := [.add TaxKernel.K.«dividends» .income] },
+  { key := TaxKernel.K.«unusedContributionRoom», who := .adult, name := "Unused contribution room from preceding years",
     statute := "Finance Act 2004 s. 228A (unused annual allowance from earlier years increases the current annual allowance, subject to its statutory carry-forward order)",
-    taxable := fun a _ => pos (TaxKernel.K.«unusedContributionRoom».int a), acts := [.copy "unusedAnnualAllowance"] } ]
+    taxable := fun a _ => pos (TaxKernel.K.«unusedContributionRoom».int a), acts := [.copy TaxKernel.K.«unusedAnnualAllowance»] } ]
 
 def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
-  { key := "buyerConnected", name := "Disposal to a connected person at market value",
+  { key := TaxKernel.K.«buyerConnected», name := "Disposal to a connected person at market value",
     statute := "TCGA 1992 ss. 17 (1), 18 (2) (a disposal to a connected person is not at arm's length: market value), 18 (3) (a loss only against gains on disposals to the same person)",
     rw := connectedRw 0 true },
-  { key := "acquiredBy", name := "Cost of an asset received by gift or on death",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost of an asset received by gift or on death",
     statute := "TCGA 1992 s. 17 (1) (a gift is acquired at market value), s. 62 (1) (a) (assets passing on death are acquired at their market value then), s. 58 (spouses and civil partners: no gain, no loss, the transferor's cost)",
     rw := basisRw true true false },
-  { key := "donatedToCharity", name := "Gift of an asset to a charity",
+  { key := TaxKernel.K.«donatedToCharity», name := "Gift of an asset to a charity",
     statute := "TCGA 1992 s. 257 (2) (a gift to a charity is a disposal for no gain and no loss); ITA 2007 ss. 431-434 (qualifying investments given to a charity: their market value is deducted from income)",
     rw := charityRw true true } ]
 
@@ -591,7 +600,7 @@ def disp26 : List DispRule := disp25
 
 /-! The value of a qualifying residential interest closely inherited by descendants. -/
 def transfer25 : List TransferRule := [
-  { key := "qualifyingHomeValue", name := "Residence allowance on a qualifying inheritance",
+  { key := TaxKernel.K.«qualifyingHomeValue», name := "Residence allowance on a qualifying inheritance",
     statute := "Inheritance Tax Act 1984 ss. 8D, 8E and 8K (closely inherited residential interest; GBP 175000 allowance, tapered by one pound per two pounds of estate value above GBP 2 million)",
     rw := fun g xs =>
       let estate := isum ((g.transfers.filter (fun t => t.kind == .inheritance)).map (fun t => pos t.value))

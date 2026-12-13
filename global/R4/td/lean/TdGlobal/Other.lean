@@ -9,8 +9,8 @@ Taxe sur les véhicules de tourisme et breaks des sociétés (by fiscal horsepow
 namespace TdGlobal
 open TaxKernel TaxKernel.Global
 
-def patente : Family :=
-  R4.licenceFamily .useOfGoods "Contribution des patentes (droit déterminé 0,1 % of turnover N-2, centimes CNPS/CCC/RAV, ONASA, TVLP 10 %)" { tiers := [{ ceil := 2000000000, ppm := 1000, floor := 0, cap := (-1), add := (0) }], top := { ceil := 0, ppm := 100, floor := 0, cap := (-1), add := (1800000) }, rentPpm := (100000), surchargePpm := (200000), flat := (480), surchargeFixedOnly := true } "CGI 2016 art. 790 I, III, IV; LF 2023 and LF 2025 (and the DGI circular on LF 2024) do not amend it; LF 2017-2022 not held"
+def patente : Family := Family.withFamilyId (
+  R4.licenceFamily .useOfGoods "Contribution des patentes (droit déterminé 0,1 % of turnover N-2, centimes CNPS/CCC/RAV, ONASA, TVLP 10 %)" { tiers := [{ ceil := 2000000000, ppm := 1000, floor := 0, cap := (-1), add := (0) }], top := { ceil := 0, ppm := 100, floor := 0, cap := (-1), add := (1800000) }, rentPpm := (100000), surchargePpm := (200000), flat := (480), surchargeFixedOnly := true } "CGI 2016 art. 790 I, III, IV; LF 2023 and LF 2025 (and the DGI circular on LF 2024) do not amend it; LF 2017-2022 not held") ⟨"TdGlobal.patente"⟩
 
 def patenteT0 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 3000000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 60000000, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

@@ -102,7 +102,7 @@ def spouseMovableGiftScope (g : CanonGlobal) : Bool :=
         | some kind => !kind.isRealEstate
         | none => true
       transfer.kind == .gift && transfer.relation == .spouse && transfer.value > 0 &&
-        transfer.homeValue == 0 && notImmovable && extra.realPropertyValue <= 0 &&
+        transfer.homeValue == 0 && notImmovable && extra.realPropertyValue.all (· <= 0) &&
         realPropertyPart transfer extra == some 0
   | _ => false
 

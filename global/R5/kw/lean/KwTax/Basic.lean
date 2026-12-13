@@ -36,7 +36,7 @@ namespace KwTax
 open TaxKernel
 
 def pct (rate base : Int) : Int := divR .down (rate * pos base) 10000
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 def basicCeiling : Int := 1500 * 12      -- SIL art. 2 (Law 9/2011)
 def suppMax : Int := 1250 * 12           -- DL 128/1992 art. 1(3) (decision 1/2005)
@@ -68,11 +68,11 @@ def person (w : Int) : Int := basic w + increaseFund w + reward w + supplementar
 /-- Law 61/1976 arts. 53-56, PIFSS guide book 1 (16 September 2021):
     the elected self-employed insurance base and eligibility are not represented;
     later amendments for 2025 and 2026 are unread. -/
-def selfEmploymentUnsupported (c : Canon) : List String :=
+def selfEmploymentUnsupported (c : HouseholdLine) : List String :=
   if c.adults.any (fun a => a.selfEmployment != 0) then
     ["self-employment: social insurance is not modelled; eligibility and elected contribution bracket are not established"] else []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let nat := nationality c
   let ws := if nat = "national" then c.adults.map (·.wages) else []
   let b := sumInts (ws.map basic); let i := sumInts (ws.map increaseFund); let r := sumInts (ws.map reward)

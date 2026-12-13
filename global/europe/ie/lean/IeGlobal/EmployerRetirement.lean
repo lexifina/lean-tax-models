@@ -71,11 +71,21 @@ def recordedGrossBefore (year : Nat) (xs : Array Json) (j : Json) : Int :=
     bool? q "exemptEmployment" == some false && validDate year q &&
     TaxKernel.K.«date».str q < TaxKernel.K.«date».str j).map fun q => pos ((int? q "grossPayCents").getD 0))
 
-def assess (c : Canon) (xs : Array Json) (j : Json) : Option Int × Json :=
+/-- L057 (reviewer D15 2026-12-12): the payment's employer identifier: the given text, else not read (`none`: absent,
+empty or not text). The identifier is free text and is compared with nothing; a given value that is not text is
+reported under `"assumedInputs"` (`employerNotes`). -/
+def employerId? (j : Json) : Option String :=
+  ((j.getObjValAs? String TaxKernel.K.«employer».name).toOption).filter (!·.isEmpty)
+
+-- provenance: property (L057 reviewer D15: the reader is the old empty-text test, on text, empty, absent and non-text values)
+#guard [Json.mkObj [("employer", "E1")], Json.mkObj [("employer", "")], Json.mkObj [], Json.mkObj [("employer", true)],
+    Json.mkObj [("employer", (3 : Int))]].all fun j => (employerId? j).isNone == (str j TaxKernel.K.«employer».name == "")
+
+def assess (c : HouseholdLine) (xs : Array Json) (j : Json) : Option Int × Json :=
   if !validDate c.year j then unknown j "A valid payment date in the represented calendar year is required."
   else if c.year == 2025 then known j 0 0 "notInForce"
   else if c.year != 2026 then unknown j "Contribution rates outside 2026 are not read by this layer."
-  else if str j TaxKernel.K.«employer».name == "" then unknown j "The employment's employer identifier is required."
+  else if (employerId? j).isNone then unknown j "The employment's employer identifier is required."
   else if bool? j "payrollNotificationReceived" != some true ||
       bool? j "grossPayNotified" != some true || bool? j "ordinaryPayment" != some true ||
       bool? j "onlyPaymentForPersonOnDate" != some true then
@@ -96,7 +106,7 @@ def assess (c : Canon) (xs : Array Json) (j : Json) : Option Int × Json :=
         known j base (base * employerRateBp) "computed"
     | _, _, _, _, _ => unknown j "Person, gross/history in cents, actual contributing status and actual exemption status are required."
 
-def result (c : Canon) (xs : Array Json) : Json :=
+def result (c : HouseholdLine) (xs : Array Json) : Json :=
   let assessed := xs.toList.map (assess c xs)
   let complete := assessed.all (fun p => p.1.isSome)
   let subtotal := isum (assessed.filterMap (·.1))
@@ -105,7 +115,7 @@ def result (c : Canon) (xs : Array Json) : Json :=
     ("scope", toJson ("Ordinary notified employer contributions; exact amounts exclude settlement rounding and tax classification." : String))]
     ++ if complete then [("totalExact", exactEuro subtotal)] else [])
 
-def enrich (c : Canon) (j : Json) : Json :=
+def enrich (c : HouseholdLine) (j : Json) : Json :=
   match (c.raw.getObjVal? TaxKernel.K.«employerRetirementPayments».name).toOption with
   | none => j
   | some (.arr xs) => j.setObjVal! TaxKernel.K.«employerRetirementPayments».name (result c xs)
@@ -113,8 +123,19 @@ def enrich (c : Canon) (j : Json) : Json :=
       (Json.mkObj [("complete", toJson false),
         ("reason", toJson ("employerRetirementPayments must be an array of actual payment records." : String))])
 
+/-- L057 (reviewer D15): each payment record whose `employer` is given but is not text (`employerId?`), for
+`"assumedInputs"`. -/
+def employerNotes (g : CanonGlobal) : List String :=
+  match g.household.raw.getObjVal? TaxKernel.K.«employerRetirementPayments».name with
+  | .ok (.arr xs) => xs.toList.zipIdx.filterMap fun (j, i) =>
+      match j.getObjVal? TaxKernel.K.«employer».name with
+      | .ok (.str _) | .ok .null | .error _ => none
+      | .ok v => some s!"employerRetirementPayments[{i}].employer {v.compress} is not an employer identifier (text): the payment is not computed"
+  | _ => []
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => enrich c (m.pit args c) }
+  { m with pit := fun args c => enrich c (m.pit args c),
+           inputNotes := fun g => m.inputNotes g ++ employerNotes g }  -- L057 (reviewer D15): non-text employer identifiers, reported
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

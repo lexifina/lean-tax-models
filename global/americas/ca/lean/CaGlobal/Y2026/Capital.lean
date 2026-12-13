@@ -1,5 +1,6 @@
 import CaGlobal.Capital
 import CaGlobal.Y2026.PitLine
+import CaGlobal.FamilyIds
 
 /-!
 # Canada 2026: capital income and gains (1100) stacked on the 2026 PIT, builder B14 (research ca 0, B)
@@ -14,10 +15,10 @@ namespace CaGlobal.Y2026.Capital
 open TaxKernel TaxKernel.Global AmerCommon CaGlobal CaGlobal.Capital
 
 /-- The 2026 income tax (federal + Ontario) of a household, for stacking. -/
-def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (CaGlobal.Y2026.pitLine26 args c.raw)
+def pitOf26 (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (CaGlobal.Y2026.pitLine26 args c.raw)
 
 def capF26 : Family :=
-  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", covers := [],
+  { name := "1100 capital income and gains (all disposals) stacked on the 1.x model", id := some CaGlobal.FamilyIds.fam1100CapitalIncomeAndGainsAllDisposals, covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
       let a := addAll g

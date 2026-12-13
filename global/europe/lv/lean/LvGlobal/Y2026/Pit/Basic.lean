@@ -177,13 +177,13 @@ def withheld (w : Int) (ntmM : Int) (reliefsYear : Int) : Int :=
   let ssm := cents (eeRate * wm)
   12 * cents (wageRate * pos (wm - ssm - ntmM - divR .down (pos reliefsYear) 12))
 
-def regimeOf (c : Canon) : Nat :=
+def regimeOf (c : HouseholdLine) : Nat :=
   match c.str? "lvSeRegime" with
   | some "micro" => 1
   | some "royalty" => 2
   | _ => 0
 
-def inEdu (c : Canon) : Bool := (c.bool? "childrenInEducation").getD true
+def inEdu (c : HouseholdLine) : Bool := (c.bool? "childrenInEducation").getD true
 
 /-- VSPL 6. panta 2. daļa: a child aged 1 to 15, or 16 to 19 at a general or vocational school. -/
 def benefitChild (edu : Bool) (age : Nat) : Bool := (1 ≤ age && age < 16) || (edu && 16 ≤ age && age < 20)
@@ -191,24 +191,24 @@ def benefitChild (edu : Bool) (age : Nat) : Bool := (1 ≤ age && age < 16) || (
 def reliefChild (edu : Bool) (age : Nat) : Bool := age < 18 || (edu && 18 ≤ age && age < 24)
 
 /-- Number of children for whom the family benefit is paid. -/
-def nBenefit (c : Canon) : Nat := (c.children.filter fun k => benefitChild (inEdu c) k.age).length
+def nBenefit (c : HouseholdLine) : Nat := (c.children.filter fun k => benefitChild (inEdu c) k.age).length
 /-- Number of children who give the dependants' relief. -/
-def nRelief (c : Canon) : Nat := (c.children.filter fun k => reliefChild (inEdu c) k.age).length
+def nRelief (c : HouseholdLine) : Nat := (c.children.filter fun k => reliefChild (inEdu c) k.age).length
 
 /-- IIN 13. panta 1. daļas 1. punkts l), m), n): a non-working spouse who has in their care a child under 3, or
 three or more children (under 18, or to 24 in education) at least one under 7, or five children. -/
-def spouseChildTest (c : Canon) : Bool :=
+def spouseChildTest (c : HouseholdLine) : Bool :=
   let ks := c.children.filter fun k => reliefChild (inEdu c) k.age
   c.children.any (fun k => k.age < 3) || (ks.length ≥ 3 && ks.any (fun k => k.age < 7)) || ks.length ≥ 5
 
 /-- A spouse who can be a dependant: married, no wages, self-employment or pension (13. panta 1. daļas
 1. punkts: "ja šai personai nav piešķirta pensija"; "nestrādājošu laulāto"; 7. daļa: not registered in business),
 own taxable income not above the relief (13. panta 3. un 6. daļa: 3 000 euro a year). -/
-def dependentSpouse (c : Canon) (a : Adult) (inv : Int) : Bool :=
+def dependentSpouse (c : HouseholdLine) (a : Adult) (inv : Int) : Bool :=
   let investmentForLimit := if c.year == 2025 || c.year == 2026 then eur inv else inv
   c.married && a.wages == 0 && a.selfEmployment == 0 && a.pension == 0 && investmentForLimit ≤ depYear && spouseChildTest c
 
-def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
+def mkPerson (c : HouseholdLine) (a : Adult) (share : Int → Int) : Person :=
   { wages := eur a.wages, se := eur a.selfEmployment, pension := eur a.pension,
     pensioner := (c.bool? "lvPensioner").getD false,
     interest := eur (share c.interest), gains := eur (share c.capitalGains), rent := eur (share c.rentalIncome),
@@ -225,7 +225,7 @@ saviem kopējiem ienākumiem"; 13. panta 4. daļa: "Nerezidentiem nav tiesību u
 atvieglojumiem" with the same EU/EEA exception (and one for a Latvian pension, not read). All income this model reads is
 Latvian, so an adult declared non-resident (`resident` or `taxResident` false) loses both unless `residenceCountry` is
 another EU/EEA state. -/
-def lvNoNtm (c : Canon) (i : Nat) : Bool :=
+def lvNoNtm (c : HouseholdLine) (i : Nat) : Bool :=
   let a := ((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null
   let nr := (a.getObjValAs? Bool "resident").toOption == some false ||
     (a.getObjValAs? Bool "taxResident").toOption == some false
@@ -235,12 +235,12 @@ def lvNoNtm (c : Canon) (i : Nat) : Bool :=
   nr && !eea
 
 /-- 2026-11-30: the adult's taxable gifts (`lvGiftsTaxable`, euros; IIN 9. panta 1. daļas 35. punkts), in cents. -/
-def lvGift (c : Canon) (i : Nat) : Int :=
+def lvGift (c : HouseholdLine) (i : Nat) : Int :=
   eur (pos (intField (((TaxKernel.K.«adults».arr c.raw).toList).getD i Lean.Json.null) "lvGiftsTaxable"))
 
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   match c.adults with
   | [a] => [{ mkPerson c a id with noNtm := lvNoNtm c 0, gift := lvGift c 0 }]
   | a :: b :: _ => [{ mkPerson c a half1 with noNtm := lvNoNtm c 0, gift := lvGift c 0 },
@@ -249,7 +249,7 @@ def persons (c : Canon) : List Person :=
 
 /-- Household result for a given split: adult 1 gets `j` children's reliefs (and the spouse relief `s1`), adult 2
 the rest. -/
-def splitRes (c : Canon) (j : Nat) (claimed : Option Nat := none) : List Res :=
+def splitRes (c : HouseholdLine) (j : Nat) (claimed : Option Nat := none) : List Res :=
   let k := claimed.getD (nRelief c)
   match c.adults, persons c with
   | [_], [p] => [personRes p (depYear * k)]
@@ -264,13 +264,13 @@ def splitRes (c : Canon) (j : Nat) (claimed : Option Nat := none) : List Res :=
 def totalTaxes (rs : List Res) : Int := sumInts (rs.map Res.taxes)
 
 /-- The split of the children's reliefs that makes the household's income tax lowest (first found on ties). -/
-def bestJ (c : Canon) : Nat :=
+def bestJ (c : HouseholdLine) : Nat :=
   if c.adults.length < 2 then nRelief c
   else
     (List.range (nRelief c + 1)).foldl
       (fun best j => if totalTaxes (splitRes c j) < totalTaxes (splitRes c best) then j else best) (nRelief c)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let (j, second) := LvTax.ChildRelief.counts c (nRelief c) (fun _ => bestJ c) -- IIN 13(1)(1), 14(1)–(2)
   let k := j + second
   let rs := splitRes c j (some k)
@@ -311,3 +311,14 @@ def country : Country :=
   { code := "LV", name := "Latvia", currency := "EUR", year := "2025", compute := out }
 
 end LvTax26
+
+-- B6 statute tests: begin (euro cents, 2026; expected values by arithmetic from the anchored minimum wage (LvGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+/- Likums "Par valsts sociālo apdrošināšanu" 14.1 pants (self-employed, monthly test): below the minimum wage (780 EUR
+   in 2026) 10 % of the income; at or above it 31,07 % of the minimum wage and 10 % of the rest. Profit received over 12
+   months; minimum object 12 x 780 = 9 360 EUR.
+   9 359,99: 10 % = 935,999 -> 936,00; 9 360: 31,07 % = 2 908,152 -> 2 908,15; 10 000: 2 908,152 + 64 = 2 972,152 -> 2 972,15 -/
+-- provenance: statute (VSAOI likums 14.1 pants; 2026 minimum wage 780 EUR, via anchor anchor_LvTax26_minWageFor)
+#guard LvTax26.seVsaoiMonths 12 935999 2026 == 93600
+#guard LvTax26.seVsaoiMonths 12 936000 2026 == 290815
+#guard LvTax26.seVsaoiMonths 12 1000000 2026 == 297215
+-- B6 statute tests: end

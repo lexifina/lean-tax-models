@@ -1,5 +1,6 @@
 import MmGlobal.Consumption
 import TaxKernel.Global2
+import MmGlobal.FamilyIds
 
 /-! # Myanmar 2026: commercial tax (5112) and specific goods tax (5121) (builder B5)
 
@@ -29,7 +30,7 @@ def vatStatute26 : String := vatStatute ++ "; " ++ ev26
 
 /-- The UTL 2025 table, in force 1 April 2025 to 31 March 2026. -/
 def mmSgt25to26 : List ExciseRule :=
-  mmSgt25.map fun e => { e with validTo := "2026-04-01", statute := e.statute ++ " to 31 March 2026 (UTL 2026 from 1 April 2026)" }
+  mmSgt25.map fun e => { e with validTo := some (TaxKernel.Global.CalDay.ymd 2026 4 1), statute := e.statute ++ " to 31 March 2026 (UTL 2026 from 1 April 2026)" }
 
 /-- Union Taxation Law 2026 s. 11 table, from 1 April 2026: price tiers `minUnitPrice < price <= maxUnitPrice`. -/
 def mmSgt26 : List ExciseRule :=
@@ -37,17 +38,17 @@ def mmSgt26 : List ExciseRule :=
   let cig (lo hi r : Int) (it : String) : ExciseRule :=
     { good := .cigarettes, name := "Specific goods tax (cigarettes)", perUnitNum := r, priceQty := 20000,
       minUnitPrice := lo, maxUnitPrice := hi, priceBase := .beforeTax, vatBp := 500, statute := st it,
-      validFrom := "2026-04-01" }
+      validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1) }
   let tier (g : Good) (nm it : String) (lo hi r : Int) : ExciseRule :=
     { good := g, name := nm, perUnitNum := r, minUnitPrice := lo, maxUnitPrice := hi, priceBase := .beforeTax,
-      vatBp := 500, statute := st it, validFrom := "2026-04-01" }
+      vatBp := 500, statute := st it, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1) }
   let top (g : Good) (nm it : String) (lo bp : Int) : ExciseRule :=
     { good := g, name := nm, adValoremBp := bp, valueBase := .beforeTax, minUnitPrice := lo, priceBase := .beforeTax,
-      vatBp := 500, statute := st it, validFrom := "2026-04-01" }
+      vatBp := 500, statute := st it, validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1) }
   let liq := [(699, 2500, 287), (2500, 4600, 755), (4600, 7200, 1289), (7200, 9800, 1811), (9800, 12400, 2352),
     (12400, 15000, 2895), (15000, 18200, 3438), (18200, 21400, 3981), (21400, 24600, 4524), (24600, 27800, 5068),
     (27800, 31000, 5611), (31000, 34200, 6379), (34200, 37400, 6952)]
-  let wine := [(0, 3500, 250), (3500, 5000, 561), (5000, 6500, 891), (6500, 8000, 1262), (8000, 9500, 1799),
+  let wine := [(699, 3500, 250), (3500, 5000, 561), (5000, 6500, 891), (6500, 8000, 1262), (8000, 9500, 1799),
     (9500, 11500, 2294), (11500, 13500, 2773), (13500, 15500, 3284), (15500, 19000, 3779), (19000, 23500, 4356),
     (23500, 26000, 5016), (26000, 30100, 5676)]
   [cig (-1) 1000 15 "1 (a)", cig 1000 2000 28 "1 (b)", cig 2000 (-1) 31 "1 (c)"]
@@ -56,11 +57,11 @@ def mmSgt26 : List ExciseRule :=
   ++ wine.map (fun (lo, hi, r) => tier .wine "Specific goods tax (wine)" "10 (a)-(l)" lo hi r)
   ++ [top .wine "Specific goods tax (wine)" "10 (m)" 30100 5000,
       { good := .beer, name := "Specific goods tax (beer)", adValoremBp := 6000, valueBase := .beforeTax, vatBp := 500,
-        statute := st "9", validFrom := "2026-04-01" }]
+        statute := st "9", validFrom := some (TaxKernel.Global.CalDay.ymd 2026 4 1) }]
 
 /-- The 2025 family's name, its commercial tax with the 2026 evidence, and the specific goods tax by date. -/
 def families : List Family :=
-  [{ name := "5112 Commercial tax; 5121 specific goods tax", covers := [.salesTax, .excise],
+  [{ name := "5112 Commercial tax; 5121 specific goods tax", id := some MmGlobal.FamilyIds.fam5112CommercialTax5121SpecificGoodsTax, covers := [.salesTax, .excise],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [{ vat.basketCharge g.consumption vatStatute26 with oecd := .salesTax }])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [{ vat.businessCharge g.company vatStatute26 with oecd := .salesTax }] else [])
@@ -70,15 +71,15 @@ def families : List Family :=
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (MmGlobal.Consumption.unsupported args g).map fun s =>
     if s.startsWith "spirits taken as liquor" then
-      "spirits taken as liquor (item 8); liquor priced below 400 kyats per litre (UTL 2025, to 31.3.2026) or 700 kyats (UTL 2026, from 1.4.2026) has no tier"
+      "spirits taken as liquor (item 8); liquor priced below 400 kyats per litre (UTL 2025, to 31.3.2026) or 700 kyats (UTL 2026, from 1.4.2026) has no tier; wine below 700 kyats per litre has no tier from 1.4.2026 (UTL 2026 item 10 (a))"
     else (s.replace "UTL 2025 s." "UTL 2025 / UTL 2026 s.")
 
 -- guards (builder B5)
 def sel (rs : List ExciseRule) (y : Nat) (amt q : Int) (gd : Good) (d : String) : List Int :=
-  (rs.filter (fun e => e.appliesTo y { good := gd, amount := amt, quantity := q } { date := d })).map (·.perUnitNum)
+  (rs.filter (fun e => e.appliesTo y { good := gd, amount := amt, quantity := q } { date := TaxKernel.Global.DateIn.ofString d })).map (·.perUnitNum)
 def dut (rs : List ExciseRule) (y : Nat) (amt q : Int) (gd : Good) (d : String) : List Int :=
-  (rs.filter (fun e => e.appliesTo y { good := gd, amount := amt, quantity := q } { date := d })).map
-    (fun e => e.duty y { good := gd, amount := amt, quantity := q } { date := d })
+  (rs.filter (fun e => e.appliesTo y { good := gd, amount := amt, quantity := q } { date := TaxKernel.Global.DateIn.ofString d })).map
+    (fun e => e.duty y { good := gd, amount := amt, quantity := q } { date := TaxKernel.Global.DateIn.ofString d })
 def r26 : List ExciseRule := mmSgt25to26 ++ mmSgt26
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -108,6 +109,9 @@ def r26 : List ExciseRule := mmSgt25to26 ++ mmSgt26
 #guard sel r26 2026 3000 1000 .wine "2026-07-01" == [250]
 #guard sel r26 2026 3000 1000 .wine "2026-03-15" == [510]
 #guard sel (mmSgt24 ++ mmSgt25) 2025 3000 1000 .wine "2025-07-01" == [510]
+-- provenance: statute (UTL 2026 s. 11 table item 10 (a): wine tier a starts at "၇၀၀" kyats per litre; 1 litre at 800: 800 / 1.05 = 761, less 250 = 511 < 700, so no 2026 tier; UTL 2025 item 10 (a) from 1 kyat: 761 - 210 = 551, tier a, 210)
+#guard sel r26 2026 800 1000 .wine "2026-07-01" == []
+#guard sel r26 2026 800 1000 .wine "2026-03-15" == [210]
 -- beer 60 % unchanged: 1 litre at 1 680 -> 600 on both sides of 1.4.2026
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard dut r26 2026 1680 1000 .beer "2026-07-01" == [600]

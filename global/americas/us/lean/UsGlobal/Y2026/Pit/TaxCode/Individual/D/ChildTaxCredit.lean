@@ -121,3 +121,20 @@ def householdCtcCounts (h : Household) (taxpayerSSN : Bool := true) : CtcCounts 
 /-! ## Properties -/
 
 end TaxCode26.Individual.D
+
+-- B9 statute tests: begin (child tax credit 2026, wrong-number detection)
+/- B9 (dollars, 2026): IRC § 24 (law/usc26_24_olrc_20261211.txt) with Rev. Proc. 2025-32 § 4.05 (law/rp-25-32.txt: "the
+maximum amount of the credit allowed under § 24(a) is $2,200"; refundable portion "$1,700"): (h)(4) $500 for each other
+dependent; (b)(1) "$50 for each $1,000 (or fraction thereof)" above $200,000 ($400,000 joint): two children and one other
+dependent, MAGI 212,345 single -> 4,900 - 13 x 50 = 4,250; 400,001 joint -> 4,900 - 50 = 4,850; (h)(5) cap 2 x 1,700 = 3,400
+of the 4,400 child credit; (d)(1)(B)(i) with (h)(6): 15 % of earned income above $2,500, nearest dollar as Schedule 8812:
+12,510 -> 1,501.50 -> 1,502; three children: social security taxes 5,000 less EIC 1,000 = 4,000 > 1,125; a single filer with
+two children, MAGI and earned income 30,000 and 1,000 of tax left: the unused 3,400, capped at 3,400, below 4,125 -> 3,400. -/
+-- provenance: statute (IRC § 24 (a), (b)(1), (d)(1), (h)(2)-(6), Rev. Proc. 2025-32 § 4.05, law/usc26_24_olrc_20261211.txt, via anchor anchor_TaxCode26_D_ctc_2026)
+#guard TaxCode26.Individual.D.ctcAfterPhaseout .single 212345 ⟨2, 1⟩ == 4250
+#guard TaxCode26.Individual.D.ctcAfterPhaseout .mfj 400001 ⟨2, 1⟩ == 4850
+#guard TaxCode26.Individual.D.actcCapA .single 50000 ⟨2, 0⟩ == 3400
+#guard TaxCode26.Individual.D.actcEarnedAmount ⟨1, 0⟩ 12510 0 0 == 1502
+#guard TaxCode26.Individual.D.actcEarnedAmount ⟨3, 0⟩ 10000 5000 1000 == 4000
+#guard TaxCode26.Individual.D.actcStatute .single 30000 ⟨2, 0⟩ 1000 30000 0 0 == 3400
+-- B9 statute tests: end

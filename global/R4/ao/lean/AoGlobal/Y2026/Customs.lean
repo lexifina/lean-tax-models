@@ -14,7 +14,7 @@ def custCite26 : String :=
   "Lei 14/25 (OGE 2026) art. 31 n.º 3 (minimum duty 5 % in 2026) and Anexo III (2710.12.11-15, 2710.19.21/23/29, 8471.30.00, 8517.13.00, 8703.23.31 2 % -> 5 %; 4901.99.90 10 % -> free) (reviewer R6 ao 12, A)"
 
 def custLines26 := AoGlobal.tariff.lines.map fun l =>
-  if l.hs == "49019990" then { l with adValoremBp := 0, statute := l.statute ++ "; 2026: free (" ++ custCite26 ++ ")" }
+  if l.hs == HsCode.ofText "49019990" then { l with adValoremBp := 0, statute := l.statute ++ "; 2026: free (" ++ custCite26 ++ ")" }
   else if 0 < l.adValoremBp && l.adValoremBp < 500 then { l with adValoremBp := 500, statute := l.statute ++ "; 2026: 5 % (" ++ custCite26 ++ ")" }
   else l
 
@@ -42,4 +42,6 @@ def custLine (hs : String) : CanonGlobal :=
 #guard (AoGlobal.tariff.lines.filter fun l => l.adValoremBp == 200).length == 5
 #guard (custLines26.filter fun l => 0 < l.adValoremBp && l.adValoremBp < 500).length == 0
 
+-- provenance: statute (Lei 14/25 (OGE 2026) art. 31 n.º 3: 'a taxa mínima de direitos aduaneiros para o Exercício Económico 2026 é fixada em 5%'; 8517.13 at customs value 10 000 -> 5 % = 500)
+#guard (custTariff26.charges (custLine "851713")).map (·.due) == [500]
 end AoGlobal.Y2026

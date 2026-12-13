@@ -451,7 +451,7 @@ def singleBeneficiaryFonasaCeilingCents (year : Nat) : Int :=
 def singleBeneficiaryFonasaRefundCents (year : Nat) (grossFonasa : Int) : Int :=
   pos (100 * grossFonasa - singleBeneficiaryFonasaCeilingCents year)
 
-def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
+def outFor (monthlyAdvance : Bool) (c : HouseholdLine) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
   let yrCap := if is26 then montepioMonthlyCap26 else montepioMonthlyCap
@@ -604,10 +604,10 @@ def outFor (monthlyAdvance : Bool) (c : Canon) : Out :=
       ["IRPF legacy endpoint retains the Decreto 148/007 art. 60 monthly advance basis; use global/2.0 for the Titulo 7 arts. 46-48 annual assessment"] else []) ++ unsup)
 
 /-- Legacy calculation based on monthly advances (Decreto 148/007 art. 60). -/
-def out : Canon → Out := outFor true
+def out : HouseholdLine → Out := outFor true
 
 /-- Annual individual assessment (T.O. 2023 Titulo 7 arts. 46-48). -/
-def annualOut : Canon → Out := outFor false
+def annualOut : HouseholdLine → Out := outFor false
 
 def country : Country :=
   { code := "UY", name := "Uruguay (IRPF Categorias I y II; BPS montepio, FONASA)", currency := "UYU", year := "2025",
@@ -700,3 +700,98 @@ Ley 16.713 art. 181 gives 15 %, rounded to UYU 488.254; below the cap unchanged.
 #guard retireeFonasaFor bpc26 123553 false true == 6178
 
 end UyTax
+
+-- B5 statute tests: begin (rates in basis points; expected values from the anchored rates (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (Ley 18.211 art. 61 as amended by Ley 18.731: FONASA 3 % for monthly income not over 2,5 BPC, otherwise 4,5 %, 6 % with children under 18 and + 2 % for a dependent spouse, via anchors anchor_UyTax_fonasaLimitTenthsBPC, anchor_UyTax_fonasaChildren, anchor_UyTax_fonasaSpouse): BPC taken as 100 000, monthly income 250 000 / 250 001
+#guard UyTax.fonasaRateFor 100000 250000 true == 300
+#guard UyTax.fonasaRateFor 100000 250001 false == 450
+#guard UyTax.fonasaRateFor 100000 250001 true == 600
+#guard UyTax.fonasaRateFor 100000 250001 true true == 800
+#guard UyTax.fonasaRateFor 100000 250000 false true == 500
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (pesos, tax year 2026: BPC $ 6.864 (Decreto 11/026), montepío caps $ 272.564 (January) / $ 288.836 (February-December), the parameters outFor passes for a 2026 line; expected values by arithmetic from the anchored values (UyTax/Anchors.lean) and the quoted provisions; not the model's output)
+/- T.O. 2023 Título 7 art. 49 D: 20 BPC a year a child: 20 x 6 864 = 137 280; two children half each (art. 57 Decreto
+   148/007): 20 x 6 864 x 2 x 5/10 = 137 280; three children whole: 411 840. -/
+-- provenance: statute (T.O. 2023 Título 7 art. 49 D "20 BPC ... anuales por hijo", via anchors anchor_UyTax_childDeductionBPC / anchor_UyTax_bpc26)
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1000000 0 1 10).childDed == 137280
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1000000 0 2 5).childDed == 137280
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1000000 0 3 10).childDed == 411840
+/- Art. 49 penúltimo inciso: deductions credited at 14 % if annual income is at most 180 BPC (180 x 6 864 = 1 235 520),
+   else 8 %. Wage 1 235 520, no children: montepío 15 % x 1 235 520 = 185 328 (below both caps); FONASA (Ley 18.211
+   art. 61, above 2,5 BPC a month, no children) 4,5 % = 55 598,4 -> 55 598; FRL 0,10 % = 1 235,52 -> 1 236;
+   deductions 242 162; credit 14 % = 33 902,68 -> 33 903.
+   Wage 1 235 521: 185 328,15 -> 185 328; 55 598,45 -> 55 598; 1 235,52 -> 1 236; deductions 242 162; 8 % = 19 372,96 -> 19 373. -/
+-- provenance: statute (T.O. 2023 Título 7 art. 49 (Ley 20.124 art. 1) 14 % to 180 BPC and 8 % above, via anchors anchor_UyTax_deductionRateLow / anchor_UyTax_deductionRateHigh / anchor_UyTax_deductionRateLimitBPC; Ley 16.713 art. 181 15 %, via anchor anchor_UyTax_montepioRate; Ley 18.211 art. 61 4,5 %, via anchor anchor_UyTax_fonasaNoChildren; Ley 19.689 art. 17 0,10 %)
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1235520 0 0 10).deductionRate == 1400
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1235520 0 0 10).credit == 33903
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1235521 0 0 10).deductionRate == 800
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1235521 0 0 10).credit == 19373
+/- Art. 45: 30 % of independent-service income deducted for expenses: 1 000 000 -> 700 000 computable. Art. 48 A on
+   700 000: exempt to 84 BPC (576 576), 10 % on 123 424 = 12 342,4 -> 12 342 (below 120 BPC = 823 680). -/
+-- provenance: statute (T.O. 2023 Título 7 art. 45 "30% ... en concepto de gastos", via anchor anchor_UyTax_selfEmployedExpenseRate; art. 48 A 84 / 120 BPC, 10 %)
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 0 1000000 0 10).labour == 700000
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 0 1000000 0 10).taxBefore == 12342
+/- Ley 16.713 art. 181: montepío 15 %. Wage 1 200 000 (below the caps): 180 000. Wage 4 000 000: January capped at
+   12 x 272 564 = 3 270 768 a year, February-December at 12 x 288 836 = 3 466 032 a year:
+   (3 270 768 + 11 x 3 466 032) / 12 = 41 397 120 / 12 = 3 449 760; 15 % = 517 464. -/
+-- provenance: statute (Ley 16.713 art. 181 "será del 15%", via anchor anchor_UyTax_montepioRate; BPS caps Febrero/2025 $ 272.564, Febrero/2026 $ 288.836)
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 1200000 0 0 10).montepio == 180000
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 4000000 0 0 10).montepio == 517464
+/- Art. 37 B (Categoría I): dividends of IRAE taxpayers 7 %, "Restantes Rentas 12 %". A 2026 household with no wages:
+   dividends 1 000 000 -> 70 000; interest 1 000 000 (no deposit conditions given) -> 120 000; rent 1 000 000 -> 120 000;
+   capital gain 1 000 000 -> 120 000 (income tax). -/
+-- provenance: statute (T.O. 2023 Título 7 art. 37 B 7 % and 12 %, via anchors anchor_UyTax_dividendRate / anchor_UyTax_otherCapitalRate)
+#guard (UyTax.outFor false { id := "b6", year := 2026, dividends := 1000000, interest := 1000000, rentalIncome := 1000000 }).surtaxes == [("IRPF_CatI_dividendos", 70000), ("IRPF_CatI_intereses", 120000), ("IRPF_CatI_arrendamientos", 120000)]
+#guard (UyTax.outFor false { id := "b6", year := 2026, capitalGains := 1000000 }).incomeTax == 120000
+-- B6 statute tests: end
+-- O6C probe pins (2026; expected values by hand from the quoted provisions; BPC 2026 $ 6.864, BFC Enero/2026 $ 1.847,96, CPE Enero/2026 $ 6.693 and Julio/2026 $ 6.858 as quoted above)
+/- Decreto 148/007 art. 60 (redacción Decreto 199/011): monthly advances add 6 % to the wage base when the wage exceeds
+   10 BPC a month (120 BPC a year = 120 x 6 864 = 823 680). Wage 830 000 (> 823 680): base 830 000 + 49 800 = 879 800;
+   art. 37 A scale: 10 % x (823 680 - 576 576) = 24 710,4; 15 % x (879 800 - 823 680) = 8 418; total 33 128,4 -> 33 128.
+   Annual assessment (no 6 %): 24 710,4 + 15 % x 6 320 = 948 -> 25 658,4 -> 25 658. -/
+-- provenance: statute (Decreto 148/007 art. 60 "6% (seis por ciento)", 10 BPC monthly; T.O. 2023 Título 7 art. 37 A scale)
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 830000 0 0 10 true false 0 0 0 true).taxBefore == 33128
+#guard (UyTax.personFor UyTax.bpc26 UyTax.montepioMonthlyCap UyTax.montepioMonthlyCap26 UyTax.scaleA26 830000 0 0 10 true false 0 0 0 false).taxBefore == 25658
+/- Ley 16.713 arts. 155, 173, 181: first category 11 BFC a month at 15 %: 11 x 1 847,96 = 20 327,56; x 12 = 243 930,72;
+   15 % = 36 589,608 -> 36 590. -/
+-- provenance: statute (Ley 16.713 art. 181 "será del 15%"; first category 11 BFC; DGI BFC Enero/2026 "$ 1.847,96")
+#guard UyTax.independentPensionFor 2026 (Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj []])]) { selfEmployment := 1000000 } 0 == 36590
+/- Ley 18.211 art. 70: 70 % of receipts; art. 61 3 % up to 2,5 BPC a month (30 BPC a year = 205 920), 4,5 % above.
+   Receipts 294 171: 70 % = 205 919,70 <= 205 920 -> 3 % = 6 177,591 -> 6 178. Receipts 294 172: 205 920,40 > 205 920
+   -> 4,5 % = 9 266,418 -> 9 266; with minor children 6 %. -/
+-- provenance: statute (Ley 18.211 art. 70 "70%" and art. 61 "3%", "4,5%", "6%", 2,5 BPC monthly)
+#guard UyTax.independentFonasaFor UyTax.bpc26 294171 == 6178
+#guard UyTax.independentFonasaFor UyTax.bpc26 294172 == 9266
+#guard UyTax.serviceHealthRate UyTax.bpc26 294171 false false == 300
+#guard UyTax.serviceHealthRate UyTax.bpc26 294172 false false == 450
+#guard UyTax.serviceHealthRate UyTax.bpc26 294172 true true == 800
+/- Ley 18.211 art. 70: annual ceiling = CPE "incrementada en un 25%". 2026 CPE year 6 x 6 693 + 6 x 6 858 = 81 306;
+   x 1,25 = 101 632,5 pesos = 10 163 250 cents. One beneficiary, 4,5 %: 70 % x R x 4,5 % <= 101 632,5 iff
+   R <= 101 632,5 / 0,0315 = 3 226 428,57: R = 3 226 428 within, 3 226 429 above. Wage 4 000 000: FONASA 4,5 % = 180 000
+   = 18 000 000 cents; refund 18 000 000 - 10 163 250 = 7 836 750; net = 10 163 250. -/
+-- provenance: statute (Ley 18.211 art. 70 "incrementada en un 25% (veinticinco por ciento)"; Decreto 221/011 art. 41; BPS CPE 2026)
+#guard UyTax.serviceHealthWithinAnnualCeilingForFamily 2026 UyTax.bpc26 3226428 0 false false
+#guard !UyTax.serviceHealthWithinAnnualCeilingForFamily 2026 UyTax.bpc26 3226429 0 false false
+#guard UyTax.singleBeneficiaryFonasaCeilingCents 2026 == 10163250
+#guard UyTax.singleBeneficiaryFonasaRefundCents 2026 180000 == 7836750
+#guard ((UyTax.outFor false { id := "p", year := 2026, adults := [{ wages := 4000000 }] }).detail.lookup "fonasaAnnualNetContributionEstimateCents").map (·.compress) == some "10163250"
+/- Child deduction and FONASA child rate for children under 18 (T.O. 2023 Título 7 art. 49 D; Ley 18.211 art. 61).
+   Wage 1 000 000, 2026, annual assessment. Tax: 24 710,4 + 15 % x 176 320 = 26 448 -> 51 158,4 -> 51 158.
+   Child aged 18 (not counted): montepío 150 000 + FONASA 4,5 % 45 000 + FRL 1 000 = 196 000; 14 % = 27 440; IRPF 23 718.
+   Child aged 17: 150 000 + 6 % 60 000 + 1 000 + 20 x 6 864 = 137 280 -> 348 280; 14 % = 48 759,2 -> 48 759; IRPF 2 399. -/
+-- provenance: statute (art. 49 D "hijos menores de edad" 20 BPC; Ley 18.211 art. 61 "hijos menores de 18 años"; art. 49 14 %)
+#guard (UyTax.outFor false { id := "p", year := 2026, adults := [{ wages := 1000000 }], children := [{ age := 18 }] }).incomeTax == 23718
+#guard (UyTax.outFor false { id := "p", year := 2026, adults := [{ wages := 1000000 }], children := [{ age := 17 }] }).incomeTax == 2399
+/- Ley 18.211 art. 71 (Ley 18.731 art. 15): single-owner business, fixed 6,5 BPC a month at 4,5 %: 6,5 x 6 864 = 44 616;
+   x 12 = 535 392; 4,5 % = 24 092,64 -> 24 093. -/
+-- provenance: statute (Ley 18.211 art. 71 ficto 6,5 BPC; art. 61 4,5 %)
+#guard ((UyTax.outFor false { id := "p", year := 2026, adults := [{ selfEmployment := 1000000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("uyCapitalLabourUnipersonal", Lean.Json.bool true)]])] }).detail.lookup "independentFonasa").map (·.compress) == some "24093"
+/- Decreto 148/007 art. 57: parents' agreement gives one parent the whole child deduction. Two unmarried adults, wages
+   1 000 000 each, one child aged 5, election adult 0: each 150 000 + 6 % 60 000 + 1 000 = 211 000; child 137 280 to
+   adult 0 only; total deductions 2 x 211 000 + 137 280 = 559 280. -/
+-- provenance: statute (Decreto 148/007 art. 57; art. 49 D 20 BPC; Ley 18.211 art. 61 6 %)
+#guard ((UyTax.outFor false { id := "p", year := 2026, adults := [{ wages := 1000000 }, { wages := 1000000 }], children := [{ age := 5 }], raw := Lean.Json.mkObj [("uyChildDeductionBeneficiary", Lean.Json.num 0)] }).detail.lookup "deductionsBase").map (·.compress) == some "559280"
+/- T.O. 2023 Título 7 art. 37 A: "En moneda nacional con tasa fija nominal A un año o menos 5,5%": 1 000 000 -> 55 000. -/
+-- provenance: statute (T.O. 2023 Título 7 art. 37 A, Ley 20.075 art. 485, 5,5 %)
+#guard (UyTax.outFor false { id := "p", year := 2026, interest := 1000000, raw := Lean.Json.mkObj [("uyDomesticBankDepositNominalUYUUpToOneYear", Lean.Json.bool true)] }).surtaxes.lookup "IRPF_CatI_intereses" == some 55000

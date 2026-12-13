@@ -44,16 +44,16 @@ def treatment (facts : Json) (amount : Int) (resident : Bool) : Treatment :=
     | _ => .uncomputed
   else if p == "individual" && amount > 0 && resident then .ordinary else .uncomputed
 
-def ofCanon (c : Canon) : Treatment :=
+def ofCanon (c : HouseholdLine) : Treatment :=
   treatment (aggregateFacts c.raw) c.interest ((c.bool? "resident").getD true)
 
-def ordinaryShares (c : Canon) : Int × Int :=
+def ordinaryShares (c : HouseholdLine) : Int × Int :=
   if ofCanon c != .ordinary then (0, 0) else
   if c.isCouple then (half1 c.interest, half2 c.interest) else (c.interest, 0)
 
-def finalAmount (c : Canon) : Int := if ofCanon c == .bank then c.interest else 0
+def finalAmount (c : HouseholdLine) : Int := if ofCanon c == .bank then c.interest else 0
 
-def notes (c : Canon) : List String :=
+def notes (c : HouseholdLine) : List String :=
   if c.interest == 0 || ofCanon c != .uncomputed then [] else
   ["Interest aggregate: payer/source/recipient or signed-income class not represented by Income Tax Law34/2014 arts3(a),12(a)(2),(c); tax on this interest not computed (2025/2026)."]
 

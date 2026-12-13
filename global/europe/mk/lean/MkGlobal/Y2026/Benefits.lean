@@ -80,7 +80,7 @@ def monthlyIndexed (base : Int) : Int := divR .halfUp (base * cpiNum) cpiDen
 
 /-- Equivalence scale in tenths of the MKD 6,800 monthly base (чл. 27(1)–(2)), capped at 8 household members,
 plus `+1.2` (`+12` tenths) for a single parent (`!c.married && c.adults.length == 1`). -/
-def scaleTenths (c : Canon) : Int :=
+def scaleTenths (c : HouseholdLine) : Int :=
   let members := c.adults.length + c.children.length
   let base : Int := match members with
     | 0 => 0
@@ -96,7 +96,7 @@ def scaleTenths (c : Canon) : Int :=
   base + singleParent
 
 /-- Annualised household net income threshold in MKD (`12 * 6,800 * scale = 8,160 * scaleTenths`, чл. 27(1)–(2)). -/
-def annualThreshold (c : Canon) : Int := 8160 * scaleTenths c
+def annualThreshold (c : HouseholdLine) : Int := 8160 * scaleTenths c
 
 /-- Disqualifying assets check (чл. 23; Правилник чл. 4(4), amended SV 234/2020 чл. 1):
 second real estate, land, business premises, securities (`listedShares`, `unlistedShares`, `bonds`) with positive
@@ -136,7 +136,7 @@ def householdNetIncome (g : CanonGlobal) : Int :=
   let c := g.household
   let extraDiv := isum ((g.incomes.filter (·.kind == .dividend)).map fun i => pos i.amount)
   let extraRent := isum ((g.incomes.filter (·.kind == .rent)).map fun i => pos i.amount)
-  let cFolded : Canon := { c with dividends := c.dividends + extraDiv, rentalIncome := c.rentalIncome + extraRent }
+  let cFolded : HouseholdLine := { c with dividends := c.dividends + extraDiv, rentalIncome := c.rentalIncome + extraRent }
   let o := MkTax26.out cFolded
   let grossFolded : Int :=
     isum (cFolded.adults.map fun a => pos a.wages + pos a.selfEmployment + pos a.pension) +

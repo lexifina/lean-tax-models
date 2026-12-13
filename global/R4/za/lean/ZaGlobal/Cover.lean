@@ -1,3 +1,4 @@
+import ZaGlobal.ChargeIds
 import ZaGlobal.Y2026.Model
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -45,15 +46,15 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
-def withSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def withSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (base : Canon) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+def wageCharge (pit : List String → HouseholdLine → Json) (args : List String) (base : HouseholdLine) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
   if g.companyOnly || adds.all (·.2 == 0) then [] else
   let c' := adds.foldl (fun c (i, d) => withWages c i d) base
   [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args base)) (statute := statute)]
@@ -91,7 +92,7 @@ def ordinaryTerminationTaxable (adult : Json) : Int :=
 the adult's ordinary-income base (`selfEmployment` in the 1.x model, so normal tax and taxable
 income include them without creating UIF salary charges; Income Tax Act s. 1 (1) gross income
 para. (d), definition of severance benefit, and s. 10 (1) (o) (ii); Rates Act 19 of 2023 Schedule I para. 1). -/
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.companyOnly then c else
   let adds := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a + ordinaryTerminationTaxable a))
@@ -109,11 +110,11 @@ def eti (g : CanonGlobal) : Int :=
   let n := if ci g "employees" > 0 then min n (ci g "employees") else n
   m2 * 12 * n
 def donTax (x : Int) : Int := let t := pos (x - 100000); if t ≤ 30000000 then t / 5 else 6000000 + (t - 30000000) / 4
-def extra (pit : List String → Canon → Json) (base : Canon) (args : List String) (g : CanonGlobal) : List Charge :=
+def extra (pit : List String → HouseholdLine → Json) (base : HouseholdLine) (args : List String) (g : CanonGlobal) : List Charge :=
   wageCharge pit args base g (wageAdds g) "Income tax: share-trust dividends, s. 12J"
     "Income Tax Act s. 10 (1) (k) (i), s. 12J; rates: 1.x model"
   ++ (let pre := sumI (incomesOf g "employeeShareTrustDividend") (fun j => pos (TaxKernel.K.«amount».int j))
-      if lawDate g < "2017-03-01" && pre > 0 then [flatCharge .pit "Dividends tax" (pre / 5) (bearer := .withheld) (statute := "Income Tax Act s. 64E (20 %)")] else [])
+      if lawDate g < "2017-03-01" && pre > 0 then [flatCharge .pit "Dividends tax" (pre / 5) (bearer := .withheld) (statute := "Income Tax Act s. 64E (20 %)") (chargeId := some ZaGlobal.ChargeIds.DwtPre2017)] else [])
   ++ (let don := if lawDate g < "2017-03-01" then 0 else sumI (incomesOf g "loanToTrust") (fun j => pos (mulBp (pos (TaxKernel.K.«amount».int j)) (TaxKernel.K.«officialRateBp».int j) - TaxKernel.K.«interestCharged».int j))
       if (incomesOf g "loanToTrust").isEmpty then [] else [flatCharge .estate "Donations tax (s. 7C deemed donation)" (donTax don) (base := don) (statute := "Income Tax Act s. 7C, s. 54, s. 56 (2) (b) (R100,000), s. 64 (20 %; 25 % above R30 million)")])
   ++ (if g.entity == .company && TaxKernel.K.«etiEmployees».hasEntry (coRaw g) then [flatCharge .pit "Employment tax incentive (reduces employees' tax)" (-(eti g)) (bearer := .employer)
@@ -126,7 +127,7 @@ def ordinaryCompanyCarBenefit (adult : Json) : Int :=
 
 /-- With a declared `employerPayroll`, `wagesForWorkAbroad` may give separate cash salary for a short assignment
 by that same employer. `foreignEmploymentIncome` does not identify the payer and is not added to this payroll. -/
-private def sdlRemunerationHousehold (g : CanonGlobal) : Canon :=
+private def sdlRemunerationHousehold (g : CanonGlobal) : HouseholdLine :=
   (adultsJ g).zipIdx.foldl (fun household (adult, idx) =>
     let assignmentPay :=
       if exceedsForeignEmploymentDays adult || (employerOf g idx).payroll < 0 then 0
@@ -136,17 +137,17 @@ private def sdlRemunerationHousehold (g : CanonGlobal) : Canon :=
     if extraPay == 0 then household else withWages household idx extraPay) g.household
 
 /-- The household with the amounts this layer routes into ordinary income added to each adult (as `route` does). -/
-def routedHousehold (g : CanonGlobal) : Canon :=
+def routedHousehold (g : CanonGlobal) : HouseholdLine :=
   let adds : List (Nat × Int) := (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a + ordinaryTerminationTaxable a))
   adds.foldl (fun acc (p : Nat × Int) => if p.2 == 0 then acc else withSE acc p.1 p.2) g.household
 
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
-  else if f.name == ZaGlobal.sdl.name then
+  else if f.isFamily ZaGlobal.sdl then
     { f with run := fun args g prev =>
       if g.entity == .company then f.run args g prev
       else f.run args { g with household := sdlRemunerationHousehold g } prev }
-  else if f.name == "1100 income stacked on the 1.x income tax" then
+  else if (f.id == some TaxKernel.Global.stackFamilyId) then
     -- stackedOnRouted (2 Dec 2026): the taxable capital gain is «included in the taxable income» of the person
     -- (Income Tax Act s. 26A), so it stacks on the whole ordinary income: the amounts this layer routes into
     -- ordinary income (a termination payment that is not a severance benefit, s. 1 (1) gross income para. (d);

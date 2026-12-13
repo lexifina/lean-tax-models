@@ -45,7 +45,7 @@ def salaryTaxWithPen (w pen : Int) : Int :=
 def salaryTax (w : Int) : Int := salaryTaxWithPen w 0
 
 /-- Allocate household `pensionContributions` across wage-earning adults (ZPDG art. 21a(1)(2) applies only to payroll-withheld contributions from wages). -/
-def penForAdult (c : Canon) (i : Nat) : Int :=
+def penForAdult (c : HouseholdLine) (i : Nat) : Int :=
   let p := pos c.pensionContributions
   if p == 0 then 0
   else
@@ -55,7 +55,7 @@ def penForAdult (c : Canon) (i : Nat) : Int :=
     | k1 :: k2 :: _ => if i == k1 then half1 p else if i == k2 then half2 p else 0
     | [] => 0
 
-def workingTimeBp? (c : Canon) : Option Int :=
+def workingTimeBp? (c : HouseholdLine) : Option Int :=
   match c.int? "rs_workingTimeBp" with
   | some bp => some (min BP (max 0 bp))
   | none => if c.bool? "rs_fullTime" == some true then some BP else none
@@ -95,7 +95,7 @@ def annualTaxSplit (A earnedNet otherNet : Int) (under40 : Bool) (deps : Int) : 
 def annualTax (A netInc : Int) (under40 : Bool) (deps : Int) : Int :=
   annualTaxSplit A netInc 0 under40 deps
 
-def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : Int :=
+def annualTotal (A : Int) (floorBp? : Option Int) (c : HouseholdLine) (rentT : Int) : Int :=
   let rentNetTotal := pos (divR .halfUp (pos c.rentalIncome * (BP - rentCosts)) BP - rentT)
   let rentFor (i : Nat) : Int :=
     if c.adults.length ≥ 2 then (if i == 0 then half1 rentNetTotal else if i == 1 then half2 rentNetTotal else 0)
@@ -112,7 +112,7 @@ def annualTotal (A : Int) (floorBp? : Option Int) (c : Canon) (rentT : Int) : In
   sumInts (perAdult.map fun (i, en, on, u40, _) =>
     annualTaxSplit A en on u40 (if i == depIdx then deps else 0))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ws := c.adults.map (·.wages)
   let floorBp? := workingTimeBp? c
   let sal := sumInts (c.adults.zipIdx.map fun (a, i) => salaryTaxWithPen a.wages (penForAdult c i))

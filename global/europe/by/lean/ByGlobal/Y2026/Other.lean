@@ -15,7 +15,7 @@ def p11byOrg26 : QtyTable := QtyTable.ofCeilings [(1000, 196), (2000, 253), (300
 /-- the 2025 zero rows less the electric-car exemption, which ended on 31.12.2025 -/
 def p11byZero26 : List VehicleTax := p11byZero.filter (fun t => t.fuels.isEmpty)
 def p11byVeh26 (company : Bool) : List VehicleTax :=
-  p11byZero26 ++ [{ name := "Транспортный налог", kinds := ["car"], parts := [(.massKg, if company then p11byOrg26 else p11byInd26)], statute := if company then "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 1.1 (Закон № 127-З of 30.12.2025, from 1.1.2026): organisation or individual entrepreneur, passenger car by permitted maximum mass (BYN a year)"
+  p11byZero26 ++ [{ name := "Транспортный налог", kinds := [.car], parts := [(.massKg, if company then p11byOrg26 else p11byInd26)], statute := if company then "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 1.1 (Закон № 127-З of 30.12.2025, from 1.1.2026): organisation or individual entrepreneur, passenger car by permitted maximum mass (BYN a year)"
                else "НК ст. 307-5 п. 1, ст. 307-7 п. 1, приложение 27 п. 2.1 (Закон № 127-З of 30.12.2025, from 1.1.2026): individual, passenger car by permitted maximum mass (BYN a year)" }]
 
 def families : List Family :=

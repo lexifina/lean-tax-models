@@ -93,7 +93,7 @@ Supplied annual non-section42 assessable income, before expenses/personal deduct
 Eligibility only; does not add child income. Missing means unassessed. Compare the
 decimal exactly so an amount below30000 is not rounded across the eligibility limit.
 Source/hash and remaining conditions: owners/TH/FIXES.md TH08. -/
-def childIncomeExclusions (c : Canon) : List Bool :=
+def childIncomeExclusions (c : HouseholdLine) : List Bool :=
   -- OWN4 2026-11-29 (inbox ad989fad_TH_20261129T0429Z_lh24_0). Revenue Code s. 47 (1) (ค), last paragraph, as amended
   -- by Act No. 44 B.E. 2560 (rd.go.th/5937.html, updated 17-11-2026; held exchange/law/TH/
   -- adj39_th_revenue_code_5937.html, sha256 36ca86ae05fded89...): «แต่มิให้หักลดหย่อนสำหรับบุตรดังกล่าวที่มีเงินได้พึงประเมินใน
@@ -115,13 +115,13 @@ def childIncomeExclusions (c : Canon) : List Bool :=
 /- Section47(1)(ค), both2025/2026, RD5937 updated17November2026.
 Qualifying supported legitimate child still in university/higher education this year;
 exception input contract: owners/TH/TH12_SOURCE_REVIEW.md. Age/income checked separately. -/
-def childHigherEducation (c : Canon) : List Bool :=
+def childHigherEducation (c : HouseholdLine) : List Bool :=
   (TaxKernel.K.«children».arr c.raw).toList.map (fun j => TaxKernel.K.«thChildHigherEducation».bool j)
 
 /- Section47(1)(ค): "ศาลสั่งให้เป็นคนไร้ความสามารถหรือเสมือนไร้ความสามารถอันอยู่ในความอุปการะเลี้ยงดู".
 Both2025/2026, RD5937 updated17November2026; no age ceiling in this alternative.
 Qualifying child/order/maintenance facts: owners/TH/TH13_SOURCE_REVIEW.md. -/
-def childCourtCapacity (c : Canon) : List Bool :=
+def childCourtCapacity (c : HouseholdLine) : List Bool :=
   (TaxKernel.K.«children».arr c.raw).toList.map fun j =>
     ["incapable", "quasiIncapable"].contains
       ((j.getObjVal? TaxKernel.K.«thChildCourtCapacityStatus».name).toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
@@ -130,7 +130,7 @@ def childCourtCapacity (c : Canon) : List Bool :=
 when eligibility existed during the year. Birth order separately includes deceased children.
 Both2025/2026, official RD5937 updated17November2026. Exact positive Gregorian death year;
 child age remains age in the selected year, not age at death. owners/TH/TH18_SOURCE_REVIEW.md. -/
-def childDeductionExclusions (c : Canon) (year : Nat) : List Bool :=
+def childDeductionExclusions (c : HouseholdLine) (year : Nat) : List Bool :=
   let priorDeath := (TaxKernel.K.«children».arr c.raw).toList.map fun j =>
     match j.getObjVal? TaxKernel.K.«thChildDeathYear».name with
     | .ok (.num n) =>
@@ -179,7 +179,7 @@ Held OCS text/current SSO index: owners/TH/FIXES.md TH05; both2025/2026. -/
 def section4CategoryExcluded (category : String) : Bool :=
   ["publicPermanent", "studentOwnInstitution", "foreignGovernmentOrInternationalOrganisation"].contains category
 
-def section4Excluded (c : Canon) : Bool :=
+def section4Excluded (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) &&
     section4CategoryExcluded ((c.str? "thSsoSection4Category").getD "")
 
@@ -188,17 +188,17 @@ Both2025/2026, official RD5937 updated17November2026; owners/TH/TH10_SOURCE_REVI
 Optional confirmation: pension is the final non-exempt Thai-assessable40(1) amount,
 before expenses/personal deductions; not current-work pay. Ordinary tax does not depend on it.
 No exemption, source/treaty or gross-to-assessable calculation is inferred here. -/
-def pensionClassified (c : Canon) (i : Nat) : Bool :=
+def pensionClassified (c : HouseholdLine) (i : Nat) : Bool :=
   boolField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thPensionTaxable40_1"
 
 /- Revenue Code42(12),(13),(25), unchanged2025/2026; RD5937 official source.
 Final exception category of the whole pension receipt; unknown classes do not exempt.
 Source/conditions: owners/TH/TH11_SOURCE_REVIEW.md. -/
-def pensionExempt (c : Canon) (i : Nat) : Bool :=
+def pensionExempt (c : HouseholdLine) (i : Nat) : Bool :=
   ["section42_12", "section42_13", "section42_25"].contains
     (((((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null).getObjVal? TaxKernel.K.«thPensionExemption».name).toOption.bind (fun v => v.getStr?.toOption) |>.getD "")
 
-def pension40_1 (c : Canon) (a : Adult) (i : Nat) : Int :=
+def pension40_1 (c : HouseholdLine) (a : Adult) (i : Nat) : Int :=
   if pensionExempt c i then 0 else pos a.pension
 
 /- Code40(1),42bis,47(1)(ฌ), both2025/2026; RD5937 updated17November2026:
@@ -206,13 +206,13 @@ def pension40_1 (c : Canon) (a : Adult) (i : Nat) : Int :=
 Internal taxable separation amount supplied by the household rule after its exemption.
 It shares employment expenses but does not change wages or paid contribution relief.
 Official source/hash and conditions: owners/TH/FIXES.md X-4bc4b78e. -/
-def separation40_1 (c : Canon) (i : Nat) : Int :=
+def separation40_1 (c : HouseholdLine) (i : Nat) : Int :=
   pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thTaxableSeparationPay")
 
 /-- Code47(1)(ช), MR1262(35),(61), DG194 require scheme-specific personal payments.
 The existing household amount alone does not compute this relief in either year.
 Source/conditions: owners/TH/TH27_SOURCE_REVIEW.md. No monetary rule is changed. -/
-def pensionContributionReliefUnsupported (c : Canon) : List String :=
+def pensionContributionReliefUnsupported (c : HouseholdLine) : List String :=
   if (c.year == 2025 || c.year == 2026) && TaxKernel.K.«pensionContributions».int c.raw != 0 then
     ["1100 grade C: personal pension/provident contribution relief is not computed from pensionContributions; scheme qualification, paying taxpayer and shared retirement limits are required (Revenue Code47(1)(ช); MR1262(35),(61); DG194)."]
   else []
@@ -223,14 +223,14 @@ SHA2569adf70f8a1dcb47ae007534387951a0a63f98ae1cce2cad15fba5340d900e576.
 The flag confirms an owned building and the standard expense choice, not subletting
 or proved actual expenses. Rental allocation between taxpayers is not computed.
 rentalIncome is the final nonnegative gross assessable receipt (Code40(5),43). -/
-def ownedBuildingRentSupported (c : Canon) : Bool :=
+def ownedBuildingRentSupported (c : HouseholdLine) : Bool :=
   (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
     (c.bool? "thOwnedBuildingRentStandard").getD false && decide (c.rentalIncome ≥ 0)
 
-def ownedBuildingRentGross (c : Canon) : Int :=
+def ownedBuildingRentGross (c : HouseholdLine) : Int :=
   if ownedBuildingRentSupported c then pos c.rentalIncome else 0
 
-def ownedBuildingRentNet (c : Canon) : Int :=
+def ownedBuildingRentNet (c : HouseholdLine) : Int :=
   let gross := ownedBuildingRentGross c
   gross - divR .down (3000 * gross) BP -- Decree11s5(1)(ก): "ร้อยละ 30".
 
@@ -245,18 +245,18 @@ eligible claim. A valid owner index assigns the whole claim to one taxpayer; joi
 from assessable income after expenses, independently of the owned-rent flag. -/
 /-- Code57ฉ: "เงินได้พึงประเมินที่ตนได้รับ"; a half share is used only by the
 existing convention when no explicit recipient is supplied. Fixed2025/2026. -/
-def adultOwnerDeclared (c : Canon) (key : String) : Bool :=
+def adultOwnerDeclared (c : HouseholdLine) (key : String) : Bool :=
   match c.raw.getObjVal? key with
   | .ok .null => false
   | .ok _ => true
   | .error _ => false
 
-def declaredAdultOwner (c : Canon) (key : String) : Option Nat :=
+def declaredAdultOwner (c : HouseholdLine) (key : String) : Option Nat :=
   match c.int? key with
   | some owner => if 0 ≤ owner && owner < (c.adults.length : Int) then some owner.toNat else none
   | none => none
 
-def interestShare (c : Canon) (i : Nat) : Int :=
+def interestShare (c : HouseholdLine) (i : Nat) : Int :=
   match declaredAdultOwner c "thInterestOwnerIndex" with
   | some owner => if i == owner then c.interest else 0
   | none => if c.adults.length == 1 then c.interest else if i == 0 then half1 c.interest else half2 c.interest
@@ -265,14 +265,14 @@ def interestShare (c : Canon) (i : Nat) : Int :=
 MR1262(53) supplies the additional relief within the existing100000 combined cap.
 The owner index identifies the one entitled claimant; joint-loan apportionment is
 not inferred. The final qualified amount is deducted from that person's PIT base. -/
-def qualifiedHomeLoanInterest (c : Canon) : Int :=
+def qualifiedHomeLoanInterest (c : HouseholdLine) : Int :=
   let owner := declaredAdultOwner c "thHomeLoanInterestOwnerIndex"
   let single := c.adults.length == 1 && !adultOwnerDeclared c "thHomeLoanInterestOwnerIndex"
   if (single || owner.isSome) && (c.bool? "thHomeLoanInterestQualified").getD false then
     min (pos ((c.int? "homeLoanInterest").getD 0)) 100000
   else 0
 
-def qualifiedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
+def qualifiedHomeLoanInterestFor (c : HouseholdLine) (i : Nat) : Int :=
   if c.adults.length == 1 || declaredAdultOwner c "thHomeLoanInterestOwnerIndex" == some i then
     qualifiedHomeLoanInterest c
   else 0
@@ -286,39 +286,39 @@ A declared thDividendOwnerIndex identifies the sole recipient for separate
 assessment under Code57ฉ: "เงินได้พึงประเมินที่ตนได้รับ". Without an index,
 only a one-adult case establishes the recipient. Split/mixed-rate certificates
 and joint-return elections are outside this input scope. -/
-def dividendAssessmentOwner (c : Canon) : Option Nat :=
+def dividendAssessmentOwner (c : HouseholdLine) : Option Nat :=
   if adultOwnerDeclared c "thDividendOwnerIndex" then
     declaredAdultOwner c "thDividendOwnerIndex"
   else if c.adults.length == 1 then some 0 else none
 
-def dividendCreditAssessmentSupported (c : Canon) : Bool :=
+def dividendCreditAssessmentSupported (c : HouseholdLine) : Bool :=
   let rate := (c.int? "thDividendCompanyTaxRateBp").getD 0
   (c.year == 2025 || c.year == 2026) && (dividendAssessmentOwner c).isSome &&
     (c.bool? "thDividendCreditQualified").getD false &&
     (c.bool? "thDividendFinalElection") != some true &&
     decide (c.dividends ≥ 0 && rate > 0 && rate < BP)
 
-def dividendAssessmentCredit (c : Canon) : Int :=
+def dividendAssessmentCredit (c : HouseholdLine) : Int :=
   if dividendCreditAssessmentSupported c then
     let rate := (c.int? "thDividendCompanyTaxRateBp").getD 0
     divR .down (rate * pos c.dividends) (BP - rate)
   else 0
 
-def dividendAnnualIncome (c : Canon) : Int :=
+def dividendAnnualIncome (c : HouseholdLine) : Int :=
   if dividendCreditAssessmentSupported c then pos c.dividends + dividendAssessmentCredit c else 0
 
 /-- Code47bis/57ฉ, fixed2025/2026: gross-up and credit belong to the actual
 recipient, and are assessed once in separate returns. -/
-def dividendAnnualIncomeFor (c : Canon) (i : Nat) : Int :=
+def dividendAnnualIncomeFor (c : HouseholdLine) (i : Nat) : Int :=
   if dividendAssessmentOwner c == some i then dividendAnnualIncome c else 0
 
-def dividendAssessmentCreditFor (c : Canon) (i : Nat) : Int :=
+def dividendAssessmentCreditFor (c : HouseholdLine) (i : Nat) : Int :=
   if dividendAssessmentOwner c == some i then dividendAssessmentCredit c else 0
 
 /-- Code47(1)(ซ),(ฌ),48(1): assessed housing allowance after expenses;
 original wages and paid contributions are preserved. Both2025/2026;
 RD5937 version17-11-2026, source/hash/operative words in owners/TH/FIXES.md. -/
-def assessedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
+def assessedHomeLoanInterestFor (c : HouseholdLine) (i : Nat) : Int :=
   pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thAssessedHomeLoanInterest")
 
 /-- Revenue Code s. 41 para 2, RD Orders P.161/2566 (Clause 1, 3: eff. 1 Jan 2024) and P.162/2566;
@@ -328,13 +328,13 @@ Per-adult remitted foreign assessable income populated by `ThGlobal.ForeignRemit
 included in s. 48(1) progressive net income (never s. 48(3)(a) separate interest tax),
 attributed to the recipient adult under s. 57 ฉ, and non-s. 40(1) amounts join the
 s. 48(2) minimum-tax basis. -/
-def foreignRemittedFor (c : Canon) (i : Nat) : Int :=
+def foreignRemittedFor (c : HouseholdLine) (i : Nat) : Int :=
   pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thForeignRemitted")
 
-def foreignRemittedNonEmpFor (c : Canon) (i : Nat) : Int :=
+def foreignRemittedNonEmpFor (c : HouseholdLine) (i : Nat) : Int :=
   pos (intField (((TaxKernel.K.«adults».arr c.raw)[i]?).getD Lean.Json.null) "thForeignRemittedNonEmp")
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity a else 0

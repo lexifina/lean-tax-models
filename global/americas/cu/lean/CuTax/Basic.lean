@@ -98,7 +98,7 @@ def monthlyPerson (a : Adult) : Person :=
   { cess := cessAnnual w, base := pos (w - minimoExento),
     tax := wageSched.tax Rule.unitDown w }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let reading := (c.str? "cuWageTax").getD "monthly"
   let ps := c.adults.map (fun a =>
     if reading == "annual" then person a true

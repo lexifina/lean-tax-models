@@ -59,3 +59,16 @@ def egenavgifter (age : Nat) (profit : Int) (year : Nat := 2025) (pensionOnlyCon
   else (r * p - 15000 * BP) / (BP + r)
 
 end SETax26
+
+-- B5 statute tests: begin (kronor; expected values by arithmetic from the anchored rates and amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (socialavgiftslag (2000:980) 3 kap. 13 § "Egenavgifterna är 16,35 procent av avgiftsunderlaget" + lag (1994:1920) om allmän löneavgift 3 § 12,62 % = 28,97 %; 3 kap. 15 § (Lag 2022:889, from 2026-01-01): from 68 (2026, age at the year end; 67 in 2025) only ålderspensionsavgift 10,21 %; the avgifter are on the överskott after the avgift itself (IL 16:29), i.e. r x p / (1 + r), via anchor anchor_SETax26_egenavgiftRate_a): profit 1 000 000 kr at ages 40 / 67 / 68 in 2026, 67 in 2025
+#guard SETax26.egenavgifter 40 1000000 2026 == 224625
+#guard SETax26.egenavgifter 67 1000000 2026 == 224625
+#guard SETax26.egenavgifter 68 1000000 2026 == 92641
+#guard SETax26.egenavgifter 67 1000000 2025 == 92641
+-- provenance: statute (SFB (2010:110) 15 kap. 3 §: barnbidrag "1 250 kronor i månaden för varje barn", via anchor anchor_SETax26_barnbidragMonth; 15 kap. 8 §: flerbarnstillägg 150 kr for the second child, 580 kr for the third, 1 010 kr for the fourth (in all 150 / 730 / 1 740 kr), via anchor anchor_SETax26_flerbarnstillaggMonth): a year with 1 / 2 / 3 / 4 children
+#guard SETax26.barnbidragYear 1 == 15000
+#guard SETax26.barnbidragYear 2 == 31800
+#guard SETax26.barnbidragYear 3 == 53760
+#guard SETax26.barnbidragYear 4 == 80880
+-- B5 statute tests: end

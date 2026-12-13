@@ -17,7 +17,7 @@ private def leasePitCharges (result : Json) : List Charge :=
       else TaxKernel.K.«sbOrdinaryIncomeTax».int detail
     let ordinary := result.setObjVal! TaxKernel.K.«incomeTax».name (toJson grossTax)
     let annual := (legacyCharges ordinary).map fun line =>
-      if line.tax != "incomeTax" || credit + unapplied == 0 then line else
+      if !line.isId legacyIncomeTaxId || credit + unapplied == 0 then line else
         let statute := line.statute ++ "; Income Tax Act (Cap. 123) ss. 38G(2), 40: non-final resident lease credit"
         { line with credit, due := line.due - credit, statute }
     annual ++ (if withheld == 0 then [] else
@@ -39,6 +39,6 @@ def base : GlobalModel :=
     pitCharges := leasePitCharges }
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end SbGlobal

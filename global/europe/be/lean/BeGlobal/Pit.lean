@@ -34,7 +34,7 @@ def famiris25 (income : Int) (ages0 : List Nat) (mono frozen : Bool) (P : BETax.
   if oldO > newOld then (oldO + (newY - newOld) + july, true) else (newY + july, false)
 
 /-- The 1.x line with the allowances of `famiris25` (the parameters and inputs `BETax.compute` gives `famiris`). -/
-def fixFam (args : List String) (c : Canon) (o : Out) : Out :=
+def fixFam (args : List String) (c : HouseholdLine) (o : Out) : Out :=
   let op := BETax.parseOpts args
   let P0 := BETax.yearP c.year
   let P0' := if op.euromod then P0.atJune else P0
@@ -62,7 +62,7 @@ low-income supplement is unavailable. A fully qualified permitted-person
 household is an explicit exception. The basic isolated-taxpayer supplement
 remains available in these years; its separate restriction starts only AI2030.
 Official historical source/version/hash and conditions: owners/BE/SOURCES.md. -/
-def parentAdditionalExcluded (c : Canon) : Bool :=
+def parentAdditionalExcluded (c : HouseholdLine) : Bool :=
   !c.married && c.nChildren > 0 &&
     ((c.isCouple && !(c.bool? "beParentHouseholdPersons133Permitted").getD false) ||
       (c.bool? "beParentHouseholdOtherPerson").getD false)
@@ -104,7 +104,7 @@ def updateParentTax (o : Out) (basic exempt etat credit : Int) (kidsTo : Nat) : 
 
 /-- Re-evaluate the two separately assessed positions with only the additional
 supplement disabled. No financial amount or generated PIT file is changed. -/
-def fixParentAdditional25 (args : List String) (c : Canon) (o : Out) : Out :=
+def fixParentAdditional25 (args : List String) (c : HouseholdLine) (o : Out) : Out :=
   if c.year < 2022 || c.year > 2025 || !parentAdditionalExcluded c ||
       (c.bool? "nonResident").getD false then o else
   let op := BETax.parseOpts args
@@ -151,6 +151,6 @@ def base : GlobalModel := GlobalModel.ofCountry country25
 #guard [3000000, 12000000].all fun i => famiris25 i [5, 3] true false BETax.p2025 == BETax.famiris i [5, 3] true false BETax.p2025
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end BeGlobal

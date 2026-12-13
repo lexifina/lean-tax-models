@@ -41,7 +41,7 @@ def p7prenos (d : Disposal) : Int := if d.kind.isRealEstate then divR .down (250
 def p7prenosCharges (ds : List Disposal) : List Charge :=
   (ds.zipIdx.filter fun (d, _) => d.kind.isRealEstate).map fun (d, i) =>
     charge .transactions "Porez na prenos apsolutnih prava" d.proceeds (fun v => v) (fun _ => p7prenos d)
-      (event := s!"disposal {i + 1}") (statute := "Zakon o porezima na imovinu čl. 25 st. 1 (the seller pays), čl. 27 (contract price, not below market value), čl. 30 (2,5 %)")
+      (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "Zakon o porezima na imovinu čl. 25 st. 1 (the seller pays), čl. 27 (contract price, not below market value), čl. 30 (2,5 %)")
 
 /-- Resolve municipality/region of an asset (asset.region -> company.region -> raw region/municipality). -/
 def assetRegion (g : CanonGlobal) (a : Asset) : String :=

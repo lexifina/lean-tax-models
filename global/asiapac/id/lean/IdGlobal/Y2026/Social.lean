@@ -21,17 +21,22 @@ open TaxKernel TaxKernel.Global
 def jkkRate (g : CanonGlobal) (k : Nat) : Option Int :=
   IdTax.employerJkkRateForAdult g.household k
 
+/-- Jaminan Pensiun annual wage cap 2026: 2 months x Rp 10,547,400 + 10 months x Rp 11,086,300 (BPJS letter B/1226/022026). -/
+def jpCap26 : Int := 131957800
+/-- BPJS Kesehatan annual wage cap: 12 x Rp 12,000,000 (Perpres 64/2020 Pasal 32(1)). -/
+def kesCap26 : Int := 144000000
+
 def employer26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
         [charge .sscEmployer "BPJS JHT (3.7 %)" a.wages pos (fun b => divR .down (370 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 46/2015 Pasal 16"),
-         charge .sscEmployer "BPJS JP (2 %)" a.wages (fun w => min (pos w) 131957800) (fun b => divR .down (200 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 45/2015 Pasal 28; wage cap Rp 10,547,400 a month to 28.2.2026, Rp 11,086,300 from 1.3.2026 (BPJS Ketenagakerjaan letter B/1226/022026): 131,957,800 a year")]
+         charge .sscEmployer "BPJS JP (2 %)" a.wages (fun w => min (pos w) jpCap26) (fun b => divR .down (200 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 45/2015 Pasal 28; wage cap Rp 10,547,400 a month to 28.2.2026, Rp 11,086,300 from 1.3.2026 (BPJS Ketenagakerjaan letter B/1226/022026): 131,957,800 a year")]
         ++ (match jkkRate g k with
             | some r => [charge .sscEmployer "BPJS JKK (0.24 % to 1.74 % by risk class)" a.wages pos (fun b => divR .down (r * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 44/2015 Pasal 16 and Lampiran I: 0.24 % very low, 0.54 % low, 0.89 % medium, 1.27 % high, 1.74 % very high risk class")]
             | none => [])
         ++ [charge .sscEmployer "BPJS JKM (0.3 %)" a.wages pos (fun b => divR .down (30 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "PP 44/2015 Pasal 18"),
-            charge .sscEmployer "BPJS Kesehatan (4 %)" a.wages (fun w => min (pos w) 144000000) (fun b => divR .down (400 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Perpres 82/2018 Pasal 30 jo. Perpres 64/2020")] }
+            charge .sscEmployer "BPJS Kesehatan (4 %)" a.wages (fun w => min (pos w) kesCap26) (fun b => divR .down (400 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Perpres 82/2018 Pasal 30 jo. Perpres 64/2020")] }
 
 def fam0 : Family :=
   { employer26 with
@@ -49,12 +54,12 @@ def notes26 (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match (employerOf g k).riskClass with
-      | "" =>
+      | .absent =>
           match g.household.raw.getObjVal? TaxKernel.K.«idJkkRiskLevel».name with
           | .ok (.str level) => [s!"2200 BPJS JKK: adult {k + 1}: household risk level {level} used under PP 44/2015 Pasal 16(1); no adult class stated"]
           | .ok _ => [s!"2200 BPJS JKK: adult {k + 1}: household risk level unread; JKK not computed"]
           | .error _ => [s!"2200 BPJS JKK: adult {k + 1}: no employer risk class (\"employerRiskClass\"): the lowest class, 0.24 %, is taken as in 2025 (the rate runs to 1.74 % by class)"]
-      | c => if (jkkRate g k).isSome then [] else [s!"2200 BPJS JKK: adult {k + 1}: risk class {c}: the rate of this class (not one of I to V) is not read: not computed (grade C)"]
+      | c => if (jkkRate g k).isSome then [] else [s!"2200 BPJS JKK: adult {k + 1}: risk class {c.text}: the rate of this class (not one of I to V) is not read: not computed (grade C)"]
 
 private def one (w : Int) (cls : String) : CanonGlobal :=
   match Lean.Json.parse ("{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"adults\":[{\"wages\":" ++ toString w ++ (if cls == "" then "" else ",\"employerRiskClass\":\"" ++ cls ++ "\"") ++ "}]}}") with

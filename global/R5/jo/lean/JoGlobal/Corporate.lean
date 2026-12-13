@@ -89,4 +89,17 @@ def corporateUnsupported (g : CanonGlobal) : List String :=
 #guard joWht.amount { kind := .royalty, amount := 100000 } == 10000
 #guard (it { flags := ["bank"] }).citTax { profit := 1000000 } == 350000
 
+/- Art. 11(b): 20 % other legal persons, 24 % telecom/energy, 35 % banks on 123,457: 24,691.4 -> 24,691;
+   43,209.95 -> 43,209; 29,629.68 -> 29,629. Art. 11(و)(1): 3 % banks, 7 % mining, 4 % financial, 2 % telecom/
+   insurance, 1 % others. Art. 12(B)(1) 10 %: 12,345.7 -> 12,345; Instructions 2/2019 1 %: 1,234.57 -> 1,234. -/
+-- provenance: statute (ITL 34/2014 art. 11(b), 11(و)(1), 12(B)(1); jo_itl_34_2014_en_consol2018.pdf lines 670-731)
+#guard (it {}).citTax { profit := 123457 } == 24691
+#guard (it { flags := ["bank"] }).citTax { profit := 123457 } == 43209
+#guard (it { flags := [TaxKernel.K.«telecomEnergy».name] }).citTax { profit := 123457 } == 29629
+#guard ncRate { flags := ["bank"] } == 300 ∧ ncRate { flags := [TaxKernel.K.«mining».name] } == 700
+#guard ncRate { flags := [TaxKernel.K.«financial».name] } == 400 ∧ ncRate { flags := [TaxKernel.K.«telecomEnergy».name] } == 200
+#guard ncRate { flags := [TaxKernel.K.«insurance».name] } == 200 ∧ ncRate {} == 100
+#guard ncRate { flags := [TaxKernel.K.«electricityGeneration».name] } == 300
+#guard joWht.amount { kind := .interest, amount := 123457 } == 12345 ∧ joWht.amount { kind := .services, amount := 123457 } == 12345
+
 end JoGlobal

@@ -39,7 +39,7 @@ def person (wage se : Int) (nKids : Nat) (childShareTenths : Int) (useFrl : Bool
     (depSpouse : Bool := false) (mandatoryBonus : Int := 0) : UyTax.Person :=
   UyTax.personFor bpc UyTax.montepioMonthlyCap montepioMonthlyCap scaleA wage se nKids childShareTenths useFrl depSpouse mandatoryBonus
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   UyTax.out { c with year := 2026 }
 
 def country : Country :=

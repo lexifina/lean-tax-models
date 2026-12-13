@@ -45,11 +45,13 @@ def gbp (x : Int) : Int := 100 * x
 
 theorem pos_nonneg (x : Int) : 0 ≤ pos x := by unfold pos; omega
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem pos_mono {a b : Int} (h : a ≤ b) : pos a ≤ pos b := by unfold pos; omega
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem overlap_nonneg (a b lo hi : Int) : 0 ≤ overlap a b lo hi := pos_nonneg _
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem above_nonneg (a b lo : Int) : 0 ≤ above a b lo := pos_nonneg _
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

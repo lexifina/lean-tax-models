@@ -21,13 +21,13 @@ hearses, trailers, tractors): not exceeding 3,000 lbs. tare $135; 3,000-5,000 lb
 10,000 lbs. $325 a year. Tare in kg: 3,000 lb = 1,360.78 kg, 5,000 lb = 2,267.96 kg, 10,000 lb = 4,535.92 kg (whole kg at
 or below the limit). -/
 def bzLicence : VehicleTax :=
-  { name := "Motor vehicle licence duty", kinds := ["car", "stationWagon", "van", "pickup", "pickupSingleCab"],
+  { name := "Motor vehicle licence duty", kinds := [.car, .stationWagon, .van, .pickup, .pickupSingleCab],
     parts := [(.massKg, QtyTable.ofCeilings [(1360, 135), (2267, 200), (4535, 275)] 325)], level := .central,
     statute := "Motor Vehicles and Road Traffic Act Cap. 230 s. 20 (1), (2), (4); Motor Vehicles and Road Traffic (Fees and Duties) Order para. 2 (xix) (a)-(d): $135 / $200 / $275 / $325 by tare (3,000 / 5,000 / 10,000 lbs.)" }
 
 /-- The same Order para. 2 (i): motor cycles and tricycles $75 a year. -/
 def bzLicenceMc : VehicleTax :=
-  { name := "Motor vehicle licence duty", kinds := ["motorcycle"], fixed := 75, level := .central,
+  { name := "Motor vehicle licence duty", kinds := [.motorcycle], fixed := 75, level := .central,
     statute := "Motor Vehicles and Road Traffic (Fees and Duties) Order para. 2 (i): motor cycles and tricycles $75" }
 
 def bzVehF : Family := vehicleTaxFamily "Motor vehicle licence duty" [bzLicence, bzLicenceMc]

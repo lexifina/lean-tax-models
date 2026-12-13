@@ -42,7 +42,7 @@ def payrollTax (annual : Int) : Int := perPeriod 12 (fun m => monthly.tax Rule.u
 
 def profitsTax (p : Int) : Int := sched.tax Rule.unitDown (pos p)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let pay := sumInts (c.adults.map fun a => payrollTax a.wages)
   let prof := sumInts (c.adults.map fun a => profitsTax a.selfEmployment)
   Out.make c "YE" "YER" (pay + prof)
@@ -62,5 +62,15 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard profitsTax 240000 = 12000 ∧ profitsTax 840000 = 102000 ∧ profitsTax 1000000 = 134000
 #guard payrollTax 840000 = 102000 ∧ payrollTax 1200000 = profitsTax 1200000
+
+/- Art. 67 (ITL 17/2010, law/itl17_en.txt sha256 28a1a9b1..., in force 2026): "The tax is determined monthly on the
+   total net monthly income of payroll taxpayer at a rate of 1/12 of the rates described in Article (62)"; art. 62:
+   120,000 exempt, next 120,000 at 10 %, next 600,000 at 15 %, above 840,000 at 20 %. Monthly bands: 10,000 / 20,000 /
+   70,000. Annual wages 1,234,567 = 12 months: 1,234,567 / 12 = 102,880 rest 7, so 7 months of 102,881 and 5 of 102,880.
+   Month of 102,881: (20,000 - 10,000) x 10 % = 1,000; (70,000 - 20,000) x 15 % = 7,500; (102,881 - 70,000) x 20 %
+   = 6,576.2; total 15,076.2, rounded down 15,076. Month of 102,880: 1,000 + 7,500 + 6,576 = 15,076.
+   Year: 12 x 15,076 = 180,912. (A 10,001 first edge gives 180,907; a 10.01 % first rate gives 180,924.) -/
+-- provenance: statute (ITL 17/2010 arts. 62 and 67; expected value by hand above)
+#guard payrollTax 1234567 = 180912
 
 end YeTax

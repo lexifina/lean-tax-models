@@ -1,3 +1,4 @@
+import EcGlobal.Sub
 import EcGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -99,7 +100,7 @@ def ecDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
 def ecScopedStatute : String := "Ecuador LRTI55/56/65 and unnumbered article after55; decree470/2024; SRI consolidation24October2025; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%C3%A9gimen%20Tributario%20Interno.pdf"
 
 def ecBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (_,x) => x.sub.startsWith "ec"
+  (consumptionX g).any fun (_,x) => EcGlobal.EcScope.ofText x.sub == .scoped
 
 def ecBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -119,7 +120,7 @@ def ecBasket (g : CanonGlobal) : List Charge :=
   else if !ecBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((ecBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := ecScopedStatute)]
+      (eventTag := some .basket) (bearer := .consumer) (statute := ecScopedStatute)]
 
 def ecVatRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def ecBusinessActive (g : CanonGlobal) : Bool := (ecVatRegime g).startsWith "ec"
@@ -141,7 +142,7 @@ def ecBusiness (g : CanonGlobal) : List Charge :=
   if !ecBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((ecBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := ecScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := ecScopedStatute)]
 
 def vatF : Family :=
   { (vatFamily "Impuesto al Valor Agregado" vat vatStatute .vat .central) with
@@ -157,7 +158,7 @@ def iceRules (cig alc beer craft : Int) (src : String) : List ExciseRule :=
   [{ good := .cigarettes, name := "ICE (cigarrillos)", perUnitNum := cig, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ s!": USD 0,{cig} per cigarette" },
    { good := .spirits, name := "ICE (alcohol y bebidas alcoholicas)", onPureAlcohol := true, perUnitNum := alc, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": per litre of pure alcohol (specific part; ad valorem part not modelled)" },
    { good := .wine, name := "ICE (alcohol y bebidas alcoholicas)", onPureAlcohol := true, perUnitNum := alc, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": per litre of pure alcohol (specific part; ad valorem part not modelled)" },
-   { good := .beer, sub := "craft", name := "ICE (cerveza artesanal)", onPureAlcohol := true, perUnitNum := craft, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": craft beer per litre of pure alcohol" },
+   { good := .beer, sub := EcGlobal.EcSub.«craft».text, name := "ICE (cerveza artesanal)", onPureAlcohol := true, perUnitNum := craft, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": craft beer per litre of pure alcohol" },
    { good := .beer, name := "ICE (cerveza industrial)", onPureAlcohol := true, perUnitNum := beer, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": industrial beer per litre of pure alcohol (specific part; ad valorem part not modelled)" }]
 def ice25 : List ExciseRule := iceRules 16 1030 1348 154 "SRI Res. NAC-DGERCGC24-00000043 (2025; values from a secondary source)"
 /-- Ecuador LRTI arts76(12)(a),(b),82; SRI Res.NAC-DGERCGC24-00000043/44 solearticles, effective1January2025: ordinaryimportedindustrialbeer USD13.48/litrepurealcohol, wine/spiritsUSD10.30/litrepurealcohol, plus75percentofcertifiedex-customsvalueoverUSD4.67/litrebeverage. Explicitqualifiedimports, no localingredient relief or exemptimportentitlement. https://www.sri.gob.ec/impuesto-consumos-especiales -/
@@ -165,9 +166,9 @@ def ecImportDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
   if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity <= 0 ||
      s.abvBp <= 0 || s.abvBp > 10000 then none else
   let specific : Int :=
-    if s.good == .beer && x.sub == "ecIndustrialBeerExCustoms" then 1348
+    if s.good == .beer && EcGlobal.EcSub.ofText x.sub == EcGlobal.EcSub.«ecIndustrialBeerExCustoms» then 1348
     else if (s.good == .wine || s.good == .spirits) &&
-      x.sub == "ecAlcoholicBeverageExCustoms" then 1030
+      EcGlobal.EcSub.ofText x.sub == EcGlobal.EcSub.«ecAlcoholicBeverageExCustoms» then 1030
     else 0
   if specific == 0 then none else
   let excess := pos (s.amount * 100000 - s.quantity * 467)

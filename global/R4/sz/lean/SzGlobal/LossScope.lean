@@ -5,7 +5,7 @@ import TaxKernel.KeyRead
 namespace SzGlobal.LossScope
 open TaxKernel TaxKernel.Global Lean
 
-private def investmentTaxBase (household : Canon) : Canon :=
+private def investmentTaxBase (household : HouseholdLine) : HouseholdLine :=
   if household.dividends + household.interest < 0 then
     let raw := match household.raw with
       | .obj _ => (household.raw.setObjVal! TaxKernel.K.«dividends».name (toJson (0 : Int))).setObjVal! TaxKernel.K.«interest».name (toJson (0 : Int))
@@ -13,7 +13,7 @@ private def investmentTaxBase (household : Canon) : Canon :=
     { household with dividends := 0, interest := 0, raw }
   else household
 
-def currentTaxBase (household : Canon) : Canon :=
+def currentTaxBase (household : HouseholdLine) : HouseholdLine :=
   let household := investmentTaxBase household
   if household.rentalIncome < 0 || household.adults.any (fun adult => adult.selfEmployment < 0) then
     let raw := match household.raw with

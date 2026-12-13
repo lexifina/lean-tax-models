@@ -35,7 +35,7 @@ found in the accessible archive: `"saInsuredFrom": "new"` → `unsupported`). Co
 namespace SaTax
 open TaxKernel
 
-def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
+def nationality (c : HouseholdLine) : String := (c.str? "nationality").getD "national"
 
 def ceiling : Int := 45000 * 12
 def annuities : Contribution := Contribution.flatCapped "annuities" 900 ceiling   -- art. 18(2)(a), 19(1)(b)
@@ -64,7 +64,7 @@ theorem gosiCombined_valid : TaxKernel.Contribution.wf gosiCombined = true := by
 #guard saned.amount 600000 = 4050     -- capped at 45,000 a month: 337.50 a month
 #guard gosiCombined.amount 660 = 64   -- 660 * 9.75 % = 64.35 -> 64 (avoids 59 + 4 = 63 double truncation)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let nat := nationality c
   let newLaw := c.str? "saInsuredFrom" = some "new"
@@ -96,5 +96,10 @@ def out (c : Canon) : Out :=
 def country : Country :=
   { code := "SA", name := "Saudi Arabia (Saudi employee, 1421 H Social Insurance Law)", currency := "SAR",
     year := "2025", compute := out }
+
+-- provenance: statute (SIL 1421H art. 18(2)(a) 9 % + SANED 0.75 % = 9.75 %; minimum contribution wage SAR 1,500 a month = 18,000 a year: Implementing Regulation art. 19(1), text not held -> the 18000 part is regression)
+-- arithmetic: 120000 * 9.75 % = 11700; wages 12000 raised to 18000 with gosiMonthlyMinimum, 18000 * 9.75 % = 1755.
+#guard gosiCombined.amount 120000 = 11700
+#guard (out { id := "t", adults := [{ wages := 12000 }], raw := (Lean.Json.parse "{\"gosiMonthlyMinimum\":true}").toOption.getD Lean.Json.null }).employeeSocial == 1755
 
 end SaTax

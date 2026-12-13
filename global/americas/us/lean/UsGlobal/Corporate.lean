@@ -1,7 +1,9 @@
+import UsGlobal.Place
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import UsGlobal.FamilyIds
 
 /-!
 # United States 2025: federal corporate income tax and withholding on foreign persons (1200)
@@ -78,7 +80,7 @@ def caRegime (co : Company) : CorpRegime :=
 
 /-- A stated California company region ("CA" or "US-CA") supplies the location condition of Cal. R&TC § 23151(a) and 26 U.S.C. § 164(a)(3). -/
 def inCalifornia (co : Company) : Bool :=
-  co.region == "CA" || co.region.startsWith "CA-" || co.region == "US-CA" || co.region.startsWith "US-CA-"
+  (UsGlobal.UsPlace.ofText co.region).isCalifornia
 
 /-- IRC164(a)(3): the California charge is deducted where the company has a stated California region. -/
 def federalCompany (co : Company) : Company :=
@@ -107,7 +109,7 @@ def caStatute : String :=
 def caF : Family :=
   let f := corpFamily "1200 California corporation franchise tax" caRegime (fun _ => caStatute)
     { name := "California corporation franchise tax", rules := [] } (fun _ => [])
-  { f with run := fun args g prev =>
+  { f with id := some UsGlobal.FamilyIds.caFranchise, run := fun args g prev =>
       if inCalifornia g.company then
         (f.run args g prev).map (fun c => { c with level := .state })
       else [] }
@@ -152,3 +154,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (caRegime { profit := 999999, lossesForward := 999999 }).citTax { profit := 999999, lossesForward := 999999 } == 800
 
 end UsGlobal.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/usc26_11_olrc_20261211.txt: "imposed for each taxable year on the taxable income of every corporation. (b) Amount of tax The amount of the tax imposed by subsection (a) shall be 21 percent of taxable income. (c) Except", quoted): 21 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 210,000 / 2,100,000
+#guard UsGlobal.Corporate.regime.citTax { profit := 1000000, turnover := 0 } == 210000
+#guard UsGlobal.Corporate.regime.citTax { profit := 10000000, turnover := 0 } == 2100000
+-- B3 statute tests: end
+
+-- B5 statute tests: begin (dollars; expected values from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (26 U.S.C. § 163 (j) (3) with § 448 (c) (1), (4): small business exemption for average gross receipts not exceeding $25,000,000 indexed, $31,000,000 for 2025 (Rev. Proc. 2024-40) and $32,000,000 for 2026 (Rev. Proc. 2025-32), via anchor anchor_UsGlobal_Corporate_grossReceiptsLimit): turnover at the limit and $1 above, 2025 and 2026
+#guard UsGlobal.Corporate.subjectTo163j 2026 { turnover := 32000000 } == false
+#guard UsGlobal.Corporate.subjectTo163j 2026 { turnover := 32000001 } == true
+#guard UsGlobal.Corporate.subjectTo163j 2025 { turnover := 31000000 } == false
+#guard UsGlobal.Corporate.subjectTo163j 2025 { turnover := 31000001 } == true
+-- B5 statute tests: end

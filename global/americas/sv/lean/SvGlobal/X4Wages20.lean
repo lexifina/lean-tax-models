@@ -51,7 +51,7 @@ def WField.of (f : WField) (a : Adult) : Int :=
 /-- The first rule that applies: unconditional, or the adult's employer risk class is one of its classes (an absent class makes a
 conditional rate unknown, never presumed). -/
 def pick (l : WLevy) (g : CanonGlobal) (i : Nat) : Option WRule × Bool :=
-  let risk := (employerOf g i).riskClass
+  let risk := (employerOf g i).riskClass.text
   match l.rules.find? (fun r => r.risk.isEmpty || r.risk.contains risk) with
   | some r => (some r, false)
   | none => (none, l.rules.any fun r => !r.risk.isEmpty)
@@ -106,5 +106,10 @@ def notes26 (g : CanonGlobal) : List String := unknownNotes levies26 g
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":3000000}]}}") == [900]
 #guard dues family26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}") == []
 #guard (notes26 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40}]}}")).length == 0
+
+-- provenance: statute (Reglamento para la Aplicación del Régimen del Seguro Social art. 3, monthly ceiling US$ 1,000 =
+-- US$ 12,000 a year, as cited in the rule): the employer ISSS cap in both year keys
+#guard ((levies25.head?.bind (·.rules.head?)).map (·.cap)) == some 12000
+#guard ((levies26.head?.bind (·.rules.head?)).map (·.cap)) == some 12000
 
 end SvGlobal.X4Wages20

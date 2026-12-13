@@ -77,7 +77,7 @@ def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
     ["Ordinary disposal PIT: declared resident, fixed-asset ownership/holding, current-year statutory realization and complete final fiscal gain; one taxpayer and one disposal. Fiscal valuation, gain adjustments, asset-income contributions and declaration/payment rounding are not inferred. Existing signed annual PIT increment preserves the printed ET241 endpoint behavior before declaration approximations."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with families := m.families ++ [family m], unsupported := fun args g =>
       let old := m.unsupported args g
       let retained := if qualified m g then old.filter (fun s =>

@@ -99,7 +99,7 @@ office and its joint profit rights must have « dépassé ensemble 25% » within
 The condition does not apply to annually taxed partners of a société de personnes. The household
 default is an ordinary personal domestic share; the amount is the statutory net gain, not proceeds.
 Unlisted property-rich company shares (art. 259(3)) and other gain kinds are not assessed here. -/
-def personalShareGainTax (c : Canon) : Option Int :=
+def personalShareGainTax (c : HouseholdLine) : Option Int :=
   let kind := (c.str? "snCapitalGainKind").getD "personalShares"
   let shareBp := TaxKernel.K.«snFamilyPeakProfitShareBp5y».int c.raw
   if (kind != "personalShares" && kind != "annuallyTaxedPartnershipShares") || shareBp < 0 || shareBp > BP then none
@@ -108,7 +108,7 @@ def personalShareGainTax (c : Canon) : Option Int :=
     let divisor : Int := if familyTest || kind == "annuallyTaxedPartnershipShares" then 3 else 2
     some (divR .down (pos c.capitalGains * 2500) (BP * divisor))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   let rentalElect := (c.str? "snRental").getD "ir"
   let useCgf := rentalElect == "cgf" && c.rentalIncome > 0 && c.rentalIncome ≤ cgfLimit

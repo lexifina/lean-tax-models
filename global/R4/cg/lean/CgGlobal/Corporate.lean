@@ -106,9 +106,9 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000, toCompany := true } == 200000
-def corporate : Family :=
+def corporate : Family := Family.withFamilyId (
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else citSecCharges g ++ whtR.charges g.company }) ⟨"CgGlobal.corporate"⟩
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

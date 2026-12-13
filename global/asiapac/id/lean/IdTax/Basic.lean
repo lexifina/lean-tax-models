@@ -80,7 +80,7 @@ structure Bpjs where
 company by Lampiran I; it sets no rate for an omitted class. PP 49/2023 Pasal 16A (2)-(3) keeps the original
 rates for wage recipients not registered in JKP, and recomposes them only for participants required and
 registered in JKP. The absent-class fallback to very low/class I below is an explicit modelling assumption. -/
-def employerRiskClassInput (c : Canon) (adultIndex : Nat) : Option String :=
+def employerRiskClassInput (c : HouseholdLine) (adultIndex : Nat) : Option String :=
   match (TaxKernel.K.«adults».arr c.raw)[adultIndex]? with
   | none => none
   | some a =>
@@ -104,7 +104,7 @@ def employerJkkRateForClass (cls : String) : Option Int :=
   | "V" => some 174
   | _ => none
 
-def employerJkkRateForAdult (c : Canon) (adultIndex : Nat) : Option Int :=
+def employerJkkRateForAdult (c : HouseholdLine) (adultIndex : Nat) : Option Int :=
   match employerRiskClassInput c adultIndex with
   | some cls => employerJkkRateForClass cls
   | none =>
@@ -158,7 +158,7 @@ def empNeto (b : Bpjs) (w : Int) (jkkRate : Option Int) : Int :=
 def neto (b : Bpjs) (a : Adult) (jkkRate : Option Int) : Int :=
   empNeto b a.wages jkkRate + pos (a.pension - pensiun a.pension) + a.selfEmployment
 
-def bpjsFor (c : Canon) : Bpjs :=
+def bpjsFor (c : HouseholdLine) : Bpjs :=
   let employerOverride := c.int? "idEmployerInsuranceRate"
   let standardPayrollYear := c.year == 2025 || c.year == 2026
   { employerRate := match employerOverride with
@@ -171,7 +171,7 @@ def bpjsFor (c : Canon) : Bpjs :=
     jpCapMonthly := (c.int? "idJpWageCapMonthly").getD (if c.year == 2025 || c.year == 2026 then 10547400 else 7000000),
     jpCapLateMonthly := if c.year == 2026 && (c.int? "idJpWageCapMonthly").isNone then 11086300 else 0 }
 
-def employerRiskClassNotes (c : Canon) : List String :=
+def employerRiskClassNotes (c : HouseholdLine) : List String :=
   c.adults.zipIdx.flatMap fun (a, k) =>
     if a.wages ≤ 0 then [] else
       match employerRiskClassInput c k with
@@ -184,7 +184,7 @@ def employerRiskClassNotes (c : Canon) : List String :=
           [s!"BPJS JKK: adult {k + 1}: employerRiskClass {cls} is not one of I-V; JKK not computed"]
 
 /-- The stored household input has no employerRiskClass on these wage rows. -/
-private def employerProbe (year : Nat) (cls : String) : Canon :=
+private def employerProbe (year : Nat) (cls : String) : HouseholdLine :=
   match Lean.Json.parse ("{\"id\":\"t\",\"year\":" ++ toString year ++ ",\"adults\":[{\"wages\":120000000" ++ (if cls == "" then "" else ",\"employerRiskClass\":\"" ++ cls ++ "\"") ++ "}]}") with
   | .ok j => (match parseCanon j with | .ok c => c | .error _ => default)
   | .error _ => default
@@ -226,7 +226,7 @@ def kesehatan (w : Int) : Int := perPeriod 12 kesehatanMonth (pos w)
 def taxOn (pkp : Int) : Int := sched.tax Rule.unitDown (toMultiple .down 1000 (pos pkp))
 
 /-- Cover layer passes a taxable noncash benefit separately from cash wages (PMK 168/2023 Pasal 5(1), 10(2)). -/
-def coverBenefitForAdult (c : Canon) (i : Nat) : Int :=
+def coverBenefitForAdult (c : HouseholdLine) (i : Nat) : Int :=
   match (TaxKernel.K.«adults».arr c.raw)[i]? with
   | none => 0
   | some a =>
@@ -248,7 +248,7 @@ def bpuJkk (m : Int) : Int :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard bpuJkk 1000000 == 10000 && bpuJkk 2500000 == 26000 && bpuJkk 6900000 == 69500 && bpuJkk 31250000 == 207000
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let kids := c.nChildren
   let b := bpjsFor c
   let netoAdult0 := fun (i : Nat) (a : Adult) =>
@@ -326,7 +326,7 @@ def country : Country := { code := "ID", name := "Indonesia (PPh orang pribadi)"
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-private def marriedPairProbe (year : Nat) (w1 w2 : Int) (nKids : Nat) : Canon :=
+private def marriedPairProbe (year : Nat) (w1 w2 : Int) (nKids : Nat) : HouseholdLine :=
   let kidsJson := String.intercalate "," (List.replicate nKids "{\"age\":10}")
   let js := "{\"id\":\"t\",\"year\":" ++ toString year ++ ",\"married\":true,\"adults\":[{\"age\":45,\"wages\":" ++ toString w1 ++ "},{\"age\":45,\"wages\":" ++ toString w2 ++ "}],\"children\":[" ++ kidsJson ++ "]}"
   match Lean.Json.parse js with

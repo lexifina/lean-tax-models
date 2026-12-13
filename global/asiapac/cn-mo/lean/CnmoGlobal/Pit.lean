@@ -6,13 +6,13 @@ import TaxKernel.Global
 namespace CnmoGlobal
 open TaxKernel TaxKernel.Global Lean
 
-def pitLine (_ : List String) (c : Canon) : Json :=
+def pitLine (_ : List String) (c : HouseholdLine) : Json :=
   Json.mkObj [("id", Json.str c.id), ("country", Json.str "CN-MO"), ("currency", Json.str "MOP"),
     ("note", Json.str "no 1.x PIT model for Macao SAR: its taxes are computed by the kernel-2.0 families")]
 
 def base : GlobalModel :=
   { code := "CN-MO", name := "Macao SAR", currency := "MOP", pit := pitLine, pitCharges := fun _ => [] }
 
-def pitOf (_ : List String) (_ : Canon) : Int := 0
+def pitOf (_ : List String) (_ : HouseholdLine) : Int := 0
 
 end CnmoGlobal

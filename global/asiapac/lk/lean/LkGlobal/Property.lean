@@ -1,3 +1,4 @@
+import LkGlobal.Place
 import LkGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -58,8 +59,7 @@ open TaxKernel TaxKernel.Global
 def isImmovableKind (k : AssetKind) : Bool :=
   [.home, .realEstate, .land].contains k
 
-def isWesternProvince (r : String) : Bool :=
-  ["Western Province", "WP", "Colombo", "Gampaha", "Kalutara"].contains r
+def isWesternProvince (r : String) : Bool := LkGlobal.LkPlace.ofText r == .westernProvince
 
 def transferBase (p : Purchase) : Int :=
   if 0 ≤ p.assessed then max p.price p.assessed else p.price
@@ -75,7 +75,7 @@ def wpTransferDuty (b : Int) : Int :=
 def wpTransferApplies (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
   let j := (TaxKernel.K.«purchases».arr g.raw).getD i Lean.Json.null
   isImmovableKind p.kind &&
-    (p.region == "" || isWesternProvince p.region) &&
+    (LkGlobal.LkPlace.ofText p.region == .unstated || isWesternProvince p.region) &&
     0 ≤ transferBase p &&
     !TaxKernel.K.«lkGovernmentTransferExempt».bool j && !TaxKernel.K.«lkGovernmentTransferExempt».bool g.raw &&
     !TaxKernel.K.«lkFiduciaryOrMatrimonialTransferExempt».bool j && !TaxKernel.K.«lkFiduciaryOrMatrimonialTransferExempt».bool g.raw
@@ -104,10 +104,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (·.kind.isRealEstate) then
      ["4100 Local authority assessment rates on immovable property: municipal, urban and Pradeshiya Sabha rates not modelled"]
    else [])
-  ++ (if g.purchases.any (fun p => isImmovableKind p.kind && p.region != "" && !isWesternProvince p.region) then
+  ++ (if g.purchases.any (fun p => isImmovableKind p.kind && LkGlobal.LkPlace.ofText p.region != .unstated && !isWesternProvince p.region) then
         ["4400 Stamp duty on transfer of immovable property outside Western Province: provincial statute not modelled"]
       else [])
-  ++ (if g.purchases.any (fun p => isImmovableKind p.kind && p.region == "") then
+  ++ (if g.purchases.any (fun p => isImmovableKind p.kind && LkGlobal.LkPlace.ofText p.region == .unstated) then
         ["4400 Western Province taken as the reference province when no province is stated; other provincial stamp duty statutes not modelled; Assessor open-market valuation (ss. 48, 75) approximated by max(price, assessed); s. 39 Government exemptions, Gazette 637/8 Item 3 (a) executor/trustee/matrimonial exclusions, Item 1 exchanges, s. 50 lot-splitting and Land (Restrictions on Alienation) Act No. 38 of 2014 ss. 2-3 non-citizen freehold land restrictions not tested unless supplied"]
       else if g.purchases.any (fun p => isImmovableKind p.kind && isWesternProvince p.region) then
         ["4400 Western Province stamp duty: Assessor open-market valuation (ss. 48, 75) approximated by max(price, assessed); s. 39 Government exemptions, Gazette 637/8 Item 3 (a) executor/trustee/matrimonial exclusions, Item 1 exchanges, s. 50 lot-splitting and Land (Restrictions on Alienation) Act No. 38 of 2014 ss. 2-3 non-citizen freehold land restrictions not tested unless supplied"]

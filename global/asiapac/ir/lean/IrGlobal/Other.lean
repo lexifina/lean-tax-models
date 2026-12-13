@@ -25,7 +25,7 @@ def famShares : Family :=
       if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares && d.proceeds > 0).map fun (d, i) =>
         flatCharge .transactions "مالیات نقل و انتقال سهام (ماده ۱۴۳ مکرر)" (shareTransferTax d)
-          (event := s!"disposal {i + 1}") (statute := "Direct Taxes Act art. 143 bis: 0.5 % of the sale value") (base := pos d.proceeds) }
+          (event := s!"disposal {i + 1}") (onDisposal := true) (statute := "Direct Taxes Act art. 143 bis: 0.5 % of the sale value") (base := pos d.proceeds) }
 
 def families : List Family := [famShares]
 

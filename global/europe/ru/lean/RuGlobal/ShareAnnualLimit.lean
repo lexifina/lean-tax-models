@@ -42,7 +42,7 @@ def charges (g : CanonGlobal) : List Charge :=
     let b := excess g i
     if b <= 0 then none else
     some (flatCharge .pit "НДФЛ: годовое ограничение освобождения доходов от акций" (tax b)
-      (event := s!"disposals annual share limit adult {i + 1}") (base := b)
+      (event := s!"disposals annual share limit adult {i + 1}") (onDisposal := true) (base := b)
       (statute := "НК РФ ст.217(17.2),210(6)(8),216,224(1.1),225(1.1),52(6);2025/2026: часть годовой базы свыше50000000рублей;13%до2400000рублей,15%свыше;полные рубли"))
 
 def notes (g : CanonGlobal) : List String :=

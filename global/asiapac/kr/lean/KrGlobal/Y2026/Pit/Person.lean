@@ -221,3 +221,58 @@ local credits of 지방세특례제한법 assumed equal to 10 % of the national 
 def localIncomeTax (o : PersonOut) : Int := o.determined / 10 + o.sepTax / 10
 
 end KrTax26
+
+-- B2 statute tests: begin (won, rounded down; expected values hand-computed from the brackets quoted in Basic.lean; not the model's output)
+-- provenance: statute (소득세법 제55조①: 1,400만원 이하 6 %; 5,000만원 이하 84만원 + 15 %; 8,800만원 이하 624만원 + 24 %; 1억5천만원 이하 1,536만원 + 35 %; 3억원 이하 3,706만원 + 38 %; 5억원 이하 9,406만원 + 40 %; 10억원 이하 1억7,406만원 + 42 %; 초과 3억8,406만원 + 45 %; 지방세법 제92조① the same at one tenth, quoted): each bracket limit, 1,000 won above it
+#guard KrTax26.natTax 14000000 == 840000
+#guard KrTax26.natTax 14001000 == 840150
+#guard KrTax26.natTax 50000000 == 6240000
+#guard KrTax26.natTax 50001000 == 6240240
+#guard KrTax26.natTax 88000000 == 15360000
+#guard KrTax26.natTax 88001000 == 15360350
+#guard KrTax26.natTax 150000000 == 37060000
+#guard KrTax26.natTax 150001000 == 37060380
+#guard KrTax26.natTax 300000000 == 94060000
+#guard KrTax26.natTax 300001000 == 94060400
+#guard KrTax26.natTax 500000000 == 174060000
+#guard KrTax26.natTax 500001000 == 174060420
+#guard KrTax26.natTax 1000000000 == 384060000
+#guard KrTax26.natTax 1000001000 == 384060450
+#guard KrTax26.localTax 14000000 == 84000
+#guard KrTax26.localTax 88000000 == 1536000
+#guard KrTax26.localTax 1000000000 == 38406000
+#guard KrTax26.localTax 1000001000 == 38406045
+-- B2 statute tests: end
+
+-- B5 statute tests: begin (2026, won; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (소득세법 §50① 기본공제 "1명당 연 150만원", §55① 1,400만원 초과 5,000만원 이하 "84만원 + 15 %", via anchor anchor_KrTax26_basicDed): business income 30,000,000, no dependants: 과세표준 28,500,000, 산출세액 840,000 + 15 % × 14,500,000
+#guard (KrTax26.personWith { biz := 30000000, noSelfPension := true, year := 2026 } false).personalDed == 1500000
+#guard (KrTax26.personWith { biz := 30000000, noSelfPension := true, year := 2026 } false).taxable == 28500000
+#guard (KrTax26.personWith { biz := 30000000, noSelfPension := true, year := 2026 } false).calcTax == 3015000
+-- provenance: statute (소득세법 §51①1 경로우대자 70세 이상 "1명당 연 100만원", via anchor anchor_KrTax26_addDed): age 69 / 70, and a spouse aged 70 or over: 인적공제 1,500,000 / 2,500,000 / 4,000,000
+#guard (KrTax26.personWith { age := 69, biz := 30000000, noSelfPension := true, year := 2026 } false).personalDed == 1500000
+#guard (KrTax26.personWith { age := 70, biz := 30000000, noSelfPension := true, year := 2026 } false).personalDed == 2500000
+#guard (KrTax26.personWith { age := 70, biz := 30000000, noSelfPension := true, year := 2026 } false).calcTax == 2865000
+#guard (KrTax26.personWith { biz := 30000000, spouse := true, spouseElderly := true, noSelfPension := true, year := 2026 } false).personalDed == 4000000
+-- provenance: statute (소득세법 §59의4⑨2 표준세액공제 (사업자 외) "7만원", via anchor anchor_KrTax26_stdCreditOther; ⑨1 근로소득자 "연 13만원", via anchor anchor_KrTax26_stdCreditEmployee): non-employee 결정세액 3,015,000 - 70,000; employee claiming the standard credit
+#guard (KrTax26.personWith { biz := 30000000, noSelfPension := true, year := 2026 } false).stdCr == 70000
+#guard (KrTax26.personWith { biz := 30000000, noSelfPension := true, year := 2026 } false).determined == 2945000
+#guard (KrTax26.personWith { wages := 30000000, year := 2026 } true).stdCr == 130000
+-- provenance: statute (소득세법 §59의3① 연금계좌 "연 900만원" limit, 100분의 15 where 종합소득금액 ≤ 4,500만원, else 100분의 12, via anchor anchor_KrTax26_pensionAcctCap): contributions 8,000,000 / 9,000,000 / 10,000,000 at income 30,000,000; 10,000,000 at 50,000,000
+#guard (KrTax26.personWith { biz := 30000000, pensionContrib := 8000000, noSelfPension := true, year := 2026 } false).pensionAcctCr == 1200000
+#guard (KrTax26.personWith { biz := 30000000, pensionContrib := 9000000, noSelfPension := true, year := 2026 } false).pensionAcctCr == 1350000
+#guard (KrTax26.personWith { biz := 30000000, pensionContrib := 10000000, noSelfPension := true, year := 2026 } false).pensionAcctCr == 1350000
+#guard (KrTax26.personWith { biz := 50000000, pensionContrib := 10000000, noSelfPension := true, year := 2026 } false).pensionAcctCr == 1080000
+-- provenance: statute (소득세법 §14③6 종합과세기준금액 "2천만원" and §129①1 원천징수세율 "100분의 14", via anchors anchor_KrTax26_finThreshold, anchor_KrTax26_finRateBp): interest 20,000,000 stays separate at 14 % (2,800,000); 20,000,001 is aggregated
+#guard (KrTax26.personWith { interest := 20000000, year := 2026 } false).finSeparate == 20000000
+#guard (KrTax26.personWith { interest := 20000000, year := 2026 } false).sepTax == 2800000
+#guard (KrTax26.personWith { interest := 20000001, year := 2026 } false).finSeparate == 0
+#guard (KrTax26.personWith { interest := 20000001, year := 2026 } false).finInc == 20000001
+#guard (KrTax26.personWith { interest := 20000001, year := 2026 } false).calcTax == 2800000
+-- provenance: statute (보건복지부고시 2026 지역가입자 최저보험료 월 20,160원 (소득월액 28만원 이하), 외국인 하한 월 158,630원, 상한 월 4,591,740원; 건강보험료율 1만분의 719; 장기요양 0.9448 / 7.19 of the health premium, via anchors anchor_KrTax26_healthFloorAnnual2026, anchor_KrTax26_foreignFloorAnnual2026, anchor_KrTax26_healthCapAnnual2026): yearly regional premium at assessed income 0, 3,360,000, 100,000,000, 1,000,000,000 and a foreign member at 0
+#guard KrTax26.healthSelfRegional2026 0 == 273709
+#guard KrTax26.healthSelfRegional2026 3360000 == 273709
+#guard KrTax26.healthSelfRegional2026 100000000 == 8134800
+#guard KrTax26.healthSelfRegional2026 1000000000 == 62341396
+#guard KrTax26.healthSelfRegional2026 0 true == 1903560
+-- B5 statute tests: end

@@ -62,7 +62,31 @@ private def personAmounts (nassitCents : Int) (adult : Adult) : Int × Int :=
   -- Finance Act 2020 s. 21, First Schedule Part I: apply the annual bands to each individual's chargeable income.
   ((sched.mapLo (· * centsPerLeone)).ticks baseCents, baseCents)
 
-def out (c : Canon) : Out :=
+/-- ITA 2000 s. 120(3)(a); Finance Act 2022 s. 11: "non taxable threshold of Le600,000 monthly or Le7,200,000 per
+annum" (SLE 7,200 after redenomination). -/
+def rentThreshold : Int := 7200
+/-- First Schedule Part IV "Rents": 10 % (Finance Act 2024 s. 12 (b)); 15 % from 1 January 2026 (Finance Act 2026 s. 13 (b)). -/
+def rentBpOf (year : Nat) : Int := if year ≥ 2026 then 1500 else 1000
+def rentTaxOf (year : Nat) (rent : Int) : Int := divR .down (pos (rent - rentThreshold) * rentBpOf year) BP
+/-- ITA 2000 s. 57(1) as replaced by the Finance Act 2021 s. 13: "at the rate of 25 percent of the capital gain". -/
+def cgtBp : Int := 2500
+def cgtOf (gain : Int) : Int := divR .down (pos gain * cgtBp) BP
+
+-- provenance: statute (Finance Act 2026 s. 13 (b) rent 15 %; FA 2022 s. 11 threshold SLE 7,200: rent 17,654 ->
+-- 15 % x (17,654 - 7,200) = 15 % x 10,454 = 1,568.1 -> 1,568; 2025 (10 %, FA 2024): 1,045.4 -> 1,045)
+#guard rentTaxOf 2026 17654 = 1568 ∧ rentTaxOf 2025 17654 = 1045 ∧ rentTaxOf 2026 7200 = 0
+-- provenance: statute (ITA s. 57(1) as replaced by FA 2021 s. 13, 25 %: gain 123,457 -> 30,864.25 -> 30,864)
+#guard cgtOf 123457 = 30864
+-- provenance: statute (FA 2020 s. 21 First Schedule Part I, new leones: income 25,000 -> 0 on 7,200 + 15 % x 7,200
+-- = 1,080 + 20 % x 7,200 = 1,440 + 25 % x (25,000 - 21,600) = 850 -> 3,370; income 31,111 -> 1,080 + 1,440 +
+-- 25 % x 7,200 = 1,800 + 30 % x 2,311 = 693.3 -> 5,013.3 leones = 501,330 cents, in ticks x 10,000 BP)
+#guard sched.tax {} 25000 = 3370 ∧ (sched.mapLo (· * 100)).ticks 3111100 = 501330 * 10000
+
+-- provenance: statute (FA 2020 First Schedule Part I on cents, 1 leone = 100 cents: wages 25,000 leones = 2,500,000
+-- cents, no deduction -> tax 3,370 leones (worked above) = 337,000 cents = 337,000 x 10,000 ticks)
+#guard (personAmounts 0 { age := 40, wages := 25000 }).1 = 337000 * 10000 ∧ (personAmounts 0 { age := 40, wages := 25000 }).2 = 2500000
+
+def out (c : HouseholdLine) : Out :=
   let nassitIn := (c.int? "nassitEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && nassitIn == 0
@@ -79,11 +103,10 @@ def out (c : Canon) : Out :=
   -- exchange/law/SL/The_Finance_Act_2022_e416cfed24.pdf). From 1 January 2026 the rate is 15 %: Finance Act 2026
   -- s. 13 (b) amends the First Schedule "Part IV by repealing the 10% rate corresponding to the 'rent' item under the
   -- 'type of payment' column of that part and replacing it with 15%" (the Act came into operation on 1 January 2026).
-  let rentBp : Int := if c.year ≥ 2026 then 1500 else 1000
-  let rentTax := divR .down (pos (c.rentalIncome - 7200) * rentBp) BP
+  let rentTax := rentTaxOf c.year c.rentalIncome
   -- ITA 2000 s. 57(1) as replaced by the Finance Act 2021 s. 13: "Capital gains tax shall be payable by a chargeable
   -- person at the rate of 25 percent of the capital gain" (the household's net `capitalGains`; s. 61 exemptions not read)
-  let cgt := divR .down (pos c.capitalGains * 2500) BP
+  let cgt := cgtOf c.capitalGains
   let incomeTax := incomeTax + rentTax + cgt
   let chargeableIncome := divR .down (sumInts (amounts.map (·.2))) centsPerLeone
   let unsup :=

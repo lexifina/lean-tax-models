@@ -119,14 +119,14 @@ def vat : Family :=
       if !ngBasketReady g || g.consumption.isEmpty then [] else
       [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
         (fun _ => isum ((ngBasketAmounts g).map (·.getD 0)))
-        (event := "basket") (bearer := .consumer) (statute := ngStatute)]
-    else old.filter (fun c => c.event != "supplies")) ++
+        (eventTag := some .basket) (bearer := .consumer) (statute := ngStatute)]
+    else old.filter (fun c => !c.isEvent .supplies)) ++
     (if ngBusinessActive g && g.entity == .company then
       if !ngBusinessReady g || g.company.sales.isEmpty then [] else
       [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
         (fun _ => isum ((ngBusinessAmounts g).map (·.getD 0)))
-        (event := "supplies") (bearer := .consumer) (statute := ngStatute)]
-    else old.filter (fun c => c.event == "supplies")) }
+        (eventTag := some .supplies) (bearer := .consumer) (statute := ngStatute)]
+    else old.filter (fun c => c.isEvent .supplies)) }
 
 
 -- the standard rate as printed: 7.5 % inside a tax-inclusive 10750
@@ -138,6 +138,20 @@ def consumptionNotes (g : CanonGlobal) : List String :=
     ["5111 grade C: explicit qualified2025 domestic facts, established liability or complete small-status facts required; dates/inputcredits/nonresidentcollection/other schedules unresolved"] else []) ++
   if g.consumption.isEmpty || (ngBasketActive g && ngBasketReady g) then [] else
   ["First Schedule Part I/II exemptions (basic food items, medical and pharmaceutical products, books, educational materials, ...) and Part III zero-rated items are not applied: the schedules were not read", "excises not modelled: only Finance Act OCR fragments (2019-2023) are held; the 2025 consolidations (CITA, VAT Act) and the Nigeria Tax Act 2025 are not"]
+
+
+-- provenance: statute (Finance Act 2020 s. 42, VAT Act s. 4: "at the rate of 7.5%"; 750 bp, 2025)
+#guard ngRate .other "ngOrdinaryDomestic" == some 750
+-- provenance: statute (VAT Act s. 15(1) as substituted by FA 2019 s. 38: "N25,000,000 or more" makes the supplier liable; 2025 only)
+def ngSmallT (a e s : Int) : CanonGlobal :=
+  { id := "c", entity := .company, household := { id := "c" },
+    raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("vatRegime", Lean.Json.str "ngSmall2025"), ("vatActualAnnualTaxableSupplies", Lean.toJson a), ("vatExpectedAnnualTaxableSupplies", Lean.toJson e), ("vatNoPriorRegistrationLiability", Lean.Json.bool true), ("vatNoVoluntaryRegistration", Lean.Json.bool true), ("vatLiabilityEstablished", Lean.Json.bool false), ("vatUpstreamPetroleum", Lean.Json.bool false)])],
+    company := { sales := [{ good := .other, net := s }] } }
+-- provenance: statute (VAT Act s. 15(1), FA 2019 s. 38: N24,999,999 is below N25,000,000; N25,000,000 is "N25,000,000 or more")
+#guard ngSmall (ngSmallT 24999999 24999999 24999999) == true
+#guard ngSmall (ngSmallT 25000000 25000000 24999999) == false
+#guard ngSmall (ngSmallT 24999999 25000000 24999999) == false
+#guard ngSmall (ngSmallT 24999999 24999999 25000000) == false
 
 end NgGlobal
 

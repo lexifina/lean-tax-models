@@ -1,8 +1,10 @@
 import TaxKernel.Global2.Assets
 import TaxKernel.Global2.Basket
 import TaxKernel.Global2.Fx
+import TaxKernel.Global.VehicleKind
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import TaxKernel.TableKey
 
 /-!
 # TaxKernel.Global2.Vehicle (2.4.0, 2026-11-21; 2.5.0, 2.6.0, 2.7.0): motor-vehicle taxes from vehicle attributes (OECD 5200)
@@ -137,9 +139,17 @@ def VehicleAttr.name : VehicleAttr → String
   | .fuel => "fuel" | .euroClass => "euroClass" | .euroStage => "euroStage" | .listPrice => "listPrice"
   | .firstRegMonth => "firstRegMonth" | .firstRegDay => "firstRegDay"
 
+/-- L057 (reviewer D5 2026-12-12): the input record a vehicle was read from (1-based positions). -/
+inductive VehicleOrigin where
+  | none
+  | asset (n : Nat)
+  | companyVehicle (n : Nat)
+  deriving Repr, Inhabited, DecidableEq
+
 /-- A vehicle of the entity (see the table above). −1 (0 for `firstRegYear`, `unknown` for `fuel`): not given. -/
 structure Vehicle where
-  kind : String := "car"
+  /-- L057 (reviewer D9): `VehicleKind` (was a String) -/
+  kind : VehicleKind := .car
   engineCcm : Int := -1
   engineKw : Int := -1
   fiscalHp : Int := -1
@@ -155,8 +165,11 @@ structure Vehicle where
   newReg : Bool := false
   region : String := ""
   person : Nat := 0
-  /-- where it was read: `"asset 3"`, `"company vehicle 1"` -/
+  /-- where it was read: `"asset 3"`, `"company vehicle 1"` (provenance text, for labels only; L057 D5: rules read
+  `origin`) -/
   source : String := ""
+  /-- L057 (reviewer D5 2026-12-12): the record it was read from, typed (rules read this, not `source`) -/
+  origin : VehicleOrigin := .none
   /-- 2.5.0: Euro emission class 0-7 (−1: not given) -/
   euroClass : Int := -1
   /-- 2.5.0: Euro sub-class code (`euroStageOf`; −1: not given) -/
@@ -168,9 +181,9 @@ structure Vehicle where
   /-- 2.6.0: day of first registration 1-31 (0: not given; only with the month) -/
   firstRegDay : Nat := 0
   /-- 2.7.0: first day of the tax year held (ISO; `""`: not given) -/
-  heldFrom : String := ""
+  heldFrom : DateIn := .absent
   /-- 2.7.0: last day of the tax year held (ISO; `""`: not given) -/
-  heldTo : String := ""
+  heldTo : DateIn := .absent
   deriving Repr, Inhabited, BEq
 
 /-- Days in month `m` of year `y` (2.6.0). -/
@@ -233,21 +246,21 @@ namespace Vehicle
 
 /-- Read a vehicle record; `value`, `region`, `person` default to the asset's. -/
 def ofJson (j : Json) (year : Nat) (kindKey : String := "vehicleKind") (value : Int := -1) (region : String := "")
-    (person : Nat := 0) (source : String := "") : Vehicle :=
+    (person : Nat := 0) (source : String := "") (origin : VehicleOrigin := .none) : Vehicle :=
   let dt := regDateOfJson j
   let fr := TaxKernel.K.«firstRegYear».nat j
   let dm := if fr != 0 && dt.1 == fr then dt.2.1 else 0
   let mo := TaxKernel.K.«firstRegMonth».nat j 0
   let fm := if 1 ≤ mo ∧ mo ≤ 12 then mo else dm
   { firstRegMonth := fm, firstRegDay := if fm != 0 && fm == dm then dt.2.2 else 0,
-    kind := TaxKernel.K.«vehicleKind».str j (strField j kindKey "car"),
+    kind := VehicleKind.ofString (TaxKernel.K.«vehicleKind».str j (strField j kindKey "car")),
     engineCcm := TaxKernel.K.«engineCcm».int j (TaxKernel.K.«engineCc».int j (-1)), engineKw := TaxKernel.K.«engineKw».int j (-1),
     fiscalHp := TaxKernel.K.«fiscalHp».int j (-1), co2GKm := TaxKernel.K.«co2GKm».int j (-1), massKg := TaxKernel.K.«massKg».int j (-1),
     fuel := VehicleFuel.ofString (TaxKernel.K.«fuel».str j), firstRegYear := fr, seats := TaxKernel.K.«seats».int j (-1),
     value := TaxKernel.K.«value».int j value, months := min 12 (TaxKernel.K.«months».nat j 12),
     newReg := TaxKernel.K.«registeredThisYear».bool j (fr != 0 && fr == year), region := TaxKernel.K.«region».str j region,
-    person := TaxKernel.K.«person».nat j person, source, euroClass := (euroOfJson j).1, euroStage := (euroOfJson j).2,
-    listPrice := TaxKernel.K.«listPrice».int j (-1), heldFrom := TaxKernel.K.«heldFrom».str j, heldTo := TaxKernel.K.«heldTo».str j }
+    person := TaxKernel.K.«person».nat j person, source, origin, euroClass := (euroOfJson j).1, euroStage := (euroOfJson j).2,
+    listPrice := TaxKernel.K.«listPrice».int j (-1), heldFrom := DateIn.ofString (TaxKernel.K.«heldFrom».str j), heldTo := DateIn.ofString (TaxKernel.K.«heldTo».str j) }
 
 def given (x : Int) : Option Int := if 0 ≤ x then some x else none
 
@@ -305,16 +318,16 @@ its `company.vehicles`. -/
 def CanonGlobal.vehicles (g : CanonGlobal) : List Vehicle :=
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .vehicle).map (fun (a, i) =>
       Vehicle.ofJson (assetJson g i) g.year (value := a.value) (region := a.region) (person := a.person)
-        (source := s!"asset {i + 1}"))
+        (source := s!"asset {i + 1}") (origin := .asset (i + 1)))
   ++ (if g.entity == .company then
         let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
         (TaxKernel.K.«vehicles».arr cj).toList.zipIdx.map fun (j, k) =>
-          Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}")
+          Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}") (origin := .companyVehicle (k + 1))
       else [])
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household has no vehicle. -/
-theorem vehicles_ofCanon (c : Canon) : (CanonGlobal.ofCanon c).vehicles = [] := by
+theorem vehicles_ofCanon (c : HouseholdLine) : (CanonGlobal.ofCanon c).vehicles = [] := by
   simp [CanonGlobal.vehicles, CanonGlobal.ofCanon]
   intro h; exact absurd h (by decide)
 
@@ -340,8 +353,8 @@ structure VehicleTax where
   name : String := "motor vehicle tax"
   oecd : Oecd := .useOfGoods
   occasion : VehicleOccasion := .annual
-  /-- vehicle kinds (`[]`: any) -/
-  kinds : List String := []
+  /-- vehicle kinds (`[]`: any; L057, reviewer D9: `VehicleKind`, was text) -/
+  kinds : List VehicleKind := []
   /-- fuels (`[]`: any; a vehicle whose fuel is not given then lacks `fuel`) -/
   fuels : List VehicleFuel := []
   /-- first registered in `regFrom ≤ year ≤ regTo` (0: open) -/
@@ -370,11 +383,12 @@ structure VehicleTax where
   level : Level := .central
   statute : String := ""
   /-- 2.6.0: first registered on or after this day (ISO `"YYYY-MM-DD"`; `""`: open) -/
-  regFromDate : String := ""
+  regFromDate : Option CalDay := none
   /-- 2.6.0: first registered on or before this day (ISO; `""`: open) -/
-  regToDate : String := ""
-  /-- 2.7.0: the amounts (`fixed`, `parts`, `minAmount`, `maxAmount`) are in this currency (ISO 4217; `""`: the model's) -/
-  currency : String := ""
+  regToDate : Option CalDay := none
+  /-- 2.7.0: the amounts (`fixed`, `parts`, `minAmount`, `maxAmount`) are in this currency (ISO 4217; `none`: the model's;
+  L057, reviewer D6 2026-12-12: was a String) -/
+  currency : Option Iso4217 := none
   /-- 2.7.0: a declared rate for `currency` (the entity's `"fxRates"` wins; none: grade C without input) -/
   fxRate : Option FxRate := none
   /-- 2.7.0: an annual tax × days held / days of the year (instead of months / 12) -/
@@ -388,7 +402,10 @@ structure VehicleTax where
 namespace VehicleTax
 
 /-- 2.6.0: the tax has a first-registration date window. -/
-def hasWindow (t : VehicleTax) : Bool := t.regFromDate != "" || t.regToDate != ""
+def hasWindow (t : VehicleTax) : Bool := t.regFromDate.isSome || t.regToDate.isSome
+
+/-- A typed window bound as a `dayOrd` (`none`: open); always readable. -/
+def windowBoundOf (b : Option CalDay) : Option (Option Nat) := some (b.map fun x => dayOrd x.y x.m x.d)
 
 /-- A window bound as a `dayOrd`: `""` is open (`some none`), a date is `some (some d)`, anything else `none`. -/
 def windowBound (s : String) : Option (Option Nat) :=
@@ -398,7 +415,7 @@ def windowBound (s : String) : Option (Option Nat) :=
 none is (or a bound is not a date); `none`: undecided (the vehicle does not say enough). No window: `some true`. -/
 def window? (t : VehicleTax) (v : Vehicle) : Option Bool :=
   if !t.hasWindow then some true else
-  match windowBound t.regFromDate, windowBound t.regToDate with
+  match windowBoundOf t.regFromDate, windowBoundOf t.regToDate with
   | some lo, some hi =>
     match v.regSpan? with
     | none => none
@@ -466,7 +483,7 @@ def selects25 (t : VehicleTax) (year : Nat) (v : Vehicle) : Bool :=
   && (t.fuels.isEmpty || v.fuel == .unknown || t.fuels.contains v.fuel)
   && (v.firstRegYear == 0 || ((t.regFrom == 0 || decide (t.regFrom ≤ v.firstRegYear))
         && (t.regTo == 0 || decide (v.firstRegYear ≤ t.regTo))))
-  && (t.region == "" || t.region == v.region)
+  && (TableKey.ofDecl t.region).admits v.region
   && (t.occasion == .annual || v.newReg)
   && t.when.all fun (a, lo, hi) => match v.attr? year a with
       | some x => VehicleTax.inRange lo hi x
@@ -585,8 +602,10 @@ namespace Vehicle
 
 /-- 2.7.0: a held-from / held-to date as a day of `year` (0-based; a date of an earlier year is before the year (−1),
 of a later year after it (days of the year)); `none` when it is not a date. -/
-def heldDay? (year : Nat) (s : String) : Option Int :=
-  (isoDay? s).map fun (y, d) => if y < year then -1 else if year < y then (daysInYear year : Int) else d
+def heldDay? (year : Nat) (x : DateIn) : Option Int :=
+  match x with
+  | .day c | .unpadded c _ => some (if c.y < year then -1 else if year < c.y then (daysInYear year : Int) else c.before)
+  | _ => none
 
 /-- 2.7.0: **the days of the tax year the vehicle is held**, `(first, last)` (0-based, inclusive; first > last: none), or
 the field that would locate them. First: `"heldFrom"`; else, registered in the tax year, its first-registration day
@@ -595,7 +614,7 @@ gives no date). Last: `"heldTo"`, else 31 December. -/
 def heldSpan (v : Vehicle) (year : Nat) : Except String (Int × Int) :=
   let n : Int := daysInYear year
   let first : Except String Int :=
-    if v.heldFrom != "" then
+    if v.heldFrom != .absent then
       match heldDay? year v.heldFrom with
       | some d => .ok (max 0 d)
       | none => .error "heldFrom"
@@ -607,10 +626,10 @@ def heldSpan (v : Vehicle) (year : Nat) : Except String (Int × Int) :=
            else .error "firstRegDay")
         else .error "firstRegMonth"
       else .error "heldFrom"
-    else if v.heldTo != "" || decide (12 ≤ v.months) then .ok 0
+    else if v.heldTo != .absent || decide (12 ≤ v.months) then .ok 0
     else .error "heldFrom"
   let last : Except String Int :=
-    if v.heldTo != "" then
+    if v.heldTo != .absent then
       match heldDay? year v.heldTo with
       | some d => .ok (min (n - 1) d)
       | none => .error "heldTo"
@@ -623,7 +642,7 @@ def heldSpan (v : Vehicle) (year : Nat) : Except String (Int × Int) :=
 /-- 2.7.0: the months of the tax year the vehicle is held, `(first, last)` (1-12; first > last: none), when they are
 located: by its dates, by 12 months held, or from its first registration in the year for `months` months. -/
 def heldMonths (v : Vehicle) (year : Nat) : Except String (Option (Nat × Nat)) :=
-  if v.heldFrom != "" || v.heldTo != "" then
+  if v.heldFrom != .absent || v.heldTo != .absent then
     match v.heldSpan year with
     | .ok (a, b) => .ok (some (if b < a then (1, 0) else (monthOfDay year a, monthOfDay year b)))
     | .error e => .error e
@@ -674,7 +693,7 @@ namespace VehicleTax
 
 /-- 2.7.0: the tax uses a 2.7.0 option. -/
 def uses27 (t : VehicleTax) : Bool :=
-  t.currency != "" || t.proRataDays || !t.dayPeriods.isEmpty || !t.partWindows.isEmpty
+  t.currency.isSome || t.proRataDays || !t.dayPeriods.isEmpty || !t.partWindows.isEmpty
 
 /-- The window of part `i`, if any. -/
 def windowOf (t : VehicleTax) (i : Nat) : Option PartWindow := t.partWindows.find? (·.part == i)
@@ -759,13 +778,14 @@ def windowAmountAt (t : VehicleTax) (year : Nat) (v : Vehicle) (num den : Int) :
 /-- The rate the tax's amounts are converted at: `(1, 1)` in the model's currency; `none`: amounts in a currency with no
 rate (grade C). -/
 def fxOf (t : VehicleTax) (g : CanonGlobal) : Option (Int × Int × String) :=
-  if t.currency = "" then some (1, 1, "")
-  else (fxFor g t.currency t.fxRate).map fun r => (r.num, r.den, "; " ++ r.note)
+  match t.currency with
+  | none => some (1, 1, "")
+  | some cur => (fxFor g cur t.fxRate).map fun r => (r.num, r.den, "; " ++ r.note)
 
 /-- **The 2.7.0 amount** and its statute note, or the first field that is missing. -/
 def amountIn (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) : Except String (Int × String) :=
   match t.fxOf g with
-  | none => .error s!"fxRates.{t.currency}"
+  | none => .error s!"fxRates.{Iso4217.textOpt t.currency}"
   | some (num, den, fxNote) =>
     let tp : VehicleTax := { t with parts := t.plainParts }
     match tp.prorated g.year v (tp.yearAmountAt g.year v num den), t.windowAmountAt g.year v num den with
@@ -777,7 +797,7 @@ def amountIn (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) : Except String (I
 def lacks27 (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) : List String :=
   if !t.uses27 then [] else
   let errs : List (Except String (Int × String)) :=
-    [match t.fxOf g with | none => .error s!"fxRates.{t.currency}" | some _ => .ok (0, ""),
+    [match t.fxOf g with | none => .error s!"fxRates.{Iso4217.textOpt t.currency}" | some _ => .ok (0, ""),
      t.prorated g.year v 0, t.windowAmountAt g.year v 1 1]
   (errs.filterMap fun e => match e with | .error s => some s | .ok _ => none).eraseDups
 
@@ -811,10 +831,10 @@ theorem toChargeIn_v26 (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (k : Nat
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- **Never a rate of its own**: a tax in a foreign currency computes only with a declared rate (the entity's or the
 rule's). -/
-theorem computesIn_fx (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (hc : t.currency ≠ "")
-    (h : t.computesIn g v = true) : (fxFor g t.currency t.fxRate).isSome = true := by
+theorem computesIn_fx (t : VehicleTax) (g : CanonGlobal) (v : Vehicle) (cur : Iso4217) (hc : t.currency = some cur)
+    (h : t.computesIn g v = true) : (fxFor g cur t.fxRate).isSome = true := by
   have hu : t.uses27 = true := by simp [uses27, hc]
-  cases hf : fxFor g t.currency t.fxRate with
+  cases hf : fxFor g cur t.fxRate with
   | some r => rfl
   | none =>
     have hfx : t.fxOf g = none := by simp [fxOf, hc, hf]

@@ -39,6 +39,6 @@ def wrap (m : GlobalModel) : GlobalModel :=
            families := m.families.map fun f => { f with run := fun args g prev => f.run args (rewrite g) prev } }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with years := d.years.map fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap m else m }
+  { d with years := d.years.map fun m => if (m.year) ≥ 2026 then wrap m else m }
 
 end IeGlobal.Reacquired

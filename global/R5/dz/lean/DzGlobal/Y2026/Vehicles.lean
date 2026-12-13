@@ -18,7 +18,7 @@ open TaxKernel TaxKernel.Global
 def ev26 : String := "; 2026: Code du timbre arts. 299, 300, 304 not touched by LF 2026 (Loi 25-17, JO 88 of 31.12.2025; reviewer M, A)"
 
 def vignetteExempt26 : VehicleTax :=
-  { name := "قسيمة السيارات (vignette automobile)", kinds := ["car"], fuels := [.cng, .electric, .hybrid, .pluginHybrid], proRata := false,
+  { name := "قسيمة السيارات (vignette automobile)", kinds := [.car], fuels := [.cng, .electric, .hybrid, .pluginHybrid], proRata := false,
     statute := "Code du timbre art. 302 as rewritten by LF 2026 (Loi 25-17) art. 50: natural-gas (GNC), electric and/or hybrid vehicles exempt (LPG no longer listed)" }
 
 /-- exemption first (applied with `firstOnly`), then the 2025 art. 300 bands unchanged -/

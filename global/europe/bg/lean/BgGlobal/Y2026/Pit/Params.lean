@@ -295,3 +295,16 @@ def schoolGrant : Int := 300 * LEV
 def citRate : Int := 1000
 
 end BgTax26
+
+-- B7 statute tests: begin (euro cents, 2026; expected values from the anchored ЗДБРБ 2026 чл. 61 amounts (BgGlobal/Anchors.lean); not the model's output)
+/- ЗДБРБ 2026 чл. 61, ал. 2: monthly income a family member for the full allowance "от 1 януари до 31 юли – 388,58 евро;
+   от 1 август – 415 евро"; ал. 3: the 80 % band "от 388,59 евро до 439,71 евро" / "от 415,01 евро до 466 евро";
+   ал. 4: 25,57 / 56,25 / 84,37 / 89,48 euro for one to four children, 10,23 euro more for each further child
+   (5 children: 99,71; 6: 109,94). Month index 0 = January, 6 = July, 7 = August. -/
+-- provenance: statute (ЗДБРБ 2026 чл. 61, ал. 2, via anchor anchor_BgTax26_allowanceFullLimit26)
+#guard [0, 6, 7, 11].map (BgTax26.allowanceFullLimitY 2026) == [38858, 38858, 41500, 41500]
+-- provenance: statute (ЗДБРБ 2026 чл. 61, ал. 3, via anchor anchor_BgTax26_allowancePartLimit26)
+#guard [0, 6, 7, 11].map (BgTax26.allowancePartLimitY 2026) == [43971, 43971, 46600, 46600]
+-- provenance: statute (ЗДБРБ 2026 чл. 61, ал. 4, via anchor anchor_BgTax26_allowanceFull26)
+#guard [1, 2, 3, 4, 5, 6].map (BgTax26.allowanceFullY 2026 3) == [2557, 5625, 8437, 8948, 9971, 10994]
+-- B7 statute tests: end

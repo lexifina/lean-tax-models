@@ -1,5 +1,6 @@
 import SsGlobal.Model
 import TaxKernel.Global2
+import SsGlobal.FamilyIds
 
 /-! # SS: 2026 year key
 The 2025 rules are carried forward, 2026 unverified. Existing unsupported notes remain visible.
@@ -8,7 +9,7 @@ namespace SsGlobal.Y2026
 open TaxKernel TaxKernel.Global
 def baseline : GlobalModel := SsGlobal.model
 def carriedVat26 : Family := R4.vatKnownToFamily SsGlobal.vatX "Financial Act 2024/2025 Schedule 1 (A) item 6; carried forward, 2026 unverified" "2027-01-01"
-def carriedExcise26 : Family := exciseRuleFamily "Excise duty" (SsGlobal.accises.map fun e => { e.toRule with validFrom := "2026-01-01", validTo := "2027-01-01", statute := e.statute ++ "; carried forward, 2026 unverified" })
+def carriedExcise26 : Family := Family.withFamilyId ( exciseRuleFamily "Excise duty" (SsGlobal.accises.map fun e => { e.toRule with validFrom := (some (TaxKernel.Global.CalDay.ymd 2026 1 1)), validTo := (some (TaxKernel.Global.CalDay.ymd 2027 1 1)), statute := e.statute ++ "; carried forward, 2026 unverified" })) SsGlobal.FamilyIds.fam5121ExciseDuty
 def carriedFamily (n : String) : FamilyYear :=
   if n == SsGlobal.vat.name then .replace [carriedVat26]
   else if n == SsGlobal.excise.name then .replace [carriedExcise26]
@@ -21,8 +22,11 @@ def plan : YearPlan :=
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard baseline.families.all fun f => (f.name == "5121 Excise duty") == (f.id == some SsGlobal.FamilyIds.fam5121ExciseDuty)
+#guard model.families.all fun f => (f.name == "5121 Excise duty") == (f.id == some SsGlobal.FamilyIds.fam5121ExciseDuty)
 end SsGlobal.Y2026
 
 namespace SsGlobal

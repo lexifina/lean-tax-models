@@ -134,3 +134,9 @@ def notes26 (g : CanonGlobal) : List String :=
 #guard (BtGlobal.Corporate.wht.ruleFor { kind := .rent, amount := 100000 }).isNone
 
 end BtGlobal.Y2026.Corporate
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/ita2025_drc_20261211.txt: "an Income Year is taxed at the rate of 22 per cent. Rate for trusts 3. The taxa", quoted): 22 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 220,000 / 2,200,000
+#guard BtGlobal.Y2026.Corporate.cit26.citTax { profit := 1000000, turnover := 0 } == 220000
+#guard BtGlobal.Y2026.Corporate.cit26.citTax { profit := 10000000, turnover := 0 } == 2200000
+-- B3 statute tests: end

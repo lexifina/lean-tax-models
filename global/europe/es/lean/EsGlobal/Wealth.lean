@@ -1,3 +1,4 @@
+import EsGlobal.Place
 import EsGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -338,7 +339,7 @@ def cataloniaGiftFacts25 (g : CanonGlobal) : Bool :=
        [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew].contains t.relation &&
        cataloniaDonorAge25 g d >= 65)))
 
-private def cataloniaCloseKinCoef (wealth : Int) : Int :=
+def cataloniaCloseKinCoef (wealth : Int) : Int :=
   if wealth <= 500000 then BP else if wealth <= 2000000 then 11000 else if wealth <= 4000000 then 11500 else 12000
 
 def cataloniaGiftCoef25 (g : CanonGlobal) (t : Transfer) : Int :=
@@ -414,9 +415,9 @@ def isdRegion (g : CanonGlobal) : String :=
     (TaxKernel.K.«transfers».arr g.raw).toList.map (fun j => TaxKernel.K.«region».str j)
   (rs.find? (· != "")).getD ""
 
-def esCataluna (r : String) : Bool := ["Cataluña", "Cataluna", "Catalunya", "Catalonia", "CT"].contains r
+def esCataluna (r : String) : Bool := (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.cataluna)
 def esValencia (r : String) : Bool :=
-  ["Comunitat Valenciana", "Comunidad Valenciana", "Valencia", "València", "VC"].contains r
+  (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.comunitatValenciana)
 
 /-! ## Gifts in Cataluña and the Comunitat Valenciana, 2026 (consolidated texts on boe.es read 2 Dec 2026)
 Cataluña DLeg 1/2024: art. 633-1 general tariff (7 % to 32 %); art. 633-2: reduced tariff 5 % / 7 % / 9 % for gifts to
@@ -627,18 +628,18 @@ def rowsTicks (rows : List (Int × Int × Int)) (cents : Int) : Int :=
   row.2.1 * BP + (c - row.1) * row.2.2
 
 def reg26 (r : String) : Nat :=
-  if ["Andalucía", "Andalucia", "AN"].contains r then 1
-  else if ["Canarias", "Islas Canarias", "CN"].contains r then 2
-  else if ["Castilla y León", "Castilla y Leon", "CL"].contains r then 3
-  else if ["Murcia", "Región de Murcia", "Region de Murcia", "MC"].contains r then 4
-  else if ["Cantabria", "CB"].contains r then 5
-  else if ["La Rioja", "Rioja", "RI"].contains r then 6
-  else if ["Extremadura", "EX"].contains r then 7
-  else if ["Illes Balears", "Islas Baleares", "Baleares", "Balears", "IB"].contains r then 8
-  else if ["Castilla-La Mancha", "Castilla La Mancha", "CM"].contains r then 9
-  else if ["Galicia", "GA"].contains r then 10
-  else if ["Asturias", "Principado de Asturias", "AS"].contains r then 11
-  else if ["Aragón", "Aragon", "AR"].contains r then 12
+  if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.andalucia) then 1
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.canarias) then 2
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.castillaYLeon) then 3
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.murcia) then 4
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.cantabria) then 5
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.laRioja) then 6
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.extremadura) then 7
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.illesBalears) then 8
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.castillaLaMancha) then 9
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.galicia) then 10
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.asturias) then 11
+  else if (EsGlobal.EsCommunity.ofText r == EsGlobal.EsCommunity.aragon) then 12
   else 0
 
 /-- Ley 29/1987 art. 20.2 a), in cents. -/
@@ -828,4 +829,232 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard wealthNet25 [{ kind := .home, value := 1000000, debt := 600000 }] == 280000
 #guard wealthNet25 [{ kind := .pensionFund, value := 500000, debt := 100000 }] == 0
 
+
+/- O2C 2026-12-13: exact-value pins of the 2025/2026 wealth path (wealthNet25, wealthQuotaCents25, ipRowsCents25,
+itsgfRowsCents25, wealthLimitedCents25, madridQuotas25, wealthCharges). Expected values worked by hand from
+Ley 19/1991 arts 4.Nueve (home exempt to 300.000), 28 (minimo exento 700.000, Madrid), 30.2 scale
+(law/lip30_gl_20210101.txt, sha 3a07aa30...: "0,00 167.129,45 334.252,88 668.499,75 1.336.999,51 2.673.999,01
+5.347.998,03 10.695.996,06 | 0,00 334,26 835,63 2.506,86 8.523,36 25.904,35 71.362,33 183.670,29 | ...
+| 0,2 0,3 0,5 0,9 1,3 1,7 2,1 3,5"), art 31 limit ("60 por 100" of the IRPF base, reduction at most "80 por 100"),
+Ley 38/2022 art 3.Once ITSGF scale (law/itsgf3_gl_20231229.txt, sha a281ad15...: "3.000.000,00 | 0,00 | 2.347.998,03 |
+1,7 | 5.347.998,03 | 39.915,97 | ... | 2,1 | 10.695.996,06 | 152.223,93 | En adelante | 3,5") and art 3.Doce/Quince
+(limit; credit for IP paid). In force 2025 and 2026 (no amendment of these figures for 2026). All amounts in cents
+unless stated; rounding down to the cent. -/
+-- provenance: statute (LIP art 30.2 first band: base 123.457 EUR -> 12.345.700 c x 0,2 % = 24.691,4 -> 24.691 c)
+#guard wealthQuotaCents25 123457 ipRowsCents25 == 24691
+-- provenance: statute (LIP art 30.2 band 167.129,45: 33.426 + (25.000.100 - 16.712.945) x 0,3 % = 33.426 + 24.861,465 -> 58.287 c)
+#guard wealthQuotaCents25 250001 ipRowsCents25 == 58287
+-- provenance: statute (band 334.252,88: 83.563 + (50.123.400 - 33.425.288) x 0,5 % = 83.563 + 83.490,56 -> 167.053 c)
+#guard wealthQuotaCents25 501234 ipRowsCents25 == 167053
+-- provenance: statute (band 668.499,75: 250.686 + (101.234.500 - 66.849.975) x 0,9 % = 250.686 + 309.460,68 -> 560.146 c)
+#guard wealthQuotaCents25 1012345 ipRowsCents25 == 560146
+-- provenance: statute (band 1.336.999,51: 852.336 + (201.234.500 - 133.699.951) x 1,3 % = 852.336 + 877.949,137 -> 1.730.285 c)
+#guard wealthQuotaCents25 2012345 ipRowsCents25 == 1730285
+-- provenance: statute (band 2.673.999,01: 2.590.435 + (401.234.500 - 267.399.901) x 1,7 % = 2.590.435 + 2.275.188,183 -> 4.865.623 c)
+#guard wealthQuotaCents25 4012345 ipRowsCents25 == 4865623
+-- provenance: statute (band 5.347.998,03: 7.136.233 + (801.234.500 - 534.799.803) x 2,1 % = 7.136.233 + 5.595.128,637 -> 12.731.361 c)
+#guard wealthQuotaCents25 8012345 ipRowsCents25 == 12731361
+-- provenance: statute (band 10.695.996,06: 18.367.029 + (1.201.234.500 - 1.069.599.606) x 3,5 % = 18.367.029 + 4.607.221,29 -> 22.974.250 c)
+#guard wealthQuotaCents25 12012345 ipRowsCents25 == 22974250
+-- provenance: statute (Ley 38/2022 art 3.Once: 3.221.660 EUR: (322.166.000 - 300.000.000) x 1,7 % = 376.822 c)
+#guard wealthQuotaCents25 3221660 itsgfRowsCents25 == 376822
+-- provenance: statute (ITSGF band 5.347.998,03: 3.991.597 + (801.234.500 - 534.799.803) x 2,1 % = 3.991.597 + 5.595.128,637 -> 9.586.725 c)
+#guard wealthQuotaCents25 8012345 itsgfRowsCents25 == 9586725
+-- provenance: statute (ITSGF band 10.695.996,06: 15.222.393 + 4.607.221,29 -> 19.829.614 c)
+#guard wealthQuotaCents25 12012345 itsgfRowsCents25 == 19829614
+-- provenance: statute (ITSGF below 3.000.000: tipo 0)
+#guard wealthQuotaCents25 2999999 itsgfRowsCents25 == 0
+-- provenance: statute (LIP art 4.Nueve home exempt to 300.000: 1.234.567 - 300.000 = 934.567)
+#guard wealthNet25 [{ kind := .home, value := 1234567, debt := 0 }] == 934567
+-- provenance: statute (art 4.Nueve: debt deductible only in proportion to the taxable part: 400.000 x 934.567 / 1.234.567 = 302.799,6 -> 302.799; 934.567 - 302.799 = 631.768)
+#guard wealthNet25 [{ kind := .home, value := 1234567, debt := 400000 }] == 631768
+-- provenance: statute (LIP art 31 limit, IRPF base 4.213.370, quota 1.686.450; net 26.224.820, base 25.524.820:
+--   IP 18.367.029 + (2.552.482.000 - 1.069.599.606) x 3,5 % = 70.267.912; ITSGF 15.222.393 + 51.900.883 = 67.123.276;
+--   60 % of base = 252.802.200 c; IP excess 70.267.912 + 168.645.000 - 252.802.200 < 0 -> IP not reduced;
+--   ITSGF excess 67.123.276 + 70.267.912 + 168.645.000 - 252.802.200 = 53.233.988 <= 80 % (53.698.620) -> ITSGF 13.889.288;
+--   Madrid rebate: IP paid = min(70.267.912, 13.889.288) = 13.889.288; ITSGF after credit 0)
+#guard madridQuotas25 26224820 4213370 1686450 true == (13889288, 0)
+-- provenance: statute (art 31: net 6.408.950, base 5.708.950: IP 7.136.233 + (570.895.000-534.799.803) x 2,1 % = 7.894.232;
+--   ITSGF 3.991.597 + 36.095.197 x 2,1 % (757.999,137 -> 757.999) = 4.749.596;
+--   60 % x 1.447.946.900 = 868.768.140; IP excess 7.894.232 + 865.041.700 - 868.768.140 = 4.167.792 <= 80 % (6.315.385)
+--   -> IP 3.726.440; ITSGF excess 4.749.596 + 3.726.440 + 865.041.700 - 868.768.140 = 4.749.596 > 80 % (3.799.676)
+--   -> ITSGF 949.920; IP paid min(3.726.440, 949.920) = 949.920)
+#guard madridQuotas25 6408950 14479469 8650417 true == (949920, 0)
+-- provenance: statute (art 31 80 % floor: net 4.221.877, base 3.521.877: IP 2.590.435 + (352.187.700-267.399.901) x 1,7 % = 4.031.827;
+--   ITSGF (352.187.700-300.000.000) x 1,7 % = 887.190; excess > 80 % for both -> IP 4.031.827 - 3.225.461 = 806.366,
+--   ITSGF 887.190 - 709.752 = 177.438; IP paid 177.438)
+#guard madridQuotas25 4221877 13405189 9264564 true == (177438, 0)
+-- provenance: statute (no limit data: IP 70.267.912, ITSGF 67.123.276; IP paid = min = 67.123.276; ITSGF after credit 0)
+#guard madridQuotas25 26224820 0 0 false == (67123276, 0)
+-- provenance: statute (art 31 limit alone: gross 1.000.000 c, other 200.000, base 3.000.000: excess 1.000.000+200.000-1.800.000 < 0 -> unchanged)
+#guard wealthLimitedCents25 1000000 200000 3000000 == 1000000
+-- provenance: statute (art 31: no income -> reduction at most 80 %: 1.000.000 - 800.000 = 200.000)
+#guard wealthLimitedCents25 1000000 0 0 == 200000
+-- provenance: statute (2026 charge: home 1.234.567 + deposits 9.876.543 -> net 10.811.110, base 10.111.110 (art 28 Madrid 700.000);
+--   IP 7.136.233 + (1.011.111.000-534.799.803) x 2,1 % = 7.136.233 + 10.002.535 = 17.138.768 c; ITSGF 3.991.597 + 10.002.535 = 13.994.132 c;
+--   IP paid after Madrid rebate = 13.994.132 c -> 139.941 EUR; ITSGF after credit 0)
+#guard (wealthCharges { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 1234567, debt := 0 }, { kind := .deposits, value := 9876543, debt := 0 }] }).map (·.due) == [139941, 0]
+#guard (wealthCharges { (default : CanonGlobal) with year := 2026, assets := [{ kind := .home, value := 1234567, debt := 0 }, { kind := .deposits, value := 9876543, debt := 0 }] }).map (·.relieved) == [10111110, 10111110]
+
 end EsGlobal.Wealth
+
+-- B2 statute tests: begin (tariffs read by the build tools from the saved BOE texts; expected = cuota íntegra + tipo on the rest of the base, from the text rows only; not the model's output)
+-- provenance: statute (Madrid DLeg 1/2010 art. 23 'Tarifa del Impuesto' (BOE consolidated text 27-06-2025, law/madrid_dleg1_2010_p20250627.txt), quoted rows below): ISD gross quota in ticks (cents x bp) at the whole euro below and above each band start, and 1,000 euros above it
+-- rows read: 0.00 / 0.00 / 7.65; 8,313.20 / 635.96 / 8.50; 16,001.35 / 1,289.45 / 9.35; 24,002.01 / 2,037.51 / 10.20; 32,002.70 / 2,853.58 / 11.05; 40,003.36 / 3,737.66 / 11.90; 48,004.04 / 4,689.74 / 12.75; 56,004.71 / 5,709.82 / 13.60; 64,005.39 / 6,797.92 / 14.45; 72,006.05 / 7,954.01 / 15.30; 80,006.73 / 9,178.12 / 16.15; 119,947.58 / 15,628.56 / 18.70; 159,888.45 / 23,097.51 / 21.25; 239,770.16 / 40,072.37 / 25.50; 399,408.59 / 80,780.17 / 29.75; 798,817.20 / 199,604.23 / 34.00
+#guard EsGlobal.Wealth.isdGrossTicks 1000 == 76500000
+#guard EsGlobal.Wealth.isdGrossTicks 8313 == 635944500
+#guard EsGlobal.Wealth.isdGrossTicks 8314 == 636028000
+#guard EsGlobal.Wealth.isdGrossTicks 9313 == 720943000
+#guard EsGlobal.Wealth.isdGrossTicks 16001 == 1289423000
+#guard EsGlobal.Wealth.isdGrossTicks 16002 == 1289510775
+#guard EsGlobal.Wealth.isdGrossTicks 17001 == 1382917275
+#guard EsGlobal.Wealth.isdGrossTicks 24002 == 2037510775
+#guard EsGlobal.Wealth.isdGrossTicks 24003 == 2037610980
+#guard EsGlobal.Wealth.isdGrossTicks 25002 == 2139508980
+#guard EsGlobal.Wealth.isdGrossTicks 32002 == 2853508980
+#guard EsGlobal.Wealth.isdGrossTicks 32003 == 2853613150
+#guard EsGlobal.Wealth.isdGrossTicks 33002 == 2964002650
+#guard EsGlobal.Wealth.isdGrossTicks 40003 == 3737613150
+#guard EsGlobal.Wealth.isdGrossTicks 40004 == 3737736160
+#guard EsGlobal.Wealth.isdGrossTicks 41003 == 3856617160
+#guard EsGlobal.Wealth.isdGrossTicks 48004 == 4689736160
+#guard EsGlobal.Wealth.isdGrossTicks 48005 == 4689862400
+#guard EsGlobal.Wealth.isdGrossTicks 49004 == 4817234900
+#guard EsGlobal.Wealth.isdGrossTicks 56004 == 5709734900
+#guard EsGlobal.Wealth.isdGrossTicks 56005 == 5709859440
+#guard EsGlobal.Wealth.isdGrossTicks 57004 == 5845723440
+#guard EsGlobal.Wealth.isdGrossTicks 64005 == 6797859440
+#guard EsGlobal.Wealth.isdGrossTicks 64006 == 6798008145
+#guard EsGlobal.Wealth.isdGrossTicks 65005 == 6942363645
+#guard EsGlobal.Wealth.isdGrossTicks 72006 == 7954008145
+#guard EsGlobal.Wealth.isdGrossTicks 72007 == 7954155350
+#guard EsGlobal.Wealth.isdGrossTicks 73006 == 8107002350
+#guard EsGlobal.Wealth.isdGrossTicks 80006 == 9178002350
+#guard EsGlobal.Wealth.isdGrossTicks 80007 == 9178163605
+#guard EsGlobal.Wealth.isdGrossTicks 81006 == 9339502105
+#guard EsGlobal.Wealth.isdGrossTicks 119947 == 15628473605
+#guard EsGlobal.Wealth.isdGrossTicks 119948 == 15628638540
+#guard EsGlobal.Wealth.isdGrossTicks 120947 == 15815451540
+#guard EsGlobal.Wealth.isdGrossTicks 159888 == 23097418540
+#guard EsGlobal.Wealth.isdGrossTicks 159889 == 23097626875
+#guard EsGlobal.Wealth.isdGrossTicks 160888 == 23309914375
+#guard EsGlobal.Wealth.isdGrossTicks 239770 == 40072339375
+#guard EsGlobal.Wealth.isdGrossTicks 239771 == 40072584200
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard EsGlobal.Wealth.isdGrossTicks 240770 == 40327329200
+#guard EsGlobal.Wealth.isdGrossTicks 399408 == 80780019200
+#guard EsGlobal.Wealth.isdGrossTicks 399409 == 80780291975
+#guard EsGlobal.Wealth.isdGrossTicks 400408 == 81077494475
+#guard EsGlobal.Wealth.isdGrossTicks 798817 == 199604171975
+#guard EsGlobal.Wealth.isdGrossTicks 798818 == 199604502000
+#guard EsGlobal.Wealth.isdGrossTicks 799817 == 199944162000
+-- provenance: statute (Ley 19/1991 del Impuesto sobre el Patrimonio art. 30.2 state scale (text in force from 2021-01-01, law/lip30_gl_20210101.txt), quoted rows below): quota in cents at the whole euro below and above each band start, and 100,000 euros above it
+-- rows read: 0.00 / 0.00 / 0.20; 167,129.45 / 334.26 / 0.30; 334,252.88 / 835.63 / 0.50; 668,499.75 / 2,506.86 / 0.90; 1,336,999.51 / 8,523.36 / 1.30; 2,673,999.01 / 25,904.35 / 1.70; 5,347,998.03 / 71,362.33 / 2.10; 10,695,996.06 / 183,670.29 / 3.50
+#guard EsGlobal.Wealth.wealthQuotaCents25 100000 EsGlobal.Wealth.ipRowsCents25 == 20000
+#guard EsGlobal.Wealth.wealthQuotaCents25 167129 EsGlobal.Wealth.ipRowsCents25 == 33425
+#guard EsGlobal.Wealth.wealthQuotaCents25 167130 EsGlobal.Wealth.ipRowsCents25 == 33426
+#guard EsGlobal.Wealth.wealthQuotaCents25 267129 EsGlobal.Wealth.ipRowsCents25 == 63425
+#guard EsGlobal.Wealth.wealthQuotaCents25 334252 EsGlobal.Wealth.ipRowsCents25 == 83562
+#guard EsGlobal.Wealth.wealthQuotaCents25 334253 EsGlobal.Wealth.ipRowsCents25 == 83563
+#guard EsGlobal.Wealth.wealthQuotaCents25 434252 EsGlobal.Wealth.ipRowsCents25 == 133562
+#guard EsGlobal.Wealth.wealthQuotaCents25 668499 EsGlobal.Wealth.ipRowsCents25 == 250686
+#guard EsGlobal.Wealth.wealthQuotaCents25 668500 EsGlobal.Wealth.ipRowsCents25 == 250686
+#guard EsGlobal.Wealth.wealthQuotaCents25 768499 EsGlobal.Wealth.ipRowsCents25 == 340685
+#guard EsGlobal.Wealth.wealthQuotaCents25 1336999 EsGlobal.Wealth.ipRowsCents25 == 852335
+#guard EsGlobal.Wealth.wealthQuotaCents25 1337000 EsGlobal.Wealth.ipRowsCents25 == 852336
+#guard EsGlobal.Wealth.wealthQuotaCents25 1436999 EsGlobal.Wealth.ipRowsCents25 == 982335
+#guard EsGlobal.Wealth.wealthQuotaCents25 2673999 EsGlobal.Wealth.ipRowsCents25 == 2590435
+#guard EsGlobal.Wealth.wealthQuotaCents25 2674000 EsGlobal.Wealth.ipRowsCents25 == 2590436
+#guard EsGlobal.Wealth.wealthQuotaCents25 2773999 EsGlobal.Wealth.ipRowsCents25 == 2760434
+#guard EsGlobal.Wealth.wealthQuotaCents25 5347998 EsGlobal.Wealth.ipRowsCents25 == 7136233
+#guard EsGlobal.Wealth.wealthQuotaCents25 5347999 EsGlobal.Wealth.ipRowsCents25 == 7136235
+#guard EsGlobal.Wealth.wealthQuotaCents25 5447998 EsGlobal.Wealth.ipRowsCents25 == 7346232
+#guard EsGlobal.Wealth.wealthQuotaCents25 10695996 EsGlobal.Wealth.ipRowsCents25 == 18367028
+#guard EsGlobal.Wealth.wealthQuotaCents25 10695997 EsGlobal.Wealth.ipRowsCents25 == 18367032
+#guard EsGlobal.Wealth.wealthQuotaCents25 10795996 EsGlobal.Wealth.ipRowsCents25 == 18717028
+-- provenance: statute (Ley 38/2022 art. 3 Trece, ITSGF scale: to 3.000.000,00 at 0 %; to 5.347.998,03 at 1,7 %; to 10.695.996,06 at 2,1 %; above at 3,5 %): quota in cents at 3,000,000 / 3,000,001 / 5,347,998 / 5,347,999 / 10,695,997 euros
+#guard EsGlobal.Wealth.wealthQuotaCents25 3000000 EsGlobal.Wealth.itsgfRowsCents25 == 0
+#guard EsGlobal.Wealth.wealthQuotaCents25 3000001 EsGlobal.Wealth.itsgfRowsCents25 == 1
+#guard EsGlobal.Wealth.wealthQuotaCents25 5347998 EsGlobal.Wealth.itsgfRowsCents25 == 3991596
+#guard EsGlobal.Wealth.wealthQuotaCents25 5347999 EsGlobal.Wealth.itsgfRowsCents25 == 3991599
+#guard EsGlobal.Wealth.wealthQuotaCents25 10695997 EsGlobal.Wealth.itsgfRowsCents25 == 15222396
+-- B2 statute tests: end
+
+-- B5 statute tests: begin (cents x 10 000; expected values by arithmetic from the anchored scale (Anchors.lean); not the model's output)
+-- provenance: statute (Ley 29/1987 (LISD) art. 21.2 tarifa: base liquidable hasta 7.993,46 / 15.980,91 / ... / 797.555,08 euros, cuota íntegra 0 / 611,50 / ... / 199.291,40 euros, resto al 7,65 / 8,50 / ... / 34 %, via anchor anchor_A11_EsGlobal_Wealth_isdStateRows): cuota íntegra at each limit, one cent below it and 1 euro above it (rowsTicks on the state scale)
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 0 == 0
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 100 == 76500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 799345 == 611498925
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 799346 == 611500000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 799446 == 611585000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 1598090 == 1290432400
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 1598091 == 1290430000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 1598191 == 1290523500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 2396835 == 2037255640
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 2396836 == 2037260000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 2396936 == 2037362000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3195580 == 2851978880
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3195581 == 2851980000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3195681 == 2852090500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3994325 == 3734592120
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3994326 == 3734590000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 3994426 == 3734709000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 4793071 == 4685096550
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 4793072 == 4685100000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 4793172 == 4685227500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 5591816 == 5703498600
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 5591817 == 5703500000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 5591917 == 5703636000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 6390561 == 6789791840
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 6390562 == 6789790000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 6390662 == 6789934500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7189306 == 7943975080
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7189307 == 7943980000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7189407 == 7944133000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7988051 == 9166058320
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7988052 == 9166060000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 7988152 == 9166221500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 11975766 == 15606218110
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 11975767 == 15606220000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 11975867 == 15606407000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 15963482 == 23063247050
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 15963483 == 23063250000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 15963583 == 23063462500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 23938912 == 40011036625
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 23938913 == 40011040000
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 23939013 == 40011295000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 39877753 == 80655082000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 39877754 == 80655080000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 39877854 == 80655377500
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 79755507 == 199291395175
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 79755508 == 199291400000
+#guard EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdStateRows 79755608 == 199291740000
+-- B5 statute tests: end
+
+-- B6 statute tests: begin (cents x 10 000; regional ISD tariffs anchored by A20; expected values by arithmetic on the printed tables: at a limit the printed cuota, one cent below it the cuota of the row before plus the rest at that row's tipo, and 10 000 euros above the top limit its cuota plus 10 000 x the top tipo; not the model's output)
+/- Ley 5/2021 (Andalucía) art. 37: limits 200 000.00, 400 000.00, 800 000.00 euros (last three rows), tipos 22.0, 24.0, 26.0 %. -/
+-- provenance: statute (Ley 5/2021 (Andalucía) art. 37, via anchor anchor_EsGlobal_Wealth_isdAndaluciaRows_2026)
+#guard [19999999, 20000000, 39999999, 40000000, 79999999, 80000000, 81000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdAndaluciaRows) == [31619998000, 31620000000, 75619997800, 75620000000, 171619997600, 171620000000, 174220000000]
+/- D. Leg. 2/2014 (Asturias) art. 21.3: limits 300 000.00, 450 000.00, 600 000.00 euros (last three rows), tipos 25.0, 30.0, 36.5 %. -/
+-- provenance: statute (D. Leg. 2/2014 (Asturias) art. 21.3, via anchor anchor_EsGlobal_Wealth_isdAsturiasGiftRows_2026)
+#guard [29999999, 30000000, 44999999, 45000000, 59999999, 60000000, 61000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdAsturiasGiftRows) == [25499998500, 25500000000, 62999997500, 63000000000, 107999997000, 108000000000, 111650000000]
+/- D. Leg. 2/2014 (Asturias) art. 21.1: limits 240 000.00, 400 000.00, 800 000.00 euros (last three rows), tipos 25.5, 31.25, 36.5 %. -/
+-- provenance: statute (D. Leg. 2/2014 (Asturias) art. 21.1, via anchor anchor_EsGlobal_Wealth_isdAsturiasRows_2026)
+#guard [23999999, 24000000, 39999999, 40000000, 79999999, 80000000, 81000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdAsturiasRows) == [40119997875, 40120000000, 80919997450, 80920000000, 205919996875, 205920000000, 209570000000]
+/- D. Leg. 2/2014 (Asturias) art. 21.2: limits 56 000.00, 216 000.00, 616 000.00 euros (last three rows), tipos 25.5, 31.25, 36.5 %. -/
+-- provenance: statute (D. Leg. 2/2014 (Asturias) art. 21.2, via anchor anchor_EsGlobal_Wealth_isdAsturiasSuccRows_2026)
+#guard [5599999, 5600000, 21599999, 21600000, 61599999, 61600000, 62600000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdAsturiasSuccRows) == [11899997875, 11900000000, 52699997450, 52700000000, 177699996875, 177700000000, 181350000000]
+/- D. Leg. 1/2014 (Illes Balears) art. 33.1: limits 240 000.00, 400 000.00, 800 000.00 euros (last three rows), tipos 25.5, 29.75, 34.0 %. -/
+-- provenance: statute (D. Leg. 1/2014 (Illes Balears) art. 33.1, via anchor anchor_EsGlobal_Wealth_isdBalearsRows_2026)
+#guard [23999999, 24000000, 39999999, 40000000, 79999999, 80000000, 81000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdBalearsRows) == [40119997875, 40120000000, 80919997450, 80920000000, 199919997025, 199920000000, 203320000000]
+/- D. Leg. 1/2011 (Galicia) art. 9 (gifts): limits 0.00, 200 000.00, 600 000.00 euros (last three rows), tipos 5.0, 7.0, 9.0 %. -/
+-- provenance: statute (D. Leg. 1/2011 (Galicia) art. 9 (gifts), via anchor anchor_EsGlobal_Wealth_isdGaliciaGiftRows_2026)
+#guard [-1, 0, 19999999, 20000000, 59999999, 60000000, 61000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdGaliciaGiftRows) == [0, 0, 9999999500, 10000000000, 37999999300, 38000000000, 38900000000]
+/- D. Leg. 1/2011 (Galicia) art. 9 (successions): limits 300 000.00, 800 000.00, 1 600 000.00 euros (last three rows), tipos 11.0, 15.0, 18.0 %. -/
+-- provenance: statute (D. Leg. 1/2011 (Galicia) art. 9 (successions), via anchor anchor_EsGlobal_Wealth_isdGaliciaSuccRows_2026)
+#guard [29999999, 30000000, 79999999, 80000000, 159999999, 160000000, 161000000].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdGaliciaSuccRows) == [23499999100, 23500000000, 78499998900, 78500000000, 198499998500, 198500000000, 200300000000]
+/- D. Leg. 1/2010 (Murcia) art. 5: limits 239 389.13, 398 777.54, 797 555.08 euros (last three rows), tipos 25.5, 31.75, 36.5 %. -/
+-- provenance: statute (D. Leg. 1/2010 (Murcia) art. 5, via anchor anchor_EsGlobal_Wealth_isdMurciaRows_2026)
+#guard [23938912, 23938913, 39877753, 39877754, 79755507, 79755508, 80755508].map (EsGlobal.Wealth.rowsTicks EsGlobal.Wealth.isdMurciaRows) == [40011036625, 40011040000, 80655082000, 80655080000, 207266945775, 207266950000, 210916950000]
+-- B6 statute tests: end

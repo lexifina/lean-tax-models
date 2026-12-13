@@ -106,3 +106,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 113
 
 end LtGlobal.Consumption
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/pvm_ed20230501_wb20250121.txt: "kirti) daugumą kito asmens valdymo organų narių ir (arba) faktiškai kontroliuoja to kito asmens priimamus sprendimus. 32 . Standartinis PVM tarifas – 21 procento PVM tarifas. 33 . Šalies ter", quoted): standard rate 21 % on a round base; a supply not listed for another rate (`.other`) of net 1,000,000 bears 210,000, and a tax-inclusive price of 1,210,000 holds 210,000
+#guard LtGlobal.Consumption.vat.outputTax [{ good := .other, net := 1000000 }] == 210000
+#guard LtGlobal.Consumption.vat.embedded { good := .other, amount := 1210000 } == 210000
+-- B3 statute tests: end

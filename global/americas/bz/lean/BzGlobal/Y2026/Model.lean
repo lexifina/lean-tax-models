@@ -26,7 +26,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 excises" =>
     .same "Excise on alcohol and tobacco unchanged for 2026: rows untouched since 1.6.2025 in the 2025-26 enactment list (research bz.json, A); fuel duties remain not modelled"
   | "2200 Social Security employer (Table 2)" =>
-    .same "Social Security employer Table 2 (S.I. 184 of 2020) unchanged: no Social Security instrument in 2025-26 (research bz.json enactment list, A)"
+    .same "Social Security employer Schedule Table 3 (in force 4 Apr 2022 per the SSB; $2.60 a week at 65 and over): unchanged in 2025-26 (no Social Security instrument in 2025-26, research bz.json enactment list, A)"
   | "1200 Income tax (persons other than employed persons)" =>
     .same "Non-resident withholding (Cap. 55 s. 113, Sched. IX) unchanged: no amendment of Cap. 55 enacted 1.1.2025-17.10.2026 (research bz.json, A)"
   | "5200 Motor vehicle licence duty" =>
@@ -49,7 +49,7 @@ def model : GlobalModel := BzGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

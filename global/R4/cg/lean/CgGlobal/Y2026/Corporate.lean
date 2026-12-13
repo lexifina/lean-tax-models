@@ -58,9 +58,9 @@ def whtR26 : Wht :=
 -- provenance: property (well-formedness of the parameter record)
 theorem whtR26_valid : TaxKernel.Global.Wht.wf whtR26 = true := by decide
 
-def corporate26 : Family :=
+def corporate26 : Family := Family.withFamilyId (
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else citSecCharges26 g ++ whtR26.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else citSecCharges26 g ++ whtR26.charges g.company }) ⟨"CgGlobal.corporate"⟩
 
 def corporateNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

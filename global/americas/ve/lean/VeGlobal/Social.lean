@@ -47,3 +47,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard lpp.amount 1000000 == 90000
 
 end VeGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/go42880_decreto_4952.txt: "ce al otorgamiento Pensiones de Seguridad Social frente al Bloqueo Imperialista de títulos de Licenciada o Licenciado en Educación Física. el nueve por ciento (9%) del total de los pagos realizados po", quoted; 9 %): earnings 10,000 and 50,000, below any ceiling, bear 900 and 4,500
+#guard VeGlobal.Social.lpp.amount 10000 == 900
+#guard VeGlobal.Social.lpp.amount 50000 == 4500
+-- B3 social statute tests: end

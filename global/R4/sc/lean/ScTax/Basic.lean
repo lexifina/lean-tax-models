@@ -54,8 +54,10 @@ theorem nonCitizenSched_valid : TaxKernel.Schedule.wf nonCitizenSched = true := 
 def monthlyCents (citizen : Bool) (m : Int) : Int :=
   divR .halfUp ((if citizen then citizenSched else nonCitizenSched).ticks (pos m)) BP
 
+-- S.I. 38/2022 reg. 2 (SPF regs reg. 3(2)(b)): "5% of the worker's total gross salary from 1 January 2023".
+def spfEmployeeBp : Int := 500
 /-- SPF employee contribution, 5 % of emoluments (Fund notice of 08/12/2022, from 1 January 2023). -/
-def spfEmployee (wages : Int) : Int := divR .halfUp (500 * pos wages) BP
+def spfEmployee (wages : Int) : Int := divR .halfUp (spfEmployeeBp * pos wages) BP
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard spfEmployee 120000 = 6000
@@ -68,7 +70,7 @@ def annual (citizen : Bool) (wages : Int) : Int :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthlyCents true 2000000 = 221668 ∧ 2 * monthlyCents true 1000000 = 43336
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let citizen := (c.bool? "citizen").getD true
   let it := sumInts (c.adults.map fun a => annual citizen a.wages)
   let w5 := (c.bool? "w5Contrib").getD true
@@ -88,5 +90,12 @@ def sched : Schedule := citizenSched
 theorem sched_valid : TaxKernel.Schedule.wf sched = true := by decide
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem sched_progressive : sched.progressive = true := by decide
+
+-- O8b pins
+-- provenance: statute (Income and Non-Monetary Benefits Tax Act First Schedule paras 1-2, monthly bands in cents, rates in bp x cents: citizen on 12,345,678 cents: (1,000,000 - 855,550) x 1,500 + (8,333,300 - 1,000,000) x 2,000 + (12,345,678 - 8,333,300) x 3,000 = 216,675,000 + 14,666,600,000 + 12,037,134,000 = 26,920,409,000; non-citizen: 1,000,000 x 1,500 + 14,666,600,000 + 12,037,134,000 = 28,203,734,000)
+#guard citizenSched.ticks 12345678 = 26920409000
+#guard nonCitizenSched.ticks 12345678 = 28203734000
+-- provenance: statute (same Schedule, annual wages 1,481,483 SCR: monthly 148,148,300 / 12 = 12,345,691 cents; tax 216,675,000 + 14,666,600,000 + (12,345,691 - 8,333,300) x 3,000 = 26,920,448,000 ticks -> 2,692,044.8 -> 2,692,045 cents a month; x 12 = 32,304,540 cents -> SCR 323,045)
+#guard annual true 1481483 = 323045
 
 end ScTax

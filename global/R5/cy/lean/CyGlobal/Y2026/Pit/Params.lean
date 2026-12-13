@@ -251,3 +251,34 @@ this model: in 2022-2025 the SI rate, the GESY rate, the insurable-earnings ceil
 flag is accepted and changes nothing (400 households per year, round 10). -/
 
 end CYTax26
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/itl_118_2002_as_of_2025-11-09.txt: "α πάνω από £15.750 μέχρι £20.600 25% Για κάθε λίρα πάνω από £20.600 30% β) Από το φορολογικό έτος 2008 και μετέπειτα: Φορολογητέο Εισόδημα Φορολογικός Συντελεστής Για κάθε ευρώ μέχρι €19.500 0% Για κάθε ευρώ πάνω από €19.500 μέχρι €28.000 20% Για κάθε ευρώ πάνω από €28.000 μέχρι €36.300 25% Για κάθε ευρώ πάνω από €36.300 μέχρι €60.000 30% Για κάθε ευρώ πάνω από €60.000 35% Νοείται ότι γι", quoted; bands as printed: from 0: 0 %; from 19,500: 20 %; from 28,000: 25 %; from 36,300: 30 %; from 60,000: 35 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard CYTax26.scale2025.ticks 1949999 == 0
+#guard CYTax26.scale2025.ticks 1950000 == 0
+#guard CYTax26.scale2025.ticks 1950001 == 2000
+#guard CYTax26.scale2025.ticks 2799999 == 1699998000
+#guard CYTax26.scale2025.ticks 2800000 == 1700000000
+#guard CYTax26.scale2025.ticks 2800001 == 1700002500
+#guard CYTax26.scale2025.ticks 3629999 == 3774997500
+#guard CYTax26.scale2025.ticks 3630000 == 3775000000
+#guard CYTax26.scale2025.ticks 3630001 == 3775003000
+#guard CYTax26.scale2025.ticks 5999999 == 10884997000
+#guard CYTax26.scale2025.ticks 6000000 == 10885000000
+#guard CYTax26.scale2025.ticks 6000001 == 10885003500
+#guard CYTax26.scale2025.ticks 6600000 == 12985000000
+-- provenance: statute (law/2025_1_244.txt: "επιφύλαξη της υποπαραγράφου (β) της ακόλουθης νέας υποπαραγράφου (γ): «(γ) Από το φορολογικό έτος 2026 και μετέπειτα: Φορολογητέο Εισόδημα Φορολογικός Συντελεστής Για κάθε ευρώ μέχρι €22.000 0% Για κάθε ευρώ πάνω από €22.000 μέχρι €32.000 20% Για κάθε ευρώ πάνω από €32.000 μέχρι €42.000 25% Για κάθε ευρώ πάνω από €42.000 μέχρι €72.000 30% Για κάθε ευρώ πάνω από €72.000 35%». (β) με την α", quoted; bands as printed: from 0: 0 %; from 22,000: 20 %; from 32,000: 25 %; from 42,000: 30 %; from 72,000: 35 %; money x100): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard CYTax26.scale2026.ticks 2199999 == 0
+#guard CYTax26.scale2026.ticks 2200000 == 0
+#guard CYTax26.scale2026.ticks 2200001 == 2000
+#guard CYTax26.scale2026.ticks 3199999 == 1999998000
+#guard CYTax26.scale2026.ticks 3200000 == 2000000000
+#guard CYTax26.scale2026.ticks 3200001 == 2000002500
+#guard CYTax26.scale2026.ticks 4199999 == 4499997500
+#guard CYTax26.scale2026.ticks 4200000 == 4500000000
+#guard CYTax26.scale2026.ticks 4200001 == 4500003000
+#guard CYTax26.scale2026.ticks 7199999 == 13499997000
+#guard CYTax26.scale2026.ticks 7200000 == 13500000000
+#guard CYTax26.scale2026.ticks 7200001 == 13500003500
+#guard CYTax26.scale2026.ticks 7920000 == 16020000000
+-- B3 band statute tests: end

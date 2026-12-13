@@ -2,6 +2,8 @@ import TaxKernel.Global2.MultiYear
 import BjGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BjGlobal.FamilyIds
+import BjGlobal.ChargeIds
 
 /-!
 Benin, national income tax, qualifying company security income and private
@@ -110,7 +112,7 @@ def companyReduction (g : CanonGlobal) : Int :=
 
 def corporateCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.level == .central && c.bearer == .entity &&
-    c.tax == "Impôt sur les sociétés"
+    c.isId BjGlobal.ChargeIds.ImpotSurLesSocietes
 def companyQualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   if companyAmount g <= 0 then false else
   match (m.computeGlobal args g).charges.filter corporateCharge with
@@ -144,7 +146,7 @@ def individualGain (g : CanonGlobal) : Int :=
 
 def individualQualified (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   individualGain g > 0 && !(m.computeGlobal args g).charges.any (fun c =>
-    c.oecd == .pit && ((c.event.splitOn "disposal").length > 1 || (c.tax.splitOn "plus-values d'actions").length > 1))
+    c.oecd == .pit && (c.onDisposal || c.isId BjGlobal.ChargeIds.IrcmPlusValuesActions))
 
 def individualStatute : String :=
   "CGI DGI2025/2026 arts69(11),81,83(7),86(1): plus-values de cessions d'actions par particuliers5%, prix reels cession moins acquisition; residence/source/statut/prix/exemptions verifies, operation privee sans perte/credit, comptes complets; aucune condition de marche des dividendes appliquee"
@@ -155,6 +157,7 @@ def individualFamily (m : GlobalModel) : Family :=
       if !individualQualified m args g then [] else
       [charge .pit "IRCM sur les plus-values d'actions" (individualGain g) pos
         (fun x => divR .down (500 * x) BP) (event := "share disposal")
+        (chargeId := some BjGlobal.ChargeIds.IrcmPlusValuesActions)
         (statute := individualStatute)] }
 
 /-- CGI art. 86 1): 5 % for « les dividendes distribués par les sociétés cotées sur une bourse des valeurs agréées par
@@ -232,10 +235,10 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     else ["1100 private action gain uncomputed: requires verified ordinary resident/source/legal-action status, no exemption/credit/loss/prior tax and complete contract-price accounts; one positive share sale with integral5%tax. Existing treatment retained."])
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
+  if m.year != 2025 && m.year != 2026 then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapCorporate m f
-        else if f.name == "1100 IRCM on dividends (10 %)" then wrapDividend f else f)
+        else if (f.id == some BjGlobal.FamilyIds.fam1100IrcmOnDividends10) then wrapDividend f else f)
       ++ [individualFamily m, businessFamily]
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g ++ businessNotes g }
 

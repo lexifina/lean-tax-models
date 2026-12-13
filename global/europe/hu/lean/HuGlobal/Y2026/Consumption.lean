@@ -62,9 +62,9 @@ def fam (v : Vat) (st : String) (e : Excise) : Family :=
 
 def families : List Family :=
   [Family.dated "5111 Általános forgalmi adó" [.vat, .excise]
-    (versions [("2026-01-01", fam vat statuteJan excise26),
-               ("2026-07-01", fam vat statuteJan excise26Jul),
-               ("2026-09-01", fam vatSep statuteSep excise26Jul)])]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), fam vat statuteJan excise26),
+               ((TaxKernel.Global.CalDay.ymd 2026 7 1), fam vat statuteJan excise26Jul),
+               ((TaxKernel.Global.CalDay.ymd 2026 9 1), fam vatSep statuteSep excise26Jul)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

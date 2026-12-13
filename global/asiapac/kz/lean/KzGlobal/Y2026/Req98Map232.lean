@@ -167,7 +167,8 @@ inductive MapOutcome where
   deriving Repr, DecidableEq, BEq, Inhabited
 
 structure MapInput where
-  appId : String := ""
+  /-- the application's id (input identifier, printed only; L057 D5: was a String tested for emptiness) -/
+  appId : Option TaxKernel.Global.RecordId := none
   purpose : MapPurpose := .treatyApplication
   applicantType : ApplicantKind := .legalEntity
   treatyInForce : Bool := true
@@ -334,7 +335,7 @@ def evaluateMap (inp : MapInput) : MapDecision :=
     | .reviewAccepted | .grantedBinding => true
     | _ => false
   let granted := if outcome.isGranted then effectiveAgreedRelief inp else 0
-  let idPrefix := if inp.appId.isEmpty then "" else s!"{inp.appId}: "
+  let idPrefix := match inp.appId with | none => "" | some a => s!"{a}: "
   let eventLabel :=
     s!"{idPrefix}MAP art. 232 ({inp.purpose.code}, {inp.crossRefMode.code}): {outcome.code}"
   let divergeNote :=
@@ -511,7 +512,7 @@ private def parseMapInput (g : CanonGlobal) (j : Lean.Json) : MapInput :=
   let modeStr :=
     let s1 := jStr j "crossRefMode" ""
     if s1.isEmpty then jStr j "intakeRuleMode" "literal_pt3" else s1
-  { appId := jStr j "id" ""
+  { appId := let s := jStr j "id" ""; if s.isEmpty then none else some ⟨s⟩
   , purpose := parsePurpose (jStr j "purpose" "treaty_application")
   , applicantType := parseApplicant g (jStr j "applicantType" "")
   , treatyInForce := jBool j "treatyInForce" true
@@ -575,7 +576,7 @@ def unsupported (g : CanonGlobal) : List String :=
   else
     inputs.foldl (fun acc inp =>
       let dec := evaluateMap inp
-      let tag := if inp.appId.isEmpty then "" else s!" [{inp.appId}]"
+      let tag := match inp.appId with | none => "" | some a => s!" [{a}]"
       let divergeMsg :=
         if dec.crossRefDiverges then
           [s!"ст. 232 п. 4 подп. 2) НК РК 2025{tag}: enacted RU/KK text cites point 3 additional documents rather than point 2 mandatory initial documents; intake decision diverges between literal_pt3 and purposive_pt2 modes (outcome: {dec.outcome.code})"]

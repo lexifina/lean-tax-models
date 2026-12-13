@@ -2,6 +2,7 @@ import TaxKernel.Global
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import DzGlobal.ChargeIds
 
 /-!
 # DZ: an adult with no fiscal domicile in Algeria (`resident: false`) (G-gfr2c-DZ)
@@ -51,7 +52,9 @@ def divs (g : CanonGlobal) : Int :=
 def inScope (g : CanonGlobal) : Bool :=
   g.entity == .household && nonResAdult g.household.raw && !(incomeRecs g).any foreignRec && divs g > 0
 
-def isDivLine (c : Charge) : Bool := c.oecd == .pit && c.tax.startsWith "IRG retenue libératoire sur les dividendes"
+/-- L057 (reviewer D16 2026-12-12): the resident final withholding on dividends, by typed id (set by its one maker in
+`Capital`), not by its tax text; `#guard`s in Main.lean -/
+def isDivLine (c : Charge) : Bool := c.oecd == .pit && c.isId DzGlobal.ChargeIds.DividendFinalWhtResident
 
 def family : TaxKernel.Global.Family :=
   { name := "non-domiciled individual: dividends (CIDTA art. 104 III)", covers := [],

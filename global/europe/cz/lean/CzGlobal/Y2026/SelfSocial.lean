@@ -16,6 +16,11 @@ https://mpsv.gov.cz/socialni-pojisteni, SHA256 c9f878c93f9980034712fe46cc17aed94
 namespace CzGlobal.Y2026.SelfSocial
 open TaxKernel TaxKernel.Global
 
+/-- ZPSZ 589/1992 Sb. § 14 odst. 5 (version 2026-01-01): "40 % průměrné mzdy od roku 2026". -/
+def minBaseMainPct2026 : Int := 40
+/-- ZPSZ 589/1992 Sb. § 5b odst. 1: "od roku 2024 55 % daňového základu". -/
+def taxBaseSharePct : Int := 55
+
 private def eligible (g : CanonGlobal) : Bool :=
   if g.entity == .company then false else
   let base := CzTax26R.parseHousehold g.household.raw
@@ -23,9 +28,9 @@ private def eligible (g : CanonGlobal) : Bool :=
   match h.adults with
   | [a] =>
     let avg := (CzTax26.yearP 2026).avgWage
-    let oldMinimum := 12 * ((avg * 40 + 99) / 100)
+    let oldMinimum := 12 * ((avg * minBaseMainPct2026 + 99) / 100)
     a.regime == .standard && a.selfEmployment > 0 && a.selfReceipts == 0 && a.wages == 0 &&
-      (a.selfEmployment * 55 + 99) / 100 >= oldMinimum
+      (a.selfEmployment * taxBaseSharePct + 99) / 100 >= oldMinimum
   | _ => false
 
 private def amount (args : List String) (g : CanonGlobal) : Int :=

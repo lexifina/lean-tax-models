@@ -109,10 +109,15 @@ below supplies principal full-year status and profit after other business costs 
 before these contributions; provisional payments and other status classes are outside. -/
 def principalIndependentDueCents26 (income : Int) : Int :=
   let p := pos income * 100
+  -- LAW_FIX (reviewer MQ7 2026-12-12): AR n° 38 du 27.07.1967 art. 15 § 1 « Les cotisations sont dues par quart dans le
+  -- courant de chaque trimestre civil » (« cotisations trimestrielles »); AR 19.12.1967 art. 53: a result that is not
+  -- whole is « arrondi à l'unité supérieure lorsque la première décimale est de cinq au moins ». The deductible
+  -- contributions due are four rounded quarterly contributions, as in BeGlobal.Social.principalIndependentAnnual2026
+  -- and the INASTI 2026 quarterly amounts; the annual sum was rounded once (above 110.562,42: 20.412,19, where four
+  -- quarterly maxima of 5.103,05 make 20.412,20).
   if p ≤ 1737408 then 4 * 89042 else
-    min (4 * 510305)
-      (divR .halfUp (2050 * min p 7502454) 10000 +
-       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
+    4 * min 510305
+      (divR .halfUp (2050 * min p 7502454 + 1416 * pos (min p 11056242 - 7502454)) 40000)
 
 /-- CIR92 art. 52, 7° «les cotisations personnelles dues en exécution de
 la législation sociale» are professional costs for the confirmed income2026
@@ -128,10 +133,11 @@ social costs, full supplementary status in all four 2026 quarters, and no
 reduced-payment exemption or fund-management fee. -/
 def secondaryIndependentDueCents26 (income : Int) : Int :=
   let p := pos income * 100
+  -- LAW_FIX (reviewer MQ7 2026-12-12): four rounded quarterly contributions (AR n° 38 art. 15 § 1; AR 19.12.1967
+  -- art. 53), as in BeGlobal.Social.secondaryIndependentAnnual2026; see principalIndependentDueCents26.
   if p < 192216 then 0 else
-    max (4 * 9851) (min (4 * 510305)
-      (divR .halfUp (2050 * min p 7502454) 10000 +
-       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000))
+    4 * max 9851 (min 510305
+      (divR .halfUp (2050 * min p 7502454 + 1416 * pos (min p 11056242 - 7502454)) 40000))
 
 /-- CIR92 art. 289ter §§1-2 (resident, principal business profit only): «Lorsqu'une
 imposition commune est établie, le crédit d'impôt, les revenus et les limites
@@ -291,7 +297,7 @@ personnes physiques "localisé à l'endroit où le contribuable a établi son do
 the communal tax is "La taxe communale additionnelle à l'impôt des personnes physiques" (CIR 92 art. 466), so none of them
 applies; instead CIR 92 art. 245, 1° adds State centimes additionnels "sur l'impôt déterminé", before the credits of
 arts. 134 § 3 and 289ter, which AR/CIR 92 art. 80 "est porté à sept centimes". -/
-def allNonResident (c : Canon) : Bool :=
+def allNonResident (c : HouseholdLine) : Bool :=
   let ads := (TaxKernel.K.«adults».arr c.raw).toList
   !ads.isEmpty && ads.all fun a =>
     a.getObjValD TaxKernel.K.«resident».name == Lean.Json.bool false || a.getObjValD TaxKernel.K.«taxResident».name == Lean.Json.bool false
@@ -428,7 +434,7 @@ def parseOpts (args : List String) : Opts :=
 def cents (x : Int) : Int := 100 * x
 def euros (c : Int) : Int := hu c 100
 
-def compute (o : Opts) (c : Canon) : Out :=
+def compute (o : Opts) (c : HouseholdLine) : Out :=
   let P0 := yearP c.year
   let P0' := if o.euromod then P0.atJune else P0
   let P1 := if o.eurostat then P0'.startOfYear else P0'
@@ -970,7 +976,7 @@ def compute (o : Opts) (c : Canon) : Out :=
           "; resident of the City of Brussels")])
     (unsupported := unsupported)
 
-def out (c : Canon) : Out := compute {} c
+def out (c : HouseholdLine) : Out := compute {} c
 
 def country : Country :=
   { code := "BE", name := "Belgium (federal + Brussels-Capital Region + City of Brussels), income year 2025 (AI 2026)",

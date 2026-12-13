@@ -72,13 +72,13 @@ def person (a : Adult) (rent : Int) : Person :=
     npfSene := divR .down (npfRate * w * 100) BP,
     accSene := divR .down (accRate * w * 100) BP }
 
-def persons (c : Canon) : List Person :=
+def persons (c : HouseholdLine) : List Person :=
   match c.adults with
   | [a] => [person a c.rentalIncome]
   | a :: b :: _ => [person a (half1 c.rentalIncome), person b (half2 c.rentalIncome)]
   | [] => []
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let ps := persons c
   let unsup :=
     (if c.interest ≠ 0 then ["interest: withholding on interest (s 104 final withholding) not modelled; interest ignored"] else []) ++

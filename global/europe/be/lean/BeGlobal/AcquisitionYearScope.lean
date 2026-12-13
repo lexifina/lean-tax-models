@@ -2,6 +2,7 @@ import BeGlobal.Model
 import BeGlobal.Y2026.FinancialGains
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import BeGlobal.FamilyIds
 
 /-! National Belgium, income2026. CIR92 art102§4 uses the31December2025
 reference basis for assets acquired before2026; art95/1 preserves acquisition
@@ -27,12 +28,12 @@ def excluded (g : CanonGlobal) : Bool :=
   | _ => false
 
 def family (f : Family) : Family :=
-  if f.name != "1100 2026 ordinary listed-share financial gain" then f else
+  if f.id != some BeGlobal.FamilyIds.fam11002026OrdinaryListedShareFinancialG then f else
   { f with run := fun args g previous =>
       if excluded g then [] else f.run args g previous }
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   { m with
     families := m.families.map family
     unsupported := fun args g =>

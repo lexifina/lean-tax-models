@@ -7,8 +7,11 @@ Stamp duty on the registration of title to property (2 % of the value, on the tr
 namespace EtGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Stamp Duty Proclamation No. 110/1998 Schedule item 13: "Register title to property on value 2%" (basis points). -/
+def stampTitleBp : Int := 200
+
 def stampTitle : Family :=
-  R4.transferDutyFamily "Stamp duty on the registration of title to property (2 % of the value, on the transferee)" 200 [.home, .realEstate, .land] "Stamp Duty Proclamation No. 110/1998 (Federal Negarit Gazeta No. 36, 12 May 1998) art. 5 (1), 6 (5) and Schedule item 13 'Register title to property: on value 2 %' (R4 registry copy global/registry/afm_data/fetch/ET/et_stamp_110.pdf.txt l. 511-512); Stamp Duty (Amendment) Proclamation No. 612/2008 (et_stamp_612.pdf.txt) amends only the authority's name and art. 9-12 (appeals), not the Schedule. B: no later amendment located; the 2 % for 2025 is confirmed by a secondary summary (PwC Ethiopia 'Other taxes', reviewed 18 December 2025; facts only)"
+  R4.transferDutyFamily "Stamp duty on the registration of title to property (2 % of the value, on the transferee)" stampTitleBp [.home, .realEstate, .land] "Stamp Duty Proclamation No. 110/1998 (Federal Negarit Gazeta No. 36, 12 May 1998) art. 5 (1), 6 (5) and Schedule item 13 'Register title to property: on value 2 %' (R4 registry copy global/registry/afm_data/fetch/ET/et_stamp_110.pdf.txt l. 511-512); Stamp Duty (Amendment) Proclamation No. 612/2008 (et_stamp_612.pdf.txt) amends only the authority's name and art. 9-12 (appeals), not the Schedule. B: no later amendment located; the 2 % for 2025 is confirmed by a secondary summary (PwC Ethiopia 'Other taxes', reviewed 18 December 2025; facts only)"
 
 def stampTitleT : CanonGlobal := { id := "h", household := { id := "h" }, purchases := [{ kind := .home, price := 1000000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

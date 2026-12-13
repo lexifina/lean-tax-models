@@ -16,7 +16,7 @@ def vnpf25 : Contribution := { name := "vnpf", sched := Schedule.flat 400, floor
 -- provenance: property (well-formedness of the parameter record)
 theorem vnpf25_valid : TaxKernel.Contribution.wf vnpf25 = true := by decide
 
-def out25 (c : Canon) : Out :=
+def out25 (c : HouseholdLine) : Out :=
   let s := sumInts (c.adults.map fun a => vnpf25.amount a.wages)
   Out.make c "VU" "VUV" 0 (employeeSocial := s)
     (detail := [Out.d "vnpf" s,
@@ -39,6 +39,6 @@ open TaxKernel TaxKernel.Global Lean
 def base : GlobalModel := GlobalModel.ofCountry country25
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
-def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+def pitOf (args : List String) (c : HouseholdLine) : Int := jsonIncomeTax (base.pit args c)
 
 end VuGlobal

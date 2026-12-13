@@ -41,7 +41,7 @@ def companyCharge (g : CanonGlobal) : Charge :=
     let statute := if company.turnover ≤ vat.threshold then "Ligji Nr. 05/L-037, nenet 8, 9 dhe 26" else vatStatute
     charge .vat vat.name (isum (company.sales.map (·.net))) id
       (fun _ => vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * deductiblePercent) 100)
-      (event := "supplies") (bearer := .consumer) (statute := statute)
+      (eventTag := some .supplies) (bearer := .consumer) (statute := statute)
 
 def companyCreditNotes (g : CanonGlobal) : List String :=
   if g.entity == .company && !g.company.sales.isEmpty && (companyCharge g).due < 0 then

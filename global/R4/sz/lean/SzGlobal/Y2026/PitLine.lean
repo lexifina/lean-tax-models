@@ -31,7 +31,7 @@ company or trust) who, during the year of assessment was not resident in Eswatin
 not reduce the total tax payable below an amount equal — (a) to 10 per cent (10%) for each Lilangeni of taxable
 income". An adult with `resident = false` pays at least 10 % of taxable income (the rebate cannot take the tax lower);
 an adult with a pension (3 % on that part) is left as computed and flagged. -/
-def nrFloorExtra (c : Canon) : Int :=
+def nrFloorExtra (c : HouseholdLine) : Int :=
   let js := TaxKernel.K.«adults».arr c.raw
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -61,7 +61,7 @@ def copyLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => if c.year == 2026 then copy26 args j else origLine args j
 
-/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`HouseholdLine.raw` = `null`): it is
 passed on unchanged (PATTERN.md, at2026 form). -/
 def at2026 (j : Json) : Json :=
   match j with

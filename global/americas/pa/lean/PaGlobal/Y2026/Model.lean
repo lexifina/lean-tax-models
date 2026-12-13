@@ -16,6 +16,8 @@ from `y2026/build/b1/pa_cfg.json`.
 | ITBMS, ISR PJ, CSS employer | unchanged (B) | same |
 | PIT | unchanged (B, CIAT) | |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
 -/
 
 namespace PaGlobal.Y2026
@@ -30,7 +32,7 @@ taxed at 0.50 / 1.00 / 1.40 / 1.60 / 1.80 % when the base is above 120,000 and a
 Not modelled: art. 2's 30-month window for permits issued before 1.9.2026 (the line's newBuild flag is the 2-year test). -/
 def newHousing26 : TransferLevy :=
   { tax := PaGlobal.RealProperty.trTax, side := .seller, base := .priceOr [.cadastralValue], exempt := 120000,
-    conds := [.newBuild true, .prop (.use [.residential])], validFrom := "2026-09-01",
+    conds := [.newBuild true, .prop (.use [.residential])], validFrom := some ⟨2026, 9, 1, by decide⟩,
     rate := { bands := [{ upTo := 10000, rateNum := 5 }, { upTo := 30000, rateNum := 10 }, { upTo := 50000, rateNum := 14 },
                         { upTo := 70000, rateNum := 16 }, { upTo := 80000, rateNum := 18 }, { rateNum := 20 }],
               rateDen := 1000, whole := true },
@@ -61,12 +63,12 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)" => .replace ((PaGlobal.model.families.filter (·.name == "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: ITBMS 7 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT tax-rate database: secondary, B)" } })
-  | "1200 Impuesto sobre la renta (personas jurídicas)" => .replace ((PaGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (personas jurídicas)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Código Fiscal (withholding on payments to non-residents) untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (errata reviewer L5 pa 6, B)" else "; 2026: ISR personas juridicas 25 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT-led: secondary, B)" } })
-  | "2200 CSS employer quota" => .replace ((PaGlobal.model.families.filter (·.name == "2200 CSS employer quota")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029 (research pa.json, B)" } })
+  | "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: ITBMS 7 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT tax-rate database: secondary, B)" } })
+  | "1200 Impuesto sobre la renta (personas jurídicas)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Código Fiscal (withholding on payments to non-residents) untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (errata reviewer L5 pa 6, B)" else "; 2026: ISR personas juridicas 25 % unchanged for 2026: no 2025-26 measure on the rate (research pa.json, CIAT-led: secondary, B)" } })
+  | "2200 CSS employer quota" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029 (research pa.json, B)" } })
   | "2300 CSS pensioner quota" => .same "Texto Único Ley51 art.96(6),(11), G.O.30284-B of22May2025: continuing unindexed 6.75% monthly statutory-pension quota in2026"
   | "2300 CSS independent IVM quota" => .same "Texto Único Ley51 arts.1(23),71,76,96(3), G.O.30284-B22May2025: continuing 9.36% declared-income IVM quota throughout2026; voluntary health separate"
   | "3000 Seguro Educativo (independent)" => .same "DG168/1971 Artículo Primero numeral3, Ley13/1987 art1, G.O.20858: continuing unindexed2.75% of declared annual independent income subject to PIT in2026"
@@ -128,8 +130,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -168,7 +170,7 @@ def impuestoInmuebles26 : Family :=
 
 /-- Interest the line states as paid by a resident company on a loan (incomePayers.interest) is ordinary taxable
 income of the resident individual (Código Fiscal arts. 694, 700, 701 h)); bank-deposit interest stays outside. -/
-def paLoanRoute (g : CanonGlobal) (c : Canon) : Canon :=
+def paLoanRoute (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let ip := (g.raw.getObjValD TaxKernel.K.«incomePayers».name).getObjValD TaxKernel.K.«interest».name
   let isLoan := TaxKernel.K.«payer».str ip == "company" && TaxKernel.K.«instrument».str ip == "loan" && TaxKernel.K.«payerResident».bool ip true
   match c.raw with
@@ -238,8 +240,10 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)", "1200 Impuesto sobre la renta (personas jurídicas)", "2200 CSS employer quota"].all fun n => (PaGlobal.model.families.filter (·.name == n)).length == 1
 end PaGlobal.Y2026
 
 namespace PaGlobal

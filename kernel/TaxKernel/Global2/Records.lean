@@ -127,21 +127,30 @@ def readKindVal (l : RecList) (v : Json) : PropRead :=
   | .str s => if l.kinds.contains s then .text s else .bad v.compress
   | _ => .bad v.compress
 
-/-- A condition on a record. -/
+/-- A condition on a record. It names the record field it tests by the field's declared key (L057/L058, reviewer D3
+2026-12-12: was the field's name as a String), and the key's declared kind must suit the test, which is decided when
+the table is built (`by decide`): a text test only on a text, date or code key, a flag test only on a flag key, a
+number test only on a number key. A misspelt field or a field of another kind no longer compiles. -/
 inductive RecCond where
   /-- the record's text field is one of these -/
-  | text (k : String) (vs : List String)
+  | text (k : InputKey) (vs : List String) (_h : k.kind ∈ strKinds := by decide)
   /-- as `text`, a record without the field taken as `d` (a default the API states: `role` issuer or player, `side` buy) -/
-  | textOr (k : String) (vs : List String) (d : String)
+  | textOr (k : InputKey) (vs : List String) (d : String) (_h : k.kind ∈ strKinds := by decide)
   /-- the record's boolean field is this -/
-  | flag (k : String) (b : Bool)
+  | flag (k : InputKey) (b : Bool) (_h : k.kind ∈ boolKinds := by decide)
   /-- as `flag`, a record without the field taken as `d` (`onDemand`, `used`: false only where the statute says so) -/
-  | flagOr (k : String) (b : Bool) (d : Bool)
+  | flagOr (k : InputKey) (b : Bool) (d : Bool) (_h : k.kind ∈ boolKinds := by decide)
   /-- the record's number is at most this -/
-  | atMost (k : String) (x : Int)
+  | atMost (k : InputKey) (x : Int) (_h : k.kind ∈ intKinds := by decide)
   /-- the record's number is above this -/
-  | above (k : String) (x : Int)
-  deriving Repr, Inhabited
+  | above (k : InputKey) (x : Int) (_h : k.kind ∈ intKinds := by decide)
+  deriving Repr
+
+instance : Inhabited RecCond := ⟨.flag ⟨"", .flag, "", .no, false⟩ false⟩
+
+/-- The declared key a condition reads. -/
+def RecCond.key : RecCond → InputKey
+  | .text k _ _ | .textOr k _ _ _ | .flag k _ _ | .flagOr k _ _ _ | .atMost k _ _ | .above k _ _ => k
 
 def textIn (vs : List String) (r : PropRead) : Bool :=
   match r with
@@ -149,27 +158,27 @@ def textIn (vs : List String) (r : PropRead) : Bool :=
   | _ => false
 
 def RecCond.eval (l : RecList) (r : Json) (i : Nat) : RecCond → CondRes
-  | .text k vs => CondRes.ofRead (recPath l i k) (readKey r k readStrVal) (textIn vs)
-  | .textOr k vs d =>
-    match readKey r k readStrVal with
+  | .text k vs _ => CondRes.ofRead (recPath l i k.name) (readKey r k.name readStrVal) (textIn vs)
+  | .textOr k vs d _ =>
+    match readKey r k.name readStrVal with
     | .absent => if vs.contains d then .holds else .fails
-    | x => CondRes.ofRead (recPath l i k) x (textIn vs)
-  | .flag k b => CondRes.ofRead (recPath l i k) (readKey r k readBoolVal) fun x =>
+    | x => CondRes.ofRead (recPath l i k.name) x (textIn vs)
+  | .flag k b _ => CondRes.ofRead (recPath l i k.name) (readKey r k.name readBoolVal) fun x =>
       match x with
       | .flag y => y == b
       | _ => false
-  | .flagOr k b d =>
-    match readKey r k readBoolVal with
+  | .flagOr k b d _ =>
+    match readKey r k.name readBoolVal with
     | .absent => if d == b then .holds else .fails
-    | x => CondRes.ofRead (recPath l i k) x fun x =>
+    | x => CondRes.ofRead (recPath l i k.name) x fun x =>
       match x with
       | .flag y => y == b
       | _ => false
-  | .atMost k x => CondRes.ofRead (recPath l i k) (readKey r k readNumVal) fun y =>
+  | .atMost k x _ => CondRes.ofRead (recPath l i k.name) (readKey r k.name readNumVal) fun y =>
       match y with
       | .num a => decide (a ≤ x)
       | _ => false
-  | .above k x => CondRes.ofRead (recPath l i k) (readKey r k readNumVal) fun y =>
+  | .above k x _ => CondRes.ofRead (recPath l i k.name) (readKey r k.name readNumVal) fun y =>
       match y with
       | .num a => decide (x < a)
       | _ => false
@@ -260,8 +269,8 @@ structure RecordLevy where
   cap : Int := -1
   /-- the levy applies to records dated `validFrom <= date < validTo` (`""`: open); an undated record is computed only
   when the window holds the whole year -/
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   /-- a case the model does not price: never charged, listed with this reason when it applies -/
   unpriced : Option String := none
   entity : Option EntityKind := none
@@ -279,10 +288,10 @@ def forEntity (l : RecordLevy) (g : CanonGlobal) : Bool :=
 
 def head (l : RecordLevy) : String := l.oecd.code ++ " " ++ l.tax
 
-def openWindow (l : RecordLevy) : Bool := l.validFrom == "" && l.validTo == ""
+def openWindow (l : RecordLevy) : Bool := l.validFrom.isNone && l.validTo.isNone
 
 /-- Days of `year` inside the window. -/
-def windowDays (l : RecordLevy) (year : Nat) : Nat := endDay year l.validTo - startDay year l.validFrom
+def windowDays (l : RecordLevy) (year : Nat) : Nat := endDayOf year l.validTo - startDayOf year l.validFrom
 
 def kindRes (l : RecordLevy) (r : Json) (i : Nat) : CondRes :=
   if l.kinds.isEmpty then .holds else
@@ -309,7 +318,7 @@ def dateRes (l : RecordLevy) (g : CanonGlobal) (r : Json) (i : Nat) : CondRes :=
       match parseIsoDate d with
       | some (y, day) =>
         if y != g.year then .unknown s!"{l.list.label} {i} dated {d} is outside {g.year}"
-        else if l.openWindow || (decide (startDay g.year l.validFrom ≤ day) && decide (day < endDay g.year l.validTo))
+        else if l.openWindow || (decide (startDayOf g.year l.validFrom ≤ day) && decide (day < endDayOf g.year l.validTo))
           then .holds else .fails
       | none => .fails
     | none =>
@@ -720,11 +729,11 @@ theorem areaValueFamily_noProperty (name : String) (ls : List AreaValueLevy) (g 
 def vehicleRecords (g : CanonGlobal) : List (Vehicle × Json × String) :=
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .vehicle).map (fun (a, i) =>
       (Vehicle.ofJson (assetJson g i) g.year (value := a.value) (region := a.region) (person := a.person)
-        (source := s!"asset {i + 1}"), assetJson g i, s!"\"assets\"[{i + 1}]"))
+        (source := s!"asset {i + 1}") (origin := .asset (i + 1)), assetJson g i, s!"\"assets\"[{i + 1}]"))
   ++ (if g.entity == .company then
         let cj := match g.raw.getObjVal? TaxKernel.K.«company».name with | .ok c => c | .error _ => Json.null
         (TaxKernel.K.«vehicles».arr cj).toList.zipIdx.map fun (j, k) =>
-          (Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}"), j,
+          (Vehicle.ofJson j g.year (kindKey := "kind") (source := s!"company vehicle {k + 1}") (origin := .companyVehicle (k + 1)), j,
             s!"\"company\".\"vehicles\"[{k + 1}]")
       else [])
 
@@ -737,8 +746,8 @@ theorem vehicleRecords_vehicles (g : CanonGlobal) : (vehicleRecords g).map (·.1
 structure KmLevy where
   oecd : Oecd := .useOfGoods
   tax : String
-  /-- vehicle kinds (`[]`: any) -/
-  kinds : List String := []
+  /-- vehicle kinds (`[]`: any; L057, reviewer D9: `VehicleKind`, was text) -/
+  kinds : List VehicleKind := []
   /-- fuels (`[]`: any; a vehicle whose fuel is not given is listed) -/
   fuels : List VehicleFuel := []
   /-- attribute ranges `lo ≤ x ≤ hi` (`hi < 0`: open), as `VehicleTax.when` -/
@@ -748,8 +757,8 @@ structure KmLevy where
   rateDen : Int := 1
   /-- the levy applies on `validFrom <= date < validTo` (`""`: open; an undated line pays the window's share of the
   year's kilometres by days, a dated line in full inside the window), as `FlowLevy` -/
-  validFrom : String := ""
-  validTo : String := ""
+  validFrom : Option CalDay := none
+  validTo : Option CalDay := none
   unpriced : Option String := none
   entity : Option EntityKind := none
   level : Level := .central
@@ -766,14 +775,14 @@ def forEntity (l : KmLevy) (g : CanonGlobal) : Bool :=
 
 def head (l : KmLevy) : String := l.oecd.code ++ " " ++ l.tax
 
-def openWindow (l : KmLevy) : Bool := l.validFrom == "" && l.validTo == ""
+def openWindow (l : KmLevy) : Bool := l.validFrom.isNone && l.validTo.isNone
 
-def windowDays (l : KmLevy) (year : Nat) : Nat := endDay year l.validTo - startDay year l.validFrom
+def windowDays (l : KmLevy) (year : Nat) : Nat := endDayOf year l.validTo - startDayOf year l.validFrom
 
 def applies (l : KmLevy) (year : Nat) (date : String) : Bool :=
   l.openWindow ||
     match dayOfYear? year date with
-    | some d => decide (startDay year l.validFrom ≤ d) && decide (d < endDay year l.validTo)
+    | some d => decide (startDayOf year l.validFrom ≤ d) && decide (d < endDayOf year l.validTo)
     | none => decide (0 < l.windowDays year)
 
 def share (l : KmLevy) (year : Nat) (date : String) (a : Int) : Int :=

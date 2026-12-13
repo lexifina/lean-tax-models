@@ -26,10 +26,10 @@ def accFuel26 : List R4.Exc :=
       statute := "CGI art. 263 1) as set by the LFR 2025 (Loi 2025-040) and amended by " ++ lf26 ++ ": gas-oil 5,89 MRU per litre from 15.1.2026" } ]
 
 def fuelVersions : Dated Family :=
-  versions [("2026-01-01", R4.exciseFamily "Taxe de consommation"
+  versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), R4.exciseFamily "Taxe de consommation"
     ((MrGlobal.accises.filter fun e => e.good == .petrol || e.good == .diesel).map fun e =>
       { e with statute := e.statute ++ "; carried forward, 2026 unverified for1-14January; LFR2025commencement notread" })),
-    ("2026-01-15", R4.exciseFamily "Taxe de consommation" accFuel26)]
+    ((TaxKernel.Global.CalDay.ymd 2026 1 15), R4.exciseFamily "Taxe de consommation" accFuel26)]
 
 def excise26 : Family :=
   { name := "5121 Taxe de consommation", covers := [.excise],

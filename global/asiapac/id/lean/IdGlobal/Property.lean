@@ -1,3 +1,4 @@
+import IdGlobal.Place
 import IdGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
@@ -25,7 +26,7 @@ def firstAcquisition2025 (g : CanonGlobal) : Bool :=
     g.purchases.length == 1 && g.assets.isEmpty && g.transfers.isEmpty &&
     (AdvanceTax.dayOfRecord ((TaxKernel.K.«purchases».arr g.raw).toList.getD 0 Lean.Json.null)).any
       (fun d => 20250101 ≤ d && d ≤ 20251231) &&
-    g.purchases.all (fun p => p.region == "DKI Jakarta" && p.kind.isRealEstate) &&
+    g.purchases.all (fun p => IdGlobal.IdPlace.ofText p.region == IdGlobal.IdPlace.dkiJakarta && p.kind.isRealEstate) &&
     TaxKernel.K.«idJakartaCompleteFacts».bool g.raw &&
     TaxKernel.K.«idJakartaNoOtherExemptionsOrReliefs».bool g.raw &&
     TaxKernel.K.«idJakartaFullInterest».bool g.raw &&

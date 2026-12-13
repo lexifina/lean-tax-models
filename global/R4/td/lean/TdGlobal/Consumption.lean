@@ -1,5 +1,6 @@
 import R4Common
 import TaxKernel.WellFormed
+import TdGlobal.FamilyIds
 
 /-!
 # Chad 2025: VAT (5111) and excises (5121) (generated from `R4/specs/td.json` by `R4/tools/gen_country.py`)
@@ -27,7 +28,7 @@ def invoiceVat (rates : Vat) (citation : String) : Family :=
   let original := R4.vatFamily rates citation
   { original with run := fun args facts previous =>
       (original.run args facts previous).flatMap fun entry =>
-        if entry.event != "basket" then [entry] else
+        if !entry.isEvent .basket then [entry] else
         -- CGI art. 238 I; LF 2025 art. 35 et LF 2026 art. 73 : dix centimes additionnels pour cent du principal.
         let principal := facts.consumption.foldl (fun total item =>
           let combined := match rates.classOf item.good with
@@ -47,7 +48,7 @@ def invoiceVat (rates : Vat) (citation : String) : Family :=
           statute := "LF 2024 art. 14 (1)–(2), LF 2025 art. 35 et LF 2026 art. 73 : au profit des Conseils provinciaux et des communes, 10 % du principal de TVA. Le total TTC est conservé au franc près." }
         if centimes == 0 then [national] else [national, additional] }
 
-def vat : Family := invoiceVat vatX "CGI art. 238 I 1° (17,5 %); art. 14 LF 2024 (centimes provinciaux et communaux : 10 % du principal). Taux normal facturé : 19,25 % ; circulaire LF 2024 §§ 32–34 et LF 2026 arts. 32 et 73 (anciens et nouveaux textes)."
+def vat : Family := Family.withFamilyId ( invoiceVat vatX "CGI art. 238 I 1° (17,5 %); art. 14 LF 2024 (centimes provinciaux et communaux : 10 % du principal). Taux normal facturé : 19,25 % ; circulaire LF 2024 §§ 32–34 et LF 2026 arts. 32 et 73 (anciens et nouveaux textes).") TdGlobal.FamilyIds.fam5111TaxeSurLaValeurAjouteeCentimesAdd
 
 -- the standard rate as printed: 19.25 % inside a tax-inclusive 11925
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)

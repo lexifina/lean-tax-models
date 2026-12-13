@@ -1,6 +1,7 @@
 import NiGlobal.Model
 import TaxKernel.Global2
 import TaxKernel.Keys
+import NiGlobal.FamilyIds
 
 /-!
 # Nicaragua: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -14,6 +15,12 @@ from `y2026/build/b1/ni_cfg.json`.
 | CIT | unchanged (B, CIAT) | same |
 | PIT | unchanged (B, CIAT) | |
 | others | unknown | |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
+
+L057 (reviewer D12 2026-12-12): in 1 reworked arm(s) the tax-prefix drop was vacuous and is gone: each dropped tax is made only in defs the arm's 2025 family does not reach (agentD12/vac3.py R1-R7), so the filter kept every charge.
 -/
 
 namespace NiGlobal.Y2026
@@ -29,10 +36,9 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "Impuesto al Valor Agregado" => .replace ((NiGlobal.model.families.filter (·.name == "Impuesto al Valor Agregado")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto al Valor Agregado: rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)" } })
-  | "1200 Impuesto sobre la Renta (actividades económicas)" => .replace ((NiGlobal.model.families.filter (·.name == "1200 Impuesto sobre la Renta (actividades económicas)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["IR de rentas de capital y ganancias de capital: ganancias (15 %)", "INSS Régimen Integral (empleador)", "INATEC aporte mensual (2 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Grade B. WHT on non-residents: dividends, interest and royalties 15 %, services 20 % (tax havens 30 %, not modelled), as modelled (Ley 822 art. 87). (research B; builder B14: charges no longer dropped)" else "; 2026: 1200 Impuesto sobre la Renta (actividades económicas): rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
+  | "Impuesto al Valor Agregado" => .same "Impuesto al Valor Agregado: rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)"
+  | "1200 Impuesto sobre la Renta (actividades económicas)" => .rework (fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). Grade B. WHT on non-residents: dividends, interest and royalties 15 %, services 20 % (tax havens 30 %, not modelled), as modelled (Ley 822 art. 87). (research B; builder B14: charges no longer dropped)" else "; 2026: 1200 Impuesto sobre la Renta (actividades económicas): rate unchanged for 2026 (research ni.json, CIAT tax-rate database, no 2025-26 measure on the rate: secondary, B)") } })
   | "2200 INSS employer (Régimen Integral)" =>
     .same "PwC WWTS Nicaragua (all pages last reviewed 4.8.2026; significant developments: none during the past year; the other-taxes page reports the April 2026 ISC reform). (builder B12, B)"
   | "3000 INATEC 2 %" =>
@@ -98,8 +104,8 @@ def modelBase26 : GlobalModel :=
             match homeLines g with
             | none => f.run a g p
             | some (own, buy) =>
-              (match own with | some x => (f.run a x p).filter (fun ch => !ch.event.startsWith "property transfer") | none => [])
-              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.event.startsWith "property transfer") | none => []) }
+              (match own with | some x => (f.run a x p).filter (fun ch => ch.transfer.isNone) | none => [])
+              ++ (match buy with | some x => (f.run a x p).filter (fun ch => ch.transfer.isSome) | none => []) }
       else f,
     unsupported := fun args g =>
       match homeLines g with
@@ -141,12 +147,17 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (NiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
 -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x pitOf), never reused by .same
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((NiGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [NiGlobal.Capital.capF.name]
 
+-- provenance: property (each reworked arm is keyed to exactly one 2025 family: `.rework` = the generated by-name `.replace`, FamilyYear.rework_eq_replace)
+#guard ["1200 Impuesto sobre la Renta (actividades económicas)"].all fun n => (NiGlobal.model.families.filter (·.name == n)).length == 1
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard NiGlobal.model.families.all fun f => (f.name == "5121 Impuesto Selectivo al Consumo (reviewer F2)") == (f.id == some NiGlobal.FamilyIds.fam5121ImpuestoSelectivoAlConsumoAgentF2)
+#guard model.families.all fun f => (f.name == "5121 Impuesto Selectivo al Consumo (reviewer F2)") == (f.id == some NiGlobal.FamilyIds.fam5121ImpuestoSelectivoAlConsumoAgentF2)
 end NiGlobal.Y2026
 
 namespace NiGlobal

@@ -100,4 +100,11 @@ private def esWh (p : String) : CanonGlobal := lineOf ("{\"id\":\"e\",\"year\":2
 #guard (charges [] (esWh ",\"withholdingPeriod\":\"month\"") []).map (·.due) == [32]
 #guard (charges [] (esWh "") []).isEmpty
 
+-- provenance: property (a three-decimal JSON number rounds half up to hundredths: 2.265 -> (2 x 2265 x 100 + 1000) / 2000 = 227; 2.26 -> 226; 2.2649 -> (2 x 22649 x 100 + 10000) / 20000 = 226.99 -> 226)
+#guard hundredths (Json.num ⟨2265, 3⟩) == 227 && hundredths (Json.num ⟨22649, 4⟩) == 226 && hundredths (Json.num ⟨226, 2⟩) == 226
+-- provenance: independent (payslip withholding with paymentsPerYear absent or 0 uses 12 payments: AEAT tipo 2,26 % on €16,760: 1,676,000 / 12 = 139,666.7 -> 139,667 cents; x 226 / 10000 = 3,156.47 -> 3,156 cents -> €32; with 14: 119,714 x 226 / 10000 = 2,705.5 -> 2,706 cents -> €27)
+#guard (charges [] (esWh ",\"withholdingPeriod\":\"payslip\"") []).map (·.due) == [32]
+#guard (charges [] (esWh ",\"withholdingPeriod\":\"payslip\",\"paymentsPerYear\":0") []).map (·.due) == [32]
+#guard (charges [] (esWh ",\"withholdingPeriod\":\"payslip\",\"paymentsPerYear\":14") []).map (·.due) == [27]
+
 end EsGlobal.Y2026.Retenciones

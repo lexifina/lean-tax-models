@@ -1,6 +1,8 @@
 import IdGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import IdGlobal.FamilyIds
+import IdGlobal.ChargeIds
 
 /-!
 # Indonesia 2025: final taxes on interest, dividends, share and property sales (1100)
@@ -17,17 +19,17 @@ def fam0 : Family :=
   { name := "1100 capital income (final/schedular)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .interest && !i.foreign).map fun (i, k) =>
-        charge .pit "PPh final bunga deposito (20 %)" i.amount pos (fun b => divR .down (2000 * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "UU PPh Pasal 4 (2) a; PP 131/2000"))
+        charge .pit "PPh final bunga deposito (20 %)" i.amount pos (fun b => divR .down (2000 * b) BP) (event := s!"income {k + 1}") (record := some k) (level := .central) (statute := "UU PPh Pasal 4 (2) a; PP 131/2000"))
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
-        charge .pit "PPh final dividen (10 %)" i.amount pos (fun b => divR .down (1000 * b) BP) (event := s!"income {k + 1}") (level := .central) (statute := "UU PPh Pasal 17 (2c)")) }
+        charge .pit "PPh final dividen (10 %)" i.amount pos (fun b => divR .down (1000 * b) BP) (event := s!"income {k + 1}") (record := some k) (level := .central) (statute := "UU PPh Pasal 17 (2c)")) }
 
 def saleF : Family :=
-  { name := "1100 PPh final penjualan saham di bursa (0.1 %)", covers := [.pit],
+  { name := "1100 PPh final penjualan saham di bursa (0.1 %)", id := some IdGlobal.FamilyIds.fam1100PphFinalPenjualanSahamDiBursa01, covers := [.pit],
     -- PP 41/1994 Pasal 1(1): "orang pribadi atau badan ... transaksi penjualan saham di bursa efek".
     -- PP 14/1997 Pasal I(1), replacing Pasal 1(2): "0,1% ... dari jumlah bruto nilai transaksi penjualan".
     run := fun _ g _ =>
       (g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, i) =>
-        charge .pit "PPh final penjualan saham di bursa (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 41/1994 Pasal 1(1); PP 14/1997 Pasal I(1)") }
+        charge .pit "PPh final penjualan saham di bursa (0.1 %)" (chargeId := some IdGlobal.ChargeIds.PPhFinalPenjualanSahamDiBursa01) d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (disposal := some i) (statute := "PP 41/1994 Pasal 1(1); PP 14/1997 Pasal I(1)") }
 /-- PP 91/2021 Pasal 2 (1)-(3): income in the form of bond interest received by a resident taxpayer bears a final
 income tax of 10 % of the base; for the discount the base is «selisih lebih harga jual atau nilai nominal di atas
 harga perolehan Obligasi» (the excess of the sale price or nominal value over the acquisition price, accrued interest
@@ -37,19 +39,19 @@ def bondF : Family :=
   { name := "1100 PPh final diskonto obligasi (10 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => d.kind == .bonds && d.proceeds > d.cost).map fun (d, i) =>
-        charge .pit "PPh final diskonto obligasi (10 %)" (d.proceeds - d.cost) pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 91/2021 Pasal 2 (1)-(3)") }
+        charge .pit "PPh final diskonto obligasi (10 %)" (d.proceeds - d.cost) pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {i + 1}") (disposal := some i) (statute := "PP 91/2021 Pasal 2 (1)-(3)") }
 def propF : Family :=
   { name := "1100 PPh final pengalihan tanah dan bangunan (2.5 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       (g.disposals.zipIdx.filter fun (d, _) => [.home, .realEstate, .land].contains d.kind).map fun (d, i) =>
-        charge .pit "PPh final pengalihan tanah dan bangunan (2.5 %)" d.proceeds pos (fun b => divR .down (250 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 34/2016 Pasal 2") }
+        charge .pit "PPh final pengalihan tanah dan bangunan (2.5 %)" d.proceeds pos (fun b => divR .down (250 * b) BP) (event := s!"disposal {i + 1}") (disposal := some i) (statute := "PP 34/2016 Pasal 2") }
 
 /-- UU PPh Pasal 4(1)(a),(d) and Pasal 17(1)(a),(4), as amended by UU 7/2021:
 "imbalan ... termasuk natura dan/atau kenikmatan" and "keuntungan karena penjualan
 atau karena pengalihan harta" enter the same annual ordinary income base. Match
 IdGlobal.Cover's taxable noncash-benefit adjustment (PMK 168/2023 Pasal 10(2))
 before measuring the marginal charge on a reported net gain. -/
-private def baseWithTaxableBenefits (g : CanonGlobal) : Canon :=
+private def baseWithTaxableBenefits (g : CanonGlobal) : HouseholdLine :=
   let date := TaxKernel.K.«lawAsOf».str g.raw (TaxKernel.K.«lawAsOf».str g.household.raw (TaxKernel.K.«lawAsOf».str (g.raw.getObjValD TaxKernel.K.«company».name) (TaxKernel.K.«lawDate».str g.raw "9999-12-31")))
   if date < "2023-01-01" || g.companyOnly then g.household else
     let adults := TaxKernel.K.«adults».arr g.household.raw
@@ -67,7 +69,7 @@ def ordinaryNetGain : Family :=
       let v := pos g.household.capitalGains
       if g.entity == .company || !g.disposals.isEmpty || v == 0 then [] else
       let c := baseWithTaxableBenefits g
-      let bumped : Canon := { c with adults := c.adults.zipIdx.map fun (a, i) =>
+      let bumped : HouseholdLine := { c with adults := c.adults.zipIdx.map fun (a, i) =>
         if i == 0 then { a with selfEmployment := a.selfEmployment + v } else a }
       let due := pos (IdGlobal.pitOf args bumped - IdGlobal.pitOf args c)
       [flatCharge .pit "PPh ordinary net asset gain" due (base := v)

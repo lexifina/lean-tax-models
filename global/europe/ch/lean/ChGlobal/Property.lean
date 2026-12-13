@@ -15,7 +15,7 @@ open TaxKernel TaxKernel.Global
 def families : List Family := []
 
 def absent : List Absent :=
-  [{ oecd := .transactions, why := "real-estate transfer tax: none in the canton of Zurich in 2025 (StG ZH § 1 lists the Staatssteuern, § 205: the municipalities' only Grundsteuer is the Grundstückgewinnsteuer)" }]
+  []  -- L033 (reviewer D3 2026-12-12): 4400 is levied in Switzerland: the federal stamp duties (StG 1973: Emissionsabgabe, Umsatzabgabe, Versicherungspraemienabgabe), and ChGlobal.Cover computes the stamp duty on insurance premiums under 4400; the canton of Zurich levies no real-estate transfer tax, which is what the removed absence said
 
 def notes : List String := ["CH 4400 pass 18: no Handänderungssteuer in the canton of Zurich (StG ZH § 1, § 205; grade A, cited absence); Umsatzabgabe grade C"]
 

@@ -65,4 +65,15 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
 #guard wht.amount { kind := .services, amount := 1000, toCompany := false } == 150
 
+-- provenance: statute (ITA 2058 as amended by FA 2082, IRD consolidation law/ird_ita2058_fa2082.pdf, Sch.1 s.2(1)
+--   "कुनै मनकायको करयोग्य आयमा पच्चीस प्रमतितका दरले कर लाग्नेछ" (25 %); not amended by FA 2083 s.57 (gazette pp.199-216 OCR read).
+--   1,234,568 x 25 % = 308,642.
+#guard (cit { profit := 1234568 }).citTax { profit := 1234568 } == 308642
+-- provenance: statute (same text, Sch.1 s.2(2) "कुनै बैङ्क, ववत्तीय सं स्था ... करयोग्य आयमा तीस प्रमतितका दरले कर लाग्नेछ" (30 %)).
+--   1,234,570 x 30 % = 370,371.
+#guard (cit { profit := 1234570, flags := ["bank"] }).citTax { profit := 1234570, flags := ["bank"] } == 370371
+-- provenance: statute (same text, s.88(1) "कुल भुिानी रकमको पन्र प्रमतितका दरले कर कट्टी" (15 %)). 98,760 x 15 % = 14,814.
+#guard wht.amount { kind := .interest, amount := 98760 } == 14814
+#guard wht.amount { kind := .royalty, amount := 98760 } == 14814
+
 end NpGlobal.Corporate

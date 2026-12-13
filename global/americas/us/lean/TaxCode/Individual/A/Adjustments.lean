@@ -255,6 +255,7 @@ theorem worksheet12_eq_7000_20000 (e : Int) (h0 : 0 < e) (h1 : e < 20000) :
 /-- L005 witness: the hypotheses are met by a concrete return. -/
 example := worksheet12_eq_7000_20000 5000 (by decide) (by decide)
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem worksheet12_eq_8000_20000 (e : Int) (h0 : 0 < e) (h1 : e < 20000) :
     reducedLimit 8000 e 20000 = worksheet12 8000 20000 e := by
   unfold reducedLimit phaseReduction worksheet12; dsimp only

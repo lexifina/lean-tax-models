@@ -24,7 +24,7 @@ open TaxKernel TaxKernel.Global
 /-- Art. 191(7)(4-1), effective throughout 2025 by Law 243 art. 17. -/
 def exempt25 (g : CanonGlobal) (p : Nat) : Bool :=
   let f := adultNationality g p
-  let cit := (f.national? "KG").getD true
+  let cit := (f.national? (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.KG)).getD true
   let res := f.resident.getD true
   cit || res
 

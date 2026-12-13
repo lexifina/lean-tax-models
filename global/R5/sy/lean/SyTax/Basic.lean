@@ -148,12 +148,12 @@ structure Res where
   social : Int
   exemptOnWages : List Bool
 
-def household (c : Canon) : Res :=
+def household (c : HouseholdLine) : Res :=
   let rs := c.adults.map personTax
   ⟨sumInts (rs.map (·.1)), sumInts (rs.map (·.2.1)), sumInts (c.adults.map fun a => wageSocial a.wages),
    rs.map (·.2.2)⟩
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let r := household c
   Out.make c "SY" "SYP" (r.wage + r.biz)
     (employeeSocial := r.social)
@@ -230,12 +230,12 @@ def personTax2026 (a : Adult) : Int × Int × Bool :=
     let o2 := (wageTax2026 false a.wages, bizTax true a.selfEmployment)
     if o1.1 + o1.2 ≤ o2.1 + o2.2 then (o1.1, o1.2, true) else (o2.1, o2.2, false)
 
-def household2026 (c : Canon) : Res :=
+def household2026 (c : HouseholdLine) : Res :=
   let rs := c.adults.map personTax2026
   ⟨sumInts (rs.map (·.1)), sumInts (rs.map (·.2.1)), sumInts (c.adults.map fun a => wageSocial2026 a.wages),
    rs.map (·.2.2)⟩
 
-def out2026 (c : Canon) : Out :=
+def out2026 (c : HouseholdLine) : Out :=
   let r := household2026 c
   Out.make c "SY" "SYP" (r.wage + r.biz)
     (employeeSocial := r.social)
@@ -261,5 +261,35 @@ def country2026 : Country := { code := "SY", name := "Syria", currency := "SYP",
 #guard wageSocial2026 360000000 = 20858600
 #guard wageSocial2026 120000 = 5 * 700 + 7 * 10000
 #guard wageTax2026 true 120000 = 0
+
+-- O8b pins (2026 key; expected values from the statute and hand arithmetic)
+-- provenance: statute (ITL 24/2003 art. 16(a)/20(a) as replaced by LD 30/2023 arts. 4, 8: business profits of a natural person 10 % to 10,000,000, 14 % to 30,000,000, 18 % to 100,000,000, 22 % to 500,000,000, 25 % above; art. 17(b) round up to 100. 612,345,678 without exempt minimum: 1,000,000 + 2,800,000 + 12,600,000 + 88,000,000 + 28,086,419.5 = 132,486,419.5 -> 132,486,500)
+#guard bizTax false 612345678 = 132486500
+-- provenance: statute (same schedule: 123,456,789: 1,000,000 + 2,800,000 + 12,600,000 + 23,456,789 x 22 % = 5,160,493.58 -> 21,560,493.58 -> 21,560,500)
+#guard bizTax false 123456789 = 21560500
+-- provenance: statute (LD 30/2023 art. 8 (ITL art. 20(a)) exempt minimum 3,000,000 on business profits: 5,000,000 - 3,000,000 = 2,000,000 x 10 % = 200,000)
+#guard bizTax true 5000000 = 200000
+-- provenance: statute (LD 30/2023 art. 19 (ITL art. 68(a)) monthly bands 5/7/9/11/13/15 % from 0/250,000/450,000/650,000/850,000/1,100,000; exempt minimum taken off the first band: net 1,300,000 with exempt 1,256,000: tax(1,300,000) = 12,500 + 14,000 + 18,000 + 22,000 + 32,500 + 30,000 = 129,000; tax(1,256,000) = 122,400; 6,600)
+#guard monthTax 1256000 1300000 = 6600
+-- provenance: statute (art. 68(a) bands with the July 2025 exempt minimum 837,000: tax(900,000) = 12,500 + 14,000 + 18,000 + 22,000 + 6,500 = 73,000; tax(837,000) = 12,500 + 14,000 + 18,000 + 187,000 x 11 % = 20,570 -> 65,070; 7,930 -> rounded up 8,000)
+#guard monthTax exemptH2 900000 = 8000
+-- provenance: statute (art. 68(a) bands, exempt 279,000: tax(300,000) = 12,500 + 3,500 = 16,000; tax(279,000) = 12,500 + 2,030 = 14,530; 1,470 -> 1,500)
+#guard monthTax exemptH1 300000 = 1500
+-- provenance: statute (art. 68(a) bands in basis-point ticks: 1,234,567: 250,000x500 + 200,000x700 + 200,000x900 + 200,000x1100 + 250,000x1300 + 134,567x1500 = 125,000,000 + 140,000,000 + 180,000,000 + 220,000,000 + 325,000,000 + 201,850,500 = 1,191,850,500)
+#guard wageSched.ticks 1234567 = 1191850500
+-- provenance: statute (Executive Instructions on art. 70: employee social insurance 7 %: 1,234,567 x 7 % = 86,419.69 -> 86,419)
+#guard socialMonth 1234567 = 86419
+-- provenance: statute (SI Decision 1394/2026 from 1 June 2026: insurable ceiling 21,140,000: 21,140,000 x 7 % = 1,479,800)
+#guard socialMonth2026 6 30000000 = 1479800
+-- provenance: statute (SI Decision 1394/2026 floor 1,256,000 from June: 1,256,000 x 7 % = 87,920 on a 1,000,000 wage)
+#guard socialMonth2026 6 1000000 = 87920
+-- provenance: statute (Jan-May 2026 (before Decision 1394/2026): 7 % of the gross wage: 30,000,000 x 7 % = 2,100,000)
+#guard socialMonth2026 0 30000000 = 2100000
+-- provenance: statute (Jan-May on the uncapped basis: month index 4 (May) = 30,000,000 x 7 % = 2,100,000)
+#guard socialMonth2026 4 30000000 = 2100000
+-- provenance: statute (Decree 67/2026 from 1 May 2026: exempt minimum 837,000 to April (index 3), 1,256,000 from May (index 4))
+#guard exemptOfMonth2026 3 = 837000 && exemptOfMonth2026 4 = 1256000
+-- provenance: statute (2026 wage tax at 30,000,000 per month: Jan-May net 27,900,000, Jun-Dec net 28,520,200; art. 68(a) bands, exempt 837,000 Jan-Apr and 1,256,000 May-Dec, monthly round up to 100; 12-month sum worked out by hand-checked script = 48,840,500)
+#guard wageTax2026 true 360000000 = 48840500
 
 end SyTax

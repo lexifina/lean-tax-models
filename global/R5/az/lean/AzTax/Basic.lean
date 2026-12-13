@@ -103,7 +103,7 @@ def annualEmployeeSocial (pub : Bool) (med : Schedule) (w : Int) : Int :=
   divR .halfUp (annualTicks (if pub then socPublic else socPrivate) w +
     annualTicks unemp w + annualTicks med w) BP
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let pub := (c.str? "sector") == some "public"
   let rows := c.adults.map fun a =>
     let wageTax := annualWageTax pub table2 a.wages

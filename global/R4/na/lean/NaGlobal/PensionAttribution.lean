@@ -11,7 +11,7 @@ def declared (record : Json) (fieldName : String) : Except String (Option Int) :
   if amount < 0 then throw (fieldName ++ " is negative")
   return some amount
 
-def amounts (household : Canon) : Except String (Option (List Int)) := do
+def amounts (household : HouseholdLine) : Except String (Option (List Int)) := do
   let raw := (TaxKernel.K.«adults».arr household.raw).toList
   let personal ← raw.mapM (fun member => declared member "member contribution")
   let total := (← declared household.raw "household contribution total").getD 0
@@ -22,21 +22,21 @@ def amounts (household : Canon) : Except String (Option (List Int)) := do
   let residual := if total > 0 then total - known else 0
   return some (personal.map (·.getD residual))
 
-def rentShare (household : Canon) (index : Nat) : Int :=
+def rentShare (household : HouseholdLine) (index : Nat) : Int :=
   if household.adults.length == 1 then household.rentalIncome else if index == 0 then half1 household.rentalIncome else half2 household.rentalIncome
 
-def scope (household : Canon) (values : List Int) : List (Int × List String) :=
+def scope (household : HouseholdLine) (values : List Int) : List (Int × List String) :=
   (household.adults.zip values).zipIdx.map fun ((adult, paid), index) =>
     let tradeIncome := pos (adult.wages + adult.selfEmployment + rentShare household index)
     if paid > 0 && (tradeIncome == 0 || (adult.pension > 0 && min paid NaTax.retirementCap > tradeIncome)) then
       (min paid tradeIncome, [s!"1100 Retirement contributions: adult {index + 1}: relief shown only against identified domestic trade income; any further offset is unresolved (Income Tax Act s. 17(1))"])
     else (paid, [])
 
-def pooledShares (household : Canon) : List Int :=
+def pooledShares (household : HouseholdLine) : List Int :=
   if household.adults.length == 1 then [household.pensionContributions]
   else [half1 household.pensionContributions, half2 household.pensionContributions]
 
-def warning (household : Canon) (allocation : Except String (Option (List Int))) : List String :=
+def warning (household : HouseholdLine) (allocation : Except String (Option (List Int))) : List String :=
   match allocation with
   | .error reason => ["1100 Retirement contributions: " ++ reason ++ "; PIT shown before disputed deduction (Income Tax Act s. 17)"]
   | .ok none => if household.pensionContributions ≤ 0 then [] else
@@ -45,9 +45,9 @@ def warning (household : Canon) (allocation : Except String (Option (List Int)))
       (scope household (pooledShares household)).flatMap (·.2)
   | .ok (some values) => (scope household values).flatMap (·.2)
 
-def notes (household : Canon) := warning household (amounts household)
+def notes (household : HouseholdLine) := warning household (amounts household)
 
-def adjust (household : Canon) (original : Out) : Out := Id.run do
+def adjust (household : HouseholdLine) (original : Out) : Out := Id.run do
   let allocation := amounts household
   let warnings := warning household allocation
   let revised := { original with unsupported := original.unsupported ++ warnings }

@@ -41,6 +41,12 @@ def businessFamily26 : Family :=
             (statute := "40 PNC § 1298 (RPPL 11-11): 4 % of the gross revenues of a non-PGST-registered person engaging in business with annual gross income above $50,000"))
         else none }
 
+-- provenance: statute (40 PNC § 1298 4 % above $50,000; § 1421 12 % of net income: grossRevenueTax 50,000 -> 0; 50,001 x 4 % = 2,000.04 -> 2,000; 123,457 x 4 % = 4,938.28 -> 4,938; businessProfitsTax 123,457 x 12 % = 14,814.84 -> 14,814)
+#guard [grossRevenueTax 50000, grossRevenueTax 50001, grossRevenueTax 123457, businessProfitsTax 123457] == [0, 2000, 4938, 14814]
+-- provenance: statute (40 PNC § 1298 4 %, § 1421 12 %, § 1221 (b) threshold $300,000; the household parser takes at most 2 adults, so two households: (a) revenue 300,000 (not above) -> 4 % x 300,000 = 12,000; revenue 300,001 -> 12 % x profit 123,457 = 14,814.84 -> 14,814; (b) revenue 50,000 (not above $50,000) -> none; 50,001 -> 4 % x 50,001 = 2,000.04 -> 2,000)
+#guard ((match Lean.Json.parse "{\"id\": \"h\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"household\", \"household\": {\"adults\": [{\"wages\": 0, \"selfEmployment\": 123457, \"businessRevenue\": 300000}, {\"wages\": 0, \"selfEmployment\": 123457, \"businessRevenue\": 300001}]}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (businessFamily26.run [] g []).map (fun c => c.due) | .error _ => []) | .error _ => []) : List Int) == [12000, 14814]
+#guard ((match Lean.Json.parse "{\"id\": \"h\", \"schema\": \"global/2.0\", \"year\": 2026, \"entity\": \"household\", \"household\": {\"adults\": [{\"wages\": 0, \"selfEmployment\": 1000, \"businessRevenue\": 50000}, {\"wages\": 0, \"selfEmployment\": 1000, \"businessRevenue\": 50001}]}}" with | .ok j => (match TaxKernel.Global.parseGlobal j with | .ok g => (businessFamily26.run [] g []).map (fun c => c.due) | .error _ => []) | .error _ => []) : List Int) == [2000]
+
 def plan : YearPlan :=
   { year := 2026,
     pit := .same "carried forward, 2026 unverified (Y26 y26b): the 2025 rule is applied on the 2026 key; no 2026 official rule was read",
@@ -50,7 +56,7 @@ def plan : YearPlan :=
     keepUnsupported := true }
 def model : GlobalModel := baseline.forYear plan
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard model.year == "2026"
+#guard model.year == 2026
 #guard (baseline.families.filter plan.isUnknown).isEmpty
 end PwGlobal.Y2026
 

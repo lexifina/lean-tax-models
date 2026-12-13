@@ -34,14 +34,14 @@ retain the model's stated Ontario resident filer convention; callers can set eac
 namespace CaGlobal.BenefitConditions
 open Lean TaxKernel TaxKernel.Global
 
-def eligibility (c : Canon) : Json := c.raw.getObjValD TaxKernel.K.«benefitEligibility».name
+def eligibility (c : HouseholdLine) : Json := c.raw.getObjValD TaxKernel.K.«benefitEligibility».name
 
 -- ITA s.122.5(1)(b)(ii): the existing cohabiting flag declares common-law partnership (both year keys).
-def eligibleAge (c : Canon) : Bool :=
+def eligibleAge (c : HouseholdLine) : Bool :=
   c.adults.any (fun a => decide (19 ≤ a.age)) || c.married ||
     (c.bool? "cohabiting").getD false || !c.children.isEmpty
 
-def adjust (c : Canon) (j : Json) : Json :=
+def adjust (c : HouseholdLine) (j : Json) : Json :=
   let f := eligibility c
   let canada := TaxKernel.K.«residentCanadaAtPayment».bool f true
   let ontario := canada && TaxKernel.K.«residentOntarioAtPayment».bool f true

@@ -244,3 +244,27 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c8.amount 200000 == 22000
 
 end SkGlobal.Social
+
+-- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/z461_2003_20250101.txt: "arity sa zaokrúhľujú na najbližší eurocent nadol. § 130 Sadzba poistného na nemocenské poistenie Sadzba poistného na nemocenské poistenie je pre a) zamestnanca 1,4 % z vymeriavacieho základu, b) zames", quoted; nemocenské 1,4 %): earnings 10,000 and 50,000, below any ceiling, bear 140 and 700
+#guard SkGlobal.Social.c0.amount 10000 == 140
+#guard SkGlobal.Social.c0.amount 50000 == 700
+-- provenance: statute (law/z461_2003_20250101.txt: "zba poistného na starobné poistenie, ak v odseku 2 nie je ustanovené inak, je pre a) zamestnanca 4 % z vymeriavacieho základu, b) zamestnávateľa za zamestnanca 14 % z vymeriavacieho základu, c) povinn", quoted; starobné 14 %): earnings 10,000 and 50,000, below any ceiling, bear 1,400 and 7,000
+#guard SkGlobal.Social.c1.amount 10000 == 1400
+#guard SkGlobal.Social.c1.amount 50000 == 7000
+-- provenance: statute (law/z461_2003_20250101.txt: "nasledujúcich rokoch 14 % z vymeriavacieho základu. § 132 Sadzba poistného na invalidné poistenie Sadzba poistného na invalidné poistenie je pre a) zamestnanca 3 % z vymeriavacieho základu, b) zamestn", quoted; invalidné 3 %): earnings 10,000 and 50,000, below any ceiling, bear 300 and 1,500
+#guard SkGlobal.Social.c2.amount 10000 == 300
+#guard SkGlobal.Social.c2.amount 50000 == 1500
+-- provenance: statute (law/z461_2003_20250101.txt: "avacieho základu, e) štát 6 % z vymeriavacieho základu. § 133 Sadzba poistného na úrazové poistenie Sadzba poistného na úrazové poistenie pre zamestnávateľa je 0,8 % z vymeriavacieho základu. § 135 Sa", quoted; úrazové 0,8 %): earnings 10,000 and 50,000, below any ceiling, bear 80 and 400
+#guard SkGlobal.Social.c3.amount 10000 == 80
+#guard SkGlobal.Social.c3.amount 50000 == 400
+-- provenance: statute (law/z461_2003_20250101.txt: "pre zamestnávateľa je 0,8 % z vymeriavacieho základu. § 135 Sadzba poistného na garančné poistenie Sadzba poistného na garančné poistenie pre zamestnávateľa je 0,25 % z vymeriavacieho základu. § 136 S", quoted; garančné 0,25 %): earnings 10,000 and 50,000, below any ceiling, bear 25 and 125
+#guard SkGlobal.Social.c4.amount 10000 == 25
+#guard SkGlobal.Social.c4.amount 50000 == 125
+-- provenance: statute (law/z461_2003_20250101.txt: "0,5 % z vymeriavacieho základu. § 137 Sadzba poistného do rezervného fondu solidarity Sadzba poistného do rezervného fondu solidarity je pre a) zamestnávateľa 4,75 % z vymeriavacieho základu, b) povi", quoted; rezervný fond 4,75 %): earnings 10,000 and 50,000, below any ceiling, bear 475 and 2,375
+#guard SkGlobal.Social.c7.amount 10000 == 475
+#guard SkGlobal.Social.c7.amount 50000 == 2375
+-- provenance: statute (law/z580_2004_20250101.txt: "du; ak je samostatne zárobkovo činná osoba osobou so zdravotným postihnutím, sadzba poistného je 7,5 % z vymeriavacieho základu, c) písm. d) pre zamestnávateľa 11 % z vymeriavacieho základu; ak zamest", quoted; zdravotné zamestnávateľ 11 %): earnings 10,000 and 50,000, below any ceiling, bear 1,100 and 5,500
+#guard SkGlobal.Social.c8.amount 10000 == 1100
+#guard SkGlobal.Social.c8.amount 50000 == 5500
+-- B3 social statute tests: end

@@ -1,3 +1,4 @@
+import ZaGlobal.ChargeIds
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -43,7 +44,7 @@ def resident (g : CanonGlobal) : Bool :=
   !(g.household.raw.getObjValD TaxKernel.K.«taxResident».name == Json.bool false)
     && !(g.household.raw.getObjValD TaxKernel.K.«resident».name == Json.bool false)
 
-def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+def route (m : GlobalModel) (g : CanonGlobal) : HouseholdLine :=
   let c := m.route g
   if g.companyOnly || !resident g then c else
   let aggregate := min (pos c.dividends) (pos (TaxKernel.K.«foreignDividends».int c.raw))
@@ -69,7 +70,7 @@ def trustTax : Family :=
       if !trust || exempt || dom == 0 || j.getObjValD TaxKernel.K.«resident».name == Json.bool false
         || j.getObjValD TaxKernel.K.«taxResident».name == Json.bool false then [] else
       [flatCharge .pit "Dividends tax (resident trust beneficial owner)" (divR .down (dom * 20) 100)
-        (base := dom) (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a),64F (20%; cash dividend; no statutory exemption)")] }
+        (base := dom) (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a),64F (20%; cash dividend; no statutory exemption)") (chargeId := some ZaGlobal.ChargeIds.DivTrust)] }
 
 def listedForeignTax : Family :=
   { name := "1100 Dividends tax on foreign listed cash distributions", covers := [],
@@ -79,7 +80,7 @@ def listedForeignTax : Family :=
         && !TaxKernel.K.«dividendsTaxExempt».bool (rawIncome g i)).map
         fun (x, i) => flatCharge .pit "Dividends tax (foreign listed cash distribution)"
           (divR .down (pos x.amount * 20) 100) (base := pos x.amount) (event := s!"income {i + 1}")
-          (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a) (foreign company share listed in the Republic; cash dividend)") }
+          (statute := "Income Tax Act58of1962 ss.64D,64E(1),64EA(a) (foreign company share listed in the Republic; cash dividend)") (chargeId := some ZaGlobal.ChargeIds.DivForeignListed) }
 
 def wrap (m : GlobalModel) : GlobalModel := { m with route := route m, families := m.families ++ [trustTax, listedForeignTax] }
 def dated (d : DatedModel) : DatedModel := { d with base := wrap d.base, years := d.years.map wrap }

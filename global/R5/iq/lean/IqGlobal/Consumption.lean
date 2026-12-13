@@ -1,3 +1,4 @@
+import IqGlobal.Sub
 import TaxKernel.Global2
 import R5Common
 import TaxKernel.Keys
@@ -69,7 +70,7 @@ def iqDue (yr : Nat) (good : Good) (raw : Lean.Json) (date : String) (value : In
 def iqScopedStatute : String := "RCCDecision36/1997First/Second10%;Instructions7/1997art3;BudgetLaw13/2023for2023-2025art20Firstclassifiedhotel/restaurantservices throughsecondclass; https://www.moj.gov.iq/upload/pdf/4726_72.pdf p40; https://tax.mof.gov.iq/"
 
 def iqBasketActive (g : CanonGlobal) : Bool :=
-  (consumptionX g).any fun (s, x) => s.good == .restaurants || s.good == .hotels || x.sub != ""
+  (consumptionX g).any fun (s, x) => s.good == .restaurants || s.good == .hotels || IqGlobal.IqSub.ofText x.sub != IqGlobal.IqSub.unstated
 
 def iqBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := TaxKernel.K.«consumption».arr g.raw
@@ -86,7 +87,7 @@ def iqBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty || !iqBasketActive g || !iqBasketReady g then [] else
   [charge .goodsOther salesTax.name (isum (g.consumption.map (·.amount))) id
     (fun _ => isum ((iqBasketAmounts g).map (·.getD 0)))
-    (event := "basket") (bearer := .consumer) (statute := iqScopedStatute)]
+    (eventTag := some .basket) (bearer := .consumer) (statute := iqScopedStatute)]
 
 def iqRegime (g : CanonGlobal) : String := TaxKernel.K.«vatRegime».str (g.raw.getObjValD TaxKernel.K.«company».name)
 def iqBusinessActive (g : CanonGlobal) : Bool :=
@@ -107,7 +108,7 @@ def iqBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty || !iqBusinessActive g || !iqBusinessReady g then [] else
   [charge .goodsOther salesTax.name (isum (g.company.sales.map (·.net))) id
     (fun _ => isum ((iqBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := iqScopedStatute)]
+    (eventTag := some .supplies) (bearer := .consumer) (statute := iqScopedStatute)]
 
 def consumption : Family :=
   { name := "5126 ضريبة المبيعات", covers := [.goodsOther],

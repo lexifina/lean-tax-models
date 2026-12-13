@@ -58,7 +58,7 @@ def adultNonResident (j : Lean.Json) : Bool :=
   match j.getObjVal? TaxKernel.K.«resident».name with | .ok (.bool false) => true | _ => false
 
 /-- The 1.x PIT (`BwTax.out`, unchanged for residents), with a non-resident adult's tax at `schedNR`. -/
-def pit26 (c : Canon) : Out :=
+def pit26 (c : HouseholdLine) : Out :=
   let o := BwTax.out c
   let js := TaxKernel.K.«adults».arr c.raw
   let nr (i : Nat) : Bool := match js[i]? with | some j => adultNonResident j | none => false
@@ -74,8 +74,8 @@ def pit26 (c : Canon) : Out :=
   { o with incomeTax := it, detail := d, unsupported := u }
 
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
-def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 120000 }], raw := rawNR }
-def hR : Canon := { id := "r", adults := [{ age := 40, wages := 120000 }] }
+def hNR : HouseholdLine := { id := "n", adults := [{ age := 40, wages := 120000 }], raw := rawNR }
+def hR : HouseholdLine := { id := "r", adults := [{ age := 40, wages := 120000 }] }
 -- 120 000: resident 1 800 + 12.5 % x 36 000 = 6 300; non-resident 8 700
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (pit26 hR).incomeTax = 6300 ∧ (pit26 hNR).incomeTax = 8700
@@ -115,8 +115,12 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (BwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D12: on the base and year models, picking a family by its typed id (`isFamily`) selects exactly the families its name did)
+#guard BwGlobal.model.families.all fun f => (f.name == BwGlobal.vat.name) == f.isFamily BwGlobal.vat
+#guard model.families.all fun f => (f.name == BwGlobal.vat.name) == f.isFamily BwGlobal.vat
+#guard BwGlobal.vat.id.isSome
 end BwGlobal.Y2026
 
 namespace BwGlobal

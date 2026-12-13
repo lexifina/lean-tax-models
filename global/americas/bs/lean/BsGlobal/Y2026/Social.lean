@@ -25,7 +25,7 @@ def note26 : String :=
 def law26 : String :=
   "no income tax act in force; NI (Contributions) Regulations Fifth Schedule (S.I. 37/2024) 3.9 % + reg. 23 (1A) 0.75 %; reg. 52 ceiling $810 weekly to June 2026, $830 from July 2026 (The Tribune, 4 June 2026)"
 
-def out26 (c : Canon) : Out := outWith ee26 (· > 810 * 52) note26 law26 c
+def out26 (c : HouseholdLine) : Out := outWith ee26 (· > 810 * 52) note26 law26 c
 
 def k26 : Country := { country25 with compute := out26, computeWith := fun _ c => out26 c }
 
@@ -86,5 +86,24 @@ def seNotes26 (g : CanonGlobal) : List String :=
 #guard (out26 { id := "t", adults := [{ wages := 100000 }] }).employeeSocial == 1982
 #guard (out25 { id := "t", adults := [{ wages := 100000 }] }).employeeSocial == 1958
 #guard (sscF26.run [] { id := "t", household := { id := "t", adults := [{ age := 40, wages := 100000 }] } } []).map (·.due) == [2835]
+
+-- provenance: statute (NI (Contributions) Regs Fifth Schedule (S.I. 37/2024), reg. 23 (1A), reg. 30 (1A); reg. 52 ceiling $810 weekly to June 2026, $830 from July 2026; 52 even weeks)
+-- er26 37123: 37123/2 = 18561, twice 37122; 37122*665/10000 = 2468.6 -> 2468
+-- seNi26 100000: 42120/2 + 43160/2 = 42640; 42640*1030/10000 = 4391.92 -> 4391
+-- sscF26 age 64, 21061: 10530*2 = 21060; 21060*665/10000 = 1400.49 -> 1400; age 64, 21060 and age 65: left out
+-- out26 ceiling note: 42121 > 810*52 = 42120 gives one note; 42120 none
+#guard er26 37123 == 2468
+#guard seNi26 100000 == 4391
+#guard (sscF26.run [] { id := "t", household := { id := "t", adults := [{ age := 64, wages := 21061 }] } } []).map (·.due) == [1400]
+#guard (sscF26.run [] { id := "t", household := { id := "t", adults := [{ age := 64, wages := 21060 }] } } []).map (·.due) == []
+#guard (sscF26.run [] { id := "t", household := { id := "t", adults := [{ age := 59, wages := 21060 }] } } []).map (·.due) == [1400]
+#guard (sscF26.run [] { id := "t", household := { id := "t", adults := [{ age := 65, wages := 30000 }] } } []).map (·.due) == []
+#guard (seF26.run [] { id := "t", household := { id := "t", adults := [{ age := 65, selfEmployment := 60000 }] } } []).map (·.due) == []
+#guard (seF26.run [] { id := "t", household := { id := "t", adults := [{ age := 64, selfEmployment := 60000 }] } } []).map (·.due) == [4391]
+#guard (out26 { id := "t", adults := [{ age := 40, wages := 42121 }] }).unsupported.length == 1
+#guard (out26 { id := "t", adults := [{ age := 40, wages := 42120 }] }).unsupported.length == 0
+#guard (notes26 { id := "t", household := { id := "t", adults := [{ age := 64, wages := 21060 }] } }).length == 2
+#guard (notes26 { id := "t", household := { id := "t", adults := [{ age := 64, wages := 21061 }] } }).length == 1
+#guard (notes26 { id := "t", household := { id := "t", adults := [{ age := 65, wages := 21060 }] } }).length == 1
 
 end BsGlobal.Y2026

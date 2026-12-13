@@ -38,8 +38,8 @@ def vatFamily (v : Vat) (st : String) : Family :=
 
 def families : List Family :=
   [Family.dated "5111 Taxe sur la valeur ajoutée" [.vat]
-    (versions [("2026-01-01", vatFamily vat (vatStatute ++ "; 2026: AR n° 20 as in force to 2026-02-28 (TEDB 2026, B)")),
-               ("2026-03-01", vatFamily vatMar statuteMar)])]
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), vatFamily vat (vatStatute ++ "; 2026: AR n° 20 as in force to 2026-02-28 (TEDB 2026, B)")),
+               ((TaxKernel.Global.CalDay.ymd 2026 3 1), vatFamily vatMar statuteMar)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

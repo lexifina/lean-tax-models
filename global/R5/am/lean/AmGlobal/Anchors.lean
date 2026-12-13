@@ -1,4 +1,8 @@
 import AmGlobal.Consumption
+import AmGlobal.Corporate
+import AmGlobal.Property
+import AmGlobal.Transfers
+import AmGlobal.Vehicles
 import AmGlobal.Y2026.Consumption
 import AmGlobal.Y2026.Pit
 
@@ -38,3 +42,35 @@ theorem anchor_AmGlobal_Y2026_spiritsDuty26 : AmGlobal.Y2026.spiritsDuty26 { goo
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 374715), in force: Tax Code of Armenia HO-165-N (English text on arlis.am, document 229632) art. 88 (1) rows 17-18 (petrol 43 600, diesel 14 200 per tonne) x coefficient 1,24: "17. 2710 12 Petrol 1 tonne 43600 18. 2710 19 1-2710 19 6) diesel fuel 1 tonne 14200". Reviewed. -/
 theorem anchor_AmGlobal_Y2026_fuel26 : AmGlobal.Y2026.fuel26.map (·.perKgNum) = [43600 * 124, 14200 * 124] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 559983), in force: art. 125(4): (3.1) 5 % dividends; (2) "ten percent for passive incomes, except for the cases prescribed by points 3.1 and 4" (interest, royalty, rent); (5) "20 percent for other incomes derived from the sources of the Republic of Armenia"; Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "(3.1) five percent for dividends;". Reviewed. -/
+theorem anchor_AmGlobal_whtNonResident_o8 : AmGlobal.whtNonResident.rules.map (·.rateBp) = [500,1000,1000,1000,2000,2000] := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 864140), in force: art. 229(1)(3) apartments: bands 10/25/47/75/100/200 million at 0,05/0,1/0,2/0,4/0,6/1 %, 1,5 % above 200 million; at 25 million: 10M x 0,05 % + 15M x 0,1 % = 5 000 + 15 000 = 20 000 ("AMD 20 000 plus"); Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "AMD 1 326 000 plus 1.5 percent of the part exceeding AMD 200 million of the tax base". Reviewed. -/
+theorem anchor_AmGlobal_apartmentBands_o8 : AmGlobal.apartmentBands = [(10000000,5),(25000000,10),(47000000,20),(75000000,40),(100000000,60),(200000000,100)] ∧ AmGlobal.bandTax AmGlobal.apartmentBands 25000000 = 20000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 865211), in force: art. 229(1)(4) residential houses: bands 7/23/50/85/120/200 million at 0,05/0,1/0,2/0,4/0,6/1 %, 1,5 % above; at 23 million: 7M x 0,05 % + 16M x 0,1 % = 3 500 + 16 000 = 19 500; Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "AMD 1 223 500 plus 1.5 percent of the part exceeding AMD 200 million of the tax base". Reviewed. -/
+theorem anchor_AmGlobal_houseBands_o8 : AmGlobal.houseBands = [(7000000,5),(23000000,10),(50000000,20),(85000000,40),(120000000,60),(200000000,100)] ∧ AmGlobal.bandTax AmGlobal.houseBands 23000000 = 19500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 884702), in force: art. 233(7) phase-in: 75 % for 2025, 100 % for 2026 and later; Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "2025 — in the amount of 75 percent and for the reporting year of 2026 and for further reporting years — in the amount of 100 percent". Reviewed. -/
+theorem anchor_AmGlobal_phasePct_o8 : AmGlobal.phasePct 2026 = 100 ∧ AmGlobal.phasePct 2025 = 75 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_sd186_art8_gl_f8fe1fad.md (sha256 9b4f8c19669f5443, offset 326), in force: Law HO-186 on State Duty art. 8 (base duty 1 000 AMD) and art. 16(36)(2)(d) "այլ անշարժ գույքի | բազային տուրքի քսանապատիկի չափով" (20-fold, law/am_sd186_art16_gl_f8fe1fad.md): 20 x 1 000 = 20 000; lexifina/armenia-law @f8fe1fad consolidated to HO-386-N 03.07.2026; in force 2026: "Բազային տուրքի չափ է սահմանվում 1000 դրամը:". Reviewed. -/
+theorem anchor_AmGlobal_regDuty_o8 : AmGlobal.regDuty = 20000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 898024), in force: art. 244(1) passenger cars 121-250 hp; at 200 hp (hp100 = 20000, unit AMD x 100 per hp x 100): 300 x 20000 + 1000 x (20000 - 15000) = 6 000 000 + 5 000 000 = 11 000 000 (= AMD 300 x 200 + 1 000 x 50 = 110 000 AMD); Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "b. 121-250 (inclusive) horsepower — AMD 300 per horsepower, as well as additional AMD 1 000 per each horsepower exceeding 150 horsepower;". Reviewed. -/
+theorem anchor_AmGlobal_vptFull_o8 : AmGlobal.vptFull .car 5 20000 = 11000000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 899161), in force: art. 244(5) age reduction 10 % a year, at most 50 %; 2026 tax year: release 2024 -> 100, 2023 -> 90, 2010 -> 50 (cap); Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "shall be reduced in the amount of 10 percent of the tax but not more than 50 percent of the property tax amount". Reviewed. -/
+theorem anchor_AmGlobal_vptAgePct_o8 : AmGlobal.vptAgePct 2026 2024 = 100 ∧ AmGlobal.vptAgePct 2026 2023 = 90 ∧ AmGlobal.vptAgePct 2026 2010 = 50 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/am_tc_en_arlis229632.txt (sha256 ecf06b690138be36, offset 695865), in force: art. 168(1)(2) table row up to 50 hp: years 1-3 AMD 2,5, 4th 3 (x1,2), 8th+ 5 (x2): factor10 3rd year 10, 4th 12, 8th 20; base10 25 (2,5 AMD) up to 50 hp, 125 (12,5 AMD) 151-200 hp; Tax Code of RA (HO-165-N), official English ARLIS consolidated text (arlis 229632) as amended to HO-487-N of 17.12.2025; in force 2026: "up to 50 horsepower AMD 2.5 AMD 2.5 AMD 2.5 AMD 3 AMD 3.5 AMD 4 AMD 4.5 AMD 5". Reviewed. -/
+theorem anchor_AmGlobal_envYearFactor10_o8 : AmGlobal.envYearFactor10 2026 2024 = 10 ∧ AmGlobal.envYearFactor10 2026 2023 = 12 ∧ AmGlobal.envYearFactor10 2026 2019 = 20 ∧ AmGlobal.envBase10 5000 = 25 ∧ AmGlobal.envBase10 20000 = 125 := by decide

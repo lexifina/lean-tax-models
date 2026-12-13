@@ -18,7 +18,8 @@ facts.
 | `"buildYear"` | `buildYear`, `age` | year of construction (given when > 0); age = tax year − it, at least 0 |
 | `"floor"` | `floor` | floor (0 ground, negative below ground; given when present) |
 | `"frontages"` | `frontages` | number of street frontages (given when ≥ 0) |
-| any other number | `field key` | a number the coefficient table names (`.field "useCode"`) |
+| `"objectiveValue"` | `objectiveValue` | the asset's objective value as stated (GR αντικειμενική αξία) |
+| `"detached"` | `detached` | 1 for a detached house (GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε), 0 otherwise |
 
 **The tax** (`ZoneTax`), one charge per asset of `kinds`:
 * `base := .perArea bands`: `bands := [(zone value from, table on m²), …]`, the table of the highest band whose `from`
@@ -28,9 +29,10 @@ facts.
   (none reached: 10000); `coefsFor` per asset (kind, region) where the coefficients differ (buildings and land).
 
 **2.8.0 (R1 Europe pass 17): coefficients chosen from the asset's record.** `coefsAt g i a` (default `none`) gives the
-coefficient list of asset `i` from anything its record holds (`assetFact? g i (.field "detached")`), before `coefsFor` and
-`coefs`: GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε, a detached house takes Σ.Μ. 1,02 instead of the floor coefficient:
-`coefsAt := fun g i _ => if assetFact? g i (.field "detached") == some 1 then some detachedCoefs else none`. The facts
+coefficient list of asset `i` from the facts its record holds, before `coefsFor` and `coefs` (GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α
+παρ. 2 ε: a detached house takes Σ.Μ. 1,02 instead of the floor coefficient). L058 (reviewer D4 2026-12-12): the facts are a
+closed list; the former escape hatch `field (key : String)` (any number of the record, by name) is gone, its only use
+(GR's `"objectiveValue"`) is the constructor `objectiveValue`, and the kernel example's `"detached"` is `detached`. The facts
 an asset needs are those of its own list (`needsAt`; a detached house needs no floor). `needsAt_default`,
 `coefsAtOf_default` (without `coefsAt`: as 2.7.0).
 
@@ -46,13 +48,16 @@ open Lean TaxKernel
 /-- 2.7.0: a fact of a real-estate asset. -/
 inductive AssetFact where
   | areaM2 | zoneValueM2 | buildYear | age | floor | frontages
-  /-- any other number of the asset record -/
-  | field (key : String)
+  /-- the asset's stated objective value (`"objectiveValue"`; L058, reviewer D4 2026-12-12: was the escape hatch
+  `field (key : String)`, any number of the record by name) -/
+  | objectiveValue
+  /-- 1 for a detached house (`"detached"`; GR ΕΝ.Φ.Ι.Α. άρθ. 4 Α παρ. 2 ε) -/
+  | detached
   deriving Repr, DecidableEq, Inhabited, BEq
 
 def AssetFact.name : AssetFact → String
   | .areaM2 => "areaM2" | .zoneValueM2 => "zoneValueM2" | .buildYear => "buildYear" | .age => "age"
-  | .floor => "floor" | .frontages => "frontages" | .field k => k
+  | .floor => "floor" | .frontages => "frontages" | .objectiveValue => "objectiveValue" | .detached => "detached"
 
 /-- A number of a record (`none`: absent or not a number). -/
 def jsonNum? (j : Json) (k : String) : Option Int :=
@@ -74,7 +79,8 @@ def assetFact? (g : CanonGlobal) (i : Nat) : AssetFact → Option Int
   | .age => ((jsonNum? (assetJson g i) "buildYear").filter (0 < ·)).map fun y => pos ((g.year : Int) - y)
   | .floor => jsonNum? (assetJson g i) "floor"
   | .frontages => (jsonNum? (assetJson g i) "frontages").filter (0 ≤ ·)
-  | .field k => jsonNum? (assetJson g i) k
+  | .objectiveValue => jsonNum? (assetJson g i) "objectiveValue"
+  | .detached => jsonNum? (assetJson g i) "detached"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem assetFact?_null (g : CanonGlobal) (i : Nat) (f : AssetFact) (h : assetJson g i = Json.null) :
@@ -97,6 +103,10 @@ inductive ZoneBase where
   | onValue (table : QtyTable)
   deriving Repr, Inhabited
 
+/-- A real-estate tax on zone value and coefficients (module doc). **Year and jurisdiction (L055, reviewer D4 2026-12-12):**
+the type holds neither; a value is one country's tax for one tax year, fixed by the module that builds it and chosen
+for a line by its dated model (`DatedModel`: the 2025 base, or the `YearPlan` of the line's year). Its only instances
+are GR's ΕΝ.Φ.Ι.Α. (`GrGlobal.Property`), built by a function of the tax year (the 2025 and 2026 age bands differ). -/
 structure ZoneTax where
   name : String := "property tax"
   kinds : List AssetKind := [.home, .realEstate]
@@ -199,11 +209,11 @@ theorem charges_noFacts (t : ZoneTax) (g : CanonGlobal) (h : ∀ p ∈ g.assets.
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- A 1.x household (no assets) is untouched. -/
-theorem charges_ofCanon (t : ZoneTax) (c : Canon) : t.charges (CanonGlobal.ofCanon c) = [] := by
+theorem charges_ofCanon (t : ZoneTax) (c : HouseholdLine) : t.charges (CanonGlobal.ofCanon c) = [] := by
   simp [charges, CanonGlobal.ofCanon]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-theorem unknown_ofCanon (t : ZoneTax) (c : Canon) : t.unknown (CanonGlobal.ofCanon c) = [] := by
+theorem unknown_ofCanon (t : ZoneTax) (c : HouseholdLine) : t.unknown (CanonGlobal.ofCanon c) = [] := by
   simp [unknown, CanonGlobal.ofCanon]
 
 end ZoneTax

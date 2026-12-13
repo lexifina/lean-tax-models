@@ -73,4 +73,7 @@ def wealthUnsupported (g : CanonGlobal) : List String :=
 #guard giftRateBp * (250000 - order34Free) / 10000 == 20000
 #guard heirOrder12 .nieceNephew && !heirOrder12 .otherRelative
 
+-- provenance: statute (Tax Code art. 82(1)(თ) GEL 1,000 a year exempt, art. 81(1) 20 %; (123457-1000)*2000/10000 = 24491)
+#guard (wealth.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ age := 40 }] }, transfers := [{ kind := .gift, value := 123457, relation := .unrelated }] } []).map (·.due) == [24491]
+
 end GeGlobal

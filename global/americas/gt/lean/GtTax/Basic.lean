@@ -83,6 +83,10 @@ def person (wage igss vat : Int) : Person :=
   let base := pos (pos wage - personalExpenses - min (pos vat) vatCreditCap - pos igss)
   { base, tax := divR .halfUp (cumTicks art73 base) BP }
 
+/-- Decreto 10-2012 art. 70 num. 5, 6: aguinaldo and Bono 14 exempt "hasta el cien por ciento (100%) del sueldo o
+salario ordinario mensual": with `gtFourteenPays` the annual wage is fourteen equal payments, two of them exempt. -/
+def fourteenTaxable (w : Int) : Int := w - divR .down (2 * w) 14
+
 /-- Self-employment cedular tax per adult (Título II, arts. 10 num. 7, 12, 14, 36, 43-45, 50). -/
 def selfEmpPerson (regime : String) (se : Int) : Person :=
   let b := pos se
@@ -93,7 +97,7 @@ def selfEmpPerson (regime : String) (se : Int) : Person :=
     { base := b, tax := divR .halfUp (cumTicks art44Annual b) BP }
   else { base := 0, tax := 0 }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let socW : List Int := c.adults.map (fun a => pos a.wages)
@@ -113,7 +117,7 @@ def out (c : Canon) : Out :=
     | none => if w5 then statIgss else shW 0
   let vat := (c.int? "gtVatPaid").getD 0
   let fourteen := (c.bool? "gtFourteenPays").getD false
-  let taxableWage (w : Int) : Int := if fourteen then w - divR .down (2 * w) 14 else w
+  let taxableWage (w : Int) : Int := if fourteen then fourteenTaxable w else w
   let ps := ((c.adults.zip igssBy).zip (sh vat)).map fun ((a, g), v) => person (if a.wages > 0 then taxableWage a.wages else 0) g v
   let seReg := (c.str? "regime").getD ""
   let seUnknown := seReg != "" && seReg != "utilidades" && seReg != "sobreUtilidades" && seReg != "opcionalSimplificado"
@@ -147,9 +151,39 @@ def country : Country :=
 #guard (selfEmpPerson "opcionalSimplificado" 240000).tax == 12000
 #guard (selfEmpPerson "opcionalSimplificado" 460000).tax == 25000
 
+/- hand arithmetic: 1 234 567 in fourteen payments: monthly 88 183.36; two exempt = 2 x 1 234 567 / 14 = 176 366.7 -> 176 366;
+taxable 1 234 567 - 176 366 = 1 058 201 -/
+-- provenance: statute (Decreto 10-2012 art. 70 num. 5, 6: aguinaldo and Bono 14, each up to 100 % of the monthly wage)
+#guard fourteenTaxable 1234567 == 1058201
+
 end GtTax
 
 /- W5 review pass 2: wages 140,000 in fourteen payments: 20,000 exempt (art. 70 num. 5, 6); base 120,000 - 48,000 =
 72,000; tax 5 % = 3,600 (without the input: 92,000, 4,600). -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (GtTax.person (140000 - 2 * 140000 / 14) 0 0).tax = 3600 ∧ (GtTax.person 140000 0 0).tax = 4600
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/sat_decreto_10-2012_lat_wb20260417.txt: "ositivos y determinación del impuesto. Los tipos impositivos aplicables a la renta imponible calculada conforme el artículo anterior, son del cinco y siete por ciento (5% y 7%), según el rango de renta imponible, y se aplican de acuerdo con la siguiente escala: Rango de renta imponible Importe fijo Tipo impositivo de Q.0.01 a Q 300,000.00 Q.0.00 5% sobre la renta imponible. 7% sobre el e", quoted; bands as printed: from 0: 5 %; from 300,000: 7 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard GtTax.art73Bands.ticks 299999 == 149999500
+#guard GtTax.art73Bands.ticks 300000 == 150000000
+#guard GtTax.art73Bands.ticks 300001 == 150000700
+#guard GtTax.art73Bands.ticks 330000 == 171000000
+-- B3 band statute tests: end
+
+-- B6 statute tests: begin (quetzales, tax year 2026, household with no wages; expected values by arithmetic from the anchored rates (GtTax/Anchors.lean) and the quoted articles of Decreto 10-2012; not the model's output)
+/- Art. 88 num. 2: base = gross rent less 30 % for expenses; art. 92: 10 %.
+   rent 100 000: 10 % x (100 000 - 30 000) = 7 000
+   rent 1 000 000: 10 % x 700 000 = 70 000
+   rent 100 000 + interest 100 000 (art. 88 num. 1, no expense deduction): 10 % x (70 000 + 100 000) = 17 000 -/
+-- provenance: statute (Decreto 10-2012 art. 88 num. 2 "menos un treinta por ciento (30%) de esa renta en concepto de gastos", via anchor anchor_GtTax_rentExpenseBp; art. 92 10 %)
+#guard (GtTax.out { id := "b6", year := 2026, rentalIncome := 100000 }).incomeTax == 7000
+#guard (GtTax.out { id := "b6", year := 2026, rentalIncome := 1000000 }).incomeTax == 70000
+#guard (GtTax.out { id := "b6", year := 2026, rentalIncome := 100000, interest := 100000 }).incomeTax == 17000
+/- Art. 93: dividends 5 %, a separate charge (not in the art. 73 base).
+   dividends 100 000: 5 % = 5 000; 1 000 000: 50 000; no income tax on the dividends -/
+-- provenance: statute (Decreto 10-2012 art. 93 "es del cinco por ciento (5%)", via anchor anchor_GtTax_dividendRate)
+#guard (GtTax.out { id := "b6", year := 2026, dividends := 100000 }).surtaxes == [("ISR_dividendos_art93", 5000)]
+#guard (GtTax.out { id := "b6", year := 2026, dividends := 1000000 }).surtaxes == [("ISR_dividendos_art93", 50000)]
+#guard (GtTax.out { id := "b6", year := 2026, dividends := 1000000 }).incomeTax == 0
+-- B6 statute tests: end

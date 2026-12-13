@@ -81,7 +81,7 @@ inductive RicfReading where
   deriving Repr, DecidableEq
 
 /-- The household's taxes under reading `r` of art. 120 2°. -/
-def outR (r : RicfReading) (c : Canon) : Out :=
+def outR (r : RicfReading) (c : HouseholdLine) : Out :=
   let kids : Int := c.childrenUnder childAgeLimit
   -- CGI 2025/2026 art. 120(2): « Marié sans enfant à charge 2 »; the spouse need not have a separate income record.
   -- DGI-linked CGI https://cgici.com/V2025/page-326.html SHA-256 322ea001ca62f33f73c2338d320ea802b28e18bcd0bc17f3b2e291d4f793bce1;
@@ -114,7 +114,7 @@ def outR (r : RicfReading) (c : Canon) : Out :=
     (unsupported := unsup)
 
 /-- The model: art. 120 2° under its default reading. -/
-def out (c : Canon) : Out := outR .eachSpouse c
+def out (c : HouseholdLine) : Out := outR .eachSpouse c
 
 def country : Country :=
   { code := "CI", name := "Côte d'Ivoire (ITS, IRVM, CNPS)", currency := "XOF", year := "2025", compute := out }

@@ -28,13 +28,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -42,7 +42,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 /-- Suppress 근로·자녀장려금 (EITC/CTC) when computing incremental 종합소득세 on non-wage business/rental income:
 소득세법 제19조 제1항 제12호 (부동산업 사업소득), 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항
 (held official copy `소득세법_20260701.txt`, lsiSeq=280405, efYd=20260701, sha256 b79d7324...; unchanged 2025 & 2026). -/
-def withNoIncentives (c : Canon) : Canon :=
+def withNoIncentives (c : HouseholdLine) : HouseholdLine :=
   let noBiz := c.adults.all (·.selfEmployment ≤ 0)
   let r1 := match c.raw with
     | .obj _ => c.raw.setObjVal! TaxKernel.K.«krNoIncentives».name (Json.bool true)
@@ -57,7 +57,7 @@ def withNoIncentives (c : Canon) : Canon :=
 self-employment income (소득세법 제51조의3). -/
 def stackedParts (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int × Int :=
   if adds.all (·.2 == 0) then (0, 0) else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let base0 := if fld == "selfEmployment" then withNoIncentives (m.route g) else m.route g
   let c0 := prev.foldl add base0
   let j0 := m.pit args c0
@@ -101,8 +101,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 /-- 소득세법 제12조 제2호 나목 (2025 & 2026; held `law/lawgo/소득세법_20260701.txt`, sha256 `f18fb67c...`):
     "1개의 주택을 소유하는 자의 주택임대소득(제99조에 따른 기준시가가 12억원을 초과하는 주택 및 국외에 소재하는 주택의 임대소득은 제외한다)" — 비과세.
@@ -146,8 +146,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       -- 제64조의2 제1항: the taxpayer chooses; the lower of the two is taken
       let sep := separateRentTax g a
       let (nat, loc) := if b ≤ 20000000 && housingRent g && sep + pct 1000 sep < nat0 + loc0 then (sep, pct 1000 sep) else (nat0, loc0)
-      (if nat != 0 || loc == 0 then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" nat (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항, 제62조") (base := b)] else [])
-      ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (event := "household rent") (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
+      (if nat != 0 || loc == 0 then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" nat (eventTag := some .householdRent) (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항, 제62조") (base := b)] else [])
+      ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (eventTag := some .householdRent) (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
     else []
   else [])
   ++ (let rawDisps := (TaxKernel.K.«disposals».arr g.raw).toList
@@ -173,8 +173,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let base := bMin + bMaj
       if 0 < base then
         let t := pct 2000 bMin + pct 2000 (min bMaj 300000000) + pct 2500 (pos (bMaj - 300000000))
-        [flatCharge .pit "양도소득세 (주식등)" t (event := "disposals of taxable shares") (statute := "소득세법 제94조 제1항 제3호 가목·나목, 시행령 제157조 제1항 제1호, 제103조 제1항 제2호 (연 250만원 공제), 제104조 제1항 제11호 (20 % / 25 % above KRW 300 million)") (base := base),
-         flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of taxable shares") (statute := "지방세법 제103조의3 (10 % of the national tax)") (base := base)]
+        [flatCharge .pit "양도소득세 (주식등)" t (event := "disposals of taxable shares") (onDisposal := true) (statute := "소득세법 제94조 제1항 제3호 가목·나목, 시행령 제157조 제1항 제1호, 제103조 제1항 제2호 (연 250만원 공제), 제104조 제1항 제11호 (20 % / 25 % above KRW 300 million)") (base := base),
+         flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of taxable shares") (onDisposal := true) (statute := "지방세법 제103조의3 (10 % of the national tax)") (base := base)]
       else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate

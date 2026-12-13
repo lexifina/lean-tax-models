@@ -73,31 +73,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -115,7 +120,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -334,7 +339,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
     -- FY2026 Act2025ss16(e),17(1)(a): "value ... computed in such manner as may be prescribed".
     -- Core salary includes a valid final assessment unless facts are explicitly incomplete.
     -- The same assessed accommodation is salary once; annual lease cost is not another benefit.
-    let assessedHousing := (st.g.year == 2025 || st.g.year == 2026) && r.key == "employerHousingValue" &&
+    let assessedHousing := (st.g.year == 2025 || st.g.year == 2026) && r.key.name == TaxKernel.K.«employerHousingValue».name &&
       TaxKernel.K.«inAssessedHousingPerquisiteConfirmed».bool p true &&
       (match p.getObjVal? TaxKernel.K.«inAssessedHousingPerquisite».name with
        | .ok (.num _) => TaxKernel.K.«inAssessedHousingPerquisite».int p >= 0 | _ => false)
@@ -415,7 +420,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -475,25 +480,25 @@ the 1961 Act); incometaxindia.gov.in, egazette.gov.in) -/
 def inCite (y26 : Bool) (a b : String) : String := if y26 then b else a
 
 def inRules (y26 : Bool) : List Rule := [
-  { key := "tuitionPaid", who := .household, name := "Tuition fees for children",
+  { key := TaxKernel.K.«tuitionPaid», who := .household, name := "Tuition fees for children",
     statute := inCite y26 "Income-tax Act s. 80C (2) (xvii) (tuition fees for two children within Rs 1.5 lakh) not allowed under the default regime of s. 115BAC (2)"
       "Income-tax Act, 2025 s. 123 with Schedule XV para 1 (q) (tuition fees for two children, within ₹ 150000) not allowed under the new tax regime of s. 202 (2) (a) (xii) (no deduction under Chapter VIII other than ss. 124 (1), (2), 125 (2), 146)",
     taxable := fun h _ => TaxKernel.K.«tuitionPaid».int h, acts := [] },
-  { key := "retirementLumpSum", who := .adult, name := "Lump sum from the National Pension System beyond the exempt 60 %",
+  { key := TaxKernel.K.«retirementLumpSum», who := .adult, name := "Lump sum from the National Pension System beyond the exempt 60 %",
     statute := inCite y26 "Income-tax Act s. 10 (12A) (60 % of the amount payable on closure or opting out of the NPS is exempt), s. 80CCD (3), s. 56 (1)"
       "Income-tax Act, 2025 s. 11 with Schedule II Sl. No. 6 (payment from the National Pension System Trust on closure or opting out, not exceeding 60 % of the amount payable, not included in total income), s. 124 (6) (a), s. 92 (1)",
-    taxable := fun a _ => bp (TaxKernel.K.«retirementLumpSum».int a) 4000, acts := [.add "selfEmployment" .pit] },
-  { key := "terminationPayment", who := .adult, name := "Gratuity beyond the exempt amount",
+    taxable := fun a _ => bp (TaxKernel.K.«retirementLumpSum».int a) 4000, acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Gratuity beyond the exempt amount",
     statute := inCite y26 "Income-tax Act s. 10 (10) (iii) (gratuity exempt up to the least of 15 days' salary for each year of service at 26 working days a month and Rs 20 lakh), s. 17 (1) (iii)"
       "Income-tax Act, 2025 s. 16 (c) (gratuity is salary), s. 19 (1) Table Sl. No. 5 (gratuity under the Payment of Gratuity Act, 1972: the amount computed under its s. 4 (2)-(3), 15 days' wages for each year of service at 26 working days, within the notified ₹ 2000000) and Sl. No. 6 (any other gratuity)",
     taxable := fun a _ => let x := TaxKernel.K.«terminationPayment».int a;
       pos (x - min 2000000 (TaxKernel.K.«wages».int a / 12 * 15 * TaxKernel.K.«serviceYears».int a / 26)),
-    acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer contributions to provident fund, NPS and superannuation above Rs 7.5 lakh",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contributions to provident fund, NPS and superannuation above Rs 7.5 lakh",
     statute := inCite y26 "Income-tax Act s. 17 (2) (vii) (the aggregate employer contribution above Rs 7,50,000 in a year is a perquisite)"
       "Income-tax Act, 2025 s. 17 (1) (h) (the aggregate employer contribution to a recognised provident fund, the scheme of s. 124 (1) and an approved superannuation fund in excess of ₹ 750000 in a tax year is a perquisite)",
-    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - 750000), acts := [.add "wages" .pit] },
-  { key := "companyCarListPrice", who := .adult, name := "Motor car provided by the employer (perquisite)",
+    taxable := fun a _ => pos (TaxKernel.K.«employerPensionContribution».int a - 750000), acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Motor car provided by the employer (perquisite)",
     statute := inCite y26 "Income-tax Act s. 17 (2) (iii); Income-tax Rules, 1962 rule 3 (2), Table II Sl. No. (1) (c) (i) (car used partly for official and partly for private purposes, expenses met by the employer: Rs 1,800 a month up to 1.6 litres, Rs 2,400 above)"
       "Income-tax Act, 2025 s. 17 (1) (c); Income-tax Rules, 2026 rule 15 (3) (a), Table II Sl. No. (1) (c) (i) (from 1 April 2026: ₹ 5,000 a month up to 1.6 litres or electric vehicle, ₹ 7,000 above)",
     taxable := fun a _ =>
@@ -519,16 +524,16 @@ def inRules (y26 : Bool) : List Rule := [
         -- engine cubic capacity <= 1600cc vs > 1600cc (input flag), no chauffeur (not modelled).
         if TaxKernel.K.«companyCarListPrice».int a ≤ 0 then 0
         else if TaxKernel.K.«companyCarEngineCc».int a > 1600 then 28800 else 21600,
-    acts := [.add "wages" .pit] },
-  { key := "employeeShareBenefit", who := .adult, name := "Specified security allotted by the employer (perquisite)",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employeeShareBenefit», who := .adult, name := "Specified security allotted by the employer (perquisite)",
     statute := inCite y26 "Income-tax Act s. 17 (2) (vi) (fair market value on exercise less the amount paid)"
       "Income-tax Act, 2025 s. 17 (1) (d) (value of any specified security or sweat equity shares allotted or transferred by the employer, free or at concessional rate)",
-    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add "wages" .pit] },
-  { key := "farmIncome", who := .adult, name := "Agricultural income (exempt; rate integration)",
+    taxable := fun a _ => TaxKernel.K.«employeeShareBenefit».int a, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«farmIncome», who := .adult, name := "Agricultural income (exempt; rate integration)",
     statute := inCite y26 "Income-tax Act s. 10 (1) (agricultural income exempt), s. 2 (1A); Finance Act s. 2 (agricultural income counted for the rate)"
       "Income-tax Act, 2025 s. 11 with Schedule II Sl. No. 1 (agricultural income not included in total income), s. 2 (5) (definition); Finance Act s. 2 (net agricultural income counted for the rate)",
-    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.alias "agriculturalIncome"] },
-  { key := "businessRevenue", who := .adult, name := "Business income (presumptive or actual)",
+    taxable := fun a _ => TaxKernel.K.«farmIncome».int a, acts := [.alias TaxKernel.K.«agriculturalIncome»] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Business income (presumptive or actual)",
     statute := inCite y26 "Income-tax Act s. 44AD (8 % of turnover up to Rs 2 crore), s. 44ADA (50 % of gross receipts of a profession up to Rs 50 lakh); ss. 28-37 otherwise"
       "Income-tax Act, 2025 s. 58 Table Sl. No. 1 (eligible business: 8 % of turnover, 6 % of receipts by banking or online modes, up to two crore rupees), Sl. No. 3 (specified profession: 50 % of gross receipts up to fifty lakh rupees); ss. 26-54 otherwise",
     taxable := fun a _ =>
@@ -537,34 +542,34 @@ def inRules (y26 : Bool) : List Rule := [
       if TaxKernel.K.«simplifiedRegime».bool a && prof && r ≤ 5000000 then bp r 5000
       else if TaxKernel.K.«simplifiedRegime».bool a && !prof && r ≤ 20000000 then bp r 800
       else pos (r - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "Interest on a loan for a self-occupied house",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Interest on a loan for a self-occupied house",
     statute := inCite y26 "Income-tax Act s. 24 (b) (Rs 2,00,000 for a self-occupied house) not allowed under the default regime of s. 115BAC (2)"
       "Income-tax Act, 2025 s. 22 (1) (b), (2) (a) (interest on borrowed capital for a property of s. 21 (6), within ₹ 200000) not allowed under the new tax regime of s. 202 (2) (a) (v)",
     taxable := fun h _ => TaxKernel.K.«homeLoanInterest».int h, acts := [] },
-  { key := "childInvestmentIncome", who := .child, name := "Income of a minor child included with the parent",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Income of a minor child included with the parent",
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
       "Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (income of a minor child included in the parent's total income); Schedule III Sl. No. 17 ₹ 1,500 exclusion disallowed under the default regime of s. 202 (2) (a) (i)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0, acts := [.add "interest" .pit] },
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«childInvestmentIncome».int c) else 0, acts := [.add TaxKernel.K.«interest» .pit] },
   -- model review (2 Dec 2026): Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (1961 Act s. 64 (1A)): the same inclusion when the
   -- minor's passive income is stated under the ordinary income keys on the child (before: not read at all).
-  { key := "interest", who := .child, name := "Interest of a minor child included with the parent",
+  { key := TaxKernel.K.«interest», who := .child, name := "Interest of a minor child included with the parent",
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
       "Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (income of a minor child included in the parent's total income); Schedule III Sl. No. 17 ₹ 1,500 exclusion disallowed under the default regime of s. 202 (2) (a) (i)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«interest».int c) else 0, acts := [.add "interest" .pit] },
-  { key := "dividends", who := .child, name := "Dividends of a minor child included with the parent",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«interest».int c) else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«dividends», who := .child, name := "Dividends of a minor child included with the parent",
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
       "Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (income of a minor child included in the parent's total income); Schedule III Sl. No. 17 ₹ 1,500 exclusion disallowed under the default regime of s. 202 (2) (a) (i)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«dividends».int c) else 0, acts := [.add "dividends" .pit] },
-  { key := "unearnedIncome", who := .child, name := "Passive income of a minor child included with the parent",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«dividends».int c) else 0, acts := [.add TaxKernel.K.«dividends» .pit] },
+  { key := TaxKernel.K.«unearnedIncome», who := .child, name := "Passive income of a minor child included with the parent",
     statute := inCite y26 "Income-tax Act s. 64 (1A) (income of a minor child clubbed with the parent's income); s. 10 (32) Rs 1,500 exemption disallowed under the default regime of s. 115BAC (2) (i)"
       "Income-tax Act, 2025 s. 99 (1) (c), (5) (b) (income of a minor child included in the parent's total income); Schedule III Sl. No. 17 ₹ 1,500 exclusion disallowed under the default regime of s. 202 (2) (a) (i)",
-    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«unearnedIncome».int c) else 0, acts := [.add "interest" .pit] },
-  { key := "childEarnings", who := .child, name := "The child's own income from work",
+    taxable := fun c _ => if TaxKernel.K.«age».int c < 18 then pos (TaxKernel.K.«unearnedIncome».int c) else 0, acts := [.add TaxKernel.K.«interest» .pit] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own income from work",
     statute := inCite y26 "Income-tax Act s. 64 (1A) proviso (income from manual work or from skill, talent or specialised knowledge is not clubbed)"
       "Income-tax Act, 2025 s. 99 (1) (c) (i)-(ii) (income on account of work done by the child, or from activities applying the child's skill, talent, specialised knowledge or experience, is not included)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] },
-  { key := "employerHousingValue", who := .adult, name := "Accommodation provided by the employer (perquisite)",
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Accommodation provided by the employer (perquisite)",
     statute := inCite y26 "Income-tax Act s. 17 (2) (i)-(ii); Income-tax Rules, 1962 rule 3 (1), Table I Sl. No. (2) (10 % of salary in cities over 40 lakh population, or the lease rental paid by the employer if lower)"
       "Income-tax Act, 2025 s. 17 (1) (a)-(b); Income-tax Rules, 2026 rule 15 (2) Table I Sl. No. (2) (b), column C (unfurnished leased accommodation: actual lease rental or 10 % of salary, whichever is lower); rule 15 (8) (k) (ordinary periodic employer pension included in monetary salary)",
     taxable := fun a _ =>
@@ -576,13 +581,13 @@ def inRules (y26 : Bool) : List Rule := [
       -- https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/En-Notified-IT-Rules-2026-20-03-2026.pdf
       -- SHA256 30bc85bf9d3ff23f378d5ddd2ca1d2e3d223134471fc8163aa5e2feecacb7e51.
       let salary := TaxKernel.K.«wages».int a + (if y26 then pos (TaxKernel.K.«pension».int a) else 0)
-      min (TaxKernel.K.«employerHousingValue».int a) (bp salary 1000), acts := [.add "wages" .pit] } ]
+      min (TaxKernel.K.«employerHousingValue».int a) (bp salary 1000), acts := [.add TaxKernel.K.«wages» .pit] } ]
 
 def rules25 : List Rule := inRules false
 def rules26 : List Rule := inRules true
 
 def inDisp (y26 : Bool) : List DispRule := [
-  { key := "acquiredBy", name := "Cost of a capital asset received by gift or inheritance",
+  { key := TaxKernel.K.«acquiredBy», name := "Cost of a capital asset received by gift or inheritance",
     statute := inCite y26 "Income-tax Act s. 49 (1) (ii)-(iii) (cost to the previous owner), s. 2 (42A) Explanation 1 (b) (holding period includes the previous owner's)"
       "Income-tax Act, 2025 s. 73 (1) Table Sl. No. 1 (asset received under a gift or will, or by succession, inheritance or devolution: the previous owner's cost), s. 2 (101) (c) (B) (I) (holding period includes the previous owner's)",
     rw := basisRw false false false } ]

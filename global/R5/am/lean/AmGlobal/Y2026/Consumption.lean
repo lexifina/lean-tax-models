@@ -66,3 +66,22 @@ def consumptionFamilies : List Family := [consumption26]
 #guard (exciseDuty { good := .beer, amount := 600, quantity := 1000 }).map (·.1) == some 174
 
 end AmGlobal.Y2026
+
+-- B6 statute tests: begin (drams, 2026; expected values by arithmetic from the anchored coefficient (AmGlobal/Anchors.lean) and Tax Code art. 88; not the model's output)
+section B6Excise
+private def b6g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Tax Code art. 88 (1) rows 6, 7 (beer 150, wine 165 a litre) x art. 88 (2) coefficient 1,24 for 2026: 186 and 204,6 a litre.
+   10 litres of wine: 2 046; 10 litres of beer: 1 860. -/
+-- provenance: statute (Tax Code art. 88 (1) rows 6-7, art. 88 (2) 1,24 (2026), via anchor anchor_AmGlobal_Y2026_coef2026)
+#guard (AmGlobal.Y2026.ratePerLitre26 .wine).map (·.1) == some 20460
+#guard (AmGlobal.Y2026.exciseDuty26 { good := .wine, amount := 50000, quantity := 10000 }).map (·.1) == some 2046
+#guard (AmGlobal.Y2026.exciseDuty26 { good := .beer, amount := 50000, quantity := 10000 }).map (·.1) == some 1860
+/- art. 88 (1) rows 17, 18 (petrol 43 600, diesel 14 200 a tonne) x 1,24: 54 064 and 17 608 a tonne.
+   one tonne (1 000 000 g) of each: 54 064; 17 608. -/
+-- provenance: statute (Tax Code art. 88 (1) rows 17-18, art. 88 (2) 1,24 (2026), via anchors anchor_AmGlobal_Y2026_coef2026 / anchor_AmGlobal_Y2026_fuel26)
+#guard (TaxKernel.Global.exciseRuleCharges AmGlobal.Y2026.fuel26 (b6g "{\"id\":\"a\",\"year\":2026,\"household\":{\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"petrol\",\"amount\":600000,\"massG\":1000000},{\"good\":\"diesel\",\"amount\":600000,\"massG\":1000000}]}")).map (·.due) == [54064, 17608]
+end B6Excise
+-- B6 statute tests: end

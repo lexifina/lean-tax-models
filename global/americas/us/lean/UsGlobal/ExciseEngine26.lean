@@ -1,6 +1,8 @@
+import UsGlobal.UsState
 import UsGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.Sub
 
 /-!
 # United States: 2026 state excises on household consumption, parameter engine (nix plan, 30 Nov 2026)
@@ -41,7 +43,8 @@ structure Period where
   deriving Inhabited
 
 structure ExciseParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
   /-- dollars x 10^6 per pack of 20 cigarettes (0 = none) -/
   cigPack : Int := 0
@@ -127,7 +130,7 @@ def lineCharges (p : ExciseParams) (g : CanonGlobal) (s : Spend) (j : Json) (i :
       [mk p what s i cite s!"{s.quantity} ml at {s.abvBp} bp ABV: {t.rateMicro} micro-dollars per {if t.perGallons == 1 then "" else s!"{t.perGallons} "}{if t.proof then "proof " else ""}gallon"
         (tierTax t s.quantity s.abvBp)]
   | .petrol | .diesel =>
-    if s.good == .petrol && sub == "aviationGasoline" then [] else
+    if s.good == .petrol && UsGlobal.UsSub.ofText sub == .«aviationGasoline» then [] else
     let (ps, cite, what) := if s.good == .petrol then (p.gasoline, p.gasCite, "gasoline tax") else (p.diesel, p.dieselCite, "diesel fuel tax")
     if ps.isEmpty then [] else
     let r := periodRate ps (lineDate g j)
@@ -139,7 +142,7 @@ def lineCharges (p : ExciseParams) (g : CanonGlobal) (s : Spend) (j : Json) (i :
     [mk p "other tobacco products tax" s i p.otpCite s!"wholesale price {w} at {p.otpE8} x 1e-8"
       (divR .halfUp (w * p.otpE8) 100000000)]
   | .other =>
-    if sub != "cannabis" || p.cannabisE8 <= 0 then [] else
+    if UsGlobal.UsSub.ofText sub != .«cannabis» || p.cannabisE8 <= 0 then [] else
     let amt := if TaxKernel.K.«taxExclusivePrice».has j then divR .halfUp (pos (TaxKernel.K.«taxExclusivePrice».int j) * p.cannabisE8) 100000000
       else divR .halfUp (pos s.amount * p.cannabisE8) (100000000 + p.cannabisE8)
     [mk p "cannabis excise" s i p.cannabisCite s!"retail price {if TaxKernel.K.«taxExclusivePrice».has j then TaxKernel.K.«taxExclusivePrice».int j else s.amount} ({if TaxKernel.K.«taxExclusivePrice».has j then "tax-exclusive" else "amount with this excise inside"}) at {p.cannabisE8} x 1e-8" amt]

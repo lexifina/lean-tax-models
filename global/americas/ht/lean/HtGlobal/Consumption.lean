@@ -51,4 +51,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     "TCA: business returns, supplier franchise, exemptions and input credits are not computed."
   ++ ["Droits d'accises: dated provisions not modelled."]
 
+-- Pin of the art. 186 rate (10 % = 1000 bp): TCA inside a tax-inclusive 123,457 G purchase of other goods is
+-- 123,457 x 1000 / 11000 = 11,223.36, rounded down 11,223 (a 1001 bp rate would give 11,233).
+-- provenance: statute (Code fiscal 2023 art. 186 « dix pour cent (10%) », owners/HT/sources/code_2023_pit_tca_ocr.txt line 548)
+#guard tca.basket [{ good := .other, amount := 123457 }] == 11223
+
 end HtGlobal.Consumption

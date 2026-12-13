@@ -23,13 +23,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -38,7 +38,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -73,14 +73,14 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if (m.year == "2025") then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
+  (if (m.year == 2025) then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
   -- 「交易時該公司設立未滿五年者，免予計入」; RecognitionRules2-6.
   -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
   -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
@@ -94,7 +94,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
         let month := ms.toNat?.getD 0;
         let day := ds.toNat?.getD 0;
         let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31];
-        ys == m.year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
+        ys == (toString m.year) && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
           day >= 1 && day <= (days[month-1]?).getD 0
       | _ => false;
     let propertyCondition := dateKey date >= 20260609 ||
@@ -112,8 +112,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if TaxKernel.K.«returns».int det != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
   let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
   let bt := pct 2000 (pos (ni + gs - 7500000));
-  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 114年度扣除金額 750萬元: etax.nat.gov.tw 個人所得基本稅額 (115-04-27)")] else []) else [])
-  ++ (if (m.year == "2026") then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
+  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (onDisposal := true) (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 114年度扣除金額 750萬元: etax.nat.gov.tw 個人所得基本稅額 (115-04-27)")] else []) else [])
+  ++ (if (m.year == 2026) then (-- IncomeBasicTaxAct12(1)(3)(1): 「國內高風險新創事業公司」,
   -- 「交易時該公司設立未滿五年者，免予計入」; RecognitionRules2-6.
   -- Before2026-06-09: 「房屋、土地時價合計不得超過其實收資本額百分之五十」.
   -- The2026-06-09 rules remove that property condition; prior recognition must remain valid.
@@ -127,7 +127,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
         let month := ms.toNat?.getD 0;
         let day := ds.toNat?.getD 0;
         let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31];
-        ys == m.year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
+        ys == (toString m.year) && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12 &&
           day >= 1 && day <= (days[month-1]?).getD 0
       | _ => false;
     let propertyCondition := dateKey date >= 20260609 ||
@@ -145,7 +145,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if TaxKernel.K.«returns».int det != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
   let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax26.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
   let bt := pct 2000 (pos (ni + gs - 7500000));
-  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 115年度扣除金額 750萬元: 財政部公告 台財稅字第11404664830號 (114-11-19)")] else []) else [])
+  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (onDisposal := true) (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 115年度扣除金額 750萬元: 財政部公告 台財稅字第11404664830號 (114-11-19)")] else []) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -179,7 +179,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : HouseholdLine) : HouseholdLine :=
   let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
   let i := s .interest
   let d := s .dividend

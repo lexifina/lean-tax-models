@@ -29,7 +29,7 @@ def erwerbOf (w se pen : Int) : Int :=
   (if w > 0 then pos (w - contrib w - employmentExpenses) else 0) + se +
     (pos pen - divR .halfUp (pos pen * pensionDeductionRate) BP)
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let as := c.adults
   let kids : Int := c.childrenUnder 18
   let joint := c.married && as.length == 2
@@ -61,3 +61,20 @@ def country : Country :=
     compute := out }
 
 end LiTax
+
+-- B5 statute tests: begin (Franken; expected values by arithmetic from the anchored amounts (Anchors.lean) and the quoted provisions; not the model's output)
+-- provenance: statute (SteG (LI) Art. 16 Abs. 2 Bst. d: AHV/IV pensions, deduct "70 % der Einkünfte", via anchor anchor_LiTax_pensionDeductionRate; Abs. 2 Bst. c: from employment income "1 600 Franken" Gewinnungskosten, via anchor anchor_LiTax_employmentExpenses): pension 10 000 / 25 000; self-employment 50 000; wages 50 000 (employment income after the contributions less exactly 1 600)
+#guard LiTax.erwerbOf 0 0 10000 == 3000
+#guard LiTax.erwerbOf 0 0 25000 == 7500
+#guard LiTax.erwerbOf 0 50000 0 == 50000
+#guard LiTax.erwerbOf 50000 0 0 + LiTax.contrib 50000 == 48400
+-- B5 statute tests: end
+
+-- B7 statute tests: begin (francs, 2026; expected relation from the anchored SteG Art. 75 Abs. 3 minimum (LiTax/Anchors.lean); not the model's output)
+/- SteG Art. 75 Abs. 3: the Gemeindezuschlag is a percentage of the Landessteuer, "darf aber 150 % nicht unterschreiten";
+   at the minimum used for an unnamed municipality it is 1,5 times the Landessteuer (to the franc, each side rounded
+   separately: within one franc). Wages 80 000 / 150 000, a single person: 2 x Gemeindezuschlag within 3 of
+   3 x Landessteuer, and positive. -/
+-- provenance: statute (SteG Art. 75 Abs. 3, via anchor anchor_LiTax_gemeindeZuschlagMin)
+#guard [80000, 150000].all (fun w => let o := LiTax.out { id := "l", year := 2026, adults := [{ age := 40, wages := w }] }; o.incomeTax > 0 && (2 * o.localIncomeTax - 3 * o.incomeTax).natAbs ≤ 3)
+-- B7 statute tests: end

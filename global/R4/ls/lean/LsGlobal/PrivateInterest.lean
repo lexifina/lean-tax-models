@@ -76,13 +76,13 @@ def allocate (year : Nat) (entity : CanonGlobal) : Allocation := Id.run do
       result := addReceipt entity year result raw receipt.amount person s!"Income record {index + 1}"
   return result
 
-def routed (household : Canon) (allocation : Allocation) : Canon :=
+def routed (household : HouseholdLine) (allocation : Allocation) : HouseholdLine :=
   if allocation.active then {household with raw := household.raw.setObjVal! marker (toJson allocation.owned)}
   else match household.raw with
     | .obj fields => if fields.contains marker then {household with raw := .obj (fields.erase marker)} else household
     | _ => household
 
-def ordinary (schedule : Schedule) (personTax : Int → Int) (household : Canon) (previous : Json) : Json := Id.run do
+def ordinary (schedule : Schedule) (personTax : Int → Int) (household : HouseholdLine) (previous : Json) : Json := Id.run do
   let .ok (.arr raw) := household.raw.getObjVal? marker | return previous
   let .ok amounts := fromJson? (α := List Int) (.arr raw) | return previous
   if amounts.length != household.adults.length then return previous
@@ -97,7 +97,7 @@ def ordinary (schedule : Schedule) (personTax : Int → Int) (household : Canon)
   return (previous.setObjVal! TaxKernel.K.«incomeTax».name (toJson (bases.map personTax).sum)).setObjVal! TaxKernel.K.«detail».name detail
 
 def wrap (model : GlobalModel) : GlobalModel := Id.run do
-  let some year := model.year.toNat? | return model
+  let some year := (some model.year) | return model
   let some (schedule, personTax) := (match year with
     | 2025 => some (LsTax.sched, LsTax.personTax)
     | 2026 => some (LsTax26.sched, LsTax26.personTax)
@@ -109,5 +109,13 @@ def wrap (model : GlobalModel) : GlobalModel := Id.run do
       let base := model.unsupported args entity
       let result := allocate year entity
       if result.active then base ++ result.notes ++ (if result.owned.any (· > 0) then [minimumNote] else []) else base }
+
+/- Year of assessment = 12 months ending 31 March (ITA 1993 s. 3 "year of assessment"); model year y = 1 Apr y .. 31 Mar y+1. -/
+-- provenance: statute (ITA 1993 s. 3 year of assessment ending 31 March; calendar validity by hand)
+#guard receiptInYear (Json.mkObj [("date", Json.str "2026-04-01")]) 2026 = true
+-- provenance: statute (ITA 1993 s. 3: 31 March 2027 is the last day of year 2026/27)
+#guard receiptInYear (Json.mkObj [("date", Json.str "2027-03-31")]) 2026 = true ∧ receiptInYear (Json.mkObj [("date", Json.str "2026-03-31")]) 2026 = false ∧ receiptInYear (Json.mkObj [("date", Json.str "2027-04-01")]) 2026 = false
+-- provenance: independent (calendar: 2028 leap, 2027 not; April has 30 days)
+#guard receiptInYear (Json.mkObj [("date", Json.str "2028-02-29")]) 2027 = true ∧ receiptInYear (Json.mkObj [("date", Json.str "2027-02-29")]) 2026 = false ∧ receiptInYear (Json.mkObj [("date", Json.str "2026-04-31")]) 2026 = false ∧ receiptInYear (Json.mkObj [("date", Json.str "2026-12-31")]) 2026 = true
 
 end LsGlobal.PrivateInterest

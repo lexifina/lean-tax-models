@@ -45,7 +45,7 @@ def receiptAmount (g : CanonGlobal) (i : Nat) : Int :=
 Raw FMV, relationship, completed receipt, exemptions and no other-head duplication are input facts.
 Related gifts potentially charged by s.39(3), loans/deposits, unknown relations and ambiguous records
 require an explicit adjudicated adult total; they are not inferred here. -/
-def route (g : CanonGlobal) : Canon :=
+def route (g : CanonGlobal) : HouseholdLine :=
   -- ITO39(1)(la): the flat global compatibility parser preserves raw received-gift facts,
   -- although it does not populate typed transfers. Apply the same bounded eligibility checks.
   if g.entity != .household || (TaxKernel.K.«transfers».arr g.raw).isEmpty then g.household else

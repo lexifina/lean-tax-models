@@ -35,7 +35,7 @@ held law/cf_wb20251125.html and y2026/research/src/ro/codfiscal_171282_20261122.
 Source versions, hashes and conditions: global/owners/RO/FIXES.md, entity scope. -/
 def p6cgCharges (g : CanonGlobal) (year : Nat := 2025) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Impozit pe câștigul din transferul titlurilor de valoare (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals) year) (event := "disposals " ++ toString year) (statute := if year == 2026 then "Codul fiscal art. 96, 119, 123 (1^2): 16% annual assessment for 2026; Legea 239/2025 XII(16), XIII(2)(b)" else "Codul fiscal art. 94-96 (10 % for 2025)")]
+  [charge .pit "Impozit pe câștigul din transferul titlurilor de valoare (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals) year) (event := "disposals " ++ toString year) (onDisposal := true) (statute := if year == 2026 then "Codul fiscal art. 96, 119, 123 (1^2): 16% annual assessment for 2026; Legea 239/2025 XII(16), XIII(2)(b)" else "Codul fiscal art. 94-96 (10 % for 2025)")]
 
 
 /- Codul fiscal art.111, official held versions2025-11-25 and2026-11-22:
@@ -85,7 +85,7 @@ def immovableCharges (g : CanonGlobal) : List Charge :=
     match immovableAmount (immovableInput g i) with
     | .error _ => none
     | .ok (base, due) => some (charge .pit "Impozit pe transferul proprietăților imobiliare" base id (fun _ => due)
-        (event := s!"disposal {i + 1}, {g.year}")
+        (event := s!"disposal {i + 1}, {g.year}") (onDisposal := true)
         (statute := "Codul fiscal art.111(1)(a)/(b),(4),(4^1)(a): personal ownership sale;3%through three years,1%over;higher of declared value and supplied notarial minimum;both2025/2026;art.66 rounds fractions through50bani down and larger fractions up"))
 
 def immovableNotes (g : CanonGlobal) : List String :=
@@ -175,3 +175,16 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
 
 end RoGlobal.Capital
+
+-- B6 statute tests: begin (lei; expected values by arithmetic from the anchored rates (RoGlobal/Anchors.lean) and the quoted Codul fiscal articles; not the model's output)
+/- Codul fiscal art. 111 (1) (OG 16/2022, unchanged in 2026): 3 % for property held up to 3 years, 1 % above; (4): on the
+   higher of the declared value and the notarial minimum; art. 66: fractions of up to 50 bani dropped, larger ones rounded up.
+   proceeds 500 000, held 36 months, minimum 400 000: 3 % = 15 000; held 37 months: 1 % = 5 000;
+   proceeds 300 000 below the minimum 350 000, held 120 months: 1 % x 350 000 = 3 500;
+   proceeds 123 456, held 12 months, minimum 0: 3 % = 3 703,68 -> 3 704. -/
+-- provenance: statute (Codul fiscal art. 111 (1), (4), art. 66, via anchor anchor_RoGlobal_Capital_immovableRate)
+#guard (RoGlobal.Capital.immovableAmount (Lean.Json.mkObj [("proceeds", 500000), ("heldMonths", 36), ("roMinimumValue", 400000)])).toOption == some (500000, 15000)
+#guard (RoGlobal.Capital.immovableAmount (Lean.Json.mkObj [("proceeds", 500000), ("heldMonths", 37), ("roMinimumValue", 400000)])).toOption == some (500000, 5000)
+#guard (RoGlobal.Capital.immovableAmount (Lean.Json.mkObj [("proceeds", 300000), ("heldMonths", 120), ("roMinimumValue", 350000)])).toOption == some (350000, 3500)
+#guard (RoGlobal.Capital.immovableAmount (Lean.Json.mkObj [("proceeds", 123456), ("heldMonths", 12), ("roMinimumValue", 0)])).toOption == some (123456, 3704)
+-- B6 statute tests: end

@@ -83,3 +83,22 @@ def minWageFor (year : Nat) : Int := if year == 2026 then minWage2026 else minWa
 def maxWageFor (year : Nat) : Int := if year == 2026 then maxWage2026 else maxWage
 
 end AlTax
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/al_29-2023_neni-024_gl_20261212.md: "# Neni 24 Norma tatimore 1. Të ardhurat e tatueshme nga punësimi tatohen me normat progresive të mëposhtme: Baza tatimore vjetore Norma tatimore 0 - 2 040 000 lekë 13% Mbi 2 040 000 lekë 23% 2. Të ardhurat net", quoted; bands as printed: from 0: 13 %; from 2,040,000: 23 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard AlTax.empSchedule.ticks 2039999 == 2651998700
+#guard AlTax.empSchedule.ticks 2040000 == 2652000000
+#guard AlTax.empSchedule.ticks 2040001 == 2652002300
+#guard AlTax.empSchedule.ticks 2244000 == 3121200000
+-- provenance: statute (law/al_29-2023_neni-024_gl_20261212.md: "punësimi tatohen me normat progresive të mëposhtme: Baza tatimore vjetore Norma tatimore 0 - 2 040 000 lekë 13% Mbi 2 040 000 lekë 23% 2. Të ardhurat neto të tatueshme (fitimi i tatueshëm) nga biznesi për individët tregtarë dhe të vetëpunësuarit tatohen me normat progresive të mëposhtme: Baza tatimore vjetore Norma tatimore 0 - 14 000 000 lekë 15% Mbi 14 000 000 lekë 23% 3. Të ardhurat n", quoted; bands as printed: from 0: 15 %; from 14,000,000: 23 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard AlTax.busSchedule.ticks 13999999 == 20999998500
+#guard AlTax.busSchedule.ticks 14000000 == 21000000000
+#guard AlTax.busSchedule.ticks 14000001 == 21000002300
+#guard AlTax.busSchedule.ticks 15400000 == 24220000000
+-- B3 band statute tests: end
+
+-- O3b literal pins: begin
+-- provenance: statute (law/al_tatime_paga_min_max_2026_20261127.txt, Administrata Tatimore notice: "duke kaluar nga 40,000 lekë në 50,000 lekë në muaj ... duke shkuar në 186,416 lekë në muaj nga 176,416 lekë, që ishte deri më 31.12.2025"): 2025 minimum and maximum monthly contribution wage
+#guard AlTax.minWage == 40000 && AlTax.maxWage == 176416
+#guard AlTax.minWageFor 2025 == 40000 && AlTax.minWageFor 2026 == 50000
+-- O3b literal pins: end

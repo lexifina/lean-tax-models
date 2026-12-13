@@ -202,3 +202,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c3.amount 200000 == 394
 
 end EsGlobal.Social
+
+-- B2 statute tests: begin (whole euros, rounded down as the module reports; expected values hand-computed from Orden PJC/178/2025; not the model's output)
+-- provenance: statute (Orden PJC/178/2025 art. 3: base máxima 4.909,50 euros mensuales (58.914 a year); employer rates contingencias comunes 23,60 %, desempleo 5,50 % (contrato indefinido), formación profesional 0,60 %, MEI 0,67 % for 2025): pay 30.000 and 100.000 euros a year (above the ceiling)
+#guard EsGlobal.Social.c0.amount 30000 == 7080
+#guard EsGlobal.Social.c0.amount 100000 == 13903
+#guard EsGlobal.Social.c1.amount 100000 == 3240
+#guard EsGlobal.Social.c2.amount 100000 == 353
+#guard EsGlobal.Social.c3.amount 100000 == 394
+-- B2 statute tests: end

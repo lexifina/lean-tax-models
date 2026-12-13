@@ -132,13 +132,13 @@ def employmentReason (year : String) (context : Json) (adult : Adult) (raw : Jso
       return some "per-employment pay and proportional ceiling required (ALVG Art. 4, 30)"
   return none
 
-private def person (household : Canon) (index : Nat) : Json :=
+private def person (household : HouseholdLine) (index : Nat) : Json :=
   ((TaxKernel.K.«adults».arr household.raw)[index]?).getD .null
 
-private def reason (year : String) (household : Canon) : Option String :=
+private def reason (year : String) (household : HouseholdLine) : Option String :=
   household.adults.zipIdx.findSome? fun (adult, index) => employmentReason year household.raw adult (person household index)
 
-private def changed (year : String) (household : Canon) : Bool :=
+private def changed (year : String) (household : HouseholdLine) : Bool :=
   household.adults.any fun adult => adult.wages > 0 && (year == "2026" || adult.age < 18 || adult.age > 64)
 
 private def dueRp (year : String) (adult : Adult) (raw : Json) : Int :=
@@ -162,14 +162,14 @@ private def cite (year : String) : String :=
   "AHVG Art. 34, 36, 38; IVG Art. 27; ALVG Art. 3, 4, 30; " ++
     (if year == "2026" then "FZEG Art. 44, 46 Bst. c (0.2 %); " else "FZG Art. 44-46; ") ++ "SteG Art. 16 Abs. 3 Bst. c"
 
-private def employeeRp (year : String) (household : Canon) (adult : Adult) (index : Nat) : Int :=
+private def employeeRp (year : String) (household : HouseholdLine) (adult : Adult) (index : Nat) : Int :=
   let raw := person household index
   if changed year household || partialJob year raw then dueRp year adult raw else LiTax.contrib adult.wages * 100
 
-def nonPensionRp (year : String) (household : Canon) (adult : Adult) (index : Nat := 0) : Int :=
+def nonPensionRp (year : String) (household : HouseholdLine) (adult : Adult) (index : Nat := 0) : Int :=
   pos ((adult.wages - LiTax.employmentExpenses) * 100 - employeeRp year household adult index) + adult.selfEmployment * 100
 
-def assessment (household : Canon) (earnings : List Int) : Int × Int :=
+def assessment (household : HouseholdLine) (earnings : List Int) : Int × Int :=
   let joint := household.married && household.adults.length == 2
   let children : Int := household.childrenUnder 18
   let tariff := if joint then LiTax.tariffC else if household.adults.length == 1 && children > 0 then LiTax.tariffB else LiTax.tariffA
@@ -178,7 +178,7 @@ def assessment (household : Canon) (earnings : List Int) : Int × Int :=
     pos (sumInts unit - (if index == 0 then children * LiTax.childDeduction * 100 else 0)) / 1000 * 10
   (sumInts bases, sumInts (bases.map (LiTax.tariffRp tariff)))
 
-private def rated (year : String) (household : Canon) (result : Json) : Json := Id.run do
+private def rated (year : String) (household : HouseholdLine) (result : Json) : Json := Id.run do
   let earnings := household.adults.zipIdx.map fun (adult, index) => nonPensionRp year household adult index + LiTax.erwerbOf 0 0 adult.pension * 100
   let (taxBase, state) := assessment household earnings
   let localAmount := divR .halfUp (divR .halfUp (state * LiTax.gemeindeZuschlagMin) BP) 100
@@ -194,7 +194,7 @@ private def unpriced (result : Json) (why : String) : Json :=
   let result := result.setObjVal! TaxKernel.K.«unsupported».name (.arr ((TaxKernel.K.«unsupported».arr result).push (.str reasonText)))
   (((result.setObjVal! TaxKernel.K.«employeeSocial».name .null).setObjVal! TaxKernel.K.«incomeTax».name .null).setObjVal! TaxKernel.K.«localIncomeTax».name .null).setObjVal! TaxKernel.K.«detail».name detail
 
-private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+private def route (model : GlobalModel) (entity : CanonGlobal) : HouseholdLine :=
   let household := model.route entity
   let conflict := household.adults.zipIdx.any fun (adult, index) =>
     adult.wages > 0 && statedPeriod (person household index) &&
@@ -208,20 +208,32 @@ def wrap (model : GlobalModel) : GlobalModel :=
     route := route model
     pit := fun args household =>
       let result := model.pit args household
-      match reason model.year household with
+      match reason (toString model.year) household with
       | some why => unpriced result why
-      | none => if changed model.year household || household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 && partialJob model.year (person household index)) then
-          rated model.year household result else result
+      | none => if changed (toString model.year) household || household.adults.zipIdx.any (fun (adult, index) => adult.wages > 0 && partialJob (toString model.year) (person household index)) then
+          rated (toString model.year) household result else result
     pitCharges := fun result =>
       let detail := result.getObjValD TaxKernel.K.«detail».name
       (model.pitCharges result).filterMap fun item =>
-        if !["employeeSocial", "incomeTax", "localIncomeTax"].contains item.tax || TaxKernel.K.«payrollSource».str detail == "" then some item
+        if !(item.isId legacyEmployeeSocialId || item.isId legacyIncomeTaxId || item.isId legacyLocalIncomeTaxId) || TaxKernel.K.«payrollSource».str detail == "" then some item
         else if TaxKernel.K.«payrollUnpriced».bool detail then none
-        else if item.tax == "localIncomeTax" then some item
-        else some { item with statute := if item.tax == "employeeSocial" then TaxKernel.K.«payrollSource».str detail else "SteG Art. 16, 18-19; " ++ TaxKernel.K.«payrollSource».str detail }
+        else if item.isId legacyLocalIncomeTaxId then some item
+        else some { item with statute := if item.isId legacyEmployeeSocialId then TaxKernel.K.«payrollSource».str detail else "SteG Art. 16, 18-19; " ++ TaxKernel.K.«payrollSource».str detail }
     unsupported := fun args entity => model.unsupported args entity ++ (if entity.companyOnly then [] else
-      match reason model.year (route model entity) with
+      match reason (toString model.year) (route model entity) with
       | some why => ["Employee contributions and dependent income taxes: " ++ why]
       | none => []) }
 
 end LiGlobal.Payroll
+
+-- B7 statute tests: begin (Rappen in, francs out, 2026; expected values by arithmetic from the anchored SteG amount (LiTax/Anchors.lean); not the model's output)
+/- SteG Art. 16 Abs. 3 Bst. a (Fassung 01.07.2026): 12 700 Franken for each minor child, taken from the earnings of the
+   assessment unit (the first unit; spouses jointly). Earnings 100 000 francs: a single parent of two children
+   100 000 - 2 x 12 700 = 74 600; a single person without children 100 000; spouses on 60 000 + 40 000 with two
+   children 74 600; one child aged 18 (not a minor): 100 000. -/
+-- provenance: statute (SteG Art. 16 Abs. 3 Bst. a, via anchor anchor_LiTax_childDeduction)
+#guard (LiGlobal.Payroll.assessment { id := "l", year := 2026, adults := [{ age := 40 }], children := [{ age := 5 }, { age := 8 }] } [10000000]).1 == 74600
+#guard (LiGlobal.Payroll.assessment { id := "l", year := 2026, adults := [{ age := 40 }] } [10000000]).1 == 100000
+#guard (LiGlobal.Payroll.assessment { id := "l", year := 2026, adults := [{ age := 40 }, { age := 40 }], married := true, children := [{ age := 5 }, { age := 8 }] } [6000000, 4000000]).1 == 74600
+#guard (LiGlobal.Payroll.assessment { id := "l", year := 2026, adults := [{ age := 40 }], children := [{ age := 18 }] } [10000000]).1 == 100000
+-- B7 statute tests: end

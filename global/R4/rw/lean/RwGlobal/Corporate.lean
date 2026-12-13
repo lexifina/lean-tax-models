@@ -1,5 +1,7 @@
 import R4Common
 import TaxKernel.WellFormed
+import RwGlobal.FamilyIds
+import RwGlobal.ChargeIds
 
 /-!
 # Rwanda 2025: corporate income tax (1200) and withholding (generated from `R4/specs/rw.json`)
@@ -15,7 +17,7 @@ namespace RwGlobal
 open TaxKernel TaxKernel.Global
 
 def citR : CorpRegime :=
-  { name := "Corporate income tax", sched := Schedule.flat 2800, lossFull := -1, lossExcessBp := 10000 }
+  { name := "Corporate income tax", chargeId := some RwGlobal.ChargeIds.CorporateIncomeTax, sched := Schedule.flat 2800, lossFull := -1, lossExcessBp := 10000 }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem citR_valid : TaxKernel.Global.CorpRegime.wf citR = true := by decide
@@ -41,7 +43,7 @@ theorem whtR_valid : TaxKernel.Global.Wht.wf whtR = true := by decide
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 def corporate : Family :=
-  { name := "1200 Corporate income tax", covers := [.cit],
+  { name := "1200 Corporate income tax", id := some RwGlobal.FamilyIds.fam1200CorporateIncomeTax, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Law 027/2022 art. 48 (1) as amended by Law 051/2023 (28 %, rounded down to FRW 1 000)" (step := 1000)] ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
@@ -49,3 +51,9 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["Law 027/2022 art. 48: reduced rates for newly listed companies and incentive regimes not applied"]
 
 end RwGlobal
+
+-- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)
+-- provenance: statute (law/rw_051-2023_art-002_gl_20261212.md: "hing taxes on income is amended as follows: ' (1) Taxable Business profit is rounded down to the nearest 1000 Rwandan Francs and taxable at a rate of 28%. (2) However, a newly listed company", quoted): 28 % of the profit; a company with profit 1,000,000 / 10,000,000 and no other item owes 280,000 / 2,800,000
+#guard RwGlobal.citR.citTax { profit := 1000000, turnover := 0 } == 280000
+#guard RwGlobal.citR.citTax { profit := 10000000, turnover := 0 } == 2800000
+-- B3 statute tests: end

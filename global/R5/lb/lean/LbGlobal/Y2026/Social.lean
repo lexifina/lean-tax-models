@@ -47,3 +47,13 @@ def notes26 (g : CanonGlobal) : List String := socialUnsupported g
 #guard divR .down (700 * sickCap26) BP + divR .down (600 * famCap26) BP == 100800000 + 17760000
 
 end LbGlobal.Y2026
+
+-- B6 statute tests: begin (Lebanese pounds, 2026 employees; expected values by arithmetic from the anchored rate and ceiling (LbGlobal/Anchors.lean); not the model's output)
+/- Decree 5101/2001 art. 2: sickness and maternity 2 % on the insured; ceiling LBP 120 000 000 a month (Decree 887/2025).
+   pay 50 000 000 a month: 2 % x 600 000 000 = 12 000 000; at the ceiling 120 000 000 a month: 28 800 000;
+   120 000 001 a month: capped, 28 800 000. -/
+-- provenance: statute (Decree 5101/2001 art. 2 2 %, Decree 887/2025 ceiling, via anchor anchor_LbGlobal_Y2026_socialEmployee26)
+#guard (LbGlobal.Y2026.socialEmployee26.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 12 * 50000000 }] } } []).map (·.due) == [12000000]
+#guard (LbGlobal.Y2026.socialEmployee26.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 12 * 120000000 }] } } []).map (·.due) == [28800000]
+#guard (LbGlobal.Y2026.socialEmployee26.run [] { id := "t", year := 2026, household := { id := "t", year := 2026, adults := [{ wages := 12 * 120000001 }] } } []).map (·.due) == [28800000]
+-- B6 statute tests: end

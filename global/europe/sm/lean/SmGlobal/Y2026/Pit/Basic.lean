@@ -79,7 +79,7 @@ def person26 (wageE pensionE contribE spendE : Int) (credits : Int) : Person :=
   let cr := credits + (if y > 0 then e3Credit taxable (cents (pos spendE)) else 0)
   { empInc := y, taxable, gross, credits := cr, tax := pos (gross - cr) }
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let as := c.adults
   let n := as.length
   let kids : Int := c.childrenUnder 18

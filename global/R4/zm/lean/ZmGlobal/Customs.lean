@@ -83,7 +83,7 @@ private def statAllHs : List String :=
   hsSteel0to25Sur5to20 ++ hsSteel0to25Sur10to20 ++ hsMachinery10to0
 
 private def mkLines (hsList : List String) (bp : Int) (st : String) : List TariffLine :=
-  hsList.map fun h => { hs := h, adValoremBp := bp, statute := s!"{h}: {st}" }
+  hsList.map fun h => { hs := HsCode.ofText h, adValoremBp := bp, statute := s!"{h}: {st}" }
 
 def statFirstSchedLines (is2026 : Bool) : List TariffLine :=
   mkLines (hsMeatSurtaxA ++ hsSheepBoneless ++ hsMeatNoSurtax ++ hsPoultrySurtaxB ++ hsTurkeyCuts) (if is2026 then 4000 else 2500)
@@ -157,7 +157,7 @@ private def basePrefHs : List String :=
 private def statPrefHs : List String := statAllHs.map (· ++ "9999999999")
 
 def tariff : TariffRule :=
-  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := "ZM", vatOf := some ZmGlobal.vatX,
+  { name := "Customs import duty (applied tariff, WTO IDB 2025)", country := (TaxKernel.Global.CountryIn.code TaxKernel.Global.Iso3166.ZM), vatOf := some ZmGlobal.vatX,
     lines := [
       { hs := "090121", adValoremBp := 2500, statute := "0901.21 (national lines 09012110, 09012120): 25.0%" },
       { hs := "100630", adValoremBp := 1500, statute := "1006.30 (national lines 10063000): 15.0%" },
@@ -198,8 +198,8 @@ def tariff : TariffRule :=
       { hs := "87032330", adValoremBp := 1500, statute := "87032330: 15.0%" }] ++ statFirstSchedLines false,
     otherBp := -1,
     preferences := [
-      { name := "SADC free trade area (origin AO, BW, KM, CD, SZ, LS, MG, MW, MU, MZ, NA, SC, ZA, TZ, ZW): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := ["AO", "BW", "KM", "CD", "SZ", "LS", "MG", "MW", "MU", "MZ", "NA", "SC", "ZA", "TZ", "ZW"], rateBp := 0, hsOnly := basePrefHs ++ statPrefHs, statute := "SADC free trade area: membership of ZM; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" },
-      { name := "COMESA free trade area (origin BI, KM, CD, DJ, EG, ER, ET, KE, LY, MG, MW, MU, RW, SC, SO, SD, TN, UG, ZW): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := ["BI", "KM", "CD", "DJ", "EG", "ER", "ET", "KE", "LY", "MG", "MW", "MU", "RW", "SC", "SO", "SD", "TN", "UG", "ZW"], rateBp := 0, hsOnly := basePrefHs ++ statPrefHs, statute := "COMESA free trade area: membership of ZM; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" }],
+      { name := "SADC free trade area (origin AO, BW, KM, CD, SZ, LS, MG, MW, MU, MZ, NA, SC, ZA, TZ, ZW): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := [TaxKernel.Global.Iso3166.AO, TaxKernel.Global.Iso3166.BW, TaxKernel.Global.Iso3166.KM, TaxKernel.Global.Iso3166.CD, TaxKernel.Global.Iso3166.SZ, TaxKernel.Global.Iso3166.LS, TaxKernel.Global.Iso3166.MG, TaxKernel.Global.Iso3166.MW, TaxKernel.Global.Iso3166.MU, TaxKernel.Global.Iso3166.MZ, TaxKernel.Global.Iso3166.NA, TaxKernel.Global.Iso3166.SC, TaxKernel.Global.Iso3166.ZA, TaxKernel.Global.Iso3166.TZ, TaxKernel.Global.Iso3166.ZW], rateBp := 0, hsOnly := basePrefHs ++ statPrefHs, statute := "SADC free trade area: membership of ZM; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" },
+      { name := "COMESA free trade area (origin BI, KM, CD, DJ, EG, ER, ET, KE, LY, MG, MW, MU, RW, SC, SO, SD, TN, UG, ZW): internal preference not in the member's 2025 IDB notification, rate not read (grade C)", partners := [TaxKernel.Global.Iso3166.BI, TaxKernel.Global.Iso3166.KM, TaxKernel.Global.Iso3166.CD, TaxKernel.Global.Iso3166.DJ, TaxKernel.Global.Iso3166.EG, TaxKernel.Global.Iso3166.ER, TaxKernel.Global.Iso3166.ET, TaxKernel.Global.Iso3166.KE, TaxKernel.Global.Iso3166.LY, TaxKernel.Global.Iso3166.MG, TaxKernel.Global.Iso3166.MW, TaxKernel.Global.Iso3166.MU, TaxKernel.Global.Iso3166.RW, TaxKernel.Global.Iso3166.SC, TaxKernel.Global.Iso3166.SO, TaxKernel.Global.Iso3166.SD, TaxKernel.Global.Iso3166.TN, TaxKernel.Global.Iso3166.UG, TaxKernel.Global.Iso3166.ZW], rateBp := 0, hsOnly := basePrefHs ++ statPrefHs, statute := "COMESA free trade area: membership of ZM; the preferential rate for these origins is not in the WTO IDB notification and the agreement's schedule is not read" }],
     surcharges := statSurcharges false,
     mfnIfOriginUnknown := true,
     statute := "Customs and Excise Act Cap. 322 ss. 72 (First Schedule) & 77 (Fourth Schedule Part I Import Surtax) as amended by Acts No. 24 of 2024 (s. 19 & App. IV) & No. 18 of 2025 (ss. 11, 14 & App. I, IV); base 37 lines per WTO IDB 2025" }

@@ -81,18 +81,18 @@ def person (w soc : Int) (deps : Nat) : Int :=
   let socAllowed := min (pos soc) (pct 1000 w)
   perPeriod 12 (fun m => irsaMonth m deps) (w - socAllowed)
 
-def familyAllowanceRecipient (household : Canon) : Option Nat :=
+def familyAllowanceRecipient (household : HouseholdLine) : Option Nat :=
   match household.raw.getObjVal? TaxKernel.K.«mgFamilyAllowanceRecipient».name >>= Lean.Json.getNat? with
   | .ok 1 => some 0
   | .ok 2 => some 1
   | _ => none
 
-def taxWithDependantRecipient (household : Canon) (taxWith : Option Nat → Int) : Int :=
+def taxWithDependantRecipient (household : HouseholdLine) (taxWith : Option Nat → Int) : Int :=
   if household.adults.length != 2 then taxWith (some 0)
   else if household.married then taxWith (familyAllowanceRecipient household)
   else min (taxWith (some 0)) (taxWith (some 1))
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let deps := c.childrenUnder 21
   let socIn := (c.int? "cnapsEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
@@ -145,5 +145,25 @@ theorem sched_progressive : sched.progressive = true := by decide
    two children (2 500 - 4 000 < 3 000). -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard irsaMonth 400000 2 = 3000 ∧ irsaMonth 400000 0 = 3000
+
+
+/- O6C pins (13 Dec 2026). CDI LFI2025 art. 01.03.09 1° «dans la limite de 10p.100 du montant brut», art. 01.03.16
+   (barème mensuel, base «arrondi à la centaine d'Ariary inférieure», minimum Ar 3 000), art. 01.03.19 «revenu imposable
+   supérieur à Ar 350 000 ... réduction d'impôt d'Ar 2 000 par mois», «moins de 21 ans révolus», art. 01.04.04 IRCM 20 %
+   «arrondis au millier d'Ariary inférieur» (held law/mg_cdi_lfi2025_dgi_20261127.txt). -/
+-- provenance: statute (CDI art. 01.03.19: «revenu imposable supérieur à Ar 350 000»)
+#guard depThreshold = 350000
+-- provenance: statute (pct is the half-up per-ten-thousand rate: 10 % of 1 234 565 = 123 456.5 -> 123 457)
+#guard pct 1000 1234565 = 123457
+-- provenance: statute (art. 01.04.04: 1 234 567 rounded down to the thousand = 1 234 000; 20 % = 246 800)
+#guard ircmDue (ircmBase 1234567) = 246800
+-- provenance: statute (art. 01.03.09 1° cap 10 % of 12 000 000 = 1 200 000 < declared 9 999 999; taxable 10 800 000 / 12 =
+--   900 000 a month: 2 500 + 10 000 + 15 000 + 20 % x 300 000 = 87 500; x 12 = 1 050 000)
+#guard person 12000000 9999999 0 = 1050000
+-- provenance: statute (art. 01.03.19 «moins de 21 ans révolus»: a child aged 21 is not a dependant. Single wage 12 000 000:
+--   CNaPS 1 % = 120 000 (under 8 x SME); taxable 11 880 000 / 12 = 990 000: 2 500 + 10 000 + 15 000 + 20 % x 390 000 = 105 500;
+--   x 12 = 1 266 000)
+#guard (match Lean.Json.parse "{\"id\":\"a\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":12000000}],\"married\":false,\"children\":[{\"age\":21}]}" >>= parseCanon with
+  | .ok c => (out c).incomeTax | .error _ => -1) == 1266000
 
 end MgTax

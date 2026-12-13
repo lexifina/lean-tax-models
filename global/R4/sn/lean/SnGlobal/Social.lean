@@ -36,3 +36,17 @@ def socialNotes (g : CanonGlobal) : List String :=
   []
 
 end SnGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Code de la sécurité sociale, arts. 137, 142–143; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Prestations familiales » 7 %, « Accidents du travail et mala; rate 7 % + 1 %, ceiling monthly 63 000 a month x 12 = 756,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((SnGlobal.css.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7559990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [604799200]
+#guard ((SnGlobal.css.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7560000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [604800000]
+#guard ((SnGlobal.css.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 7560010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [604800000]
+-- provenance: statute (IPRES, règlement intérieur n° 1, arts. 6, 7 et 9; APIX, Guide de l’investisseur, oct. 2025, p. 64: « Retraite (Régime Général) » 8,40 % employeur, « Plafond de ; rate 8,4 %, ceiling monthly 432 000 a month x 12 = 5,184,000 a year, quoted): 10,000 employees paid the ceiling - 1, the ceiling, the ceiling + 1 each; due = rate x min(wage, ceiling) x 10,000
+#guard ((SnGlobal.ipres.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 51839990000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4354559160]
+#guard ((SnGlobal.ipres.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 51840000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4354560000]
+#guard ((SnGlobal.ipres.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 51840010000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [4354560000]
+-- provenance: statute (CGI art. 267 (3 %); rate 3 %, quoted): payroll 1,000,000 and 123,456,789 -> rate x payroll, rounded down
+#guard ((SnGlobal.cfce.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [30000]
+#guard ((SnGlobal.cfce.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 123456789, employees := 100 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [3703703]
+-- B2 payroll tests: end

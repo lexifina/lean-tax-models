@@ -150,7 +150,7 @@ def gcF : Family :=
       (g.disposals.zipIdx.filter fun (d, _) => isGc d).map fun (d, i) =>
         if solePropertyExempt g d i then
           charge .pit "Isenção de IR: alienação do único imóvel" d.gain id (fun _ => 0)
-            (event := s!"disposal {i + 1}")
+            (event := s!"disposal {i + 1}") (onDisposal := true)
             (statute := "Lei 9.250/1995 art. 23: único imóvel, alienação até R$ 440.000,00, nenhuma outra alienação em cinco anos")
         else
           match residentialReinvestmentTaxable g d i with
@@ -158,20 +158,20 @@ def gcF : Family :=
               match art40Reduced g d i taxable with
               | some reduced =>
                   charge .pit "Imposto sobre a renda: ganho imobiliário com reinvestimento residencial" d.gain
-                    (fun _ => reduced) gcTax (event := s!"disposal {i + 1}")
+                    (fun _ => reduced) gcTax (event := s!"disposal {i + 1}") (onDisposal := true)
                     (statute := if d.acquiredYear <= 1988 then "Lei 7.713/1988 art. 18: redução conforme ano de aquisição; Lei 11.196/2005 arts. 39 §§ 2-3, 5 e 40 § 1º I-II: parcela não aplicada e FR1/FR2" else "Lei 11.196/2005 arts. 39 §§ 2-3, 5 e 40 § 1º I-II: parcela não aplicada e fatores FR1/FR2")
               | none =>
                   charge .pit "Imposto sobre a renda: ganho imobiliário com reinvestimento residencial" d.gain
-                    (fun _ => taxable) gcTax (event := s!"disposal {i + 1}")
+                    (fun _ => taxable) gcTax (event := s!"disposal {i + 1}") (onDisposal := true)
                     (statute := "Lei 11.196/2005 art. 39 e §§ 2-3, 5: produto aplicado em até 180 dias; ganho proporcional à parcela não aplicada")
           | none =>
               match art40Reduced g d i (pos d.gain) with
               | some reduced =>
                   charge .pit "Imposto sobre a renda: ganho imobiliário com fatores de redução" d.gain
-                    (fun _ => reduced) gcTax (event := s!"disposal {i + 1}")
+                    (fun _ => reduced) gcTax (event := s!"disposal {i + 1}") (onDisposal := true)
                     (statute := if d.acquiredYear <= 1988 then "Lei 7.713/1988 art. 18: redução conforme ano de aquisição; Lei 11.196/2005 art. 40 § 1º I-II, § 2º: FR1/FR2; Lei 8.981/1995 art. 21" else "Lei 11.196/2005 art. 40 § 1º I-II, § 2º: FR1 1/1,0060^m1 e FR2 1/1,0035^m2; Lei 8.981/1995 art. 21")
               | none =>
-                  charge .pit "Imposto sobre a renda: ganho de capital" d.gain (fun _ => pos d.gain) gcTax (event := s!"disposal {i + 1}")
+                  charge .pit "Imposto sobre a renda: ganho de capital" d.gain (fun _ => pos d.gain) gcTax (event := s!"disposal {i + 1}") (onDisposal := true)
                     (statute := "Lei 8.981/1995 art. 21 I-IV (Lei 13.259/2016): 15 %, 17,5 %, 20 %, 22,5 %") }
 
 def assertedFalse (j : Lean.Json) (k : String) : Bool :=
@@ -192,18 +192,18 @@ SHA-256 e7256d570e3e2ecbfa6d990781415101c66513012da12f8ea8de2a765cd179b1; in for
   nas bolsas de valores ... cujo valor das alienações, realizadas em cada mês, seja igual ou inferior
   a R$ 20.000,00 (vinte mil reais), para o conjunto de ações".
 Shared across 2025 and 2026 via `BrGlobal.Y2026.Model.familyYear`. -/
-def listedShareCharge (gain : Int) (isDayTrade : Bool) (monthlySales : Int) (ev : String) : Charge :=
+def listedShareCharge (gain : Int) (isDayTrade : Bool) (monthlySales : Int) (ev : String) (disp : Bool := false) : Charge :=
   if isDayTrade then
     charge .pit "Imposto sobre a renda: ganho líquido em day trade" gain (fun _ => pos gain)
-      (fun x => divR .down (x * 2000) 10000) (event := ev)
+      (fun x => divR .down (x * 2000) 10000) (event := ev) (onDisposal := disp)
       (statute := "Lei 11.033/2004 art. 2º I: 20 % sobre ganho líquido em operação day trade (sem isenção de R$ 20.000)")
   else if monthlySales <= 20000 then
     charge .pit "Isenção de IR: ações no mercado à vista (até R$ 20.000/mês)" gain id (fun _ => 0)
-      (event := ev)
+      (event := ev) (onDisposal := disp)
       (statute := "Lei 11.033/2004 art. 3º I: ganho líquido isento se alienações mensais de ações <= R$ 20.000")
   else
     charge .pit "Imposto sobre a renda: ganho líquido em ações (mercado à vista)" gain (fun _ => pos gain)
-      (fun x => divR .down (x * 1500) 10000) (event := ev)
+      (fun x => divR .down (x * 1500) 10000) (event := ev) (onDisposal := disp)
       (statute := "Lei 11.033/2004 art. 2º II: 15 % sobre ganhos líquidos em bolsa (alienações mensais > R$ 20.000)")
 
 /-- Optional asset-class and monthly gross-sales metadata on `household.capitalGains` for Lei 11.033/2004
@@ -242,8 +242,8 @@ def listedShareDisposalCharge (g : CanonGlobal) (d : Disposal) (i : Nat) : Optio
     else if asserted j "noOtherMonthlyShareSales" && listedCount == 1 && d.proceeds > 0 && d.proceeds >= d.gain then d.proceeds
     else -1
   if !brMarket then none
-  else if isDayTrade then some (listedShareCharge d.gain true 0 s!"disposal {i + 1}")
-  else if isSpot && sales > 0 then some (listedShareCharge d.gain false sales s!"disposal {i + 1}")
+  else if isDayTrade then some (listedShareCharge d.gain true 0 s!"disposal {i + 1}" (disp := true))
+  else if isSpot && sales > 0 then some (listedShareCharge d.gain false sales s!"disposal {i + 1}" (disp := true))
   else none
 
 /-- The household capital-gains aggregate retains its art. 21 calculation unless explicit Lei 11.033/2004
@@ -304,7 +304,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := stackUnsupp
   ++ when (g.entity != .company && (g.disposals.zipIdx.any fun (d, i) => d.kind == .listedShares && (g.household.capitalGains > 0 || hasStockMonths g || (listedShareDisposalCharge g d i).isNone))) "listed-share disposal records: monthly net gain, trade class and complete monthly sales are not established by a single disposal; use qualified stockTradingMonths or explicit disposal market/dayTrade/monthlyShareSales facts for Lei 11.033 arts. 2-3"
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : HouseholdLine) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 #guard gcTax 1000000 == 150000
@@ -332,9 +332,23 @@ example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c)
 #guard (listedShareCharge 700 true 5000 "year").due == 140
 -- Qualified household.capitalGains with Lei 11.033/2004 metadata vs generic aggregate
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
-#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (5000 : Int))] } } []).map (·.due) == [0]
-#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (25000 : Int))] } } []).map (·.due) == [105]
-#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "dayTradeShares"), ("capitalGainsMarket", "BRStockExchange")] } } []).map (·.due) == [140]
-#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : Canon) with capitalGains := 700 } } []).map (·.due) == [105]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : HouseholdLine) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (5000 : Int))] } } []).map (·.due) == [0]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : HouseholdLine) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "spotShares"), ("capitalGainsMarket", "BRStockExchange"), ("capitalGainsMonthlySales", Lean.toJson (25000 : Int))] } } []).map (·.due) == [105]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : HouseholdLine) with capitalGains := 700, raw := Lean.Json.mkObj [("capitalGainsAssetKind", "dayTradeShares"), ("capitalGainsMarket", "BRStockExchange")] } } []).map (·.due) == [140]
+#guard (bolsaF.run [] { (default : CanonGlobal) with household := { (default : HouseholdLine) with capitalGains := 700 } } []).map (·.due) == [105]
 
 end BrGlobal.Capital
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/l8981.txt: "la dos ganhos que exceder R$ 5.000.000,00 (cinco milhões de reais) e não ultrapassar R$ 20.000.000,00 (vinte milhões de reais); e (Incluído pela Medida Provisória nº 692, de 2015) (Produção de efeitos) III - 20% (vinte por cento) sobre a parcela dos ganhos que exceder R$ 10.000.000,00 (dez milhões de reais) e não ultrapassar R$ 30.000.000,00 (trinta milhões de reais); e (Redação dada pel", quoted; bands as printed: from 0: 15 %; from 5,000,000: 17.5 %; from 10,000,000: 20 %; from 30,000,000: 22.5 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard BrGlobal.Capital.gcSched.ticks 4999999 == 7499998500
+#guard BrGlobal.Capital.gcSched.ticks 5000000 == 7500000000
+#guard BrGlobal.Capital.gcSched.ticks 5000001 == 7500001750
+#guard BrGlobal.Capital.gcSched.ticks 9999999 == 16249998250
+#guard BrGlobal.Capital.gcSched.ticks 10000000 == 16250000000
+#guard BrGlobal.Capital.gcSched.ticks 10000001 == 16250002000
+#guard BrGlobal.Capital.gcSched.ticks 29999999 == 56249998000
+#guard BrGlobal.Capital.gcSched.ticks 30000000 == 56250000000
+#guard BrGlobal.Capital.gcSched.ticks 30000001 == 56250002250
+#guard BrGlobal.Capital.gcSched.ticks 33000000 == 63000000000
+-- B3 band statute tests: end

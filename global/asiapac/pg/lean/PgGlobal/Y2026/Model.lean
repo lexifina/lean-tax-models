@@ -3,6 +3,7 @@ import PgGlobal.Y2026.Corporate
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PgGlobal.FamilyIds
 
 /-!
 # Papua New Guinea: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -13,6 +14,10 @@ from `y2026/build/b1/pg_cfg.json`.
 | 2025 family | 2026 |
 |---|---|
 | 5111 Goods and Services Tax | 10 % ordinary rate; s.25(8) zero-rates identified goods throughout 2026 |
+
+L057 (reviewer D12 2026-12-12): converted in place by `the build tools`: an arm that rewrites its own 2025 family is `.rework` (the kernel hands it the family), not a second look-up by name. This file carries hand edits made after `y2026/build/b1/mkmodel.py` wrote it, and that generator reads `results/`: it is maintained by hand from now (mkmodel.py writes the same `.rework` form).
+
+L057 (reviewer D12 2026-12-12): 1 arm(s) whose every tax-prefix drop was vacuous are `.same` again: each dropped tax is made at one site, in a def the arm's 2025 family does not reach (agentD12/vac3.py R1-R6), so the filter kept every charge and `Family.reuse` cites the evidence exactly as the arm did.
 -/
 
 namespace PgGlobal.Y2026
@@ -28,8 +33,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "5111 Goods and Services Tax" => .replace ((PgGlobal.model.families.filter (·.name == "5111 Goods and Services Tax")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding tax on payments to non-residents", "Income tax on companies"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Goods and Services Tax Act 2003 s.8; s.25(8), 2025 Budget Act s.2 and 2026 Budget Act s.2: listed goods zero-rated 1 June 2025 through 31 December 2026; unclassified food not separated. (Reviewer R7; builder B8, B)" } })
+  | "5111 Goods and Services Tax" => .same "Goods and Services Tax Act 2003 s.8; s.25(8), 2025 Budget Act s.2 and 2026 Budget Act s.2: listed goods zero-rated 1 June 2025 through 31 December 2026; unclassified food not separated. (Reviewer R7; builder B8, B)"
   | "1200 corporate income tax and withholding" =>
     .replace PgGlobal.Y2026.Corporate.families
   | "5121 Excise duty (petroleum) (reviewer F1)" => .replace [PgGlobal.F1Excise1.family26]
@@ -76,10 +80,10 @@ def isResidentAdult26 (j : Lean.Json) : Bool :=
     let rc := TaxKernel.K.«residenceCountry».str j
     rc == "" || rc == "PG"
 
-def childJson26 (c : Canon) (i : Nat) : Lean.Json :=
+def childJson26 (c : HouseholdLine) (i : Nat) : Lean.Json :=
   (TaxKernel.K.«children».arr c.raw)[i]?.getD Lean.Json.null
 
-def qualifyingChildCount26 (c : Canon) : Nat :=
+def qualifyingChildCount26 (c : HouseholdLine) : Nat :=
   (c.children.zipIdx.filter fun (ch, i) =>
     let cj := childJson26 c i
     let chInc := pos (TaxKernel.K.«income».int cj) + pos (TaxKernel.K.«wages».int cj) +
@@ -95,7 +99,7 @@ def qualifyingChildCount26 (c : Canon) : Nat :=
 /-- Per-adult s.56 dependant tax credits for 2026. Children are claimed by the resident adult with the
 highest positive pre-credit tax liability (tie-broken by first index), avoiding double-counting under s.56(3)(c)
 while preserving spouse-order symmetry and wage monotonicity. -/
-def dependantCredits26 (c : Canon) (preTaxes : List Int) (taxableIncomes : List Int) : List Int :=
+def dependantCredits26 (c : HouseholdLine) (preTaxes : List Int) (taxableIncomes : List Int) : List Int :=
   let adultJs := c.adults.zipIdx.map fun (_, i) => (TaxKernel.K.«adults».arr c.raw)[i]?.getD Lean.Json.null
   let isRes (i : Nat) : Bool := isResidentAdult26 (adultJs[i]?.getD Lean.Json.null)
   let nChildren := qualifyingChildCount26 c
@@ -120,7 +124,7 @@ def dependantCredits26 (c : Canon) (preTaxes : List Int) (taxableIncomes : List 
       let childDep : Nat := if childClaimant == some i then nChildren else 0
       dependantCreditFor t (spouseDep + childDep)
 
-def pit26 (c : Canon) : Out :=
+def pit26 (c : HouseholdLine) : Out :=
   let preTaxes := c.adults.map fun a => PgTax.swt a.wages
   let taxableIncomes := c.adults.map fun a => pos a.wages
   let credits := dependantCredits26 c preTaxes taxableIncomes
@@ -208,8 +212,11 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (PgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard PgGlobal.model.families.all fun f => (f.name == "1100 Withholding on resident individuals' dividends and interest (reviewer Y3)") == (f.id == some PgGlobal.FamilyIds.fam1100WithholdingOnResidentIndividualsD)
+#guard model.families.all fun f => (f.name == "1100 Withholding on resident individuals' dividends and interest (reviewer Y3)") == (f.id == some PgGlobal.FamilyIds.fam1100WithholdingOnResidentIndividualsD)
 end PgGlobal.Y2026
 
 namespace PgGlobal

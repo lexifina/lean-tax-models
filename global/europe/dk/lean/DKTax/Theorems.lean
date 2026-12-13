@@ -73,6 +73,7 @@ theorem aktie_mono : Monotone' (aktieSched p2025 p2025.aktieLimit).ticks :=
 theorem aktie_convex : Convex (aktieSched p2025 p2025.aktieLimit).ticks :=
   Schedule.ticks_convex _ aktie_progressive
 
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 theorem buyTaper_wf (s : Int) (hs : 0 ≤ s) : (buyTaper p2025 s).WellFormed := by
   unfold Taper.WellFormed buyTaper; exact ⟨by show (0:Int) < 10000; decide, by show (0:Int) ≤ 200; decide, hs, rfl⟩
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)

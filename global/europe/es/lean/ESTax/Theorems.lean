@@ -19,6 +19,7 @@ theorem madrid_progressive : (toSched escalaMadrid).progressive = true := by dec
 theorem ahorro_progressive : (toSched escalaAhorroEstatal).progressive = true := by decide
 theorem retencion_progressive : (toSched escalaRetencion).progressive = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem estatal_mono : Monotone' (toSched escalaEstatal).ticks :=
   Schedule.ticks_mono_of_progressive _ estatal_progressive
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)

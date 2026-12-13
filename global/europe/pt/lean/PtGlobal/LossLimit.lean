@@ -2,6 +2,7 @@ import PtGlobal.CxeConcepts
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import PtGlobal.ChargeIds
 
 /-!
 # Portugal: prior-loss deduction ceiling, 2025 and 2026
@@ -22,7 +23,7 @@ namespace PtGlobal.LossLimit
 open Lean TaxKernel TaxKernel.Global
 
 def primary (c : Charge) : Bool :=
-  c.oecd == .cit && c.bearer == .entity && c.tax == "Imposto sobre o Rendimento das Pessoas Coletivas"
+  c.oecd == .cit && c.bearer == .entity && c.isId PtGlobal.ChargeIds.ImpostoSobreORendimentoDasPessoasColetiv
 
 def wrapFamily (f : Family) : Family :=
   if !f.covers.contains .cit then f else

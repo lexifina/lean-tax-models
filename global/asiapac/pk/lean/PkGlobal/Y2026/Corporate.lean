@@ -36,15 +36,15 @@ def corporateFamilies26 : List Family := [corporate26]
 open PkGlobal.Property in
 def pk236C26 : AdvanceTax :=
   { pk236C with
-    rates := (pk236C.rates.map fun r => if r.dateFrom == "2025-07-01" then { r with dateTo := "2026-06-30" } else r) ++
-      [{ ceilings := [], topBp := 275, dateFrom := "2026-07-01",
+    rates := (pk236C.rates.map fun r => if r.dateFrom == some (TaxKernel.Global.CalDay.ymd 2025 7 1) then { r with dateTo := some (TaxKernel.Global.CalDay.ymd 2026 6 30) } else r) ++
+      [{ ceilings := [], topBp := 275, dateFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
          statute := "ITO 2001 s. 236C (1); Division X as substituted by the Finance Act 2026 (from 1 July 2026): 2.75 % of the gross amount of consideration" }] }
 
 open PkGlobal.Property in
 def pk236K26 : AdvanceTax :=
   { pk236K with
-    rates := (pk236K.rates.map fun r => if r.dateFrom == "2025-07-01" then { r with dateTo := "2026-06-30" } else r) ++
-      [{ ceilings := [], topBp := 125, dateFrom := "2026-07-01",
+    rates := (pk236K.rates.map fun r => if r.dateFrom == some (TaxKernel.Global.CalDay.ymd 2025 7 1) then { r with dateTo := some (TaxKernel.Global.CalDay.ymd 2026 6 30) } else r) ++
+      [{ ceilings := [], topBp := 125, dateFrom := some (TaxKernel.Global.CalDay.ymd 2026 7 1),
          statute := "ITO 2001 s. 236K (1); Division XVIII as substituted by the Finance Act 2026 (from 1 July 2026): 1.25 % of the fair market value" }] }
 
 def advF26 : Family := advanceTaxFamily "advance tax on immovable property (ITO ss. 236C, 236K)" [pk236C26, pk236K26]
@@ -54,6 +54,6 @@ def propertyFamilies26 : List Family := [advF26]
 #guard (pk236C26.rates.map (·.bpOf 120000000)) == [400, 550, 275]
 #guard (pk236K26.rates.map (·.bpOf 120000000)) == [400, 250, 125]
 #guard (pk236C26.rates.map (·.bpOf 30000000)) == [300, 450, 275]
-#guard (pk236C26.rates.map (·.dateTo)) == ["2025-06-30", "2026-06-30", ""]
+#guard (pk236C26.rates.map (·.dateTo.map TaxKernel.Global.CalDay.iso)) == [some "2025-06-30", some "2026-06-30", none]
 
 end PkGlobal.Y2026

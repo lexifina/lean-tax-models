@@ -1,8 +1,14 @@
 import AtGlobal.Capital
 import AtGlobal.Consumption
 import AtGlobal.Corporate
+import AtGlobal.HouseholdConcepts
+import AtGlobal.Other
+import AtGlobal.Property
+import AtGlobal.Social
 import AtGlobal.Y2026.Pit.Household
 import AtGlobal.Y2026.Pit.Params
+import AtGlobal.Y2026.Pit.Social
+import AtGlobal.Y2026.Social
 import AtGlobal.Y2026.Tobacco
 
 /-!
@@ -111,6 +117,14 @@ theorem anchor_AtTax26_yp2026_svrRates : AtTax26.yp2026.svrRate = 5500 ∧ AtTax
 theorem anchor_AtTax26_yp2026_kmb : AtTax26.yp2026.kmbPerChild = 70000 := by decide
 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 3512212), in force: ASVG § 810 (3) (BGBl. I Nr. 25/2025): the 2025 amount 551,1 € (§ 5 (2) Anm. 1) stays for 2026: "Der Betrag nach § 5 Abs. 2 erster Satz ist abweichend von § 5 Abs. 2 zweiter Satz für das Kalenderjahr 2026 nicht zu vervielfachen.". Reviewed. -/
+theorem anchor_AtTax26_yp2026_geringfuegig_o8 : AtTax26.yp2026.geringfuegig = 55110 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 3512212), in force: ASVG § 810 (3) (BGBl. I Nr. 25/2025): the 2025 amount 551,1 € (§ 5 (2) Anm. 1) stays for 2026: "Der Betrag nach § 5 Abs. 2 erster Satz ist abweichend von § 5 Abs. 2 zweiter Satz für das Kalenderjahr 2026 nicht zu vervielfachen.". Reviewed. -/
+theorem anchor_AtTax26_geringfuegig_o8 : AtTax26.geringfuegig = 55110 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/estg_2026-07-01.txt (sha256 a58fc9bf0a24eab3, offset 641523), in force: EStG 1988, RIS Fassung vom 01.07.2026 (body = 2026 amounts; Anm. = 2027), § 41 Abs. 4: "Bis zu einem Jahressechstel von 25 000 Euro beträgt die Steuer 6% der 620 Euro übersteigenden Bemessungsgrundlage" -- text 25000 x 100 = 2500000. Reviewed. -/
 theorem anchor_AtTax26_szGlideMaxSixth : AtTax26.szGlideMaxSixth = 2500000 := by decide
 
@@ -177,3 +191,103 @@ theorem anchor_AtGlobal_Capital_kest : AtGlobal.Capital.kest 10000 = 2750 := by 
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/estg_2026-07-01.txt (sha256 a58fc9bf0a24eab3, offset 524102), in force: EStG 1988, RIS Fassung vom 01.07.2026, § 30a Abs. 1: "(1) Absatz eins, Einkünfte aus der Veräußerung von Grundstücken im Sinne des § 30 unterliegen einem besonderen Steuersatz von 30%". Reviewed. -/
 theorem anchor_AtGlobal_Capital_immoESt : AtGlobal.Capital.immoESt 10000 = 3000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/versstg_2026-07-01_20261211.txt (sha256 9b1a29382c41b0c1, offset 43890), in force: VersStG 1953 as in force on 1.7.2026 (RIS consolidated, saved by A6; § 6 last changed by BGBl. I Nr. 7/2025 from 1.4.2025, per Global law austria-law history): § 6 (1) Z 2 lit. a: per kW of the power less 45 kW, 0,25 / 0,35 / 0,45 EUR a month for the first 35 / next 25 / further kW, at least 10 kW (a year in cents): "a)Litera a rein elektrischem Antrieb je Kilowatt der um 45 Kilowatt verringerten Leistung des Elektromotors in Kilowatt –Strichaufzählung für die ersten 35 Kilowatt 0,25 Euro, –Strichaufzählung für die nächsten 25 Kilowatt 0,35 Euro, –Strichaufzählung und für die darüber hinausgehenden Kilowatt 0,45 Euro; es sind aber mindestens 10 Kilowatt anzusetzen;". Reviewed. -/
+theorem anchor_AtGlobal_Other_p10atEvKw_a21 : AtGlobal.Other.p10atEvKw.amount 50 = 10 * 25 * 12 ∧ AtGlobal.Other.p10atEvKw.amount 60 = 15 * 25 * 12 ∧ AtGlobal.Other.p10atEvKw.amount 100 = (35 * 25 + 20 * 35) * 12 ∧ AtGlobal.Other.p10atEvKw.amount 150 = (35 * 25 + 25 * 35 + 45 * 45) * 12 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/versstg_2026-07-01_20261211.txt (sha256 9b1a29382c41b0c1, offset 44245), in force: VersStG 1953 as in force on 1.7.2026 (RIS consolidated, saved by A6; § 6 last changed by BGBl. I Nr. 7/2025 from 1.4.2025, per Global law austria-law history): § 6 (1) Z 2 lit. a: per kg of the own weight less 900 kg, 0,015 / 0,030 / 0,045 EUR a month for the first 500 / next 700 / further kg, at least 200 kg (a year in cents): "sowie je Kilogramm des um 900 Kilogramm verringerten Eigengewichts in Kilogramm –Strichaufzählung für die ersten 500 Kilogramm 0,015 Euro, –Strichaufzählung für die nächsten 700 Kilogramm 0,030 Euro, –Strichaufzählung und für die darüber hinausgehenden Kilogramm 0,045 Euro; es sind aber mindestens 200 Kilogramm anzusetzen;". Reviewed. -/
+theorem anchor_AtGlobal_Other_p10atEvKg_a21 : AtGlobal.Other.p10atEvKg.amount 1000 = 200 * 15 * 12 / 10 ∧ AtGlobal.Other.p10atEvKg.amount 1400 = 500 * 15 * 12 / 10 ∧ AtGlobal.Other.p10atEvKg.amount 2500 = (500 * 15 + 700 * 30 + 400 * 45) * 12 / 10 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/versstg_2026-07-01_20261211.txt (sha256 9b1a29382c41b0c1, offset 44570), in force: VersStG 1953 as in force on 1.7.2026 (RIS consolidated, saved by A6; § 6 last changed by BGBl. I Nr. 7/2025 from 1.4.2025, per Global law austria-law history): § 6 (1) Z 2 lit. b: first registered before 1.10.2020, per kW of the power less 24 kW: 0,62 EUR for the first 66, 0,66 EUR for the further 20, 0,75 EUR above (a year in cents; the 6,20 EUR minimum is the VehicleTax minAmount 74, not part of this table): "b)Litera b anderem Antrieb, die vor dem 1. Oktober 2020 erstmalig zugelassen wurden, je Kilowatt der um 24 Kilowatt verringerten Leistung des Verbrennungsmotors in Kilowatt –Strichaufzählung für die ersten 66 Kilowatt 0,62 Euro, –Strichaufzählung für die weiteren 20 Kilowatt 0,66 Euro, –Strichaufzählung und für die darüber hinausgehenden Kilowatt 0,75 Euro, aber mindestens 6,20 Euro;". Reviewed. -/
+theorem anchor_AtGlobal_Other_p10atOld_a21 : AtGlobal.Other.p10atOld.amount 100 = (66 * 62 + 10 * 66) * 12 ∧ AtGlobal.Other.p10atOld.amount 150 = (66 * 62 + 20 * 66 + 40 * 75) * 12 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/versstg_2026-07-01_20261211.txt (sha256 9b1a29382c41b0c1, offset 45276), in force: VersStG 1953 as in force on 1.7.2026 (RIS consolidated, saved by A6; § 6 last changed by BGBl. I Nr. 7/2025 from 1.4.2025, per Global law austria-law history): § 6 (1) Z 2 lit. c: 0,72 EUR a month per kW (or g CO2/km) above the deduction, at least 5 units (a year in cents); deduction 59 kW for first registration in 2026 (lit. c sublit. cc table): "aa)Sub-Litera, a, a extern aufladbarem Hybridelektroantrieb –Strichaufzählung 0,72 Euro je Kilowatt der um einen Abzugsbetrag gemäß sublit. cc erster Teilstrich verringerten Leistung des Verbrennungsmotors in Kilowatt sowie0,72 Euro je Kilowatt der um einen Abzugsbetrag gemäß Sub-Litera, c, c, erster Teilstrich verringerten Leistung des Verbrennungsmotors in Kilowatt sowie –Strichaufzählung 0,72 E". Reviewed. -/
+theorem anchor_AtGlobal_Other_p10atMin5_a21 : (AtGlobal.Other.p10atMin5 59).amount 59 = 5 * 72 * 12 ∧ (AtGlobal.Other.p10atMin5 59).amount 62 = 5 * 72 * 12 ∧ (AtGlobal.Other.p10atMin5 59).amount 100 = (100 - 59) * 72 * 12 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/grestg1987_par7_gl_20261212.md (sha256 291e9c5850591e9c, offset 2999), in force: Global law austria-law@b35ce57 (RIS consolidated GrEStG 1987, version from 1.4.2026): § 7 (1) Z 3: 3,5 % in all other (entgeltliche) cases: "- 3. In allen übrigen Fällen beträgt die Steuer 3,5%.". Reviewed. -/
+theorem anchor_AtGlobal_Property_d0_a21 : AtGlobal.Property.d0.sched = TaxKernel.Schedule.flat (35 * 10) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/grstg1955_par19_gl_20261212.md (sha256 8406ad7d16d65cd2, offset 256), in force: Global law austria-law@b35ce57 (RIS consolidated GrStG 1955, § 19 last changed by BGBl. I Nr. 59/2001): § 19 Z 2 general 2 per mille; lit. a one-family houses 0,5 / 1 per mille for the first 3 650 / next 7 300 EUR; lit. b rental and mixed 1 / 1,5 per mille for the first / next 3 650 EUR; lit. c other 1 per mille for the first 3 650 EUR (bp: 10 = 1 per mille): "2. bei Grundstücken (§ 1 Abs. 2 Z 2) allgemein 2 vom Tausend; diese Steuermeßzahl ermäßigt sich - a) bei Einfamilienhäusern für die ersten angefangenen oder vollen 3 650 Euro des Einheitswertes auf 0.5 vom Tausend, für die folgenden angefangenen oder vollen 7 300 Euro des Einheitswertes auf 1 vom Tausend, - b) bei Mietwohngrundstücken und bei gemischtgenutzten Grundstücken für die ersten angefange". Reviewed. -/
+theorem anchor_AtGlobal_Property_messzahlWien_a21 : AtGlobal.Property.messzahlWien .home = ⟨[⟨0, 5⟩, ⟨3650, 10⟩, ⟨3650 + 7300, 20⟩]⟩ ∧ AtGlobal.Property.messzahlWien .realEstate = ⟨[⟨0, 10⟩, ⟨3650, 15⟩, ⟨3650 + 3650, 20⟩]⟩ ∧ AtGlobal.Property.messzahlWien .land = ⟨[⟨0, 10⟩, ⟨3650, 20⟩]⟩ := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/at_bgbl2025-ii-263_aufwertung2026_ris_20261127.txt (sha256 ef60bf4ef8d8f64a, offset 1630), in force: BGBl. II Nr. 263/2025 (Kundmachung of 28.11.2025, Aufwertung und Anpassung für das Kalenderjahr 2026; RIS authentic PDF, copied by A25 from exchange/law/AT + ARCHIVE_INDEX) § 1 Z 2: tägliche Höchstbeitragsgrundlage (§ 108 Abs. 3 ASVG) 231,00 € for 2026; ASVG § 45 Abs. 1 (at/law/asvg_2026-07-01.txt): a full calendar month counts as 30 days (6 930 €, the monthly figure § 7 prints for the B-KUVG); special payments up to 60 daily amounts a year (13 860 €, ASVG § 54 Abs. 1): "2. die tägliche Höchstbeitragsgrundlage auf Grund des § 108 Abs. 3 ASVG mit 231,00 €". Reviewed. -/
+theorem anchor_AtGlobal_Y2026_Social_hbgl26_a25 : AtGlobal.Y2026.Social.hbgl26 = 12 * (30 * 231) + 60 * 231 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/at_bgbl2025-ii-263_aufwertung2026_ris_20261127.txt (sha256 ef60bf4ef8d8f64a, offset 1630), in force: BGBl. II Nr. 263/2025 (Kundmachung of 28.11.2025, Aufwertung und Anpassung für das Kalenderjahr 2026; RIS authentic PDF, copied by A25 from exchange/law/AT + ARCHIVE_INDEX) § 1 Z 2: tägliche Höchstbeitragsgrundlage (§ 108 Abs. 3 ASVG) 231,00 € for 2026; ASVG § 45 Abs. 1 (at/law/asvg_2026-07-01.txt): a full calendar month counts as 30 days (6 930 €, the monthly figure § 7 prints for the B-KUVG); special payments up to 60 daily amounts a year (13 860 €, ASVG § 54 Abs. 1); Wohnbauförderungsbeitrag ceiling 12 monthly HBGL (no special payments): "2. die tägliche Höchstbeitragsgrundlage auf Grund des § 108 Abs. 3 ASVG mit 231,00 €". Reviewed. -/
+theorem anchor_AtGlobal_Y2026_Social_cWBF_a25 : AtGlobal.Y2026.Social.cWBF.ceiling = 12 * (30 * 231) := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 599810), in force: ASVG § 51 (3) Z 1 lit. a, RIS Fassung vom 01.07.2026 (the ceiling 90300 of this 2025 key is the 2025 Höchstbeitragsgrundlage and is not anchored here): "beläuft sich der Beitragsteil des/der Versicherten auf 3,87%, des Dienstgebers/der Dienstgeberin auf 3,78%". Reviewed. -/
+theorem anchor_AtGlobal_Social_c0_a28 : AtGlobal.Social.c0.sched = TaxKernel.Schedule.flat 378 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 601429), in force: ASVG § 51 (3) Z 2, RIS Fassung vom 01.07.2026 (the ceiling 90300 of this 2025 key is the 2025 Höchstbeitragsgrundlage and is not anchored here): "in der Pensionsversicherung beläuft sich der Beitragsteil des (der) Versicherten auf 10,25%, des Dienstgebers auf 12,55%". Reviewed. -/
+theorem anchor_AtGlobal_Social_c1_a28 : AtGlobal.Social.c1.sched = TaxKernel.Schedule.flat 1255 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/flag_2026-07-01.txt (sha256 842fe920587470ca, offset 226873), in force: FLAG 1967 § 41 (5), RIS Fassung vom 01.07.2026: "Ab dem Kalenderjahr 2025 beträgt der Beitrag 3,7 v.H. der Beitragsgrundlage". Reviewed. -/
+theorem anchor_AtGlobal_Social_c2_a28 : AtGlobal.Social.c2.sched = TaxKernel.Schedule.flat 370 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/ampfg_2026-07-01.txt (sha256 e7d981bae7d5147e, offset 16662), in force: AMPFG § 2 (1) and (3) (employer half of 5,9 vH), RIS Fassung vom 01.07.2026 (the ceiling 90300 of this 2025 key is the 2025 Höchstbeitragsgrundlage and is not anchored here): "für die übrigen Versicherten 5,9 vH der Beitragsgrundlage. Die Beitragsgrundlage für Pflichtversicherte entspricht der nach dem Allgemeinen Sozialversicherungsgesetz (ASVG), BGBl. Nr. 189/1955 , geltenden allgemeinen Beitragsgrundlage bis zur Höhe der gemäß § 45 ASVG festgelegten Höchstbeitragsgrundlage. Beitragsgrundlage für gemäß § 3 Abs. 1 AlVG versicherte Personen ist nach Wahl der versicherte". Reviewed. -/
+theorem anchor_AtGlobal_Social_c3_a28 : AtGlobal.Social.c3.sched = TaxKernel.Schedule.flat 295 ∧ 2 * 295 = 590 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 598687), in force: ASVG § 51 (1) Z 2, RIS Fassung vom 01.07.2026 (the ceiling 90300 of this 2025 key is the 2025 Höchstbeitragsgrundlage and is not anchored here): "in der Unfallversicherung 1,1% der allgemeinen Beitragsgrundlage". Reviewed. -/
+theorem anchor_AtGlobal_Social_cUV_a28 : AtGlobal.Social.cUV.sched = TaxKernel.Schedule.flat 110 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/at_bgbl2025-ii-263_aufwertung2026_ris_20261127.txt (sha256 ef60bf4ef8d8f64a, offset 10908), in force: BGBl. II Nr. 263/2025 (Kundmachung 28.11.2025, Kalenderjahr 2026) § 3: Höchstbeitragsgrundlage § 48 GSVG 8 085,00 € a month: "Höchstbeitragsgrundlage nach § 48 GSVG mit 8 085,00 €". Reviewed. -/
+theorem anchor_AtTax26_yp2026_gsvgMax_o8 : AtTax26.yp2026.gsvgMaxMonth = 808500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/at_bgbl2025-ii-263_aufwertung2026_ris_20261127.txt (sha256 ef60bf4ef8d8f64a, offset 6904), in force: BGBl. II Nr. 263/2025 Art. 1 § 1 (feste Beträge nach § 108 Abs. 6 ASVG) Z 10: § 74 Abs. 1 Z 1 ASVG 12,95 € for 2026 (UV Beitrag of self-employed, applied via GSVG): "im § 74 Abs. 1 Z 1 statt 12,07 € mit 12,95 €". Reviewed. -/
+theorem anchor_AtTax26_yp2026_gsvgUv_o8 : AtTax26.yp2026.gsvgUvMonth = 1295 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 762628), in force: ASVG § 73 Abs. 1 Z 1 (RIS Fassung vom 01.07.2026): KV-Beitrag von Pensionen 6 % for all 2026 months (yp2026 kvPenOld = kvPenNew = 600 bp): "in der Höhe von 6%, bei Personen nach den Paragraphen 8". Reviewed. -/
+theorem anchor_AtTax26_kvPension_o8 : AtTax26.yp2026.kvPenOld = 600 ∧ AtTax26.yp2026.kvPenNew = 600 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 830), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "von 141 Gramm pro Kilometer gilt im Kalenderjahr 2020". Reviewed. -/
+theorem anchor_At_atCo2Base_o8 : AtGlobal.HouseholdConcepts.atCo2Base = 141 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 1029), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "um jährlich 3 Gramm". Reviewed. -/
+theorem anchor_At_atCo2Step_o8 : AtGlobal.HouseholdConcepts.atCo2Step = 3 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 323), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "ein Sachbezug von 2% der tatsächlichen Anschaffungskosten". Reviewed. -/
+theorem anchor_At_atCarPctHigh_o8 : AtGlobal.HouseholdConcepts.atCarPctHigh = 200 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 457), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "maximal 960 Euro monatlich". Reviewed. -/
+theorem anchor_At_atCarCapHigh_o8 : AtGlobal.HouseholdConcepts.atCarCapHigh = 960 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 615), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "ein Sachbezug von 1,5% der tatsächlichen Anschaffungskosten". Reviewed. -/
+theorem anchor_At_atCarPctLow_o8 : AtGlobal.HouseholdConcepts.atCarPctLow = 150 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 751), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "maximal 720 Euro monatlich". Reviewed. -/
+theorem anchor_At_atCarCapLow_o8 : AtGlobal.HouseholdConcepts.atCarCapLow = 720 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/sachbezugswertevo_par4_gl_20261213.md (sha256 cc4ee2059ba1e2b4, offset 3430), in force: Sachbezugswerteverordnung § 4 (BGBl. II 416/2001 as amended, last BGBl. II 70/2023 era), in force 2026: "nicht mehr als 500 km". Reviewed. -/
+theorem anchor_At_atCarHalfKmMonth_o8 : AtGlobal.HouseholdConcepts.atCarHalfKmMonth = 500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/at_bgbl2025-ii-263_aufwertung2026_ris_20261127.txt (sha256 ef60bf4ef8d8f64a, offset 1633), in force: BGBl. II Nr. 263/2025 § 1 Z 2, for calendar year 2026: "die tägliche Höchstbeitragsgrundlage auf Grund des § 108 Abs. 3 ASVG mit 231,00 €". Reviewed. -/
+theorem anchor_At_hbglDay26_o8 : AtGlobal.Y2026.Social.hbglDay26 = 231 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/asvg_2026-07-01.txt (sha256 b2ae33236e3965a2, offset 3512212), in force: ASVG § 810 (3) (BGBl. I Nr. 25/2025): the 2025 amount 551,1 € (§ 5 (2) Anm. 1) stays for 2026: "Der Betrag nach § 5 Abs. 2 erster Satz ist abweichend von § 5 Abs. 2 zweiter Satz für das Kalenderjahr 2026 nicht zu vervielfachen.". Reviewed. -/
+theorem anchor_At_geringfuegigMonth_o8 : AtGlobal.Social.geringfuegigMonth = 55110 := by decide

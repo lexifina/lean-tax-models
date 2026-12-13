@@ -1,7 +1,9 @@
+import RuGlobal.Place
 import RuGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import RuGlobal.FamilyIds
 
 /-!
 # RU 2025: Other family not reached (grade C)
@@ -60,7 +62,7 @@ def tnRawAssetVehicle (g : CanonGlobal) (k : Nat) : Lean.Json :=
 
 def tnExactHp25 (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
   let hp := TaxKernel.K.«engineHp».int (tnRawAssetVehicle g k) (-1)
-  g.year == 2025 && 0 < hp && v.kind == "car" && v.region == "77" && v.fuel == .petrol &&
+  g.year == 2025 && 0 < hp && v.kind == .car && RuGlobal.RuPlace.ofText v.region == RuGlobal.RuPlace.code77 && v.fuel == .petrol &&
     0 ≤ v.value && v.value < 10000000
 
 def tnCharge25 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
@@ -78,14 +80,14 @@ def tnCharges25 (g : CanonGlobal) : List Charge :=
   g.vehicles.zipIdx.flatMap (fun (v, k) => tnCharge25 g v k)
 
 def tnF : Family :=
-  { name := "5200 Транспортный налог (Москва)", covers := [.useOfGoods],
+  { name := "5200 Транспортный налог (Москва)", id := some RuGlobal.FamilyIds.fam5200, covers := [.useOfGoods],
     run := fun _ g _ => tnCharges25 g }
 
 def tnNotes (vs : List VehicleTax) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !(vehicleTaxUnmatched tnName vs g).isEmpty then ["5200 Транспортный налог: a vehicle no rule reaches: electric cars, buses, trucks, boats (grade C)"] else [])
   ++ (if g.vehicles.any (fun v => vs.any (·.selects g.year v)) then ["5200 Транспортный налог: horsepower taken as engineKw x 1,35962 (grade B); the benefits of Moscow law N 33 art. 4 not applied"] else [])
-  ++ (if g.vehicles.any (fun v => v.kind == "car" && 10000000 ≤ v.value) then ["5200 Транспортный налог: the multiplier 3 for cars of an average cost of 10 million roubles and more (НК ст. 362 п. 2, Minpromtorg list) is not applied (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => v.kind == .car && 10000000 ≤ v.value) then ["5200 Транспортный налог: the multiplier 3 for cars of an average cost of 10 million roubles and more (НК ст. 362 п. 2, Minpromtorg list) is not applied (grade C)"] else [])
 
 def tnNotes25 (g : CanonGlobal) : List String :=
   if g.vehicles.zipIdx.all (fun (v, k) => tnExactHp25 g v k) then [] else tnNotes tn25 g

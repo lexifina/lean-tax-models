@@ -265,7 +265,9 @@ structure AdultEval where
   category : String
   isNew : Bool
   reading : String
-  disqualReason : String
+  /-- why the person does not qualify (`none`: qualifies). L057 (reviewer D4 2026-12-12): was a String with `""` for none;
+  only its presence is a condition, its text is output (the event label) -/
+  disqualReason : Option String
   deriving Repr, Inhabited
 
 /-- Compute `CYTax26` household PIT (whole EUR, matching `CYTax26R.outJson` + `legacyCharges`) for a list of persons. -/
@@ -302,14 +304,16 @@ private structure PreEval where
   category : String
   isNew : Bool
   reading : String
-  disqualReason : String
+  /-- why the person does not qualify (`none`: qualifies). L057 (reviewer D4 2026-12-12): was a String with `""` for none;
+  only its presence is a condition, its text is output (the event label) -/
+  disqualReason : Option String
   deriving Repr, Inhabited
 
 /-- Replicate `CYTax26.outWith` 2026 base persons (with `kd`, before `hb`) and evaluate old vs statutory `hb`. -/
 def evaluate (args : List String) (g : CanonGlobal) :
     CYTax26.Opts × List CYTax26.Person × List AdultEval :=
   let raw := g.household.raw
-  let c26 : Canon := { g.household with year := 2026 }
+  let c26 : HouseholdLine := { g.household with year := 2026 }
   let o := CYTax26.optsOf args c26
   let ps0 := CYTax26.people c26
   let fam0 := CYTax26.familyIncome ps0
@@ -318,7 +322,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
   let kdLimit : Int := if na ≤ 2 then limit0to2Cents else if na ≤ 4 then limit3to4Cents else limit5plusCents
   let kdPer : Int :=
     if o.year != 2026 || nk == 0 || fam0 > kdLimit || CYTax26.allNonResidentCy raw then 0 else
-    let base : Int := (if nk ≥ 1 then 100000 else 0) + (if nk ≥ 2 then 125000 else 0) + 150000 * pos (nk - 2)
+    let base : Int := (if nk ≥ 1 then CYTax26.kdFirst else 0) + (if nk ≥ 2 then CYTax26.kdSecond else 0) + CYTax26.kdThirdPlus * pos (nk - 2)
     if ps0.length == 1 then 2 * base else base
   let psBase := ps0.map fun x => { x with kd := kdPer }
   -- Existing `Pit/Basic.lean` 2026 housing & green deduction baseline (`hbOld`).
@@ -353,7 +357,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
     let cyInt := pos (CYTax26.centsOf a "cyHomeLoanInterest")
     let cyRent := pos (CYTax26.centsOf a "cyMainResidenceRent")
     let cyGreen := pos (CYTax26.centsOf a "cyGreenCapex")
-    let housingOld := if hbOkOld then min 200000 (cyInt + cyRent) else 0
+    let housingOld := if hbOkOld then min CYTax26.hbHousingCap (cyInt + cyRent) else 0
     let greenOld := if hbOkOld then min capCents cyGreen else 0
     let hbOld := housingOld + greenOld
     let replaces := (boolSub a "evReplacesCyGreenCapex" "replacesCyGreenCapex").getD hhReplaces
@@ -404,7 +408,7 @@ def evaluate (args : List String) (g : CanonGlobal) :
       else if !consentOk then "spousal/civil-partner disclosure consent missing (art. 14B(2)(β))"
       else ""
     { idx, grossEvCents := grossEv, grantCents := grant, netEvCents := netEv, allOk,
-      housingOld, otherGreen, hbOld, capAvail, category := cat, isNew, reading, disqualReason := reason }
+      housingOld, otherGreen, hbOld, capAvail, category := cat, isNew, reading, disqualReason := if reason == "" then none else some reason }
 
   -- Step 2: allocate EV deduction respecting per-person €1,000 cap AND proviso (ii) cumulative couple cap.
   let primPre := preEvals.getD primIdx default
@@ -462,10 +466,9 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     let baseEur := divR .halfUp e.grossEvCents 100
     let relievedEur := divR .halfUp e.eligibleEvCents 100
     let ev :=
-      if e.disqualReason == "" then
-        s!"adult {e.idx + 1} EV capital spending ({e.category}, {e.reading})"
-      else
-        s!"adult {e.idx + 1} EV capital spending ({e.disqualReason})"
+      match e.disqualReason with
+        | none => s!"adult {e.idx + 1} EV capital spending ({e.category}, {e.reading})"
+        | some r => s!"adult {e.idx + 1} EV capital spending ({r})"
     let stat :=
       "ITL art. 14B(1)(γ)(iii), provisos (i)-(iv), further proviso & art. 14B(2) (Law 244(I)/2025 s. 10, eff. 2026-01-01): up to €1,000 per spouse/civil partner/single person for DOT-registered EV capital spending (shared cap with (i)-(ii), net of public grants, couple total capped at expenditure, income ceilings €40k/€100k/€150k/€200k); proviso (iv) cross-references art. 10(2) third proviso (new M2/M3/N/M-taxi or AC/DC chargers)"
     if delta < 0 then
@@ -520,3 +523,35 @@ def unsupported (g : CanonGlobal) : List String :=
 #guard hasReq81Input (Json.mkObj [("ev14BReading", "literal"), ("adults", Json.arr #[Json.mkObj [("wages", 35000), ("cyGreenCapex", 1000)]])]) == true
 
 end CyGlobal.Y2026.Req81Ev14B
+
+-- B7 statute tests: begin (euro cents, tax year 2026; expected values by arithmetic from the anchored art. 14B amounts (CyGlobal/Anchors.lean) and the quoted provisions; not the model's output)
+section B7Ev
+open Lean
+/-- a resident household of 2026: adults with wages (euros), each with `key` = `amount`, and children of the given ages -/
+private def b7hh (wages : List Nat) (kids : List Nat) (key : String) (amount : Nat) : TaxKernel.Global.CanonGlobal :=
+  match TaxKernel.Global.parseGlobal (Json.mkObj [("id", "c"), ("year", (2026 : Nat)), ("household", Json.mkObj [
+    ("adults", Json.arr (wages.map (fun (w : Nat) => Json.mkObj [("age", toJson (40 : Nat)), ("wages", toJson w), (key, toJson amount)])).toArray),
+    ("children", Json.arr (kids.map (fun (a : Nat) => Json.mkObj [("age", toJson a)])).toArray)])]) with
+  | .ok g => g
+  | .error _ => default
+private def b7ev (r : CYTax26.Opts × List CYTax26.Person × List CyGlobal.Y2026.Req81Ev14B.AdultEval) : List Int :=
+  r.2.2.map (·.eligibleEvCents)
+/- ITL art. 14Β(1) (Ν. 244(Ι)/2025 art. 10, from 2026), family-income ceilings as in (α)-(γ) (€40 000 single person,
+   €100 000 up to two children, €150 000 three or four, €200 000 five or more); (γ)(iii): up to €1 000 to each spouse or
+   single person for capital spending on electric vehicles registered with the Road Transport Department; proviso (ii):
+   the spouses' deductions together not above the total spending.
+   Single, wages 30 000, EV spending 1 500: 1 000 (100 000 cents); 800: 80 000; wages 40 000: 100 000; 40 001: 0.
+   Couple with two children, wages 50 000 + 50 000, 1 200 each: 100 000 each (together 2 000 <= 2 400 spent);
+   50 000 + 50 001: 0 each. Three children: 100 000 + 50 000: 100 000 each; +1: 0. -/
+-- provenance: statute (ITL art. 14Β(1) (γ)(iii), (γ), via anchors anchor_CyGlobal_Y2026_Req81Ev14B_capCents / _limitSingleCents)
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [30000] [] "evCapitalSpending" 1500)) == [100000]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [30000] [] "evCapitalSpending" 800)) == [80000]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [40000] [] "evCapitalSpending" 1500)) == [100000]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [40001] [] "evCapitalSpending" 1500)) == [0]
+-- provenance: statute (ITL art. 14Β(1) (β)(i)-(ii), (γ)(iii), via anchors anchor_CyGlobal_Y2026_Req81Ev14B_limit0to2Cents / _limit3to4Cents)
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [50000, 50000] [5, 8] "evCapitalSpending" 1200)) == [100000, 100000]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [50000, 50001] [5, 8] "evCapitalSpending" 1200)) == [0, 0]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [100000, 50000] [5, 8, 12] "evCapitalSpending" 1200)) == [100000, 100000]
+#guard b7ev (CyGlobal.Y2026.Req81Ev14B.evaluate [] (b7hh [100000, 50001] [5, 8, 12] "evCapitalSpending" 1200)) == [0, 0]
+end B7Ev
+-- B7 statute tests: end

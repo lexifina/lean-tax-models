@@ -1,4 +1,5 @@
 import RuGlobal.HouseholdConcepts
+import RuGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 
@@ -37,8 +38,7 @@ def loss (g : CanonGlobal) : Option Int :=
   (co.getObjValAs? Int "lossesForward").toOption.bind fun x => if x >= 0 then some x else none
 
 def ordinary (ch : Charge) : Bool :=
-  ch.oecd == .cit && ch.bearer == .entity && ch.event == "year" &&
-    ch.tax == "Налог на прибыль организаций" && ch.credit == 0
+  ch.oecd == .cit && ch.bearer == .entity && ch.isId RuGlobal.Corporate.citId && ch.credit == 0  -- L057 (reviewer D11): by id (was: event "year" and the tax text)
 
 /-- Binding50%cap: retain the half-ruble base exactly until each budget tax
 is rounded. The denominator200 combines the50%base and percentage rate. -/

@@ -26,8 +26,8 @@ open Lean TaxKernel
 
 /-- One VAT regime and the date it starts. -/
 structure VatPeriod where
-  /-- first day the period applies, `"YYYY-MM-DD"` (`""`: 1 January; ignored for the first period) -/
-  start : String := ""
+  /-- first day the period applies (`none`: 1 January; ignored for the first period); L057 D5: a typed day, was ISO text -/
+  start : Option CalDay := none
   vat : Vat
   statute : String := ""
 
@@ -49,7 +49,7 @@ namespace DatedVat
 
 /-- Day (of `year`) each period starts; the first starts on day 0. -/
 def starts (dv : DatedVat) (year : Nat) : List Nat :=
-  dv.periods.zipIdx.map fun (p, i) => if i = 0 then 0 else startDay year p.start
+  dv.periods.zipIdx.map fun (p, i) => if i = 0 then 0 else startDayOf year p.start
 
 /-- Days in period `i`. -/
 def daysOf (dv : DatedVat) (year : Nat) (i : Nat) : Nat :=
@@ -59,7 +59,7 @@ def daysOf (dv : DatedVat) (year : Nat) (i : Nat) : Nat :=
 def periodAt (dv : DatedVat) (year : Nat) (d : Nat) : Nat :=
   (dv.starts year).zipIdx.foldl (fun acc (st, i) => if st ≤ d then i else acc) 0
 
-def lineDay (year : Nat) (x : SpendX) : Option Nat := dayOfYear? year x.date
+def lineDay (year : Nat) (x : SpendX) : Option Nat := x.date.dayOfYear? year
 
 /-- The basket lines that fall in period `i`; undated lines by their share of the year. -/
 def linesIn (dv : DatedVat) (year : Nat) (xs : List (Spend × SpendX)) (i : Nat) : List Spend :=

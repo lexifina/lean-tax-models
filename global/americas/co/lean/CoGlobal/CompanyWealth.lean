@@ -66,7 +66,7 @@ def notes (g : CanonGlobal) : List String :=
     ["Company wealth2026: declared domestic taxpayer scope and statutory March1 net/final base; excluded taxpayer classes, demerger reconstruction, valuation/certification and instalment collection are not inferred. No corporate income-tax deduction or credit."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2026" then m else
+  if m.year != 2026 then m else
   let families := m.families ++ [family]
   let unsupported := fun args g => m.unsupported args g ++ notes g
   { m with families, unsupported }

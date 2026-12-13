@@ -85,7 +85,7 @@ def readStage? (j : Json) : Option CanonGlobal :=
     | .ok (.str s) => s | .ok (.num n) => toString (numToInt n) | _ => ""
   let ts := TaxKernel.K.«transfers».arr j
   if id.isEmpty || ts.isEmpty || !ts.toList.all completeTransfer then none else
-    let hh : Canon := { id := id, year := year, adults := [], raw := Json.mkObj [] }
+    let hh : HouseholdLine := { id := id, year := year, adults := [], raw := Json.mkObj [] }
     some { id := id, year := year, household := hh, transfers := ts.toList.map parseTransfer, raw := j }
 
 def output (g : CanonGlobal) : OutGlobal :=

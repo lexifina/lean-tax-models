@@ -3,6 +3,7 @@ import CoGlobal.Y2026.Property
 import TaxKernel.Global2.MultiYear
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CoGlobal.FamilyIds
 
 /-! # Primary-home net exclusion, 2025 and 2026
 ET295-3/par1: "valor patrimonial neto ... multiplicar ... patrimonio líquido
@@ -73,8 +74,8 @@ def notes (g : CanonGlobal) : List String :=
     ["Resident wealth: declared one-taxpayer January1 statutory pool and primary home within12000UVT; net/gross home exclusion, exact rational tariff and existing whole-peso DOWN convention. Ownership/valuation qualification and declaration/payment approximation are not inferred."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if m.year != "2025" && m.year != "2026" then m else
-  let families := m.families.map (fun f => if f.name == CoGlobal.Property.wealthF.name then family f else f)
+  if m.year != 2025 && m.year != 2026 then m else
+  let families := m.families.map (fun f => if (f.id == some CoGlobal.FamilyIds.fam4200ImpuestoAlPatrimonio) then family f else f)
   let unsupported := fun args g => m.unsupported args g ++ notes g
   { m with families, unsupported }
 

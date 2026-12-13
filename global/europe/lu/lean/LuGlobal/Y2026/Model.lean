@@ -6,6 +6,8 @@ import LuGlobal.Y2026.PitLine
 import LuGlobal.Y2026.Capital
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import LuGlobal.Social
+import LuGlobal.ChargeIds
 
 /-!
 # Luxembourg: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -42,7 +44,7 @@ def carriedInput (g : CanonGlobal) : CanonGlobal :=
 def carriedExcise : Family :=
   { name := "5121 carried forward entries", covers := [.excise],
     run := fun a g p =>
-      ((LuGlobal.model0.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && ["Excise duty on ethyl alcohol", "Excise duty on gas oil used as heating fuel (non-business use)"].contains ch.tax).map fun ch =>
+      ((LuGlobal.model0.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && (ch.isId LuGlobal.ChargeIds.ExciseDutyOnEthylAlcohol || ch.isId LuGlobal.ChargeIds.ExciseDutyOnGasOilUsedAsHeatingFuelNonBu)).map fun ch =>
         { ch with statute := ch.statute ++ "; carried forward, 2026 unverified" } }
 
 def familyYear (n : String) : FamilyYear :=
@@ -110,8 +112,29 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (LuGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on every contribution def and static contribution list of the model, picking a contribution by its typed id (`isContrib`) selects exactly the contributions its name did)
+#guard [LuGlobal.Social.c0, LuGlobal.Social.c1, LuGlobal.Social.c2, LuGlobal.Social.c3, LuGlobal.Social.c4, LuGlobal.Y2026.Social.c0_26, LuGlobal.Y2026.Social.c1_26, LuGlobal.Y2026.Social.c2_26, LuGlobal.Y2026.Social.c3_26, LuGlobal.Y2026.Social.c4_26].all fun c => (c.name == LuGlobal.Social.c0.name) == c.isContrib LuGlobal.Social.c0
+#guard (LuGlobal.Social.contribs.map (·.1)).all fun c => (c.name == LuGlobal.Social.c0.name) == c.isContrib LuGlobal.Social.c0
+#guard (LuGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == LuGlobal.Social.c0.name) == c.isContrib LuGlobal.Social.c0
+#guard LuGlobal.Social.c0.id.isSome
+#guard [LuGlobal.Social.c0, LuGlobal.Social.c1, LuGlobal.Social.c2, LuGlobal.Social.c3, LuGlobal.Social.c4, LuGlobal.Y2026.Social.c0_26, LuGlobal.Y2026.Social.c1_26, LuGlobal.Y2026.Social.c2_26, LuGlobal.Y2026.Social.c3_26, LuGlobal.Y2026.Social.c4_26].all fun c => (c.name == LuGlobal.Social.c1.name) == c.isContrib LuGlobal.Social.c1
+#guard (LuGlobal.Social.contribs.map (·.1)).all fun c => (c.name == LuGlobal.Social.c1.name) == c.isContrib LuGlobal.Social.c1
+#guard (LuGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == LuGlobal.Social.c1.name) == c.isContrib LuGlobal.Social.c1
+#guard LuGlobal.Social.c1.id.isSome
+#guard [LuGlobal.Social.c0, LuGlobal.Social.c1, LuGlobal.Social.c2, LuGlobal.Social.c3, LuGlobal.Social.c4, LuGlobal.Y2026.Social.c0_26, LuGlobal.Y2026.Social.c1_26, LuGlobal.Y2026.Social.c2_26, LuGlobal.Y2026.Social.c3_26, LuGlobal.Y2026.Social.c4_26].all fun c => (c.name == LuGlobal.Social.c2.name) == c.isContrib LuGlobal.Social.c2
+#guard (LuGlobal.Social.contribs.map (·.1)).all fun c => (c.name == LuGlobal.Social.c2.name) == c.isContrib LuGlobal.Social.c2
+#guard (LuGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == LuGlobal.Social.c2.name) == c.isContrib LuGlobal.Social.c2
+#guard LuGlobal.Social.c2.id.isSome
+#guard [LuGlobal.Social.c0, LuGlobal.Social.c1, LuGlobal.Social.c2, LuGlobal.Social.c3, LuGlobal.Social.c4, LuGlobal.Y2026.Social.c0_26, LuGlobal.Y2026.Social.c1_26, LuGlobal.Y2026.Social.c2_26, LuGlobal.Y2026.Social.c3_26, LuGlobal.Y2026.Social.c4_26].all fun c => (c.name == LuGlobal.Social.c3.name) == c.isContrib LuGlobal.Social.c3
+#guard (LuGlobal.Social.contribs.map (·.1)).all fun c => (c.name == LuGlobal.Social.c3.name) == c.isContrib LuGlobal.Social.c3
+#guard (LuGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == LuGlobal.Social.c3.name) == c.isContrib LuGlobal.Social.c3
+#guard LuGlobal.Social.c3.id.isSome
+#guard [LuGlobal.Social.c0, LuGlobal.Social.c1, LuGlobal.Social.c2, LuGlobal.Social.c3, LuGlobal.Social.c4, LuGlobal.Y2026.Social.c0_26, LuGlobal.Y2026.Social.c1_26, LuGlobal.Y2026.Social.c2_26, LuGlobal.Y2026.Social.c3_26, LuGlobal.Y2026.Social.c4_26].all fun c => (c.name == LuGlobal.Social.c4.name) == c.isContrib LuGlobal.Social.c4
+#guard (LuGlobal.Social.contribs.map (·.1)).all fun c => (c.name == LuGlobal.Social.c4.name) == c.isContrib LuGlobal.Social.c4
+#guard (LuGlobal.Y2026.Social.contribs26.map (·.1)).all fun c => (c.name == LuGlobal.Social.c4.name) == c.isContrib LuGlobal.Social.c4
+#guard LuGlobal.Social.c4.id.isSome
 end LuGlobal.Y2026
 
 namespace LuGlobal

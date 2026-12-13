@@ -45,7 +45,7 @@ def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) (relief : Bool := true
   let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 && relief then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
 
-def out26 (c : Canon) : Out :=
+def out26 (c : HouseholdLine) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let uelIn := c.int? "nssfUEL"
   let js := TaxKernel.K.«adults».arr c.raw
@@ -84,7 +84,7 @@ def evidence : String :=
 #guard nssfMonth4 nssfUELYear4 50000 = 3000 ∧ nssfMonth nssfUELYear3 50000 = 3000
 /- Tier I only: LEL 9,000 (540) against 8,000 (480). -/
 #guard nssfMonth4 nssfLEL4 100000 = 540 ∧ nssfMonth nssfLEL 100000 = 480
-def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
+def hHi : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
 /- 200,000 a month: 2026 = 4,320 (January, year 3) + 11 x 6,480 = 75,600; 2025 = 2,160 (January, year 2) + 11 x 4,320 = 49,680. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hHi).employeeSocial = 75600 + 66000
@@ -99,9 +99,44 @@ def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 2400000 }] }
   (person26 none { age := 40, wages := 360000 } true).nssf = 21600
 /- s. 30: a non-resident employee pays the resident's tax plus the 28,800 personal relief. -/
 def rawNR : Lean.Json := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("resident", Lean.Json.bool false)]])]
-def hNR : Canon := { id := "n", adults := [{ age := 40, wages := 1200000 }], raw := rawNR }
-def hR : Canon := { id := "r", adults := [{ age := 40, wages := 1200000 }] }
+def hNR : HouseholdLine := { id := "n", adults := [{ age := 40, wages := 1200000 }], raw := rawNR }
+def hR : HouseholdLine := { id := "r", adults := [{ age := 40, wages := 1200000 }] }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hNR).incomeTax = (k26.computeWith [] hR).incomeTax + 28800
 
 end KeGlobal.Y2026.Pit
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): the 2026 PAYE path of a resident employee, by hand from the Act's values.
+KES 1,200,000 a year (100,000 a month): NSSF Act 2013 Third Schedule, January 2026 year 3: 6 % x min(100,000, UEL 72,000)
+= 4,320; February-December year 4: 6 % x min(100,000, UEL 108,000) = 6,000 x 11 = 66,000; total 70,320. SHIF (Social
+Health Insurance (General) Regulations 2024): 2.75 % x 100,000 = 2,750 x 12 = 33,000. AHL (Affordable Housing Act 2024
+s. 4): 1.5 % x 100,000 = 1,500 x 12 = 18,000. ITA s. 22A: min(70,320, 30 % x 1,200,000, 360,000) = 70,320. Taxable
+1,200,000 - 70,320 - 33,000 - 18,000 = 1,078,680. Third Schedule Head B para 1: 10 % x 288,000 = 28,800 + 25 % x
+100,000 = 25,000 + 30 % x (1,078,680 - 388,000) = 207,204 -> 261,004; s. 30 personal relief 28,800 -> 232,204 for a
+resident; a non-resident (no relief) 261,004.
+KES 12,000,000 a year (1,000,000 a month): NSSF 4,320 + 11 x 6,480 = 75,600; SHIF 27,500 x 12 = 330,000; AHL 15,000 x 12
+= 180,000; pension deduction min(75,600, 360,000) = 75,600; taxable 11,414,400; 28,800 + 25,000 + 30 % x 5,612,000 =
+1,683,600 + 32.5 % x 3,600,000 = 1,170,000 + 35 % x 1,814,400 = 635,040 -> 3,542,440 - 28,800 = 3,513,640.
+KES 120,000 a year (10,000 a month): SHIF 2.75 % x 10,000 = 275 < KES 300 minimum -> 300 x 12 = 3,600; NSSF 600 x 12 =
+7,200; AHL 150 x 12 = 1,800; taxable 107,400 -> 10,740 less relief 28,800 -> 0. -/
+-- provenance: statute (ITA Cap. 470 Third Schedule Head B para 1, s. 30, s. 22A; NSSF Act 2013 Third Schedule years 3-4; SHI (General) Regulations 2024 reg. 18; Affordable Housing Act 2024 s. 4, via anchor anchor_KeTax_sched / anchor_KeTax_personalRelief / anchor_KeGlobal_Y2026_Pit_nssfUELYear4_a21)
+#guard (KeGlobal.Y2026.Pit.k26.computeWith [] KeGlobal.Y2026.Pit.hR).incomeTax == 232204
+#guard (KeGlobal.Y2026.Pit.k26.computeWith [] KeGlobal.Y2026.Pit.hNR).incomeTax == 261004
+#guard (KeGlobal.Y2026.Pit.k26.computeWith [] KeGlobal.Y2026.Pit.hR).employeeSocial == 70320 + 33000
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 1200000 } true).taxable == 1078680
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 12000000 } true).tax == 3513640
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 12000000 } true).ahl == 180000
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 120000 } true).shif == 3600
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 120000 } true).nssf == 7200
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 120000 } true).ahl == 1800
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 120000 } true).tax == 0
+/- ITA s. 22A (1): the pension deduction is the least of the contributions, 30 % of pensionable income and KES 360,000.
+2,400,000 a year with 400,000 contributed: NSSF 75,600 + 400,000; 30 % = 720,000; cap 360,000 binds; SHIF 66,000, AHL
+36,000: taxable 2,400,000 - 360,000 - 66,000 - 36,000 = 1,938,000. 1,080,000 a year (90,000 a month) with 400,000
+contributed: NSSF 4,320 + 11 x 5,400 = 63,720; 30 % = 324,000 binds; SHIF 2,475 x 12 = 29,700; AHL 1,350 x 12 = 16,200:
+taxable 1,080,000 - 324,000 - 29,700 - 16,200 = 710,100. -/
+-- provenance: statute (ITA Cap. 470 s. 22A (1) (b)-(c), s. 22 (8), via anchor anchor_KeTax_sched)
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 2400000 } true (pen := 400000)).taxable == 1938000
+#guard (KeGlobal.Y2026.Pit.person26 none { age := 40, wages := 1080000 } true (pen := 400000)).taxable == 710100
+-- B8 statute tests: end

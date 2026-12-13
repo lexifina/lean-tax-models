@@ -1,6 +1,8 @@
+import UsGlobal.UsState
 import UsGlobal.StatePitUsb2c
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import UsGlobal.ChargeIds
 
 /-!
 # United States: the 2026 state income tax parameter engine (30 Nov 2026)
@@ -36,9 +38,15 @@ open UsGlobal.StatePitB (arr hr)
 open UsGlobal.StatePitB2 (zeroKeys)
 open UsGlobal.StatePitB3 (adultBool)
 
+/-- L057 (reviewer D9 2026-12-12): how a state credit is computed (was a String naming the rule; the tables name only these,
+so the type is closed: a misspelt rule no longer compiles, where it used to give no credit). -/
+inductive CreditKind26 where
+  | perDependent | perPerson | pctFederalEitc | pctEitc2020 | pctLowerEarner | pctFederalCdcc | flat | table
+  deriving Repr, DecidableEq, Inhabited, BEq
+
 structure Credit26 where
   name : String
-  kind : String                     -- per_dependent | per_person | pct_federal_eitc | pct_eitc_2020 | pct_federal_cdcc | flat | table
+  kind : CreditKind26
   amount : Int := 0
   pctBp : Int := 0
   refundable : Bool := false
@@ -66,10 +74,90 @@ structure Credit26 where
   tableOnFedAgi : Bool := false
   deriving Inhabited
 
+/-- The figure a state's income tax starts from. L058 (reviewer D4 2026-12-12): was a String compared with literals, and a
+value outside the list (the Virgin Islands table had `"fed_agi"`) fell silently to federal AGI; now a closed type, so a
+misspelt start no longer compiles. `name` is the former text. -/
+inductive StartFigure where
+  | federalAgi | federalTaxableIncome | grossIncome
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def StartFigure.name : StartFigure → String
+  | .federalAgi => "federal_agi" | .federalTaxableIncome => "federal_taxable_income" | .grossIncome => "gross_income"
+
+instance : ToString StartFigure := ⟨StartFigure.name⟩
+
+/-- The state's standard deduction: its own `amounts` (`stdSingle` …), the `federal` one, or none (`noStd`, the former
+`"none"`). L058 (reviewer D4 2026-12-12): was a String (`"amounts" | "federal" | "none"`). -/
+inductive StdRule where
+  | amounts | federal | noStd
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def StdRule.name : StdRule → String
+  | .amounts => "amounts" | .federal => "federal" | .noStd => "none"
+
+instance : ToString StdRule := ⟨StdRule.name⟩
+
+/-- How the state treats social security benefits (L057, reviewer D4 2026-12-12: was a String; the Michigan-style
+`"age_tiers"` was missing from the documented list and one table had `"fed"`, which fell silently to the federal rule):
+`full` exclusion, the `federal` taxable part, exclusion when federal AGI is below a limit (`agiBelow`, `"agi_below"`),
+or the age tiers of the pension subtraction (`ageTiers`). -/
+inductive SsRule where
+  | full | federal | agiBelow | ageTiers
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- How a married couple files (L057, reviewer D4 2026-12-12: was a String): `joint`, `separateCombined` (separate returns
+on one form), `combinedDivisible`, `mfjDoubleSingle` (joint brackets twice the single ones). -/
+inductive MarriageRule where
+  | joint | separateCombined | combinedDivisible | mfjDoubleSingle
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- The pension subtraction base: none (`""`) or `gross` of social security. L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive PenLessSs where
+  | none_ | gross
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def PenLessSs.name : PenLessSs → String
+  | .none_ => ""
+  | .gross => "gross"
+
+instance : ToString PenLessSs := ⟨PenLessSs.name⟩
+
+/-- The part-year/nonresident proration method: none (`""`), the ratio of state-source income applied before credits, after credits, or after the exemption credit. L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive NonresMethod where
+  | none_ | ratioBeforeCredits | ratioAfterCredits | ratioAfterExemptionCredit
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def NonresMethod.name : NonresMethod → String
+  | .none_ => ""
+  | .ratioBeforeCredits => "ratio_before_credits"
+  | .ratioAfterCredits => "ratio_after_credits"
+  | .ratioAfterExemptionCredit => "ratio_after_exemption_credit"
+
+instance : ToString NonresMethod := ⟨NonresMethod.name⟩
+
+/-- The credit for tax paid to another state: none (`""`), limited by the ratio of other-state income to state AGI (`ratio_tax_left`) or to taxable income (`ratio_tax_left_taxable`). L057 (reviewer D4 2026-12-12): was a String compared with literals; now a closed type, so a
+misspelt table value no longer compiles. `name` is the former text. -/
+inductive OtherCreditMethod where
+  | none_ | ratioTaxLeft | ratioTaxLeftTaxable
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+def OtherCreditMethod.name : OtherCreditMethod → String
+  | .none_ => ""
+  | .ratioTaxLeft => "ratio_tax_left"
+  | .ratioTaxLeftTaxable => "ratio_tax_left_taxable"
+
+instance : ToString OtherCreditMethod := ⟨OtherCreditMethod.name⟩
+
+/-- One state's 2026 income tax parameters. **Year (L055, reviewer D4 2026-12-12):** a 2026 record only; the year is not a
+field because the engine that reads it answers no other year: `engineCompute` starts with `guard (g.year == 2026)`, so
+a line of any other year gets nothing from it (2025 lines use the 2025 state code in `States`). -/
 structure StateParams where
-  state : String
+  /-- L057 D5: the jurisdiction (was its USPS code as a String) -/
+  state : UsState
   stateName : String
-  start : String                    -- federal_agi | federal_taxable_income | gross_income
+  start : StartFigure
   addMuni : Bool := false
   brSingle : List (Int × Int) := []   -- (upper bound of taxable income, marginal rate in bp)
   brMfj : List (Int × Int) := []
@@ -77,7 +165,7 @@ structure StateParams where
   brMfs : List (Int × Int) := []
   flat : Bool := false
   flatBp : Int := 0
-  stdRule : String := "amounts"     -- amounts | federal | none
+  stdRule : StdRule := .amounts
   stdSingle : Int := 0
   stdMfj : Int := 0
   stdHoh : Int := 0
@@ -110,7 +198,7 @@ structure StateParams where
   stdPhRound : Int := 1
   phPer : Int := 0
   phStep : Int := 0
-  ssRule : String := "federal"      -- full | federal | agi_below
+  ssRule : SsRule := .federal
   ssBelowSingle : Int := 0
   ssBelowMfj : Int := 0
   penHas : Bool := false
@@ -127,7 +215,7 @@ structure StateParams where
   penIraAgeMin : Nat := 0
   -- model review, 2 Dec 2026 (US-01): "gross" = the capped exclusion of each filer is reduced by the social security
   -- benefits that filer received (36 M.R.S. 5122 (2) (M-2) (1) (a) (ii)); "" = no reduction
-  penLessSs : String := ""
+  penLessSs : PenLessSs := .none_
   -- model review, 2 Dec 2026 (US-01, Colorado): ssRule "age_tiers" = per filer, by age at the end of the year: 65 or more:
   -- the taxable social security in full and other pension income up to `penMax65` less that social security; from
   -- `penAgeMin` to 64: with federal AGI not above `ssBelowSingle` / `ssBelowMfj` the taxable social security in full and
@@ -152,17 +240,17 @@ structure StateParams where
   addTables : List (List (Int × Int × Int × Int × Int)) := []
   -- a decimal of the tax (after the added amounts) taken off before the other credits, by state AGI, in bp
   pctTaxTable : List (Int × Int × Int × Int × Int) := []
-  marriage : String := "joint"      -- joint | separate_combined | combined_divisible | mfj_double_single
+  marriage : MarriageRule := .joint
   -- nonresident tax on state-source income: "" (none modelled), "ratio_before_credits" (tax as if a resident times
   -- state-source income / state income, credits not given), "ratio_after_credits" (tax as if a resident after the
   -- nonrefundable credits, times the same fraction) or "ratio_after_exemption_credit" (after the exemption credit only); `nonresReciprocal`: states whose residents' wages are not taxed
-  nonres : String := ""
+  nonres : NonresMethod := .none_
   nonresReciprocal : List String := []
   -- resident credit for income tax paid to another state: "" (none), "ratio_tax_left" (min of the other state's tax and
   -- the tax after nonrefundable credits times other-state income / state income; "ratio_tax_left_taxable": the
   -- same over taxable income); `otherCreditInputs`: also price the
   -- inputs `otherStateTaxPaid` / `otherStateIncome` here (false where another module already does)
-  otherCredit : String := ""
+  otherCredit : OtherCreditMethod := .none_
   otherCreditInputs : Bool := false
   -- the nonresident ratio (`nonres` method) also applies to a resident for less than the entire year (`part_year`)
   partYear : Bool := false
@@ -218,8 +306,19 @@ def eic2020 (kids : Nat) (joint : Bool) (ageOk : Bool) (earned agi invInc : Int)
   let scaled := pos (min (cp * min (pos earned) eia) (cp * eia - pp * pos (max agi earned - thr)))
   divR .halfUp scaled 10000
 
+/-- L057 (reviewer D6 2026-12-12): the filing status the engine computes with, was a String ("single", "mfj", "mfs",
+"hoh") compared in some forty places; `code` is the text printed in the statutes, as before. -/
+inductive StFiling where
+  | single | mfj | mfs | hoh | qss
+  deriving Repr, Inhabited, DecidableEq
+
+def StFiling.code : StFiling → String
+  | .single => "single" | .mfj => "mfj" | .mfs => "mfs" | .hoh => "hoh" | .qss => "qss"
+
+instance : ToString StFiling := ⟨StFiling.code⟩
+
 structure Eng where
-  filing : String
+  filing : StFiling
   fedAgi : Int
   stAgi : Int            -- the starting figure after additions and exclusions
   deductions : Int       -- standard or itemized
@@ -231,8 +330,8 @@ structure Eng where
   exCr : Int := 0        -- exemption credit (and tax decimal) applied first
   deriving Inhabited
 
-def schedule (p : StateParams) (filing : String) : List (Int × Int) :=
-  let b := if filing == "mfj" then p.brMfj else if filing == "hoh" then p.brHoh else if filing == "mfs" then p.brMfs else p.brSingle
+def schedule (p : StateParams) (filing : StFiling) : List (Int × Int) :=
+  let b := if filing == UsGlobal.StateEngine26.StFiling.mfj then p.brMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then p.brHoh else if filing == UsGlobal.StateEngine26.StFiling.mfs then p.brMfs else p.brSingle
   if b.isEmpty then p.brSingle else b
 
 /-- Ark. Code 26-51-201 (a) (4) (B)-(C) as amended by Act 1 of 2026 (1st Ex. Sess.), tax years from 1 Jan 2026: net income
@@ -243,9 +342,9 @@ def arHighBp (x : Int) : Int :=
   let adj := if x ≤ 97600 then (290 - 10 * ((x - 94701) / 100)) * 10000 else 0
   base - adj
 
-def taxBp (p : StateParams) (filing : String) (x : Int) : Int :=
+def taxBp (p : StateParams) (filing : StFiling) (x : Int) : Int :=
   if p.flat then pos x * p.flatBp
-  else if p.state == "AR" && x > 94700 then arHighBp x
+  else if p.state == UsState.AR && x > 94700 then arHighBp x
   else bracketBp (schedule p filing) (pos x)
 
 -- NMSA 1978 § 7-2-2(S) (2026): resident means an individual domiciled in New Mexico during any part of the
@@ -262,12 +361,12 @@ private def nmIsResident (h : Lean.Json) : Bool :=
   else true
 
 -- NMSA 1978 § 7-2-5.2 (2026): age 65+ or blind exemption per qualifying individual by federal AGI.
-private def nmEx52Per (filing : String) (fAgi : Int) : Int :=
+private def nmEx52Per (filing : StFiling) (fAgi : Int) : Int :=
   let tbl : List (Int × Int) :=
-    if filing == "mfs" then
+    if filing == UsGlobal.StateEngine26.StFiling.mfs then
       [(15000, 8000), (16500, 7000), (18000, 6000), (19500, 5000),
        (21000, 4000), (22500, 3000), (24000, 2000), (25500, 1000)]
-    else if filing == "mfj" || filing == "hoh" then
+    else if filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.hoh then
       [(30000, 8000), (33000, 7000), (36000, 6000), (39000, 5000),
        (42000, 4000), (45000, 3000), (48000, 2000), (51000, 1000)]
     else
@@ -278,12 +377,12 @@ private def nmEx52Per (filing : String) (fAgi : Int) : Int :=
   | none => 0
 
 -- NMSA 1978 § 7-2-5.8 (2026): low- and middle-income exemption per federal exemption by federal AGI.
-private def nmEx58Per (filing : String) (fAgi : Int) : Int :=
-  if filing == "mfs" then
+private def nmEx58Per (filing : StFiling) (fAgi : Int) : Int :=
+  if filing == UsGlobal.StateEngine26.StFiling.mfs then
     if fAgi > 27500 then 0
     else if fAgi ≤ 15000 then 2500
     else pos (2500 - divR .halfUp ((fAgi - 15000) * 20) 100)
-  else if filing == "mfj" || filing == "hoh" then
+  else if filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.hoh then
     if fAgi > 55000 then 0
     else if fAgi ≤ 30000 then 2500
     else pos (2500 - divR .halfUp ((fAgi - 30000) * 10) 100)
@@ -362,15 +461,15 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let rawFs := (TaxKernel.K.«filingStatus».str h).toLower
   -- K.S.A. 79-32,110(a)(1)-(2), 79-32,119(c)(2),(d), 79-32,121(a)(1)-(2),(b)(1) (2026):
   -- honor explicit filingStatus when provided for KS; otherwise keep default inference.
-  let filing :=
-    if (p.state == "KS" || p.state == "NM") && rawFs != "" then
-      if rawFs == "headofhousehold" || rawFs == "head_of_household" || rawFs == "hoh" then "hoh"
-      else if rawFs == "marriedfilingseparately" || rawFs == "marriedseparate" || rawFs == "married_separate" || rawFs == "mfs" then "mfs"
-      else if rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" || rawFs == "married_joint" || rawFs == "mfj" then "mfj"
-      else "single"
-    else if married then "mfj" else if adults.length == 1 && kids.any (fun c => c.age < 19) then "hoh" else "single"
-  let isMfj := if p.state == "KS" || p.state == "NM" then filing == "mfj" else married
-  let isMarriedStd := if p.state == "KS" || p.state == "NM" then filing == "mfj" || filing == "mfs" else married
+  let filing : StFiling :=
+    if (p.state == UsState.KS || p.state == UsState.NM) && rawFs != "" then
+      if rawFs == "headofhousehold" || rawFs == "head_of_household" || rawFs == "hoh" then UsGlobal.StateEngine26.StFiling.hoh
+      else if rawFs == "marriedfilingseparately" || rawFs == "marriedseparate" || rawFs == "married_separate" || rawFs == "mfs" then UsGlobal.StateEngine26.StFiling.mfs
+      else if rawFs == "marriedfilingjointly" || rawFs == "marriedjoint" || rawFs == "married_joint" || rawFs == "mfj" then UsGlobal.StateEngine26.StFiling.mfj
+      else UsGlobal.StateEngine26.StFiling.single
+    else if married then UsGlobal.StateEngine26.StFiling.mfj else if adults.length == 1 && kids.any (fun c => c.age < 19) then UsGlobal.StateEngine26.StFiling.hoh else UsGlobal.StateEngine26.StFiling.single
+  let isMfj := if p.state == UsState.KS || p.state == UsState.NM then filing == UsGlobal.StateEngine26.StFiling.mfj else married
+  let isMarriedStd := if p.state == UsState.KS || p.state == UsState.NM then filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.mfs else married
   let ra := routedAdd g
   -- starting figure
   let earnedOf := fun (a : Adult) => a.wages + a.selfEmployment + a.pension
@@ -385,13 +484,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let iraTot := isum ((List.range filers.length).map iraOf)
   let grossInc := isum (filers.map earnedOf) + iraTot + retInc + g.household.interest + g.household.dividends
     + g.household.capitalGains + g.household.rentalIncome + ra.interest + ra.dividends + ra.capitalGains + ra.rentalIncome
-  let start0 := if p.start == "federal_taxable_income" then f.ti else if p.start == "gross_income" then grossInc else f.agi
-  let ssIncl := if p.start == "gross_income" then 0 else pos (f.agi - fNoSs.agi)
+  let start0 := if p.start == .federalTaxableIncome then f.ti else if p.start == .grossIncome then grossInc else f.agi
+  let ssIncl := if p.start == .grossIncome then 0 else pos (f.agi - fNoSs.agi)
   let ssBelow :=
-    if p.state == "NM" then
-      if filing == "mfj" || filing == "hoh" then 150000 else if filing == "mfs" then 75000 else 100000
-    else if filing == "mfj" then p.ssBelowMfj else p.ssBelowSingle
-  let ssEx := if p.ssRule == "full" then ssIncl else if p.ssRule == "agi_below" && f.agi < ssBelow then ssIncl else 0
+    if p.state == UsState.NM then
+      if filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.hoh then 150000 else if filing == UsGlobal.StateEngine26.StFiling.mfs then 75000 else 100000
+    else if filing == UsGlobal.StateEngine26.StFiling.mfj then p.ssBelowMfj else p.ssBelowSingle
+  let ssEx := if p.ssRule == .full then ssIncl else if p.ssRule == .agiBelow && f.agi < ssBelow then ssIncl else 0
   -- additions and exclusions
   let addMuni := if p.addMuni then pos (TaxKernel.K.«otherStateMuniInterest».int h) + pos (TaxKernel.K.«municipalBondInterestOutOfState».int h) else 0
   let interest := pos (g.household.interest + ra.interest)
@@ -414,21 +513,21 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let penEx :=
     if !p.penHas then 0
     else if p.penPerPerson then isum (idx.map (fun i => if eligible i then
-        (if p.state == "KY" then
+        (if p.state == UsState.KY then
           -- KRS 141.019(1)(g), Schedule P: pre-1998 federal/KY state/local govt service 100% exempt,
           -- post-1997 retirement distributions excluded up to $31,110 per person
           let prePct := min 100 (pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPensionPct"))
           let preAmt := pos (UsGlobal.StatePitB3.adultKey h i "kyPre1998GovPension")
           let preEx := max (divR .halfUp (pensionOf i * prePct) 100) preAmt
           if preEx > 0 then min (pensionOf i) (preEx + p.penMax) else capOf (pensionOf i)
-         else if p.state == "AR" then
+         else if p.state == UsState.AR then
           -- Ark. Code §§ 26-51-307(a),(e),(f) (Act 358 of 2023, 2026): military retirement/survivor benefits
           -- are 100% exempt; if military retirement < $6,000, remaining employer retirement is exempt up to
           -- ($6,000 - militaryRetirement); if >= $6,000, the $6,000 regular retirement exemption is unavailable.
           let mil := min (arMilRetOf i) (pensionOf i)
           let reg := pos (pensionOf i - mil)
           mil + min reg (pos (p.penMax - mil))
-         else if p.penLessSs == "gross" && p.penCapped && p.penPctTable.isEmpty then
+         else if p.penLessSs == .gross && p.penCapped && p.penPctTable.isEmpty then
           min (pos (p.penMax - UsGlobal.StatePitB3.adultKey h i "socialSecurity")) (pensionOf i)
          else capOf (pensionOf i)) else 0))
     else if idx.any eligible then capOf (isum (idx.map pensionOf)) else 0
@@ -440,31 +539,31 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     if ageOf i ≥ 65 then s + min pn (pos (p.penMax65 - s))
     else if ageOf i ≥ p.penAgeMin then (if f.agi ≤ ssBelow then s + min pn (pos (p.penMax - s)) else min (s + pn) p.penMax)
     else 0))
-  let ssEx := if p.ssRule == "age_tiers" then 0 else ssEx
-  let penEx := if p.ssRule == "age_tiers" then tierEx else penEx
+  let ssEx := if p.ssRule == .ageTiers then 0 else ssEx
+  let penEx := if p.ssRule == .ageTiers then tierEx else penEx
   -- S.C. Code § 12-6-1170(A)(1) (tax year 2026): up to $3,000 qualified retirement income deduction per original owner under age 65;
   -- at age 65+, the $10,000 (A)(1) deduction reduces the $15,000 (B) resident deduction dollar-for-dollar (modelled by exAge65 = 15000).
   let penEx :=
-    if p.state == "SC" then
+    if p.state == UsState.SC then
       isum (idx.map (fun i => if ageOf i < 65 then min 3000 (pensionOf i) else 0))
     else penEx
   let gain := pos (g.household.capitalGains + ra.capitalGains)
   -- Ark. Code § 26-51-815(b)-(c) (2026; 2025 AR1000D): 50% of net long-term capital gain up to $10,000,000
   -- and 100% of net long-term capital gain above $10,000,000 is exempt; short-term capital gains are 100% taxable.
   let arLtcg := pos (TaxKernel.K.«longTermCapitalGains».int h)
-  let arExtraLtcg : Int := if p.state == "AR" && gain == 0 && arLtcg > 0 then arLtcg else 0
+  let arExtraLtcg : Int := if p.state == UsState.AR && gain == 0 && arLtcg > 0 then arLtcg else 0
   let cgEx :=
-    if p.state == "AR" && arLtcg > 0 then divR .halfUp (min arLtcg 10000000) 2 + pos (arLtcg - 10000000)
+    if p.state == UsState.AR && arLtcg > 0 then divR .halfUp (min arLtcg 10000000) 2 + pos (arLtcg - 10000000)
     else divR .halfUp (gain * p.cgPct) BP
   let divEx := divR .halfUp (pos (g.household.dividends + ra.dividends) * p.divPct) BP
   let payDed := if p.payrollDedMax > 0 then
       isum (filers.map (fun a => min p.payrollDedMax (divR .halfUp (pos a.wages * 765) 10000))) else 0
   -- K.S.A. 79-32,117(b) (additions: out-of-state muni bond interest, state income tax deducted)
   -- and 79-32,117(c) (subtractions: federal/military pensions, 529/ABLE/FTHB $3k/$6k, adoption $6k/$12k, organ donor $5k)
-  let ksAdd := if p.state == "KS" then
+  let ksAdd := if p.state == UsState.KS then
       pos (TaxKernel.K.«outOfStateMuniInterest».int h) + pos (TaxKernel.K.«stateIncomeTaxDeductedInAgi».int h)
     else 0
-  let ksSub := if p.state == "KS" then
+  let ksSub := if p.state == UsState.KS then
       let cap36 := if isMfj then 6000 else 3000
       let capAd := if isMfj then 12000 else 6000
       pos (TaxKernel.K.«federalPension».int h) + pos (TaxKernel.K.«militaryPension».int h)
@@ -476,7 +575,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else 0
   -- NMSA 1978 § 7-2-2(B)(2)-(3) (2026): base income adds out-of-state muni bond interest, federal NOL deduction, and PTET credit.
   let nmAdd : Int :=
-    if p.state == "NM" then
+    if p.state == UsState.NM then
       pos (TaxKernel.K.«muniBondInterestOutOfState».int h)
         + pos (TaxKernel.K.«federalNolDeduction».int h) + pos (TaxKernel.K.«fedNolDeduction».int h)
         + pos (TaxKernel.K.«ptetCredit».int h) + pos (TaxKernel.K.«nmPtetCredit».int h)
@@ -484,7 +583,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- NMSA 1978 §§ 7-2-2(N)(4),(6), 7-2-5.5, 7-2-5.11, 7-2-5.13 (2026):
   -- NM NOL carryover (up to 20 years), tribal reservation income, active-duty military pay, and $30,000 armed forces retirement pay.
   let nmSub : Int :=
-    if p.state == "NM" then
+    if p.state == UsState.NM then
       let nolYrs := TaxKernel.K.«nmNolCarryoverYears».int h
       let nmNol := if nolYrs ≤ 20 then pos (TaxKernel.K.«nmNolCarryover».int h) + pos (TaxKernel.K.«stateNolCarryover».int h) else 0
       let tribal := if TaxKernel.K.«tribalMemberDomiciledOnReservation».bool h true then pos (TaxKernel.K.«tribalReservationIncome».int h) else 0
@@ -496,24 +595,24 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
     else 0
   -- Ark. Code § 26-51-306 (2026; 2025 AR1000F Instructions): active-duty military compensation is 100% exempt.
   let arActMil : Int :=
-    if p.state == "AR" then
+    if p.state == UsState.AR then
       min (isum (filers.map (fun a => pos a.wages)))
         (isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "activeDutyMilitaryPay")))
           + pos (TaxKernel.K.«activeDutyMilitaryPay».int h))
     else 0
   let stAgi :=
-    if p.state == "KS" && (ksAdd > 0 || ksSub > 0) then
+    if p.state == UsState.KS && (ksAdd > 0 || ksSub > 0) then
       pos (start0 + addMuni + ksAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - ksSub)
-    else if p.state == "NM" && (nmAdd > 0 || nmSub > 0) then
+    else if p.state == UsState.NM && (nmAdd > 0 || nmSub > 0) then
       pos (start0 + addMuni + nmAdd - ssEx - penEx - cgEx - divEx - usEx - payDed - nmSub)
-    else if p.state == "AR" then
+    else if p.state == UsState.AR then
       pos (start0 + arExtraLtcg + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed - arActMil)
     else start0 + addMuni - ssEx - penEx - cgEx - divEx - usEx - payDed
   -- standard or itemized deduction
   let n65 : Int := (filers.filter (fun a => a.age ≥ 65)).length
   let nBlind : Int := (idx.filter (fun i => adultBool h i "blind")).length
-  let stdStartF := if filing == "mfj" then p.stdPhStartMfj else if filing == "hoh" then p.stdPhStartHoh else p.stdPhStartSingle
-  let stdRangeF := if filing == "mfj" then p.stdPhRangeMfj else if filing == "hoh" then p.stdPhRangeHoh else p.stdPhRangeSingle
+  let stdStartF := if filing == UsGlobal.StateEngine26.StFiling.mfj then p.stdPhStartMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then p.stdPhStartHoh else p.stdPhStartSingle
+  let stdRangeF := if filing == UsGlobal.StateEngine26.StFiling.mfj then p.stdPhRangeMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then p.stdPhRangeHoh else p.stdPhRangeSingle
   let stdCut := fun (s : Int) =>
     if stdRangeF ≤ 0 || f.agi ≤ stdStartF then s
     else if f.agi - stdStartF ≥ stdRangeF then 0
@@ -521,32 +620,32 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let rnd := if p.stdPhRound > 0 then p.stdPhRound else 1
       s - (pos s * (f.agi - stdStartF) / stdRangeF) / rnd * rnd
   let stdAmt :=
-    if p.start == "federal_taxable_income" then 0
-    else if p.stdRule == "federal" then (if p.state == "NM" && filing == "mfs" && married && adults.length ≥ 2 then divR .halfUp f.std 2 else f.std)
-    else if p.stdRule == "none" then 0
+    if p.start == .federalTaxableIncome then 0
+    else if p.stdRule == .federal then (if p.state == UsState.NM && filing == UsGlobal.StateEngine26.StFiling.mfs && married && adults.length ≥ 2 then divR .halfUp f.std 2 else f.std)
+    else if p.stdRule == .noStd then 0
     else (if !p.stdTable.isEmpty then
         (match p.stdTable.find? (fun r => stAgi < r.1) with
-         | some r => if filing == "mfj" then r.2.2.1 else if filing == "hoh" then r.2.2.2.1
-             else if filing == "mfs" then r.2.2.2.2 else r.2.1
+         | some r => if filing == UsGlobal.StateEngine26.StFiling.mfj then r.2.2.1 else if filing == UsGlobal.StateEngine26.StFiling.hoh then r.2.2.2.1
+             else if filing == UsGlobal.StateEngine26.StFiling.mfs then r.2.2.2.2 else r.2.1
          | none => 0)
-      else stdCut (if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else if p.state == "KS" && filing == "mfs" then p.stdMfs else p.stdSingle))
+      else stdCut (if filing == UsGlobal.StateEngine26.StFiling.mfj then p.stdMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then p.stdHoh else if p.state == UsState.KS && filing == UsGlobal.StateEngine26.StFiling.mfs then p.stdMfs else p.stdSingle))
       + (if isMarriedStd then p.stdExtra65Mfj * n65 + p.stdExtraBlindMfj * nBlind
          else p.stdExtra65Single * n65 + p.stdExtraBlindSingle * nBlind)
   -- K.S.A. 79-32,120(a)(1)(B),(a)(5),(b) (2026): KS itemized deductions electable regardless of federal choice
-  let ksItemSum := if p.state == "KS" then
+  let ksItemSum := if p.state == UsState.KS then
       pos (TaxKernel.K.«charitableContributions».int h) + pos (TaxKernel.K.«medicalExpenses».int h)
         + pos (TaxKernel.K.«mortgageInterest».int h) + pos (TaxKernel.K.«propertyTaxesPaid».int h)
     else 0
-  let itemAmt := if p.itemizedAllowed && p.start != "federal_taxable_income" then
+  let itemAmt := if p.itemizedAllowed && p.start != .federalTaxableIncome then
       (if (h.getObjVal? TaxKernel.K.«itemizedDeductions».name).toOption.isSome then pos (TaxKernel.K.«itemizedDeductions».int h)
-       else if p.state == "KS" && ksItemSum > 0 then ksItemSum
+       else if p.state == UsState.KS && ksItemSum > 0 then ksItemSum
        else if p.itemizedFederal then pos f.itemized else 0)
     else 0
   let itemAmt := if p.itemizedLessStateTax then
       pos (itemAmt - min itemAmt (pos (TaxKernel.K.«stateIncomeTaxDeducted».int h))) else itemAmt
   -- NMSA 1978 § 7-2-2(N)(2) (2026): net income excludes state and local income and general sales taxes included in federal itemized deductions.
   let itemAmt :=
-    if p.state == "NM" && itemAmt > 0 then
+    if p.state == UsState.NM && itemAmt > 0 then
       let nmSalt := pos (TaxKernel.K.«stateIncomeTaxDeducted».int h)
         + pos (TaxKernel.K.«stateLocalSalesTaxDeducted».int h)
         + pos (TaxKernel.K.«stateSalesTaxDeducted».int h)
@@ -555,23 +654,23 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- 36 M.R.S. § 5125(4), (7) & 2026 MRS Deduction Phaseout Worksheet: Maine itemized deductions are capped at
   -- $37,100 (2026 indexed) excluding medical and dental expenses, then subject to the § 5124-C(2)/§ 5125(7) phaseout.
   let itemAmt :=
-    if p.state == "ME" && itemAmt > 0 then
+    if p.state == UsState.ME && itemAmt > 0 then
       let med := min itemAmt (pos (if (h.getObjVal? TaxKernel.K.«medicalDeductions».name).toOption.isSome
         then TaxKernel.K.«medicalDeductions».int h else TaxKernel.K.«medicalExpenses».int h))
       stdCut (min (pos (itemAmt - med)) 37100 + med)
     else itemAmt
   let ded := max stdAmt itemAmt
   -- exemptions
-  let nKids : Int := if p.state == "KS" && kids.isEmpty then pos (TaxKernel.K.«dependents».int h) else kids.length
-  let exOwn := if filing == "hoh" && p.exTaxpayerHoh ≥ 0 then p.exTaxpayerHoh else p.exTaxpayer
+  let nKids : Int := if p.state == UsState.KS && kids.isEmpty then pos (TaxKernel.K.«dependents».int h) else kids.length
+  let exOwn := if filing == UsGlobal.StateEngine26.StFiling.hoh && p.exTaxpayerHoh ≥ 0 then p.exTaxpayerHoh else p.exTaxpayer
   -- KRS 141.020(3)(a)8: $20 nonrefundable personal credit for Kentucky National Guard members
   let kyGuard : Int :=
-    if p.state != "KY" then 0 else
+    if p.state != UsState.KY then 0 else
     let nAd : Int := (idx.filter (fun i => adultBool h i "kyNationalGuard")).length
     if nAd > 0 then 20 * nAd else if TaxKernel.K.«kyNationalGuard».bool h false then 20 else 0
   -- K.S.A. 79-32,121(a)(4) ($2,320 newborn/stillbirth) and (b)(2) ($2,320 100% disabled veteran)
   let ksExtraEx : Int :=
-    if p.state != "KS" then 0 else
+    if p.state != UsState.KS then 0 else
     let nb := if (h.getObjVal? TaxKernel.K.«newbornCount».name).toOption.isSome then pos (TaxKernel.K.«newbornCount».int h)
       else if TaxKernel.K.«newborn».bool h false || TaxKernel.K.«stillbirth».bool h false then 1 else 0
     let dv := if TaxKernel.K.«disabledVeteran100».bool h false then 1 else 0
@@ -580,47 +679,47 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let nmFedEx : Int := if pos (TaxKernel.K.«exemptions».int h) > 0 then pos (TaxKernel.K.«exemptions».int h) else filers.length + nKids
   let nmMed : Int := pos (TaxKernel.K.«medicalExpenses».int h) + pos (TaxKernel.K.«unreimbursedMedicalExpenses».int h)
   -- NMSA 1978 § 7-2-5.2 (2026): age 65+ or blind exemption up to $8,000 per qualifying individual.
-  let nmEx52 : Int := if p.state == "NM" then nmEx52Per filing f.agi * (n65 + nBlind) else 0
+  let nmEx52 : Int := if p.state == UsState.NM then nmEx52Per filing f.agi * (n65 + nBlind) else 0
   -- NMSA 1978 § 7-2-5.8 (2026): low- and middle-income exemption up to $2,500 per federal exemption.
-  let nmEx58 : Int := if p.state == "NM" then nmEx58Per filing f.agi * nmFedEx else 0
+  let nmEx58 : Int := if p.state == UsState.NM then nmEx58Per filing f.agi * nmFedEx else 0
   -- NMSA 1978 § 7-2-5.9 (2026): age 65+ additional $3,000 exemption if unreimbursed medical expenses exceed $28,000.
-  let nmEx59 : Int := if p.state == "NM" && n65 > 0 && nmMed > 28000 then 3000 else 0
+  let nmEx59 : Int := if p.state == UsState.NM && n65 > 0 && nmMed > 28000 then 3000 else 0
   -- NMSA 1978 §§ 7-2-32, 7-2-36, 7-2-39, 7-2-41(A)(2) (tax year 2026):
   -- NM 529 education trust fund deduction (up to cost of attendance, halved MFS),
   -- organ donation unreimbursed expense deduction (up to $10,000, halved MFS),
   -- MFJ/HoH $4,000 dependent deduction per dependent beyond the first while IRC § 151 is $0 (explicit dependents key),
   -- public school teacher classroom school supplies deduction up to $1,000/yr.
   let nmNetDed : Int :=
-    if p.state != "NM" then 0 else
+    if p.state != UsState.NM then 0 else
     let nm529Raw := pos (TaxKernel.K.«nm529Contribution».int h)
     let nm529Coa := pos (TaxKernel.K.«nm529CostOfAttendance».int h)
     let nm529Cap := if nm529Coa > 0 then min nm529Raw nm529Coa else nm529Raw
-    let nm529 := if filing == "mfs" then divR .halfUp nm529Cap 2 else nm529Cap
+    let nm529 := if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp nm529Cap 2 else nm529Cap
     let nmOrgRaw := min 10000 (pos (TaxKernel.K.«organDonationExpenses».int h))
-    let nmOrg := if filing == "mfs" then divR .halfUp nmOrgRaw 2 else nmOrgRaw
+    let nmOrg := if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp nmOrgRaw 2 else nmOrgRaw
     let nmDepN := pos (TaxKernel.K.«dependents».int h) + pos (TaxKernel.K.«nmDependents».int h)
-    let nmDepDed := if !nmDep && (filing == "mfj" || filing == "hoh") && nmDepN > 1 then 4000 * (nmDepN - 1) else 0
+    let nmDepDed := if !nmDep && (filing == UsGlobal.StateEngine26.StFiling.mfj || filing == UsGlobal.StateEngine26.StFiling.hoh) && nmDepN > 1 then 4000 * (nmDepN - 1) else 0
     let nmTeach := if !nmDep then min 1000 (pos (TaxKernel.K.«teacherSupplies».int h)) else 0
     nm529 + nmOrg + nmDepDed + nmTeach
   -- Ark. Code § 26-51-501 (2026_Final_AR1000ES_2.pdf; 2025 AR1000F Instructions): $29 credit per deaf filer and
   -- $29 "65 Special" credit per filer age 65+ who does not claim a retirement income exemption under § 26-51-307.
   let arExtraCr : Int :=
-    if p.state != "AR" then 0 else
+    if p.state != UsState.AR then 0 else
     let nDeaf : Int := (idx.filter (fun i => adultBool h i "deaf")).length
     let n65Spec : Int := (idx.filter (fun i => ageOf i ≥ 65 && pensionOf i == 0 && arMilRetOf i == 0)).length
     29 * (nDeaf + n65Spec)
   let exRaw := exOwn + (if isMfj then p.exSpouse else 0) + p.exDependent * nKids + p.exAge65 * n65 + p.exBlind * nBlind + kyGuard + ksExtraEx + nmEx52 + nmEx58 + nmEx59 + arExtraCr + nmNetDed
-  let phStart := if filing == "mfj" then p.phStartMfj else if filing == "hoh" && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
+  let phStart := if filing == UsGlobal.StateEngine26.StFiling.mfj then p.phStartMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh && p.phStartHoh ≥ 0 then p.phStartHoh else p.phStartSingle
   let phRed := if p.phPer > 0 && p.phStep > 0 && stAgi > phStart then p.phPer * ceilDiv (stAgi - phStart) p.phStep else 0
   let exTot := pos (exRaw - phRed)
   let exDed := if p.exCredit then 0 else exTot
   -- S.C. Code § 12-6-4910(1) (2026 Act 110 § 4, effective for tax years beginning after 2025):
   -- resident filing threshold is base SCIAD (§ 12-6-1140(15)(a)) plus age-65+ deduction (§ 12-6-1170(B)).
-  let scBaseSciad := if filing == "mfj" then p.stdMfj else if filing == "hoh" then p.stdHoh else p.stdSingle
-  let scBelowFilingThreshold := p.state == "SC" && !(TaxKernel.K.«nonresident».bool h false)
+  let scBaseSciad := if filing == UsGlobal.StateEngine26.StFiling.mfj then p.stdMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then p.stdHoh else p.stdSingle
+  let scBelowFilingThreshold := p.state == UsState.SC && !(TaxKernel.K.«nonresident».bool h false)
     && pos (start0 + addMuni - ssEx - usEx) ≤ scBaseSciad + p.exAge65 * n65
   -- NMSA 1978 § 7-2-5.7 (2026): individual age 100+ who is not a dependent is exempt from NM individual income tax.
-  let nmAll100 := p.state == "NM" && !nmDep && !filers.isEmpty && filers.all (fun a => a.age ≥ 100)
+  let nmAll100 := p.state == UsState.NM && !nmDep && !filers.isEmpty && filers.all (fun a => a.age ≥ 100)
   -- S.C. Code § 12-6-4910(1) only says who must file a return; the tax of § 12-6-510(A)
   -- ("a tax is imposed on the South Carolina taxable income of individuals") is not waived below it, so the filing
   -- threshold no longer zeroes the taxable income (scBelowFilingThreshold is kept for notes only).
@@ -628,36 +727,36 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let taxable := if nmAll100 then 0 else pos (stAgi - ded - exDed)
   -- tax
   let gross :=
-    if married && p.marriage == "separate_combined" && filers.length == 2 then
+    if married && p.marriage == .separateCombined && filers.length == 2 then
       let a0 := adults.headD default
       let a1 := (adults.drop 1).headD default
       let e0 := pos (earnedOf a0)
       let e1 := pos (earnedOf a1)
       let b0 := if e0 + e1 > 0 then divR .halfUp (stAgi * e0) (e0 + e1) else divR .halfUp stAgi 2
       let b1 := stAgi - b0
-      let sd := if p.stdRule == "federal" then divR .halfUp f.std 2
-        else if p.stdRule == "none" || p.start == "federal_taxable_income" then 0
+      let sd := if p.stdRule == .federal then divR .halfUp f.std 2
+        else if p.stdRule == .noStd || p.start == .federalTaxableIncome then 0
         else (if p.stdMfs > 0 then p.stdMfs else p.stdSingle)
-      let sdx := fun (i : Nat) (a : Adult) => if p.stdRule != "amounts" || p.start == "federal_taxable_income" then 0
+      let sdx := fun (i : Nat) (a : Adult) => if p.stdRule != .amounts || p.start == .federalTaxableIncome then 0
         else (if a.age ≥ 65 then p.stdExtra65Mfj else 0) + (if adultBool h i "blind" then p.stdExtraBlindMfj else 0)
       let hi0 := e0 ≥ e1
       let own := fun (a : Adult) => p.exTaxpayer + (if a.age ≥ 65 then p.exAge65 else 0)
       let x0 := if p.exCredit then 0 else own a0 + (if hi0 then p.exDependent * nKids else 0)
       let x1 := if p.exCredit then 0 else own a1 + (if hi0 then 0 else p.exDependent * nKids)
-      let sepBp := taxBp p "mfs" (b0 - sd - sdx 0 a0 - x0) + taxBp p "mfs" (b1 - sd - sdx 1 a1 - x1)
+      let sepBp := taxBp p UsGlobal.StateEngine26.StFiling.mfs (b0 - sd - sdx 0 a0 - x0) + taxBp p UsGlobal.StateEngine26.StFiling.mfs (b1 - sd - sdx 1 a1 - x1)
       -- Ark. Code §§ 26-51-201, 26-51-430 (2025 AR1000F Instructions, 2026_Final_AR1000ES_2.pdf): married filers
       -- may elect Filing Status 2 (MFJ combined, $4,940 std ded) or Filing Status 4 (MFS on same return, $2,470 each),
       -- taking the lower tax unless filingStatus explicitly requests Status 2 or Status 4 (or one spouse has negative income).
       let useBp :=
-        if p.state == "AR" then
-          let jntBp := taxBp p "mfj" taxable
+        if p.state == UsState.AR then
+          let jntBp := taxBp p UsGlobal.StateEngine26.StFiling.mfj taxable
           if b0 < 0 || b1 < 0 then jntBp
           else if rawFs == "mfj" || rawFs == "marriedjoint" || rawFs == "married_joint" || rawFs == "marriedfilingjointly" || rawFs == "status2" then jntBp
           else if rawFs == "mfs" || rawFs == "marriedseparate" || rawFs == "married_separate" || rawFs == "marriedfilingseparately" || rawFs == "status4" then sepBp
           else min sepBp jntBp
         else sepBp
       divR .halfUp useBp BP
-    else if married && p.marriage == "combined_divisible" && filers.length == 2 then
+    else if married && p.marriage == .combinedDivisible && filers.length == 2 then
       -- one combined return: each spouse is taxed on own income on the separate schedule; the total
       -- deductions and exemptions may be divided between the spouses in any manner; the lower of this and
       -- the joint computation applies (the filer chooses the method with the least tax)
@@ -668,17 +767,17 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       let b0 := if e0 + e1 > 0 then divR .halfUp (stAgi * e0) (e0 + e1) else divR .halfUp stAgi 2
       let b1 := stAgi - b0
       let allw := pos (ded + exDed)
-      let ks : List Int := 0 :: (schedule p "mfs").map (fun b => b.1)
+      let ks : List Int := 0 :: (schedule p UsGlobal.StateEngine26.StFiling.mfs).map (fun b => b.1)
       let cands : List Int := [0, allw] ++ ks.map (fun k => b0 - k) ++ ks.map (fun k => allw - b1 + k)
       let cands := cands.map (fun a => max 0 (min allw a))
-      let tOf := fun (a : Int) => taxBp p "mfs" (b0 - a) + taxBp p "mfs" (b1 - (allw - a))
+      let tOf := fun (a : Int) => taxBp p UsGlobal.StateEngine26.StFiling.mfs (b0 - a) + taxBp p UsGlobal.StateEngine26.StFiling.mfs (b1 - (allw - a))
       let best := cands.foldl (fun m a => min m (tOf a)) (tOf 0)
-      divR .halfUp (min best (taxBp p "mfj" taxable)) BP
-    else if married && p.marriage == "mfj_double_single" then
-      divR .halfUp (2 * taxBp p "single" (taxable / 2)) BP
+      divR .halfUp (min best (taxBp p UsGlobal.StateEngine26.StFiling.mfj taxable)) BP
+    else if married && p.marriage == .mfjDoubleSingle then
+      divR .halfUp (2 * taxBp p UsGlobal.StateEngine26.StFiling.single (taxable / 2)) BP
     else
       -- NMSA 1978 § 7-2-7(D) (2026): lump-sum distribution taxed at 5x tax difference on 20% of lump sum.
-      let nmLump := if p.state == "NM" && !nmAll100 then pos (TaxKernel.K.«lumpSumDistribution».int h) else 0
+      let nmLump := if p.state == UsState.NM && !nmAll100 then pos (TaxKernel.K.«lumpSumDistribution».int h) else 0
       let nmLumpBp := if nmLump > 0 then 5 * pos (taxBp p filing (taxable + divR .halfUp nmLump 5) - taxBp p filing taxable) else 0
       divR .halfUp (taxBp p filing taxable + nmLumpBp) BP
   -- credits in order: the exemption credit first
@@ -687,13 +786,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let kids13 := (kids.filter (fun c => c.age < 13)).length
   let eh := (filers.head?.map (fun a => a.wages + a.selfEmployment)).getD 0
   let es := ((filers.drop 1).head?.map (fun a => a.wages + a.selfEmployment)).getD 0
-  let fFiling : TaxCode.Individual.Filing := if married then .mfj else if filing == "hoh" then .hoh else .single
+  let fFiling : TaxCode.Individual.Filing := if married then .mfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then .hoh else .single
   let fedCdcc := TaxCode.Individual.D.cdcc2026 fFiling kids13 (UsGlobal.StatePitB.hhAdultSum h "childCareExpenses") 0 eh es f.agi
   -- step tables by state AGI (rows: bound, single, mfj, hoh, mfs; "more than / less than or equal to" bands)
   let pick := fun (rows : List (Int × Int × Int × Int × Int)) =>
     match rows.find? (fun r => stAgi ≤ r.1) with
-    | some r => if filing == "mfj" then r.2.2.1 else if filing == "hoh" then r.2.2.2.1
-        else if filing == "mfs" then r.2.2.2.2 else r.2.1
+    | some r => if filing == UsGlobal.StateEngine26.StFiling.mfj then r.2.2.1 else if filing == UsGlobal.StateEngine26.StFiling.hoh then r.2.2.2.1
+        else if filing == UsGlobal.StateEngine26.StFiling.mfs then r.2.2.2.2 else r.2.1
     | none => 0
   let gross := gross + isum (p.addTables.map pick)
   let take := fun (rem c : Int) => min (pos rem) (pos c)
@@ -701,16 +800,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let ex0 := (if p.exCredit then take gross exTot else 0) + take (gross - (if p.exCredit then take gross exTot else 0)) pctT
   let step := fun (acc : Int × Int) (c : Credit26) =>   -- (tax left, credit applied)
     let amt : Int :=
-      if c.kind == "per_dependent" then
+      if c.kind == .perDependent then
         let ks := if c.ageUnder > 0 then kids.filter (fun k => k.age < c.ageUnder) else kids
         let n : Int := if c.maxKids > 0 then min c.maxKids (ks.length : Int) else (ks.length : Int)
         let nY : Int := if c.youngUnder > 0 then min n ((ks.filter (fun k => k.age < c.youngUnder)).length : Int) else 0
         let raw := c.amount * (n - nY) + c.youngAmount * nY
-        let st := if filing == "mfj" then c.phStartMfj else if filing == "hoh" then c.phStartHoh else c.phStartSingle
+        let st := if filing == UsGlobal.StateEngine26.StFiling.mfj then c.phStartMfj else if filing == UsGlobal.StateEngine26.StFiling.hoh then c.phStartHoh else c.phStartSingle
         let red := if c.phPer > 0 && c.phStep > 0 && stAgi > st then c.phPer * ceilDiv (stAgi - st) c.phStep else 0
         pos (raw - red)
-      else if c.kind == "per_person" then c.amount * filers.length
-      else if c.kind == "pct_federal_eitc" then
+      else if c.kind == .perPerson then c.amount * filers.length
+      else if c.kind == .pctFederalEitc then
         let rate : Int :=
           if c.pctByKids.isEmpty then (if nKids ≤ 0 && c.pctNoKids > 0 then c.pctNoKids else c.pctBp)
           else if nKids ≤ 0 then 0
@@ -718,7 +817,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         let b := divR .halfUp (f.eitc * rate) BP
         let b := if c.cap > 0 then min c.cap b else b
         b + (if b > 0 && kids.any (fun k => k.age < 19) then c.plusIfChildren else 0)
-      else if c.kind == "pct_eitc_2020" then
+      else if c.kind == .pctEitc2020 then
         -- earned income: wages and self-employment of the filers, less one half of the SE tax (IRC 32(c)(2)(A),
         -- 164(f)); 92.35 percent times 15.3 percent, halved (the wage base is far above the credit range)
         let se := isum (filers.map (fun a => pos a.selfEmployment))
@@ -730,27 +829,27 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         let base := eic2020 nk married ageOk earned f.agi inv
         if c.prorateAgi && f.agi > 0 && stAgi < f.agi then divR .halfUp (base * c.pctBp * pos stAgi) (BP * f.agi)
         else divR .halfUp (base * c.pctBp) BP
-      else if c.kind == "pct_lower_earner" then
+      else if c.kind == .pctLowerEarner then
         if married && eh > 0 && es > 0 then divR .halfUp (min c.amount (min eh es) * c.pctBp) BP else 0
-      else if c.kind == "pct_federal_cdcc" then
+      else if c.kind == .pctFederalCdcc then
         let rate : Int :=
           if c.pctRows.isEmpty then c.pctBp
           else match c.pctRows.find? (fun r => stAgi < r.1) with
             | some r => r.2
             | none => 0
         divR .halfUp ((if c.fedLimited then min fedCdcc (pos f.taxBeforeCredits) else fedCdcc) * rate) BP
-      else if c.kind == "flat" then c.amount
-      else if c.kind == "table" then
+      else if c.kind == .flat then c.amount
+      else if c.kind == .table then
         let nKids : Int := if c.ageUnder > 0 then (kids.filter (fun k => k.age < c.ageUnder)).length else 1
         match c.rows.find? (fun r => (if c.tableOnFedAgi then f.agi else stAgi) ≤ r.1) with
-        | some r => nKids * (if filing == "mfj" then r.2.2 else r.2.1)
+        | some r => nKids * (if filing == UsGlobal.StateEngine26.StFiling.mfj then r.2.2 else r.2.1)
         | none => 0
       else 0
     if c.refundable then (acc.1, acc.2 + pos amt) else (acc.1 - take acc.1 amt, acc.2 + take acc.1 amt)
   -- KRS 141.066(1)-(3) & 2026 HHS Poverty Guidelines (91 FR 1797; KY TY2026 E-File Handbook Pub 1345):
   -- Family Size Tax Credit (nonrefundable, applied after KRS 141.020(3) personal credits per KRS 141.0205)
   let kyFstc : Int :=
-    if p.state != "KY" then 0 else
+    if p.state != UsState.KY then 0 else
     let fs := min 4 (filers.length + kids.length)
     let thr : Int := if fs ≤ 1 then 15960 else if fs == 2 then 21640 else if fs == 3 then 27320 else 33000
     let mgi : Int := if (h.getObjVal? TaxKernel.K.«kyModifiedGrossIncome».name).toOption.isSome then pos (TaxKernel.K.«kyModifiedGrossIncome».int h)
@@ -771,7 +870,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   let r := p.credits.foldl step (pos (gross - ex0 - kyFstc), ex0 + kyFstc)
   -- KRS 141.069: Kentucky Education Tuition Tax Credit (25% of federal AOTC/LLC, nonrefundable, not MFS)
   let kyEduCr : Int :=
-    if p.state != "KY" || filing == "mfs" then 0 else
+    if p.state != UsState.KY || filing == UsGlobal.StateEngine26.StFiling.mfs then 0 else
     let fedEdu := pos (TaxKernel.K.«kyEduTuitionFedCredit».int h) +
       isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "fedAotc") + pos (UsGlobal.StatePitB3.adultKey h i "fedLlc")))
     take r.1 (divR .halfUp (fedEdu * 2500) BP)
@@ -779,18 +878,18 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
   -- Nonrefundable, nontransferable income tax credit equal to 100% of ad valorem property tax timely paid
   -- on business inventory (KRS 132.020(1)(e) / KRS 132.099); applied after other nonrefundable credits per KRS 141.0205.
   let kyInvCr : Int :=
-    if p.state != "KY" || !(TaxKernel.K.«inventoryTaxTimelyPaid».bool h true) then 0 else
+    if p.state != UsState.KY || !(TaxKernel.K.«inventoryTaxTimelyPaid».bool h true) then 0 else
     let paid := isum (idx.map (fun i =>
       pos (UsGlobal.StatePitB3.adultKey h i "inventoryPropertyTaxPaid") +
       pos (UsGlobal.StatePitB3.adultKey h i "kyInventoryPropertyTaxPaid")))
     take (pos (r.1 - kyEduCr)) paid
   -- KRS 141.209(3): Kentucky elective PTET 100% refundable owner credit (Form PTE K-1)
   let kyPtetCr : Int :=
-    if p.state != "KY" then 0 else
+    if p.state != UsState.KY then 0 else
     isum (idx.map (fun i => pos (UsGlobal.StatePitB3.adultKey h i "kyPtetCredit") + pos (UsGlobal.StatePitB3.adultKey h i "kyPtetTaxPaid")))
   -- NMSA 1978 §§ 7-2-14, 7-2-14.3, 7-2-18, 7-2-18.1, 7-2-18.13 (2026): New Mexico refundable rebates & credits.
   let nmRefCr : Int :=
-    if p.state != "NM" then 0 else
+    if p.state != UsState.NM then 0 else
     let ssTot : Int := pos (UsGlobal.StatePitB.hhAdultSum h "socialSecurity")
     let nmMgi : Int :=
       if pos (TaxKernel.K.«modifiedGrossIncome».int h) > 0 then pos (TaxKernel.K.«modifiedGrossIncome».int h)
@@ -804,7 +903,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       if nmRes && !nmDep && !nmInmate6Mo && nmPhys6Mo && nmMgi ≤ 36000 then
         let base := nmLictrBase nmMgi (nmFedEx + 2 * n65 + nBlind)
         let adj := Int.tdiv (base * 324800) 274310
-        if filing == "mfs" then Int.tdiv adj 2 else adj
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then Int.tdiv adj 2 else adj
       else 0
     -- § 7-2-14.3: county-option low-income property tax rebate (35%-75%, MGI ≤ $24,000, cap $350 / $175 MFS).
     let countyLc := (TaxKernel.K.«county».str h).toLower
@@ -815,7 +914,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
       if nmRes && !nmDep && !nmInmate6Mo && nmPhys6Mo && nmPropTax > 0 && nmHas143County && nmMgi ≤ 24000 then
         let pct := nmProp143Pct nmMgi
         let raw := divR .halfUp (nmPropTax * pct) 100
-        if filing == "mfs" then min 175 (divR .halfUp raw 2) else min 350 raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then min 175 (divR .halfUp raw 2) else min 350 raw
       else 0
     -- § 7-2-18: age 65+ property tax rebate (owned property tax or 6% of gross rent over max liability, cap $250 / $125 MFS).
     let nmProp18Due :=
@@ -828,7 +927,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         | none => 0
         | some maxL =>
           let exc := pos (nmProp18Due - maxL)
-          if filing == "mfs" then min 125 (divR .halfUp exc 2) else min 250 exc
+          if filing == UsGlobal.StateEngine26.StFiling.mfs then min 125 (divR .halfUp exc 2) else min 250 exc
       else 0
     -- § 7-2-18.1: refundable child day care credit (40% up to $480/child, $1,200 max, MGI ≤ $30,160, less federal CDCC deductible).
     let nmCcExp := UsGlobal.StatePitB.hhAdultSum h "childCareExpenses"
@@ -841,16 +940,16 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         let raw := min 1200 (min (480 * nQual15) (divR .halfUp (nmCcExp * 40) 100))
         let fedDed := min fedCdcc (pos f.taxBeforeCredits)
         let net := pos (raw - fedDed)
-        if filing == "mfs" then divR .halfUp net 2 else net
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp net 2 else net
       else 0
     -- § 7-2-18.13: refundable $2,800 ($1,400 MFS) credit for age 65+ with ≥ $28,000 unreimbursed medical expenses.
     let nmMedCr :=
-      if n65 > 0 && !nmDep && nmMed ≥ 28000 then (if filing == "mfs" then 1400 else 2800) else 0
+      if n65 > 0 && !nmDep && nmMed ≥ 28000 then (if filing == UsGlobal.StateEngine26.StFiling.mfs then 1400 else 2800) else 0
     -- § 7-2-18.16 (tax year 2026): refundable $1,500 per special needs adopted child while dependent (MFS halved).
     let nmAdopt :=
       if !nmDep then
         let raw := 1500 * pos (TaxKernel.K.«specialNeedsAdoptedChildren».int h)
-        if filing == "mfs" then divR .halfUp raw 2 else raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
       else 0
     -- § 7-2-18.34 (tax year 2026): refundable child income tax credit, $25-$600 base per qualifying child by federal AGI,
     -- CPI-U indexed from 2022 (Sep 2025 324.800 / Sep 2022 296.808, rounded down to $1), MFS halved; triggers on explicit qualifyingChildren key.
@@ -867,13 +966,13 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
           else 25
         let per := Int.tdiv (base * 324800) 296808
         let raw := per * nmCtcN
-        if filing == "mfs" then divR .halfUp raw 2 else raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
       else 0
     -- § 7-2-18.31 (tax year 2026): refundable new solar market development credit, 10% of purchase/installation cost up to $6,000 (MFS halved).
     let nmSolar :=
       if !nmDep then
         let raw := min 6000 (divR .halfUp (pos (TaxKernel.K.«solarInstallationCost».int h) * 10) 100)
-        if filing == "mfs" then divR .halfUp raw 2 else raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
       else 0
     -- § 7-2-18.36 (tax year 2026): refundable clean car income tax credit ($3,000 new EV, $2,500 new PHEV/FCV or used EV, $2,000 used PHEV/FCV; MFS halved).
     let nmCleanCar :=
@@ -883,7 +982,7 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
           (if TaxKernel.K.«newPhevPurchased».bool h false || TaxKernel.K.«newFuelCellVehiclePurchased».bool h false then 2500 else 0) +
           (if TaxKernel.K.«usedElectricVehiclePurchased».bool h false || TaxKernel.K.«usedEvPurchased».bool h false then 2500 else 0) +
           (if TaxKernel.K.«usedPhevPurchased».bool h false || TaxKernel.K.«usedFuelCellVehiclePurchased».bool h false then 2000 else 0)
-        if filing == "mfs" then divR .halfUp raw 2 else raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
       else 0
     -- § 7-2-18.37 (tax year 2026): refundable clean car charging unit credit, up to $25,000 DC fast charger or $400 other EV charger (MFS halved).
     let nmCharger :=
@@ -892,14 +991,14 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
         let dcCost := pos (TaxKernel.K.«dcFastChargerCost».int h) + (if isDc then pos (TaxKernel.K.«evChargerCost».int h) else 0)
         let othCost := if isDc then 0 else pos (TaxKernel.K.«evChargerCost».int h)
         let raw := min 25000 dcCost + min 400 othCost
-        if filing == "mfs" then divR .halfUp raw 2 else raw
+        if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
       else 0
     nmLictr + max nmReb143 nmReb18 + nmDayCare + nmMedCr + nmAdopt + nmCtc + nmSolar + nmCleanCar + nmCharger
   -- NMSA 1978 § 7-2-18.35 (tax year 2026): nonrefundable home fire recovery credit up to $50,000 (3-yr carryforward, MFS halved).
   let nmFireCr : Int :=
-    if p.state != "NM" || nmDep then 0 else
+    if p.state != UsState.NM || nmDep then 0 else
     let raw := min 50000 (pos (TaxKernel.K.«wildfireReplacementCost».int h))
-    let cap := if filing == "mfs" then divR .halfUp raw 2 else raw
+    let cap := if filing == UsGlobal.StateEngine26.StFiling.mfs then divR .halfUp raw 2 else raw
     take r.1 cap
   pure { filing, fedAgi := f.agi, stAgi, deductions := ded, exemptions := exTot, taxable, gross, credit := r.2 + kyEduCr + kyInvCr + kyPtetCr + nmRefCr + nmFireCr, taxLeft := pos (r.1 - kyEduCr - kyInvCr - nmFireCr), exCr := ex0 }
 
@@ -907,11 +1006,11 @@ def engineCompute (p : StateParams) (g : CanonGlobal) : Option Eng := do
 given as `<st>SourceIncome` / `<st>SourceWages` (income while resident plus state-source income while nonresident). -/
 def partYearSource (p : StateParams) (g : CanonGlobal) : Option Int :=
   let h := hr g
-  let lc := p.state.toLower
+  let lc := p.state.code.toLower
   let n := if g.household.married then 2 else 1
   let py := ((arr (h.getObjValD TaxKernel.K.«adults».name)).take n).any (fun a =>
     (a.getObjVal? TaxKernel.K.«arrivalDate».name).toOption.isSome || (a.getObjVal? TaxKernel.K.«departureDate».name).toOption.isSome)
-  if !p.partYear || p.nonres == "" || !py then none else
+  if !p.partYear || p.nonres == .none_ || !py then none else
   if [lc ++ "SourceIncome", lc ++ "SourceWages"].any (fun k => (h.getObjVal? k).toOption.isSome) then
     some (pos (intField h (lc ++ "SourceIncome")) + pos (intField h (lc ++ "SourceWages")))
   else none
@@ -933,12 +1032,12 @@ def scNonresCharge (p : StateParams) (g : CanonGlobal) (scAgi : Int) : List Char
 
 def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
   -- K.S.A. 79-32,110(d) (2026): estates and trusts fiduciary income taxed at single individual rates
-  if g.year == 2026 && p.state == "KS" && (TaxKernel.K.«entityType».str (hr g)).toLower == "fiduciary" then
+  if g.year == 2026 && p.state == UsState.KS && (TaxKernel.K.«entityType».str (hr g)).toLower == "fiduciary" then
     let ti := pos (TaxKernel.K.«taxableIncome».int (hr g))
-    let tax := divR .halfUp (taxBp p "single" ti) BP
+    let tax := divR .halfUp (taxBp p UsGlobal.StateEngine26.StFiling.single ti) BP
     [charge .pit "Kansas fiduciary income tax" ti id (fun _ => tax) (level := .state)
       (statute := "K.S.A. 79-32,110(d) (tax year 2026): fiduciary income of estates and trusts taxed at single individual rates (5.2% up to $23,000; $1,196 plus 5.58% over $23,000)")]
-  else if p.state == "SC" && g.year == 2026 && TaxKernel.K.«nonresident».bool (hr g) false then
+  else if p.state == UsState.SC && g.year == 2026 && TaxKernel.K.«nonresident».bool (hr g) false then
     match engineCompute p g with
     | none => []
     | some r =>
@@ -958,14 +1057,14 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
       -- refundable credits are not applied (not modelled, noted)
       if r.stAgi ≤ 0 then [] else
       let s := min src r.stAgi
-      let base := if p.nonres == "ratio_after_credits" then r.taxLeft
-        else if p.nonres == "ratio_after_exemption_credit" then pos (r.gross - r.exCr) else r.gross
+      let base := if p.nonres == .ratioAfterCredits then r.taxLeft
+        else if p.nonres == .ratioAfterExemptionCredit then pos (r.gross - r.exCr) else r.gross
       let tax := divR .halfUp (pos base * s) r.stAgi
       [charge .pit s!"{p.stateName} income tax (part-year resident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
         (statute := s!"{p.stateName} income tax of a resident for part of the year, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a full-year resident {base} times income while resident plus state-source income {s} / state income {r.stAgi}; refundable credits not applied")]
     | none =>
     -- K.S.A. 79-32,110(b) (2026): nonresident tax equals resident tax times modified KS source income / KS AGI
-    if g.year == 2026 && p.state == "KS" && !(TaxKernel.K.«resident».bool (hr g) true) then
+    if g.year == 2026 && p.state == UsState.KS && !(TaxKernel.K.«resident».bool (hr g) true) then
       let h := hr g
       let ksSrc := pos (TaxKernel.K.«ksSourceIncome».int h) + pos (TaxKernel.K.«ksSourceWages».int h)
       if r.stAgi ≤ 0 || ksSrc ≤ 0 then [] else
@@ -975,7 +1074,7 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
         (statute := s!"K.S.A. 79-32,110(b) (tax year 2026): nonresident tax equals resident tax ({r.gross}) times Kansas source income ({s}) / Kansas AGI ({r.stAgi})")]
     else
     -- NMSA 1978 §§ 7-2-2(S), 7-2-11(A) (2026): nonresident tax equals resident tax times NM source income / NM base income.
-    if g.year == 2026 && p.state == "NM" && !(nmIsResident (hr g)) then
+    if g.year == 2026 && p.state == UsState.NM && !(nmIsResident (hr g)) then
       let h := hr g
       let nmSrc := pos (TaxKernel.K.«nmSourceIncome».int h) + pos (TaxKernel.K.«nmSourceWages».int h)
       if r.stAgi ≤ 0 || nmSrc ≤ 0 then [] else
@@ -984,7 +1083,7 @@ def engineCharges (p : StateParams) (g : CanonGlobal) : List Charge :=
       [charge .pit "New Mexico income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
         (statute := s!"NMSA 1978 §§ 7-2-2(S), 7-2-11(A) (tax year 2026): nonresident tax equals resident tax ({r.gross}) times New Mexico source income ({s}) / New Mexico base income ({r.stAgi})")]
     else
-    [charge .pit s!"{p.stateName} income tax" r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
+    [charge .pit s!"{p.stateName} income tax" (chargeId := some (UsGlobal.ChargeIds.statePit p.state)) r.stAgi (fun _ => r.taxable) (fun _ => r.gross)
       (credit := r.credit) (refundable := true) (level := .state)
       (statute := s!"{p.stateName} income tax, tax year 2026 ({p.cites}); parameter engine StateEngine26: {r.filing} filing, federal AGI {r.fedAgi}, starting figure {p.start}, state income after additions and exclusions {r.stAgi}, deductions {r.deductions}, exemptions {r.exemptions}, taxable income {r.taxable}, tax before credits {r.gross}, credits {r.credit}")]
 
@@ -1012,7 +1111,7 @@ def engineNonresCharges (st : String) (p : StateParams) (g : CanonGlobal) : List
     let src := nonresSource p "SC" g
     if src ≤ 0 then [] else scNonresCharge p g src
   else
-  if g.year != 2026 || p.nonres == "" || TaxKernel.K.«usState».str (hr g) == st then [] else
+  if g.year != 2026 || p.nonres == .none_ || TaxKernel.K.«usState».str (hr g) == st then [] else
   let src := nonresSource p st g
   if src ≤ 0 then [] else
   match engineCompute p g with
@@ -1020,8 +1119,8 @@ def engineNonresCharges (st : String) (p : StateParams) (g : CanonGlobal) : List
   | some r =>
     if r.stAgi ≤ 0 then [] else
     let s := min src r.stAgi
-    let base := if p.nonres == "ratio_after_credits" then r.taxLeft
-      else if p.nonres == "ratio_after_exemption_credit" then pos (r.gross - r.exCr) else r.gross
+    let base := if p.nonres == .ratioAfterCredits then r.taxLeft
+      else if p.nonres == .ratioAfterExemptionCredit then pos (r.gross - r.exCr) else r.gross
     let tax := divR .halfUp (pos base * s) r.stAgi
     [charge .pit s!"{p.stateName} income tax (nonresident)" s (fun _ => r.taxable) (fun _ => tax) (level := .state)
       (statute := s!"{p.stateName} income tax on a nonresident, tax year 2026 ({p.cites}); parameter engine StateEngine26, method {p.nonres}: tax as if a resident {base} times state-source income {s} / state income {r.stAgi}")]
@@ -1038,7 +1137,7 @@ def engineOtherCredit (p : StateParams) (others : List (String × StateParams)) 
   let st := TaxKernel.K.«usState».str h
   -- NMSA 1978 § 7-2-13(A) (2026): resident credit for income tax paid to another state,
   -- capped at NM income tax liability attributable to the out-of-state income.
-  if g.year == 2026 && p.state == "NM" && (partYearSource p g).isNone && nmIsResident h then
+  if g.year == 2026 && p.state == UsState.NM && (partYearSource p g).isNone && nmIsResident h then
     let paid := pos (TaxKernel.K.«otherStateIncomeTaxPaid».int h) + pos (TaxKernel.K.«otherStateTaxPaid».int h)
     if paid ≤ 0 then [] else
     match engineCompute p g with
@@ -1053,13 +1152,13 @@ def engineOtherCredit (p : StateParams) (others : List (String × StateParams)) 
       [flatCharge .pit "New Mexico credit for income tax paid to another state" (0 - cr) (level := .state)
         (statute := s!"NMSA 1978 § 7-2-13(A) (tax year 2026): resident credit for tax paid to another state ({paid}), capped at NM tax attributable to out-of-state income ({lim})")]
   else
-  if g.year != 2026 || p.otherCredit == "" || (partYearSource p g).isSome then [] else
+  if g.year != 2026 || p.otherCredit == .none_ || (partYearSource p g).isSome then [] else
   match engineCompute p g with
   | none => []
   | some r =>
     if r.stAgi ≤ 0 || r.taxLeft ≤ 0 then [] else
     -- denominator: state income, or taxable income for "ratio_tax_left_taxable"
-    let den := if p.otherCredit == "ratio_tax_left_taxable" then r.taxable else r.stAgi
+    let den := if p.otherCredit == .ratioTaxLeftTaxable then r.taxable else r.stAgi
     let lim := fun (inc : Int) => if den ≤ 0 then 0 else divR .down (r.taxLeft * min (pos inc) den) den
     let given := (h.getObjVal? TaxKernel.K.«otherStateTaxPaid».name).toOption.isSome
     let parts : List (String × Int × Int) :=

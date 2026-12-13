@@ -75,7 +75,7 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
 
 def ordinaryCharge (c : Charge) : Bool :=
   c.oecd == .cit && c.bearer == .entity && c.level == .central &&
-    c.event == "year" && c.tax == "الضريبة على الدخل"
+    c.isId QaGlobal.citId  -- L057 (reviewer D11): by the id its making rule sets (was: event "year" and the tax text)
 
 def compatible (m : GlobalModel) (args : List String) (g : CanonGlobal) : Bool :=
   let base := max 0 (g.company.profit - g.company.lossesForward)
@@ -108,7 +108,7 @@ def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List 
     ["1200 uncomputed: excluded share-source carry requires all source, final-amount, ordinary-company and outside-minimum-tax facts, the entire positive whole declared carry, no current income/disposal records or other company adjustments, and a compatible ordinary assessment. Mixed/invalid/uncertain classifications require separate fiscal treatment; no current-year loss rule is inferred."]
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  if !(m.year == "2025" || m.year == "2026") then m else
+  if !(m.year == 2025 || m.year == 2026) then m else
   { m with
     families := m.families.map (fun f => if f.covers.contains .cit then wrapFamily m f else f)
     unsupported := fun args g => m.unsupported args g ++ diagnostics m args g }

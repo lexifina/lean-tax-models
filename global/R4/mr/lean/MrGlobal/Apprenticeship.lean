@@ -12,7 +12,7 @@ def roundCharge (ch : Charge) : Charge :=
 
 def withApprenticeship (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map fun family =>
-      if family.name == MrGlobal.ta.name then
+      if family.isFamily MrGlobal.ta then
         { family with run := fun args g prior => (family.run args g prior).map roundCharge }
       else family }
 

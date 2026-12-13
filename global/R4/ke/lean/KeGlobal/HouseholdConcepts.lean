@@ -70,28 +70,33 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   /-- deduction from taxable income after the salary-based contributions are computed -/
   | deductPit
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -100,7 +105,7 @@ structure Rule where
   acts : List Act
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -145,9 +150,9 @@ def kePitAt (ti : Int) : Int :=
   pos (KeTax.sched.tax Rule.unitDown ti - (if ti > 0 then KeTax.personalRelief else 0))
 
 /-- Taxable wages after the NSSF, SHIF, and housing-levy deductions calculated from gross pay. -/
-def keTaxableAfterPayroll (m : GlobalModel) (c : Canon) (a : Adult) : Int :=
+def keTaxableAfterPayroll (m : GlobalModel) (c : HouseholdLine) (a : Adult) : Int :=
   let w5 := (c.bool? "w5Contrib").getD true
-  if m.year == "2026" then
+  if m.year == 2026 then
     (KeGlobal.Y2026.Pit.person26 (c.int? "nssfUEL") a w5).taxable
   else
     let uel := (c.int? "nssfUEL").getD (if w5 then KeTax.nssfUELYear3 else KeTax.nssfLEL)
@@ -300,7 +305,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-! ## Common disposal rewrites (parameters per country below) -/
 
@@ -345,35 +350,43 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Kenya (Income Tax Act, Cap. 470; kenyalaw.org, kra.go.ke) -/
 
-def keTot (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a ≥ 1000000 && TaxKernel.K.«businessRevenue».int a ≤ 25000000
+/-- ITA s. 12C (1): turnover tax applies where turnover "is more than one million shillings but does not exceed
+or is not expected to exceed twenty-five million shillings" (lower bound strict). -/
+def keTotLower : Int := 1000000
+def keTotUpper : Int := 25000000
+
+def keTot (a : Json) : Bool := TaxKernel.K.«simplifiedRegime».bool a && TaxKernel.K.«businessRevenue».int a > keTotLower && TaxKernel.K.«businessRevenue».int a ≤ keTotUpper
+
+-- provenance: statute (ITA Cap. 470 s. 12C(1) "more than one million shillings but does not exceed ... twenty-five million shillings": 1,000,000 out, 1,000,001 in, 25,000,000 in, 25,000,001 out)
+#guard [1000000, 1000001, 25000000, 25000001].map (fun r => keTot (Json.mkObj [("simplifiedRegime", Json.bool true), ("businessRevenue", Json.num (Lean.JsonNumber.fromInt r))])) == [false, true, true, false]
 
 def rules25 : List Rule := [
-  { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered scheme above KES 30,000 a month",
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contributions to a registered scheme above KES 30,000 a month",
     statute := "Income Tax Act Cap. 470 s. 5 (4) (c) proviso (registered-scheme excess inclusion only where the employer is not chargeable to tax); s. 22A (2) (employer deduction limit)",
     taxable := fun a _ => if TaxKernel.K.«employerNotChargeable».bool a then pos (TaxKernel.K.«employerPensionContribution».int a - 360000) else 0, /- ITA s. 5 (4) (c), KRA official consolidation as at 2026-07-01: "Provided that this paragraph shall not apply to any contributions paid by an employer who is not a person chargeable to tax"; absent flag means the employer is chargeable. URL https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf; SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
-    acts := [.add "wages" .pit] },
-  { key := "companyCarListPrice", who := .adult, name := "Car benefit",
+    acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«companyCarListPrice», who := .adult, name := "Car benefit",
     statute := "Income Tax Act s. 5 (2) (a) and the Commissioner's prescribed rates (2 % a month of the initial cost of the vehicle, if higher than the prescribed rate)",
-    taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) 2400, acts := [.add "wages" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Housing benefit",
+    taxable := fun a _ => bp (TaxKernel.K.«companyCarListPrice».int a) 2400, acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«employerHousingValue», who := .adult, name := "Housing benefit",
     statute := "Income Tax Act s. 5 (3) (housing: the higher of 15 % of total income and the fair market rent)",
-    taxable := fun a _ => max (TaxKernel.K.«employerHousingValue».int a) (bp (TaxKernel.K.«wages».int a) 1500), acts := [.add "wages" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Income tax on business income",
+    taxable := fun a _ => max (TaxKernel.K.«employerHousingValue».int a) (bp (TaxKernel.K.«wages».int a) 1500), acts := [.add TaxKernel.K.«wages» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Income tax on business income",
     statute := "Income Tax Act s. 3 (2) (a), s. 15 (gains or profits from business)",
-    taxable := fun a _ => if keTot a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add "selfEmployment" .pit] },
-  { key := "businessRevenue", who := .adult, name := "Turnover tax",
+    taxable := fun a _ => if keTot a then 0 else pos (TaxKernel.K.«businessRevenue».int a - TaxKernel.K.«businessCosts».int a), acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Turnover tax",
     statute := "Income Tax Act s. 12C (1.5 % of gross turnover between KES 1 million and KES 25 million)",
     taxable := fun a _ => if keTot a then TaxKernel.K.«businessRevenue».int a else 0, acts := [.flat "Turnover tax" 150] },
   /- Income Tax Act s. 15(3)(b): "the amount of interest not exceeding three hundred and sixty thousand shillings"; it must be paid to one of the first six Fourth Schedule institutions, applied to construction, purchase or improvement, and the premises must be occupied for residence in that year. The provisos reduce a part-year claim and limit a person to one residence. `homeLoanEligible` is the input flag for those facts; `homeLoanInterest` must already reflect any part-year reduction. Official KRA consolidation as at 2026-07-01, https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf, SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
-  { key := "homeLoanInterest", who := .household, name := "Mortgage interest deduction",
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Mortgage interest deduction",
     statute := "Income Tax Act Cap. 470 s. 15(3)(b): interest on money borrowed from one of the first six Fourth Schedule institutions and used to construct, purchase or improve premises occupied for residential purposes; part-year reduction; one residence",
     taxable := fun h _ => if TaxKernel.K.«homeLoanEligible».bool h then min (pos (TaxKernel.K.«homeLoanInterest».int h)) 360000 else 0, acts := [.deductPit] },
-  { key := "childInvestmentIncome", who := .child, name := "Withholding tax on the child's interest",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Withholding tax on the child's interest",
     statute := "Income Tax Act s. 35 (1) (h), Third Schedule (15 % final withholding on interest)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "PAYE of the child",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "PAYE of the child",
     statute := "Income Tax Act s. 3 (2) (a) (ii), s. 37",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []
@@ -405,3 +418,31 @@ example : KeGlobal.HouseholdConcepts.bandTax [(0, 1000), (10000, 2000)] 8000 = 8
 -- provenance: property (independent expected value: a zero-rate first band up to 10,000, then 20 % of 5,000 = 1,000)
 example : KeGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 1000 := by decide
 -- B1 helper tests: end
+
+-- O9B pins (2026 key; rules26 = rules25): begin
+namespace KeGlobal.HouseholdConcepts.O9BPins
+open KeGlobal.HouseholdConcepts Lean
+def ruleTax (nm : String) (j : Json) : Option Int := ((rules26.find? (·.name == nm)).map fun r => r.taxable j Json.null)
+def jn (k : TaxKernel.InputKey) (v : Int) : String × Json := (k.name, Json.num (Lean.JsonNumber.fromInt v))
+/- ITA Cap. 470 s. 5 (4) (c) proviso (ii) with s. 22A (1)(c): "three hundred and sixty thousand shillings";
+   employer contribution 487,321, employer not chargeable: 487,321 - 360,000 = 127,321. -/
+-- provenance: statute (ITA s. 5 (4) (c) proviso, s. 22A (1) (c), KRA consolidation 2026, law/ke_income_tax_act_2026_kra_official.pdf.txt lines 1994-2001 and 4240-4244)
+#guard ruleTax "Employer contributions to a registered scheme above KES 30,000 a month"
+  (Json.mkObj [jn TaxKernel.K.«employerPensionContribution» 487321, (TaxKernel.K.«employerNotChargeable».name, Json.bool true)]) == some 127321
+/- ITA s. 5 (2C) (c): "in 1998 and subsequent years of income, 2% of the initial expenditure on the vehicle" per month;
+   12 months x 2 % = 24 % a year: 3,456,789 x 2400 / 10000 = 829,629.36 -> 829,629 (integer division). -/
+-- provenance: statute (ITA s. 5 (2B), (2C) (c), KRA consolidation 2026, law/ke_income_tax_act_2026_kra_official.pdf.txt lines 1848-1875)
+#guard ruleTax "Car benefit" (Json.mkObj [jn TaxKernel.K.«companyCarListPrice» 3456789]) == some 829629
+/- ITA s. 5 (3) (d): "an amount equal to ﬁfteen per centum of the gains or proﬁts from his employment";
+   wages 2,345,670, declared value 100: 2,345,670 x 15 % = 351,850.5 -> 351,850 > 100. -/
+-- provenance: statute (ITA s. 5 (3) (d), KRA consolidation 2026, law/ke_income_tax_act_2026_kra_official.pdf.txt line 1902)
+#guard ruleTax "Housing benefit" (Json.mkObj [jn TaxKernel.K.«employerHousingValue» 100, jn TaxKernel.K.«wages» 2345670]) == some 351850
+/- ITA Third Schedule Head B para 9: "The rate of turnover tax shall be one point ﬁve percent of the gross receipts" = 150 bp. -/
+-- provenance: statute (ITA Third Schedule Head B para 9, KRA consolidation 2026, law/ke_income_tax_act_2026_kra_official.pdf.txt line 7920)
+#guard ((rules26.find? (·.name == "Turnover tax")).map fun r => r.acts.map fun a => match a with | .flat _ b => b | _ => -1) == some [150]
+/- ITA s. 15 (3) (b): "the amount of interest not exceeding three hundred and sixty thousand shillings";
+   interest 412,345, eligible: min(412,345, 360,000) = 360,000. -/
+-- provenance: statute (ITA s. 15 (3) (b), KRA consolidation 2026, law/ke_income_tax_act_2026_kra_official.pdf.txt line 2993)
+#guard ((rules26.find? (·.name == "Mortgage interest deduction")).map fun r => r.taxable (Json.mkObj [jn TaxKernel.K.«homeLoanInterest» 412345, (TaxKernel.K.«homeLoanEligible».name, Json.bool true)]) Json.null) == some 360000
+end KeGlobal.HouseholdConcepts.O9BPins
+-- O9B pins: end

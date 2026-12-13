@@ -1,6 +1,7 @@
 import CnhkGlobal.Corporate
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import CnhkGlobal.FamilyIds
 
 /-!
 # Hong Kong 2026/27: qualifying debt instruments (QDI) profits tax regime (1200), IRO (Cap. 112) ss. 14A & 26A
@@ -219,7 +220,7 @@ def halfCharge (h : Int) : Charge :=
 /-- The 2026 profits tax family with full IRO s. 14A(4) QDI qualification, concessionary half-rate,
 post-2018 / long-term exemption, s. 14A(4A) carve-out, and s. 14A(7) loss add-back. -/
 def family : Family :=
-  { name := "1200 corporate income tax and withholding", covers := [.cit],
+  { name := "1200 corporate income tax and withholding", id := some CnhkGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding, covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
       let co0 := Corporate.companyAfterRetirementRecords g
       let e := sumOf g 0

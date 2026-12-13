@@ -141,7 +141,7 @@ def sipAnnual (w : Int) (age : Nat) : Int :=
 #guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 483 ∧ sipMonthly 200000 40 = 25166 + 31138
 #guard sipMonthly 10000 70 = 1100
 
-def out (c : Canon) : Out :=
+def out (c : HouseholdLine) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   /- W5 review pass 2 (sweep P2-6): the household-total employee contribution is allotted to the adults in
@@ -289,5 +289,13 @@ is cancelled by the 13 % of 2 SMN credit. -/
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (person (12 * 11000) 0 0 0 0).wageTax == 1716
 #guard (person (12 * 11100) 0 0 0 0).wageTax == 1872
+
+-- provenance: statute (DS 778 annex: "Cotización Mensual 10%", "Aporte Solidario del Asegurado 0,50%", "Comisión 0,50%", "Prima por Riesgo Común 1,71%" under age 65; from 65 the 1.71 % premium falls away: 11 %; 2026 in force)
+-- monthly 12,345, age 65: 12,345 * 11 % = 1,357.95 -> 1,358; age 64: 12,345 * 12.71 % = 1,569.05 -> 1,569 (below Bs 13,000, no ANS).
+#guard sipMonthly 12345 65 = 1358
+#guard sipMonthly 12345 64 = 1569
+-- annual 123,457, age 65: 123,457 * 11 % = 13,580.27 -> 13,580; age 64: 123,457 * 12.71 % = 15,691.38 -> 15,691 (below 12 * 13,000, no ANS).
+#guard sipAnnual 123457 65 = 13580
+#guard sipAnnual 123457 64 = 15691
 
 end BoTax26

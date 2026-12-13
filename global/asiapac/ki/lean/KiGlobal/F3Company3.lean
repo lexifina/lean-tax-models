@@ -20,6 +20,10 @@ The guards below were computed by famgen.py's own Python evaluation of the same 
 namespace KiGlobal.F3Company3
 open TaxKernel TaxKernel.Global
 
+/-- L057 (reviewer D9): the 30 % withholding on payments to non-residents cited to Income Tax Act 1990 ss. 9, 90, 117, 121, whose citation the MF layer qualifies; typed, never printed (`Charge.toJson_withIdOpt`). -/
+def ita1990WhtId : ChargeId := ⟨"ki.wht.ita1990"⟩
+
+
 def name : String := "1200 Withholding tax on payments to non-residents (Income Tax Act 1990) (reviewer F3)"
 
 def gl (s : String) : CanonGlobal :=
@@ -56,20 +60,25 @@ def levies25 : List CLevy :=
 def levies26 : List CLevy :=
   []
 
-def wht25 : Wht := { name := "Withholding tax on payments to non-residents (standard rate 30 %)", rules := [{ kind := .dividend, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on dividend paid to a non-resident" },
-   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on interest paid to a non-resident" },
-   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on royalty paid to a non-resident" },
-   { kind := .services, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on services paid to a non-resident" }] }
+def wht25 : Wht := { name := "Withholding tax on payments to non-residents (standard rate 30 %)", rules := [{ kind := .dividend, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on dividend paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on interest paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on royalty paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .services, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on services paid to a non-resident", chargeId := some ita1990WhtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht25_valid : TaxKernel.Global.Wht.wf wht25 = true := by decide
-def wht26 : Wht := { name := "Withholding tax on payments to non-residents (standard rate 30 %)", rules := [{ kind := .dividend, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on dividend paid to a non-resident" },
-   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on interest paid to a non-resident" },
-   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on royalty paid to a non-resident" },
-   { kind := .services, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on services paid to a non-resident" }] }
+def wht26 : Wht := { name := "Withholding tax on payments to non-residents (standard rate 30 %)", rules := [{ kind := .dividend, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on dividend paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .interest, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on interest paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .royalty, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on royalty paid to a non-resident", chargeId := some ita1990WhtId },
+   { kind := .services, rateBp := 3000, statute := "Income Tax Act 1990 ss. 9, 90, 117, 121: 30 % standard rate on services paid to a non-resident", chargeId := some ita1990WhtId }] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem wht26_valid : TaxKernel.Global.Wht.wf wht26 = true := by decide
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+-- L057 (reviewer D9): the Income Tax Act 1990 withholding carries its typed id (the MF layer selects it by the id)
+#guard [wht25, wht26].all fun w => [IncomeKind.dividend, .interest, .royalty, .services].all fun k =>
+  (w.chargeOf (Payment.mk k 100000 false 0) 0).isId ita1990WhtId
 
 def leviesOf (ls : List CLevy) (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else

@@ -1,9 +1,11 @@
+import KhGlobal.Sub
 import KhGlobal.Model
 import KhGlobal.Y2026.Capital
 import KhGlobal.Y2026.Customs
 import TaxKernel.Global2.Basket
 import TaxKernel.Keys
 import TaxKernel.KeyRead
+import KhGlobal.FamilyIds
 
 /-!
 # Cambodia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -41,8 +43,8 @@ def chargingSupplies26 (xs : List Supply) (js : List Lean.Json) (date : String)
 def chargingVat26 (g : CanonGlobal) : List Charge :=
   let date := (g.str? "date").getD ""
   let basket := (consumptionX g).map fun (s, x) =>
-    if x.sub == "evCharging" then
-      { s with good := if chargingDate26 x.date then .electricity else .transport }
+    if KhGlobal.KhSub.ofText x.sub == KhGlobal.KhSub.«evCharging» then
+      { s with good := if chargingDate26 x.date.text then .electricity else .transport }
     else s
   let rawCompany := match g.raw.getObjVal? TaxKernel.K.«company».name with
     | .ok j => j
@@ -54,7 +56,7 @@ def chargingVat26 (g : CanonGlobal) : List Charge :=
     { g.company with
       sales := chargingSupplies26 g.company.sales salesRaw date false producer
       inputs := chargingSupplies26 g.company.inputs inputsRaw date true producer }
-  let explicit := (consumptionX g).any (fun (_, x) => x.sub == "evCharging") ||
+  let explicit := (consumptionX g).any (fun (_, x) => KhGlobal.KhSub.ofText x.sub == KhGlobal.KhSub.«evCharging») ||
     salesRaw.any (fun j => TaxKernel.K.«sub».str j == "evCharging") ||
     inputsRaw.any (fun j => TaxKernel.K.«sub».str j == "evCharging") || producer
   let evidence := KhGlobal.Consumption.vatStatute ++
@@ -92,7 +94,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "List screen (reviewer R18, on R5 fetches research/src/kh/r5: law.html, subdecree.html, prakas.html, GDT official lists read 23.11.2026): the Law on Taxation (NS/RKM/0523/004, 16.5.2023) is the only t ... (builder B15)" }, { oecd := .estate, why := "List screen (reviewer R18, on R5 fetches research/src/kh/r5: law.html, subdecree.html, prakas.html, GDT official lists read 23.11.2026): the Law on Taxation (NS/RKM/0523/004, 16.5.2023) is the only t ... (builder B15)" }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries cambodia, last reviewed 2 April 2026 (research/src/kh/r14/pwc_*.html), corporate other taxes: besides the tax on salary and tax on fringe benefits (withheld on employee ... (builder B13)" }],
     notes := ["Cambodia 2026: kernel 2.10.0 dated model; family statuses in KhGlobal/Y2026/Model.lean; ledger y2026/ledger/CHANGES.jsonl"],
     keepUnsupported := false,
-    unsupported := fun args g => KhGlobal.Y2026.cgtUnsupported26 g ++ KhGlobal.Y2026.customsUnsupported26 g ++ (if g.company.flags.contains "evChargingService" || (consumptionX g).any (fun (_, x) => x.sub == "evCharging") then ["Read Prakas715articles3/4/6: EVchargingVATsuspension20Oct-31Dec2026; nooutputtax/noproducerelectricity+constructioninputcredit. Explicitsub/producerflagsrequired; undatedserviceVAT/timing carried forward, 2026 unverified. Mixed-businessinputallocationnotcomputed."] else []) }
+    unsupported := fun args g => KhGlobal.Y2026.cgtUnsupported26 g ++ KhGlobal.Y2026.customsUnsupported26 g ++ (if g.company.flags.contains "evChargingService" || (consumptionX g).any (fun (_, x) => KhGlobal.KhSub.ofText x.sub == KhGlobal.KhSub.«evCharging») then ["Read Prakas715articles3/4/6: EVchargingVATsuspension20Oct-31Dec2026; nooutputtax/noproducerelectricity+constructioninputcredit. Explicitsub/producerflagsrequired; undatedserviceVAT/timing carried forward, 2026 unverified. Mixed-businessinputallocationnotcomputed."] else []) }
 
 /-- Prakas on capital gains tax of the Ministry of Economy and Finance (31 December 2025; scanned official text of the
 General Department of Taxation, read by character recognition, the figures given in digits and in words and checked
@@ -124,8 +126,13 @@ def model : GlobalModel :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (KhGlobal.model.families.filter plan.isUnknown).map (·.name) == []
-#guard model.year == "2026"
+#guard model.year == 2026
 
+-- provenance: property (L057 reviewer D13: on the base and year models, picking a family by its typed id selects exactly the families its printed name did)
+#guard KhGlobal.model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some KhGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard model.families.all fun f => (f.name == "1200 corporate income tax and withholding") == (f.id == some KhGlobal.FamilyIds.fam1200CorporateIncomeTaxAndWithholding)
+#guard KhGlobal.model.families.all fun f => (f.name == "2200 employer social contributions") == (f.id == some KhGlobal.FamilyIds.fam2200EmployerSocialContributions)
+#guard model.families.all fun f => (f.name == "2200 employer social contributions") == (f.id == some KhGlobal.FamilyIds.fam2200EmployerSocialContributions)
 end KhGlobal.Y2026
 
 namespace KhGlobal

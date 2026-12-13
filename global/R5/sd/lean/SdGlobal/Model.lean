@@ -1,3 +1,4 @@
+import SdGlobal.Sub
 import SdTax.Legacy
 import TaxKernel.Global
 import SdGlobal.Consumption
@@ -16,12 +17,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := consumption
 
 def model : GlobalModel :=
   { (GlobalModel.ofCountry SdTax.country) with
+    inputNotes := SdGlobal.subNotes,  -- L057 (reviewer D10): sub-categories outside SdSub, reported
     families := [consumption, corporate, capital, social], unsupported := unsupported, absent := otherAbsent,
     notes := ["Sudan 2025, kernel 2.0 (global/R5/sd); statutes cited per charge"] }
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
-theorem model_pit (args : List String) (c : Canon) :
+theorem model_pit (args : List String) (c : HouseholdLine) :
     (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (SdTax.country.computeWith args c).toJson :=
   conservative_pit model SdTax.country (fun _ _ => rfl) (fun _ => rfl) args c
 

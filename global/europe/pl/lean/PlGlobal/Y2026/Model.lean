@@ -92,7 +92,7 @@ def model : GlobalModel :=
 -- every 2025 family has a 2026 status (none falls back to "not read")
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard PlGlobal.model0.families.all (fun f => !plan.isUnknown f)
-#guard model.year == "2026"
+#guard model.year == 2026
 
 /-! ## PIT 2026 guards (statute values and the year boundary) -/
 

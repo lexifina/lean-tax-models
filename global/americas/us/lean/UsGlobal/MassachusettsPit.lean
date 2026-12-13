@@ -77,10 +77,10 @@ def taxBp (b e id s c l : Int) : Int :=
 def rnd (bp : Int) : Int := divR .halfUp bp 10000
 
 /-- Tax after No Tax Status and the Limited Income Credit (Form 1 lines 27-29). -/
-def ntsLic (filing : String) (deps agi tax : Int) : Int :=
-  let nts := if filing == "mfj" then 16400 + 1000 * deps else if filing == "hoh" then 14400 + 1000 * deps else 8000
-  let lic := if filing == "mfj" then 28700 + 1750 * deps else if filing == "hoh" then 25200 + 1750 * deps else 14000
-  if filing == "mfs" then tax
+def ntsLic (filing : StateEngine26.StFiling) (deps agi tax : Int) : Int :=
+  let nts := if filing == UsGlobal.StateEngine26.StFiling.mfj then 16400 + 1000 * deps else if filing == UsGlobal.StateEngine26.StFiling.hoh then 14400 + 1000 * deps else 8000
+  let lic := if filing == UsGlobal.StateEngine26.StFiling.mfj then 28700 + 1750 * deps else if filing == UsGlobal.StateEngine26.StFiling.hoh then 25200 + 1750 * deps else 14000
+  if filing == UsGlobal.StateEngine26.StFiling.mfs then tax
   else if agi ≤ nts then 0
   else if agi ≤ lic then min tax (divR .halfUp ((agi - nts) * 10) 100)
   else tax
@@ -89,9 +89,9 @@ def ntsLic (filing : String) (deps agi tax : Int) : Int :=
 #guard rnd (taxBp 58000 4400 0 50000 0 0) == 6930
 #guard rnd (taxBp 0 4400 0 50000 0 0) == 3876
 #guard rnd (taxBp 58000 4400 0 0 20000 0) == 3880
-#guard ntsLic "single" 0 9000 161 == 100
-#guard ntsLic "mfj" 0 20000 414 == 360
-#guard ntsLic "single" 0 7900 110 == 0
+#guard ntsLic UsGlobal.StateEngine26.StFiling.single 0 9000 161 == 100
+#guard ntsLic UsGlobal.StateEngine26.StFiling.mfj 0 20000 414 == 360
+#guard ntsLic UsGlobal.StateEngine26.StFiling.single 0 7900 110 == 0
 
 def charges (g : CanonGlobal) : List Charge :=
   let h := g.household.raw

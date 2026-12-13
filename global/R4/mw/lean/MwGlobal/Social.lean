@@ -37,3 +37,9 @@ def socialNotes (g : CanonGlobal) : List String :=
   (if g.companyOnly then [] else MwTax.FarmIncome.notes g.household)
 
 end MwGlobal
+
+-- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)
+-- provenance: statute (Pension Act No. 6 of 2023 s. 12 (1) (a) (gazette text, businessmalawi.com, mw/law/w5/): \"contributions relating to pensionable emoluments for an employee shall; rate 10 % with no ceiling, quoted): payroll 1,000,000 -> rate x 1,000,000; 10,000 employees at 10,000,000 each: no ceiling applies
+#guard ((MwGlobal.pensionEmployer.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [100000]
+#guard ((MwGlobal.pensionEmployer.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000000, employees := 10000 } } : TaxKernel.Global.CanonGlobal) []).map (·.due)) == [10000000000]
+-- B2 payroll tests: end

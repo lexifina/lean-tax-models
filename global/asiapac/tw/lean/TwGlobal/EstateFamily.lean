@@ -268,7 +268,7 @@ def nilBand (g : CanonGlobal) : Int :=
 
 def estate (g : CanonGlobal) : Charge :=
   -- Both annual notices: 「5,621萬元以下…10％」;「至1億1,242萬元…15％」; above「20％」.
-  estateCharge "遺產稅" (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)])
+  estateCharge "遺產稅" (chargeId := some TwGlobal.ChargeIds.EstateTax) (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)])
     {} (nilBand g) [] (g.transfers.filter (·.kind == .inheritance))
     ((if dutyDeathAssessed g then
         "Article18(1): qualified military/police/civil-service/public-education personnel died because of performance of duties; death-on-duty certificate from service agency at death confirmed. Only the annual exemption is doubled; family/funeral/liability deductions are unchanged. Sources: owners/TW/ESTATE_DUTY_DEATH_REVIEW.md. "
@@ -322,11 +322,11 @@ def notes (g : CanonGlobal) : List String :=
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map fun f =>
-      if f.name != TwGlobal.Transfers.inhF.name then f else
+      if !f.isFamily TwGlobal.Transfers.inhF then f else
       { f with run := fun args g previous =>
           let original := f.run args g previous
           if !complete g then original else
-          [estate g] ++ original.filter (fun c => c.tax != "遺產稅") }
+          [estate g] ++ original.filter (fun c => !c.isId TwGlobal.ChargeIds.EstateTax) }
     unsupported := fun args g =>
       ((m.unsupported args g).filter fun s => !complete g ||
         s != "deductions for spouse (553萬), descendants, funeral costs (art. 17) not modelled") ++ notes g }

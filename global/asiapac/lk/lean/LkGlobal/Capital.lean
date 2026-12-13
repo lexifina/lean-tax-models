@@ -1,3 +1,4 @@
+import LkGlobal.ChargeIds
 import LkGlobal.Pit
 
 /-!
@@ -29,7 +30,8 @@ def fam1 : Family :=
   { name := "1100 capital gains", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.disposals.zipIdx.filter fun (d, _) => [.realEstate, .land, .unlistedShares].contains d.kind).map fun (d, k) =>
-        charge .pit "Capital gains tax (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {k + 1}") (level := .central) (statute := "IRA 2017 s. 37, Third Schedule")) }
+        charge .pit "Capital gains tax (10 %)" d.gain pos (fun b => divR .down (1000 * b) BP) (event := s!"disposal {k + 1}") (onDisposal := true) (level := .central) (statute := "IRA 2017 s. 37, Third Schedule")
+          (chargeId := some LkGlobal.ChargeIds.CapitalGainsTax)) }
 
 def families : List Family := [fam0, fam1]
 

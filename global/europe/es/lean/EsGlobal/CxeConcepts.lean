@@ -25,6 +25,13 @@ Statutes wired for ES (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 namespace EsGlobal.CxeConcepts
 open TaxKernel TaxKernel.Global Lean
 
+/-- "Not applicable" for a cap, bound, threshold or limit field of the records below (L061/L062, reviewer D3
+2026-12-12): the field holds no value at all, e.g. no cap on the credit, no employee limit. It is a marker, never an
+amount: every read of such a field tests `< 0` (or `== -1`) before any arithmetic and then skips the cap. A list bound
+written `-1` (the last band's upper bound, a tier with no upper end) means "no upper bound" in the same sense. -/
+@[reducible] def notApplicable : Int := -1
+
+
 /-! ## Concept engine (shared statutory concepts on a company line; generated, the same text in every model)
 
 Every concept key is optional. A line that gives none of them runs the released families unchanged (`wrapF_off`,
@@ -73,7 +80,7 @@ structure Part where
   noPropertyRich : Bool := false
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
-  onlyFlag : String := ""
+  onlyFlag : Option {k : TaxKernel.InputKey // k.kind ∈ TaxKernel.boolKinds} := none  -- L057 (reviewer D3): a declared flag key, was its name as a String
   /-- Any resolved denial fact blocks the relief for this homogeneous income bucket. -/
   denyFlags : List String := []
   /-- Each required enum fact must be supplied and belong to its permitted values. -/
@@ -83,20 +90,28 @@ structure Ip where
   tiers : List (Int × Int)
   nexus : Bool := true
   statute : String
-/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`) -/
+/-- tonnage: deemed profit a day by tonnage bands (upper bound or -1, rate in 1/100 currency unit per `perTons`).
+Units (L065, reviewer D3 2026-12-12): `bands` = (upper bound in net tons, or −1 for none; deemed profit a day for each
+`perTons` net tons, in 1/100 of the currency unit); `tonDeemed` multiplies by 365 days and divides by `perTons * 100`,
+so the deemed profit it returns is annual and in currency units, like `profit`. `exemptBp` is a share (bp) of the
+actual shipping profit (`shippingProfit`) taken out of the ordinary charge: a share, with no period. -/
 structure Ton where
   bands : List (Int × Int) := []
   perTons : Int := 100
   exemptBp : Int := 10000
   statute : String
-/-- group loss relief: a group member's loss of the year set against this company's profit -/
+/-- group loss relief: a group member's loss of the year set against this company's profit.
+Reduced model (L008, reviewer D3 2026-12-12): a minimum stake and the share of a member's loss; the group's other
+conditions (residence, consolidation election, holding period) are not modelled. -/
 structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
   /-- cap on foreign group loss as a share of the domestic group income represented by profit; -1: none -/
-  foreignCapProfitBp : Int := -1
+  foreignCapProfitBp : Int := notApplicable
   statute : String
-/-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
+/-- statutory tax holiday: (first year, last year, share of the profit exempt).
+Reduced model (L008, reviewer D3 2026-12-12): (first year, last year, exempt share) rows only; the holiday's
+qualifying conditions (sector, investment, approval) are not modelled (the input claims it). -/
 structure Hol where
   sched : List (Int × Int × Int)
   statute : String
@@ -104,8 +119,8 @@ structure Hol where
 structure Rd where
   extra : List (Int × Int) := []
   creditBp : Int := 0
-  creditBaseCap : Int := -1
-  creditCap : Int := -1
+  creditBaseCap : Int := notApplicable
+  creditCap : Int := notApplicable
   refundable : Bool := false
   tax : String := "R&D credit"
   statute : String
@@ -116,10 +131,12 @@ structure Turn where
   maxTurnover : Int
   minTurnover : Int := 0
   bands : List (Int × Int)
-  maxEmployees : Int := -1
+  maxEmployees : Int := notApplicable
   tax : String
   statute : String
-/-- property investment company regime: exempt (or distributions deducted) when it distributes enough -/
+/-- property investment company regime: exempt (or distributions deducted) when it distributes enough.
+Reduced model (L008, reviewer D3 2026-12-12): only the minimum distribution share and the two switches below; the
+regime's other conditions (listing, shareholders, asset and income tests, election) are not modelled. -/
 structure Reit where
   minDistBp : Int
   exempt : Bool := true
@@ -127,11 +144,13 @@ structure Reit where
   (`domesticPropertyHeld` above 0) -/
   noDomesticProperty : Bool := false
   statute : String
-structure Coop where
+/-- A cooperative regime as this module records it: only the citation of the provision (no condition or rate is
+modelled). Renamed from `Coop` (L067, reviewer D3 2026-12-12), which suggested a modelled regime. -/
+structure CoopCitation where
   statute : String
 /-- loans to individual shareholders: deemed interest and/or a tax on the loan -/
 structure Loan where
-  deemedRateBp : Int := -1
+  deemedRateBp : Int := notApplicable
   chargeBp : Int := 0
   tax : String := ""
   statute : String
@@ -140,43 +159,45 @@ structure Loan where
 deduction; or not deductible and a credit with its own caps -/
 structure Don where
   deductible : Bool := true
-  capProfitBp : Int := -1
-  capTurnoverBp : Int := -1
+  capProfitBp : Int := notApplicable
+  capTurnoverBp : Int := notApplicable
   withPayroll : Bool := false
-  capAbs : Int := -1
+  capAbs : Int := notApplicable
   either : Bool := false
   extraBp : Int := 0
   creditBp : Int := 0
-  creditBaseCapProfitBp : Int := -1
-  creditCapTurnoverBp : Int := -1
-  creditCapAbs : Int := -1
-  creditCapTaxBp : Int := -1
+  creditBaseCapProfitBp : Int := notApplicable
+  creditCapTurnoverBp : Int := notApplicable
+  creditCapAbs : Int := notApplicable
+  creditCapTaxBp : Int := notApplicable
   creditEither : Bool := true
   /-- deduction only for donations above this share of the income before them (-1: none) -/
-  floorProfitBp : Int := -1
+  floorProfitBp : Int := notApplicable
   /-- credit by tiers of the donations retained (upper bound or -1, bp); empty: `creditBp` on all -/
   creditTiers : List (Int × Int) := []
   /-- donations retained for the credit: at most this share of turnover or this amount, the higher (-1: none) -/
-  creditBaseCapTurnoverBp : Int := -1
-  creditBaseCapAbs : Int := -1
+  creditBaseCapTurnoverBp : Int := notApplicable
+  creditBaseCapAbs : Int := notApplicable
   tax : String := "credit for donations"
   statute : String
 /-- notional interest deduction: `rateBp` of the qualifying equity (`qualifyingEquity`), at most `capProfitBp` of the
 income before it and `capAbs` -/
 structure Nid where
   rateBp : Int
-  capProfitBp : Int := -1
-  capAbs : Int := -1
+  capProfitBp : Int := notApplicable
+  capAbs : Int := notApplicable
   statute : String
 /-- purchased goodwill and similar intangibles: `num`/`den` of the cost (`acquiredIntangiblesCost`) is deducted each
 year, at most `capProfitBp` of the income before it -/
 structure Amort where
   num : Int := 1
   den : Int
-  capProfitBp : Int := -1
+  capProfitBp : Int := notApplicable
   statute : String
 /-- a statute that charges only income arising in (or received in) the country: `exemptBp` of the profit from a
-source outside it and not received in it (`foreignSourceProfit`, included in `profit`) is outside the charge -/
+source outside it and not received in it (`foreignSourceProfit`, included in `profit`) is outside the charge.
+Reduced model (L008, reviewer D3 2026-12-12): one exempt share of foreign-source profit; the source and remittance
+rules that decide what is foreign-source are not modelled (the input states the amount). -/
 structure Terr where
   exemptBp : Int := 10000
   statute : String
@@ -187,7 +208,13 @@ structure Shared where
   tax : String := "profit limits shared with associated companies"
   statute : String
 
+/-- The company concept parameters of one tax year. **Year (L055, reviewer D4 2026-12-12):** every structure above (`Part`
+… `Shared`) holds one tax year's figures only as a field of a `P`, and `year` names that year (`params` 2025,
+`params26` 2026). `wrap` checks it against the year of the model it wraps and reports a mismatch in `unsupported`
+(`wrap_year_ok`), so a 2026 table applied to another year's lines no longer goes unnoticed. -/
 structure P where
+  /-- the tax year of these parameters (L055) -/
+  year : Nat
   byProfit : Bool := false
   alias : List (String × String) := []
   flagAlias : List (String × String) := []
@@ -201,7 +228,7 @@ structure P where
   ring : Option Ring := none
   turn : Option Turn := none
   reit : Option Reit := none
-  coop : Option Coop := none
+  coop : Option CoopCitation := none
   loan : Option Loan := none
   don : Option Don := none
   nid : Option Nid := none
@@ -302,7 +329,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
            let foQual := if f.antiHybrid then pos (fo - ded) else fo
            let remDed := if f.antiHybrid then pos (ded - fo) else ded
            let domQual := if r.antiHybrid then pos (dom - remDed) else dom
-           bpOf domQual (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+           bpOf domQual (partBp r co) + (if (match f.onlyFlag with | some k => !k.1.bool co false k.2 | none => false) then fo
              else if srcOk f co then bpOf foQual (partBp f co) else 0)
          | none => bpOf (hybOf r co tot) (partBp r co))
       else 0
@@ -482,8 +509,20 @@ def extra (p : P) : Family :=
   { name := "concept inputs (company)", covers := [],
     run := fun _ g prev => if actsOn p g then extraCharges p g prev else [] }
 
+/-- L055 (reviewer D4 2026-12-12): the note when the parameters' year is not the model's year. -/
+def yearNote (p : P) (m : GlobalModel) : List String :=
+  if p.year == m.year then [] else
+    [s!"company concepts: the {p.year} parameters were applied to a {m.yearLabel.getD (toString m.year)} line (no {m.yearLabel.getD (toString m.year)} parameters)"]
+
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with families := m.families.map (wrapF p) ++ [extra p],
+           unsupported := fun args g => m.unsupported args g ++ yearNote p m }
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L055: parameters of the model's own year add no note; any other year's are reported. -/
+theorem wrap_year_ok (p : P) (m : GlobalModel) (h : p.year = m.year) (args : List String) (g : CanonGlobal) :
+    (wrap p m).unsupported args g = m.unsupported args g := by
+  simp [wrap, yearNote, h]
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
@@ -502,7 +541,7 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 
 /-- the 2025 model -/
 def params : P :=
-  { div := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, held europe/es/law/lis.txt l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)", antiHybrid := true },
+  { year := 2025, div := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, held europe/es/law/lis.txt l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)", antiHybrid := true },
     gain := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.3 and 21.10 (gains on holdings meeting art. 21.1: 95 % exempt)" },
     ip := some { tiers := [((-1), 6000)], statute := "LIS art. 23 (income from patents and software reduced by 60 %, times the nexus ratio)" },
     ton := some { bands := [(1000, 90), (10000, 70), (25000, 40), ((-1), 20)], statute := "LIS art. 114.1 (importe diario por cada 100 toneladas netas: EUR 0,90 hasta 1 000; 0,70 hasta 10 000; 0,40 hasta 25 000; 0,20 desde 25 001)" },
@@ -515,7 +554,7 @@ def params : P :=
 
 /-- the 2026 key -/
 def params26 : P :=
-  { div := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, held europe/es/law/lis.txt l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)", antiHybrid := true },
+  { year := 2026, div := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, held europe/es/law/lis.txt l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)", antiHybrid := true },
     gain := some { tiers := [(500, (-1), 365, 9500)], statute := "LIS art. 21.3 and 21.10 (gains on holdings meeting art. 21.1: 95 % exempt)" },
     ip := some { tiers := [((-1), 6000)], statute := "LIS art. 23 (income from patents and software reduced by 60 %, times the nexus ratio)" },
     ton := some { bands := [(1000, 90), (10000, 70), (25000, 40), ((-1), 20)], statute := "LIS art. 114.1 (importe diario por cada 100 toneladas netas: EUR 0,90 hasta 1 000; 0,70 hasta 10 000; 0,40 hasta 25 000; 0,20 desde 25 001)" },
@@ -566,3 +605,85 @@ example : EsGlobal.CxeConcepts.tiers [(10000, 1000), (-1, 2000)] 25000 = 4000 :=
 -- provenance: property (independent expected value: an amount inside the first tier pays only that tier's rate, 10 % of 8,000)
 example : EsGlobal.CxeConcepts.tiers [(10000, 1000), (-1, 2000)] 8000 = 800 := by decide
 -- B1 helper tests: end
+
+-- B8 statute tests: begin
+/- B8 (wrong-number detection): LIS art. 114.1 (law/lis_boe_20261211.txt): "Importe diario por cada 100 toneladas":
+0,90 up to 1.000, 0,70 from 1.001 to 10.000, 0,40 from 10.001 to 25.000, 0,20 from 25.001; a full year of 365 days:
+1.000 t -> 10 x 0,90 x 365 = 3.285; 1.001 t -> (9,00 + 0,007) x 365 = 3.287,55 -> 3.287; 10.001 t -> (9 + 63 + 0,004)
+x 365 = 26.281,46 -> 26.281; 25.001 t -> (9 + 63 + 60 + 0,002) x 365 = 48.180,73 -> 48.180; 30.000 t -> 142 x 365 =
+51.830 (whole euros, down). LIS art. 21.1 a)-b) and 21.10: a holding of at least 5 % held one year leaves 95 % of the
+dividend exempt; 4,99 % or 364 days, none. -/
+-- provenance: statute (LIS arts. 21.1, 21.10, 114.1, law/lis_boe_20261211.txt)
+#guard (EsGlobal.CxeConcepts.params26.ton.map fun t => [1000, 1001, 10001, 25001, 30000].map (EsGlobal.CxeConcepts.tonDeemed t)) == some [3285, 3287, 26281, 48180, 51830]
+#guard (EsGlobal.CxeConcepts.params26.div.map fun r => [(500, 365), (499, 365), (500, 364)].map fun (s, d) =>
+  EsGlobal.CxeConcepts.partBp r (Lean.Json.mkObj [("participationBp", Lean.toJson (s : Int)), ("participationHeldDays", Lean.toJson (d : Int))])) == some [9500, 0, 0]
+-- B8 statute tests: end
+
+-- B9 statute tests (O2C, 2026 key): begin
+/- Wrong-number detection for the 2026 key, figures from law/lis_boe_20261211.txt (BOE-A-2014-12328) and
+law/ley49_2002_boe_20261211.txt (BOE-A-2002-25039), both in force 2026.
+* LIS art. 23.1 «multiplicar por un 60 por ciento el resultado del siguiente coeficiente» (nexus ratio, at most 1):
+  ipRegimeIncome 333.333, nexus 70 % -> 333.333 x 0,70 = 233.333,1 -> 233.333; x 0,60 = 139.999,8 -> 139.999.
+  Nexus stated 120 % is capped at 100 % (coefficient is a ratio of expenses within the income, at most 1); no nexus
+  input -> 100 %: 333.333 x 0,60 = 199.999,8 -> 199.999.
+* LIS art. 12.2 «límite anual máximo de la veinteava parte de su importe»: 777.777 / 20 = 38.888,85 -> 38.888.
+* LIS art. 58.2.b «al menos, del 75 por ciento»: group loss 123.457 set off at 7.500 bp, nothing at 7.499 bp.
+* LIS art. 21.3 and 21.10 (95 % of a gain on a holding of «al menos, del 5 por ciento» held «durante el año
+  anterior»): 456.789 x 0,95 = 433.949,55 -> 433.949; at 4,99 % or 364 days: 0. Same for the liquidation gain.
+* LIS art. 21.1.b) «al menos, el 10 por ciento» nominal rate abroad: foreign dividend 200.001 at a 10 % source
+  rate -> 200.001 x 0,95 = 190.000,95 -> 190.000; at 9,99 % and no treaty assertion: 0.
+* LIS art. 35 «El 25 por ciento de los gastos»: R&D 100.001 -> 25.000,25 -> 25.000 (cuota 250.000, limit 25 % =
+  62.500 or 50 % = 125.000, not binding). Art. 39.1 50 % limit: R&D 120.000 -> 30.000 > 10 % of cuota 100.000,
+  so limit 50.000; credit 30.000 (with a 25 % limit it would be 25.000).
+* LIS art. 30 bis.1 «al menos de 20 millones de euros ... 15 por ciento a la base imponible»: base 1.000.000,
+  cuota 200.000, R&D 400.000 -> credit 100.000, art. 39.1 limit 100.000; prior-year turnover 20.000.000 -> floor
+  150.000, credit 200.000 - 150.000 = 50.000; prior-year turnover 19.999.999 -> 100.000.
+* Ley 49/2002 art. 20.1 «el 40 % de la base de la deducción», 20.2 «no podrá exceder del 15 % de la base
+  imponible»: base 1.000.000 + donation 200.001 = 1.200.001 x 0,15 = 180.000,15 -> 180.000; x 0,40 = 72.000.
+Not pinnable: the `10 * c1 > cit` switch (art. 39.1, 10 %) only changes the limit when the credit is at most
+1/10 of the cuota, where neither 25 % nor 50 % binds (the model has one chapter credit), so 10 -> 11 or 9 is
+unobservable; the 50 % branch is pinned above. -/
+namespace EsGlobal.CxeConcepts.B9
+open Lean TaxKernel TaxKernel.Global
+def ex (s : String) : Int :=
+  match Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => (EsGlobal.CxeConcepts.deltas EsGlobal.CxeConcepts.params26 g).1 | .error _ => -1)
+  | .error _ => -1
+def cr (s : String) (cit : Int) : List Int :=
+  match Json.parse s with
+  | .ok j => (match parseGlobal j with
+      | .ok g => (EsGlobal.CxeConcepts.extraCharges EsGlobal.CxeConcepts.params26 g [flatCharge .cit "x" cit]).map (·.due)
+      | .error _ => [-1])
+  | .error _ => [-1]
+def co (body : String) : String := "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":4321987,\"profit\":1234567" ++ body ++ "}}"
+def co1 (body : String) : String := "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":1000000" ++ body ++ "}}"
+-- provenance: statute (LIS art. 23.1, law/lis_boe_20261211.txt)
+#guard ex (co ",\"ipRegimeIncome\":333333,\"ipNexusBp\":7000") == 139999
+#guard ex (co ",\"ipRegimeIncome\":333333,\"ipNexusBp\":12000") == 199999
+#guard ex (co ",\"ipRegimeIncome\":333333") == 199999
+-- provenance: statute (LIS art. 12.2, law/lis_boe_20261211.txt)
+#guard ex (co ",\"acquiredIntangiblesCost\":777777") == 38888
+-- provenance: statute (LIS art. 58.2.b, law/lis_boe_20261211.txt)
+#guard ex (co ",\"groupLossClaimed\":123457,\"groupStakeBp\":7500") == 123457
+#guard ex (co ",\"groupLossClaimed\":123457,\"groupStakeBp\":7499") == 0
+-- provenance: statute (LIS arts. 21.1.a, 21.3, 21.10, law/lis_boe_20261211.txt)
+#guard ex (co ",\"shareGain\":456789,\"participationBp\":500,\"participationHeldDays\":365") == 433949
+#guard ex (co ",\"shareGain\":456789,\"participationBp\":499,\"participationHeldDays\":365") == 0
+#guard ex (co ",\"shareGain\":456789,\"participationBp\":500,\"participationHeldDays\":364") == 0
+#guard ex (co ",\"liquidationGain\":456789,\"participationBp\":500,\"participationHeldDays\":365") == 433949
+#guard ex (co ",\"liquidationGain\":456789,\"participationBp\":499,\"participationHeldDays\":365") == 0
+#guard ex (co ",\"liquidationGain\":456789,\"participationBp\":500,\"participationHeldDays\":364") == 0
+-- provenance: statute (LIS art. 21.1.b and 21.10, law/lis_boe_20261211.txt)
+#guard ex (co ",\"dividendsReceived\":200001,\"foreignDividendsReceived\":200001,\"participationBp\":500,\"participationHeldDays\":365,\"dividendSourceTaxRateBp\":1000") == 190000
+#guard ex (co ",\"dividendsReceived\":200001,\"foreignDividendsReceived\":200001,\"participationBp\":500,\"participationHeldDays\":365,\"dividendSourceTaxRateBp\":999") == 0
+#guard ex (co ",\"dividendsReceived\":200001,\"foreignDividendsReceived\":200001,\"participationBp\":499,\"participationHeldDays\":365,\"dividendSourceTaxRateBp\":1000") == 0
+#guard ex (co ",\"dividendsReceived\":200001,\"foreignDividendsReceived\":200001,\"participationBp\":500,\"participationHeldDays\":364,\"dividendSourceTaxRateBp\":1000") == 0
+-- provenance: statute (LIS arts. 35, 39.1, 30 bis.1, law/lis_boe_20261211.txt)
+#guard cr (co1 ",\"rdSpend\":100001") 250000 == [-25000]
+#guard cr (co1 ",\"rdSpend\":120000") 100000 == [-30000]
+#guard cr (co1 ",\"rdSpend\":400000,\"priorYearRevenue\":20000000") 200000 == [-50000]
+#guard cr (co1 ",\"rdSpend\":400000,\"priorYearRevenue\":19999999") 200000 == [-100000]
+-- provenance: statute (Ley 49/2002 art. 20.1-20.2, law/ley49_2002_boe_20261211.txt)
+#guard cr (co1 ",\"charitableDonations\":200001") 250000 == [-72000]
+end EsGlobal.CxeConcepts.B9
+-- B9 statute tests: end

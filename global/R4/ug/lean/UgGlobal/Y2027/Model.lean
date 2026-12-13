@@ -46,6 +46,6 @@ def model : GlobalModel := UgGlobal.model.forYear plan
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (UgGlobal.model.families.filter plan.isUnknown).map (·.name) == ["5111 Value Added Tax", "5121 Excise duty", "2200 NSSF standard contribution (employer share)", "4400 Stamp duty on transfers (land, buildings, unlisted shares)", "4400 Stamp duty on transfers of listed shares traded on the stock exchange"]
-#guard model.year == "2027"
+#guard model.year == 2027
 
 end UgGlobal.Y2027

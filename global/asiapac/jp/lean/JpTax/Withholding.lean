@@ -93,6 +93,7 @@ theorem gessakuChunk10_combined : chunkCombinedOk gessakuChunk10 = true := by de
 theorem gessakuChunk11_combined : chunkCombinedOk gessakuChunk11 = true := by decide
 theorem gessakuChunk12_combined : chunkCombinedOk gessakuChunk12 = true := by decide
 
+-- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk0_denshi : chunkDenshiWithin 70 gessakuChunk0 = true := by decide
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem gessakuChunk1_denshi : chunkDenshiWithin 70 gessakuChunk1 = true := by decide

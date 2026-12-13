@@ -17,8 +17,8 @@ def k26 : Country := { TwTax26.country with year := "2026" }
 def evidence : String :=
   "income year 2026 (115): MOF notice 2025-11-27 amounts and brackets (A); art. 17 version 2026-01-01: minor children exemption +50 %, only personal insurance capped (A); retirement income 894,000 (A); basic living expense 115 not announced (114 value 213,000 kept, B); LI/EI 115 grades read from BLI Files/25696 (MOL order 1140091863, effective 2026-01-01); NHI 115 grades: MOHW1140153424 (2025-12-12), effective 2026-01-01, 58 grades 29500-313000; 1.x copy TwTax26 + build/b3/tw_patch26.py (builder 3)"
 
-def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 1500000 }] }
-def hKid : Canon := { id := "a", adults := [{ age := 40, wages := 1500000 }], children := [{ age := 10 }] }
+def h1 : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 1500000 }] }
+def hKid : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 1500000 }], children := [{ age := 10 }] }
 -- brackets: 1,000,000 net at 12 % less 42,700 (2025: less 41,300)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard TwTax26.taxOn 1000000 == 77300

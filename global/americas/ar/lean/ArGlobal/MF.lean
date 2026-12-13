@@ -34,13 +34,13 @@ open TaxKernel TaxKernel.Global Lean
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 /-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addWages (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«wages».name (toJson (TaxKernel.K.«wages».int a + d)))) else c.raw }
 
 /-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+def addSE (c : HouseholdLine) (i : Nat) (d : Int) : HouseholdLine :=
   { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
            raw := let as := TaxKernel.K.«adults».arr c.raw
                   if i < as.size then c.raw.setObjVal! TaxKernel.K.«adults».name (Json.arr (as.modify i fun a => a.setObjVal! TaxKernel.K.«selfEmployment».name (toJson (TaxKernel.K.«selfEmployment».int a + d)))) else c.raw }
@@ -49,7 +49,7 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 `prev` alone: the amounts taxed at the scale on top of the income already there. -/
 def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let add := fun (c : HouseholdLine) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
   jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
 
@@ -84,8 +84,8 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
   | some f =>
     let n := g.incomes.length
     let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+    -- L057 (reviewer D10): the record's charges by the index the making rule tags (`Charge.record`), not by the event text
+    ((f.run args g' []).filter (fun c => c.record == some n)).map fun c => { c with event := event, record := none }
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -93,7 +93,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Impuesto cedular sobre dividendos (7 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 700 y) (event := "household dividends") (statute := "LIG art. 97 (7 %)")] else []) else [])
   ++ (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then (let t := stackedFrom m args g "selfEmployment" [] (split g x); if 0 < t then [flatCharge .pit "Impuesto a las ganancias sobre intereses (escala art. 94)" t (event := "household interest") (statute := "LIG art. 48 a), art. 94 (scale; second-category income stacked on the income already there); arts. 95 and 96 (impuesto cedular) repealed from fiscal period 2020 by Ley 27.541 art. 32; deposits in Argentine financial institutions exempt (art. 26 h)")] else []) else [])) else [])
-  ++ (if (m.year == "2025") then (let c := m.route g;
+  ++ (if (m.year == 2025) then (let c := m.route g;
   let n := c.adults.length;
   if c.adults.all (fun a => a.pension ≤ 0) then [] else
   let share := fun (x : Int) (i : Nat) => if n = 1 then x else if i = 0 then half1 x else half2 x;
@@ -124,7 +124,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let without := sumInts (rows.map fun (a, i) => (ArTax.personTax a.wages a.selfEmployment (rentalOf i) (lowB (1 - i) false) (kidsOf i) w5).1);
   let amt := divR .halfUp withP 100 - divR .halfUp without 100;
   if 0 < amt then [flatCharge .pit "Impuesto a las ganancias: jubilaciones y pensiones (art. 82 c)" amt (event := "pensions") (statute := "LIG art. 82 (c), art. 30 (a), (b), (c) 2 and the deduccion especifica of 8 haberes minimos garantizados (Ley 24.241 art. 125): ARCA, Deduccion especifica mensual acumulada 2025 (ANSES Res. 1247/2024 to 359/2025): 29.194.257,68") (base := sumInts (c.adults.map fun a => pos a.pension))] else []) else [])
-  ++ (if (m.year == "2026") then (let c := m.route g;
+  ++ (if (m.year == 2026) then (let c := m.route g;
   let n := c.adults.length;
   if c.adults.all (fun a => a.pension ≤ 0) then [] else
   let share := fun (x : Int) (i : Nat) => if n = 1 then x else if i = 0 then half1 x else half2 x;
@@ -168,7 +168,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let without := sumInts (rows.map fun (a, i) => evalWithout a i (if i = claimWithout then kids else 0));
   let amt := divR .halfUp withP 100 - divR .halfUp without 100;
   if 0 < amt then [flatCharge .pit "Impuesto a las ganancias: jubilaciones y pensiones (art. 82 c)" amt (event := "pensions") (statute := "LIG art. 82 (c), art. 30 (a), (b), (c) 2 and the deduccion especifica of 8 haberes minimos garantizados (Ley 24.241 art. 125): ARCA, Deduccion especifica mensual acumulada 2026 (ANSES Res. 381/2025 to 284/2026: 31.608.903,36 to October; November and December at October's haber 435.748,51)") (base := sumInts (c.adults.map fun a => pos a.pension))] else []) else [])
-  ++ (if (m.year == "2025") then (let table : List (Int × Int × Int) := [
+  ++ (if (m.year == 2025) then (let table : List (Int × Int × Int) := [
     -- A: Ingresos brutos: 8.992.597,87; Aportes al SIPA: 13.663,17; Aportes obra social: 19.239,97
     (899259787, 1366317, 1923997),
     -- B: Ingresos brutos: 13.175.201,52; Aportes al SIPA: 15.029,49; Aportes obra social: 19.239,97
@@ -202,7 +202,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       (event := "self-employed social contributions") (level := .social)
       (statute := "Ley24.977 Anexo arts8/9/39/40/52; ARCA Vigentes desde el 01/08/2025 al 31/01/2026; cotizaciones SIPA + obra social, sin adherentes; 12 pagos mensuales iguales")]
   else []) else [])
-  ++ (if (m.year == "2026") then (let table : List (Int × Int × Int) := [
+  ++ (if (m.year == 2026) then (let table : List (Int × Int × Int) := [
     -- A: Ingresos brutos: 10.277.988,13; Aportes al SIPA: 15.616,17; Aportes obra social: 21.990,11
     (1027798813, 1561617, 2199011),
     -- B: Ingresos brutos: 15.058.447,71; Aportes al SIPA: 17.177,79; Aportes obra social: 21.990,11

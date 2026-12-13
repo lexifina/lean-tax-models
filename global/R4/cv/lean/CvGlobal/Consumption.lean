@@ -1,3 +1,4 @@
+import CvGlobal.Sub
 import R4Common
 import TaxKernel.WellFormed
 
@@ -38,7 +39,7 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 
 /-- CaboVerdeLaw45/X/2024 arts81(1),(2),105, OfficialGazette125Supplement30December2024: certifiedlocalproduction beer20CVE/L,wine30CVE/L,spirits100CVE/L, exemptICEadvalorem, effective1January2025. Domesticoriginpositivefact, notresaleofimports. https://www.mf.gov.cv/web/dnre/legislacao -/
 def localAlcoholDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
-  if g.year != 2025 || x.imported || x.sub != "cvLocalProduction2025" ||
+  if g.year != 2025 || x.imported || CvGlobal.CvSub.ofText x.sub != CvGlobal.CvSub.«cvLocalProduction2025» ||
      s.amount < 0 || s.quantity <= 0 then none else
   let rate : Int := match s.good with
     | .beer => 20
@@ -67,5 +68,9 @@ def withLocalAlcohol2025 (m : GlobalModel) : GlobalModel :=
       if (consumptionX g).all (fun (s,x) => (localAlcoholDuty2025 g s x).isSome) then
         previous.filter (fun n => !n.startsWith "excises not modelled:")
       else previous }
+
+/- O9 pin (2026 path). Electricity 1,234,567 VAT-inclusive at 8 %: 1,234,567 × 800 / 10,800 = 91,449.4 → 91,449 (down). -/
+-- provenance: statute (Lei 69/X/2025 (Orçamento 2026) art. 84.º 1: "A taxa do IVA na transmissão de eletricidade e no fornecimento de água aos consumidores finais é de 8% (oito porcento)"; in force 2026)
+#guard vatX.embedded { good := .electricity, amount := 1234567 } == 91449
 
 end CvGlobal

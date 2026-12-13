@@ -81,10 +81,12 @@ def creditLinked (j : Lean.Json) : Option Bool :=
   else if related == some false && office == some false then some false
   else none
 
+/-- Ley 6380/2019 art. 76: INR rate 15 % (basis points), applied by art. 75.6 to 100 % of the gross amount. -/
+def inrRelatedRateBp : Nat := 1500
 def relatedWht : Wht :=
   { wht with rules := wht.rules.map (fun r =>
       if r.kind == .interest && r.toCompany == some true then
-        { r with rateBp := 1500, statute := "Ley6380/2019 arts75(6),76: stated related-company or head-office credit;100% gross base at15% INR, excluding IVA" }
+        { r with rateBp := inrRelatedRateBp, statute := "Ley6380/2019 arts75(6),76: stated related-company or head-office credit;100% gross base at15% INR, excluding IVA" }
       else r) }
 
 -- provenance: property (well-formedness of the parameter record)

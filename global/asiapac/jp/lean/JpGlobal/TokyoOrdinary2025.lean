@@ -65,6 +65,6 @@ def fam0 : Family :=
   { Property.fam0 with run := fun _ g _ => charges g false ++ charges g true }
 
 def families : List Family :=
-  Property.families.map fun f => if f.name == Property.fam0.name then fam0 else f
+  Property.families.map fun f => if f.isFamily Property.fam0 then fam0 else f
 
 end JpGlobal.TokyoOrdinary2025

@@ -74,31 +74,36 @@ def Heads.sel : Heads → Charge → Bool
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
 
 inductive Act where
-  | add (field : String) (heads : Heads)
+  | add (field : TaxKernel.InputKey) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
-  | spread (field : String) (n : Int)
+  | spread (field : TaxKernel.InputKey) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
-  | own (field : String)
+  | own (field : TaxKernel.InputKey)
   /-- the child's own return, income tax only -/
-  | ownPit (field : String)
-  | alias (key : String)
+  | ownPit (field : TaxKernel.InputKey)
+  | alias (key : TaxKernel.InputKey)
   /-- the concept's own value (any JSON) passed to the model's household or person input `field` -/
-  | copy (field : String)
+  | copy (field : TaxKernel.InputKey)
   /-- a couple taxed as two single persons: the first adult with the children and the household's other income,
   the second adult alone -/
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
-  | sub (field : String) (heads : Heads)
+  | sub (field : TaxKernel.InputKey) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
   | average (name : String)
   deriving Inhabited
 
+/-- L058/L057 (reviewer D4 2026-12-12): a rule's `key` and an act's `field` / `key` are declared input keys (`TaxKernel.K`),
+not Strings: a misspelt or undeclared name no longer compiles. Where the JSON name is needed it is `InputKey.name`, read
+through this coercion. -/
+local instance : Coe TaxKernel.InputKey String := ⟨TaxKernel.InputKey.name⟩
+
 structure Rule where
-  key : String
+  key : TaxKernel.InputKey
   who : Who
   name : String
   statute : String
@@ -116,7 +121,7 @@ structure Rule where
   std : Option (Json → Json → Int) := none
 
 structure DispRule where
-  key : String
+  key : TaxKernel.InputKey
   name : String
   statute : String
   /-- the disposal as the statute reads it (`none`: no disposal for the tax) and an amount added to `charitable` -/
@@ -266,7 +271,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     | none =>
       -- Code47(1)(ซ),(ฌ),48(1): housing relief uses the same eligible-income
       -- budget but reduces net income without changing original wages or paid contributions.
-      let g' := if r.key == "homeLoanInterest" then
+      let g' := if r.key.name == TaxKernel.K.«homeLoanInterest».name then
           deductOn g ai r.against x (some "thAssessedHomeLoanInterest")
         else if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
         else deductOn g ai r.against x
@@ -407,7 +412,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
   { base := wrap r25 d25 d.base,
-    years := d.years.map (fun m => if (m.year.toNat?.getD 2026) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
+    years := d.years.map (fun m => if (m.year) ≥ 2026 then wrap r26 d26 m else wrap r25 d25 m) }
 
 /-- The model without this layer's family (where the layer was built inside another wrapper). -/
 def strip (m : GlobalModel) : GlobalModel := { m with families := m.families.filter (fun f => f.name != familyName) }
@@ -464,7 +469,7 @@ open TaxKernel TaxKernel.Global Lean
 def thPct (a : Json) : Int := if TaxKernel.K.«businessActivity».str a == "profession" then 3000 else 6000
 
 def rules25 : List Rule := [
-  { key := "terminationPayment", who := .adult, name := "Severance pay above the exempt amount",
+  { key := TaxKernel.K.«terminationPayment», who := .adult, name := "Severance pay above the exempt amount",
     statute := "Revenue Code s. 42 (17); Ministerial Regulation No. 126 clause 2 (51) as replaced by Ministerial Regulation No. 394 (2024, from 1 January 2023) (severance under the labour protection law exempt up to the last 400 days' wages, at most THB 600,000; not for retirement or the end of a fixed term)",
     -- MR126 clause2(51), replaced by MR394 clause1, from1January2023 (2025/2026):
     -- "เฉพาะค่าชดเชยส่วนที่ไม่เกินค่าจ้างของการทำงานสี่ร้อยวันสุดท้ายแต่ไม่เกินหกแสนบาท".
@@ -477,16 +482,16 @@ def rules25 : List Rule := [
           else 0
         else min 600000 (TaxKernel.K.«wages».int a * 400 / 365)
       -- Code40(1),42bis,47(1)(ฌ): "ตามจำนวนที่จ่ายจริง"; income increment preserves paid social contributions.
-      pos (TaxKernel.K.«terminationPayment».int a - exempt), acts := [.add "thTaxableSeparationPay" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered provident fund",
+      pos (TaxKernel.K.«terminationPayment».int a - exempt), acts := [.add TaxKernel.K.«thTaxableSeparationPay» .pit] },
+  { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer contributions to a registered provident fund",
     statute := "Revenue Code s. 42 (17); Ministerial Regulation No. 126 clause 2 (provident fund contributions by the employer are not income of the employee when paid)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [] },
-  { key := "businessRevenue", who := .adult, name := "Business income with presumptive or actual expenses",
+  { key := TaxKernel.K.«businessRevenue», who := .adult, name := "Business income with presumptive or actual expenses",
     statute := "Revenue Code s. 40 (8), s. 40 (6), s. 42 bis; Royal Decree No. 11 (presumptive expenses: 60 % for most businesses, 30 % for liberal professions)",
     taxable := fun a _ => let r := TaxKernel.K.«businessRevenue».int a;
       if TaxKernel.K.«simplifiedRegime».bool a then r - bp r (thPct a) else pos (r - TaxKernel.K.«businessCosts».int a),
-    acts := [.add "selfEmployment" .pit] },
-  { key := "homeLoanInterest", who := .household, name := "Deduction of housing loan interest",
+    acts := [.add TaxKernel.K.«selfEmployment» .pit] },
+  { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Deduction of housing loan interest",
     statute := "Revenue Code s. 47 (1) (Royal Decree/Ministerial Regulation: interest on a loan to buy a residence, up to THB 100,000); deducted after expenses from assessable income of every kind (s. 48 (1); rent of buildings s. 40 (5) with the 30 % standard expense)",
     -- Code47(1)(ซ), MR126 clause2(53): "โดยจำนองอาคารที่ซื้อหรือสร้างเป็นประกันการกู้ยืมนั้น".
     -- An explicit negative qualification rejects the claim in 2025 and 2026;
@@ -496,12 +501,12 @@ def rules25 : List Rule := [
           TaxKernel.K.«thHomeLoanInterestOwnerIndex».has h) then 0
       else min (TaxKernel.K.«homeLoanInterest».int h) 100000, acts := [.deduct],
     against := ["wages", "thTaxableSeparationPay", "selfEmployment", "pension", "rentalIncome*7000", "incomes:rent*7000"] },
-  { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
+  { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "The child's own tax on interest",
     statute := "Revenue Code s. 56 (every person with assessable income), s. 40 (4) (a), s. 50 (2) (15 % withholding, final at election)",
-    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own "interest"] },
-  { key := "childEarnings", who := .child, name := "The child's own tax on employment income",
+    taxable := fun c _ => TaxKernel.K.«childInvestmentIncome».int c, acts := [.own TaxKernel.K.«interest»] },
+  { key := TaxKernel.K.«childEarnings», who := .child, name := "The child's own tax on employment income",
     statute := "Revenue Code s. 56, s. 40 (1)",
-    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own "wages"] } ]
+    taxable := fun c _ => TaxKernel.K.«childEarnings».int c, acts := [.own TaxKernel.K.«wages»] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

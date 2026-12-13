@@ -3,6 +3,7 @@ import TaxKernel.Global2.WhtState
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import PtGlobal.ChargeIds
 
 /-!
 # PT 2025: Imposto sobre o Rendimento das Pessoas Coletivas (1200) and withholding on payments abroad
@@ -39,7 +40,7 @@ namespace PtGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Imposto sobre o Rendimento das Pessoas Coletivas",   sched := Schedule.flat 2000,   smallTurnover := 50000000,   smallSched := Schedule.ofList [(0, 1600), (50000, 2000)] }
+  { name := "Imposto sobre o Rendimento das Pessoas Coletivas", chargeId := some PtGlobal.ChargeIds.ImpostoSobreORendimentoDasPessoasColetiv,   sched := Schedule.flat 2000,   smallTurnover := 50000000,   smallSched := Schedule.ofList [(0, 1600), (50000, 2000)] }
 
 -- provenance: property (well-formedness of the parameter record)
 theorem cit_valid : TaxKernel.Global.CorpRegime.wf cit = true := by decide
@@ -55,7 +56,7 @@ theorem derramaEstadual_valid : TaxKernel.Schedule.wf derramaEstadual = true := 
 def derramaStatute : String := "CIRC art. 87.º-A n.º 1, 2 (derrama estadual: 3 % de 1 500 000 a 7 500 000 €, 5 % até 35 000 000 €, 9 % acima; Lei n.º 114/2017)"
 
 def derramaCharge (co : Company) : Charge :=
-  charge .cit "Derrama estadual" (cit.beforeLosses co) id (fun b => derramaEstadual.tax {} b) (statute := derramaStatute)
+  charge .cit "Derrama estadual" (chargeId := some PtGlobal.ChargeIds.DerramaEstadual) (cit.beforeLosses co) id (fun b => derramaEstadual.tax {} b) (statute := derramaStatute)
 
 /-- Lei73/2013 Art18: municipal tax on taxable profit before carried losses, at the annually declared rate.
 Default jurisdiction is Lisbon. Deliberation602/AML/2025 adopted16December2025 sets1.5% forturnover aboveEUR150000.
@@ -90,14 +91,14 @@ def p8wht : Wht :=
 theorem p8wht_valid : TaxKernel.Global.Wht.wf p8wht = true := by decide
 
 /-- Portaria 150/2004, lista; Portaria 292/2025/1 arts. 1.º–2.º: “produz efeitos a partir de 1 de janeiro de 2026”. -/
-def listedRecipientStates (year : Nat) : List String :=
+def listedRecipientStates (year : Nat) : List TaxKernel.Global.Iso3166 :=
   if year != 2025 && year != 2026 then [] else
-    ["AI", "AG", "AW", "SH", "BS", "BH", "BB", "BZ", "BM", "BO", "BN", "GG", "JE", "KY", "CC",
-     "CK", "CR", "DJ", "DM", "AE", "FK", "FJ", "GM", "GD", "GI", "GU", "GY", "HN", "JM", "JO",
-     "KI", "KW", "LB", "LR", "MV", "IM", "MP", "MH", "MU", "MC", "MS", "NR", "CX", "NU", "NF",
-     "OM", "PW", "PA", "PN", "PF", "PR", "QA", "SB", "AS", "WS", "LC", "KN", "SM", "PM", "VC",
-     "SC", "SZ", "TK", "TO", "TT", "TC", "TV", "VU", "VG", "VI"] ++
-    (if year == 2025 then ["HK", "LI", "UY"] else [])
+    [TaxKernel.Global.Iso3166.AI, TaxKernel.Global.Iso3166.AG, TaxKernel.Global.Iso3166.AW, TaxKernel.Global.Iso3166.SH, TaxKernel.Global.Iso3166.BS, TaxKernel.Global.Iso3166.BH, TaxKernel.Global.Iso3166.BB, TaxKernel.Global.Iso3166.BZ, TaxKernel.Global.Iso3166.BM, TaxKernel.Global.Iso3166.BO, TaxKernel.Global.Iso3166.BN, TaxKernel.Global.Iso3166.GG, TaxKernel.Global.Iso3166.JE, TaxKernel.Global.Iso3166.KY, TaxKernel.Global.Iso3166.CC,
+     TaxKernel.Global.Iso3166.CK, TaxKernel.Global.Iso3166.CR, TaxKernel.Global.Iso3166.DJ, TaxKernel.Global.Iso3166.DM, TaxKernel.Global.Iso3166.AE, TaxKernel.Global.Iso3166.FK, TaxKernel.Global.Iso3166.FJ, TaxKernel.Global.Iso3166.GM, TaxKernel.Global.Iso3166.GD, TaxKernel.Global.Iso3166.GI, TaxKernel.Global.Iso3166.GU, TaxKernel.Global.Iso3166.GY, TaxKernel.Global.Iso3166.HN, TaxKernel.Global.Iso3166.JM, TaxKernel.Global.Iso3166.JO,
+     TaxKernel.Global.Iso3166.KI, TaxKernel.Global.Iso3166.KW, TaxKernel.Global.Iso3166.LB, TaxKernel.Global.Iso3166.LR, TaxKernel.Global.Iso3166.MV, TaxKernel.Global.Iso3166.IM, TaxKernel.Global.Iso3166.MP, TaxKernel.Global.Iso3166.MH, TaxKernel.Global.Iso3166.MU, TaxKernel.Global.Iso3166.MC, TaxKernel.Global.Iso3166.MS, TaxKernel.Global.Iso3166.NR, TaxKernel.Global.Iso3166.CX, TaxKernel.Global.Iso3166.NU, TaxKernel.Global.Iso3166.NF,
+     TaxKernel.Global.Iso3166.OM, TaxKernel.Global.Iso3166.PW, TaxKernel.Global.Iso3166.PA, TaxKernel.Global.Iso3166.PN, TaxKernel.Global.Iso3166.PF, TaxKernel.Global.Iso3166.PR, TaxKernel.Global.Iso3166.QA, TaxKernel.Global.Iso3166.SB, TaxKernel.Global.Iso3166.AS, TaxKernel.Global.Iso3166.WS, TaxKernel.Global.Iso3166.LC, TaxKernel.Global.Iso3166.KN, TaxKernel.Global.Iso3166.SM, TaxKernel.Global.Iso3166.PM, TaxKernel.Global.Iso3166.VC,
+     TaxKernel.Global.Iso3166.SC, TaxKernel.Global.Iso3166.SZ, TaxKernel.Global.Iso3166.TK, TaxKernel.Global.Iso3166.TO, TaxKernel.Global.Iso3166.TT, TaxKernel.Global.Iso3166.TC, TaxKernel.Global.Iso3166.TV, TaxKernel.Global.Iso3166.VU, TaxKernel.Global.Iso3166.VG, TaxKernel.Global.Iso3166.VI] ++
+    (if year == 2025 then [TaxKernel.Global.Iso3166.HK, TaxKernel.Global.Iso3166.LI, TaxKernel.Global.Iso3166.UY] else [])
 
 def corporatePaymentWht (year : Nat) : StateWht :=
   let ordinary := StateWht.ofWht p8wht
@@ -152,7 +153,7 @@ def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
         let rules := if establishment == some false then [] else (branchCapitalRule g.year (g.str? "date") raw payment).toList
         { ordinary with rules, name := "Retenção na fonte de IRC: estabelecimento estável" }
       else if establishment == some true && attributed.isNone then { ordinary with rules := [] }
-      else if payment.kind == .royalty && residences.contains facts.recipientState &&
+      else if payment.kind == .royalty && (match facts.recipientState with | .code c => residences.contains c | _ => false) &&
           ["intellectualProperty", "industrialProperty", "industrialKnowHow", "commercialKnowHow", "scientificKnowHow"].contains
             ((raw.getObjValAs? String "royaltyAssetClass").toOption.getD "") then
         match TaxKernel.K.«recipientIsAuthor».optBool raw, TaxKernel.K.«recipientIsOriginalHolder».optBool raw with
@@ -182,7 +183,7 @@ def individualPaymentCharges (g : CanonGlobal) : List Charge :=
     let facts := paymentXOf g index
     let raw := payments[index]?.getD Lean.Json.null
     let establishment := (raw.getObjValAs? Bool "recipientHasPortuguesePE").toOption
-    let listed := !payment.toCompany && residences.contains facts.recipientState
+    let listed := !payment.toCompany && (match facts.recipientState with | .code c => residences.contains c | _ => false)
     let attributed := (raw.getObjValAs? Bool "recipientPaymentAttributedToPortuguesePE").toOption
     let schedule := if !payment.toCompany && (attributed == some true || (establishment == some true && attributed != some false)) then
       { ordinary with rules := [] }
@@ -243,3 +244,17 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p9whti.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 25000
 
 end PtGlobal.Corporate
+
+-- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)
+-- provenance: statute (law/circ87a_2025-04-19.html: "la e por não residentes com estabelecimento estável em território português, incidem as taxas adicionais constantes da tabela seguinte: (Redação da Lei n.º 114/2017, de 29 de dezembro) Rendimento tributável (euros) Taxa (em percentagem) De mais de 1500 000 até 7 500 000 . . . . . . . . . . . . . . . . 3 De mais de 7 500 000 até 35 000 000 . . . . . . . . . . . . . . . . . . 5 Su perior a", quoted; bands as printed: from 0: 0 %; from 1,500,000: 3 %; from 7,500,000: 5 %; from 35,000,000: 9 %): exact ticks (rate x amount) at each band start - 1, the start, + 1 and 10 % above the top start
+#guard PtGlobal.Corporate.derramaEstadual.ticks 1499999 == 0
+#guard PtGlobal.Corporate.derramaEstadual.ticks 1500000 == 0
+#guard PtGlobal.Corporate.derramaEstadual.ticks 1500001 == 300
+#guard PtGlobal.Corporate.derramaEstadual.ticks 7499999 == 1799999700
+#guard PtGlobal.Corporate.derramaEstadual.ticks 7500000 == 1800000000
+#guard PtGlobal.Corporate.derramaEstadual.ticks 7500001 == 1800000500
+#guard PtGlobal.Corporate.derramaEstadual.ticks 34999999 == 15549999500
+#guard PtGlobal.Corporate.derramaEstadual.ticks 35000000 == 15550000000
+#guard PtGlobal.Corporate.derramaEstadual.ticks 35000001 == 15550000900
+#guard PtGlobal.Corporate.derramaEstadual.ticks 38500000 == 18700000000
+-- B3 band statute tests: end

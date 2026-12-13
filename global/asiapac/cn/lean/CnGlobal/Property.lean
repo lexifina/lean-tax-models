@@ -1,3 +1,4 @@
+import CnGlobal.Place
 import CnGlobal.Pit
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -105,7 +106,7 @@ def shanghaiTaxableArea (j : Lean.Json) : Int :=
 
 def shanghaiPilotCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && a.region == "CN-SH").map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && CnGlobal.CnPlace.ofText a.region == CnGlobal.CnPlace.shanghai).map fun (a, i) =>
     let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     let area := TaxKernel.K.«cnPropertyAreaM2».int j
     let taxableArea := shanghaiTaxableArea j
@@ -135,7 +136,7 @@ def chongqingTaxableArea (j : Lean.Json) : Int :=
 
 def chongqingPilotCharges (g : CanonGlobal) : List Charge :=
   if !(g.year == 2025 || g.year == 2026) then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && a.region == "CN-CQ9").map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && CnGlobal.CnPlace.ofText a.region == CnGlobal.CnPlace.chongqing).map fun (a, i) =>
     let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
     let area := TaxKernel.K.«cnPropertyAreaM2».int j
     let taxableArea := chongqingTaxableArea j
@@ -159,17 +160,17 @@ def famChongqingPilot : Family :=
 
 def cityPilotInputWarnings (g : CanonGlobal) : List String :=
   (if g.assets.zipIdx.any fun (a, i) =>
-      a.region == "CN-SH" && !shanghaiFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
+      CnGlobal.CnPlace.ofText a.region == CnGlobal.CnPlace.shanghai && !shanghaiFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
       ["4100 Shanghai pilot: missing explicit scope, relief, area, family-area, rate-band or month facts; no amount computed"]
    else []) ++
   (if g.assets.zipIdx.any fun (a, i) =>
       let j := (TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null
-      a.region == "CN-SH" && shanghaiFactsComplete j &&
+      CnGlobal.CnPlace.ofText a.region == CnGlobal.CnPlace.shanghai && shanghaiFactsComplete j &&
         !(shanghaiRateBp j == 40 || shanghaiRateBp j == 60) then
       ["4100 Shanghai pilot: rate-band input must be 40 or 60 basis points; no amount computed"]
    else []) ++
   (if g.assets.zipIdx.any fun (a, i) =>
-      a.region == "CN-CQ9" && !chongqingFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
+      CnGlobal.CnPlace.ofText a.region == CnGlobal.CnPlace.chongqing && !chongqingFactsComplete ((TaxKernel.K.«assets».arr g.raw).getD i Lean.Json.null) then
       ["4100 Chongqing pilot: missing explicit district, category, relief, area, allowance-state or month facts; no amount computed"]
    else [])
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -226,7 +227,7 @@ existing eligible small-scale relief. Source/hash/conditions:
 owners/CN/SHANGHAI_COMMERCIAL_RENT_REVIEW.md. -/
 def ordinaryRentalPropertyPlace (g : CanonGlobal) (a : Asset) (raw : Lean.Json) : Bool :=
   beijingPropertyPlace g a.region ||
-    (propertyPlace g a.region == "CN-SH" && ordinaryPropertyLet raw)
+    (CnGlobal.CnPlace.ofText (propertyPlace g a.region) == CnGlobal.CnPlace.shanghai && ordinaryPropertyLet raw)
 
 def beijingRecurrentCharges (g : CanonGlobal) : List Charge :=
   g.assets.zipIdx.filterMap fun (a, i) =>

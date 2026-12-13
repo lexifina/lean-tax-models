@@ -66,7 +66,7 @@ def eur (x : Int) : Int := 100 * x
 
 /-- The tax year: 2022-2025 are modelled (`years.json`); other years are computed with the nearest one. -/
 -- Y2026 (builder 2): tax year 2026 is its own year in the copy
-def yearOf (c : Canon) : Nat := if c.year = 2026 then 2026 else max 2022 (min 2025 c.year)
+def yearOf (c : HouseholdLine) : Nat := if c.year = 2026 then 2026 else max 2022 (min 2025 c.year)
 
 /-- Actual history for an ordinary adult proprietor active throughout the year, with no
 insurance interruptions or pension/disability exception. All four required fields must be present.
@@ -87,7 +87,7 @@ def socialHistoryOf (r : Lean.Json) : Option SeSocialHistory := do
            insuredJanuary := insured
            extendedReturn := (jBool? j "extendedReturn").getD false }
 
-def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
+def toPerson (c : HouseholdLine) (i : Nat) (a : Adult) : Person :=
   let r := arrAt c.raw "adults" i
   let (rec, prof) := match jInt? r "skReceipts" with
     | some rc =>
@@ -111,14 +111,14 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
     healthAllowanceExcludedDays := (jInt? r "skHealthAllowanceExcludedDays").getD 0,
     healthMinimumExcludedDays := (jInt? r "skHealthMinimumExcludedDays").getD 0 }
 
-def toKids (c : Canon) (schoolAt6 : Bool := false) : List Kid :=
+def toKids (c : HouseholdLine) (schoolAt6 : Bool := false) : List Kid :=
   c.children.zipIdx.map fun (k, i) =>
     let r := arrAt c.raw "children" i
     { age := k.age, birthMonth := (jInt? r "skBirthMonth").getD 0, fromMonth := (jInt? r "skFromMonth").getD 1,
       student := (jBool? r "skStudent").getD false,
       schoolEntry := (jBool? r "skSchoolEntry").getD (schoolAt6 && k.age == 6) }
 
-def run (args : List String) (c : Canon) : HhOut × List Person :=
+def run (args : List String) (c : HouseholdLine) : HhOut × List Person :=
   let ps0 := c.adults.zipIdx.map fun (a, i) => toPerson c i a
   let n := ps0.length
   -- investment income: equal shares for a couple (§ 4 ods. 8), else adult 0
@@ -153,7 +153,7 @@ def personJson (x : Person × PersonOut × TaxOut) : Json :=
     ("eeHealth_cents", toJson p.eeHealth), ("seSocial_cents", toJson p.seSocial), ("seHealth_cents", toJson p.seHealth),
     ("otherHealth_cents", toJson p.otherHealth)]
 
-def outWith (args : List String) (c : Canon) : Out :=
+def outWith (args : List String) (c : HouseholdLine) : Out :=
   let (h, _) := run args c
   Out.make c "SK" "EUR" (toEur h.incomeTax) (employeeSocial := toEur h.contributions) (benefits := toEur h.pridavok)
     (detail := [Out.d "taxableIncome" (toEur h.taxable), Out.d "taxBeforeCredits" (toEur h.taxBeforeBonus),

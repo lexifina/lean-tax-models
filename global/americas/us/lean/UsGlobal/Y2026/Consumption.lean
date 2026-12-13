@@ -58,7 +58,7 @@ def exciseWith (ca : List ExLine) (aviation : ExLine) : Family :=
 
 def exciseF : Family :=
   Family.dated "5121 federal and California excises" [.excise]
-    (versions [("2026-01-01", exciseWith caH1 caAviationH1), ("2026-07-01", exciseWith caH2 caAviationH2)])
+    (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), exciseWith caH1 caAviationH1), ((TaxKernel.Global.CalDay.ymd 2026 7 1), exciseWith caH2 caAviationH2)])
 
 def families : List Family := [exciseF]
 
@@ -91,7 +91,7 @@ Retail Transactions and Use Tax 0.50 % is operative 1.10.2026 to 30.9.2031 (R&TC
 the 2025 rate (9.750 %) applies unchanged; from 1.10.2026 10.250 %. A basket without a date is taken on 1 July. -/
 
 def salesVat : Dated Vat :=
-  versions [("2026-01-01", UsGlobal.Consumption.vat), ("2026-10-01", { UsGlobal.Consumption.vat with standard := 1025 })]
+  versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), UsGlobal.Consumption.vat), ((TaxKernel.Global.CalDay.ymd 2026 10 1), { UsGlobal.Consumption.vat with standard := 1025 })]
 
 def salesStatute1 : String :=
   UsGlobal.Consumption.vatStatute ++ "; 2026: unchanged to 30.9.2026 (CDTFA-823 rev. 10-26: the 0.50 % Los Angeles County General Retail Transactions and Use Tax is operative from 1.10.2026)"
@@ -101,8 +101,8 @@ def salesStatute2 : String :=
 def salesF : Family :=
   UsGlobal.Consumption.citySalesFamily
     (Family.dated "5112 California sales and use tax" UsGlobal.Consumption.vatF.covers
-      (versions [("2026-01-01", vatFamily "5112 California sales and use tax" UsGlobal.Consumption.vat salesStatute1 .salesTax .state),
-                 ("2026-10-01", vatFamily "5112 California sales and use tax" { UsGlobal.Consumption.vat with standard := 1025 } salesStatute2 .salesTax .state)]))
+      (versions [((TaxKernel.Global.CalDay.ymd 2026 1 1), vatFamily "5112 California sales and use tax" UsGlobal.Consumption.vat salesStatute1 .salesTax .state),
+                 ((TaxKernel.Global.CalDay.ymd 2026 10 1), vatFamily "5112 California sales and use tax" { UsGlobal.Consumption.vat with standard := 1025 } salesStatute2 .salesTax .state)]))
 
 def salesFamilies : List Family := [salesF]
 
@@ -117,3 +117,38 @@ def salesFamilies : List Family := [salesF]
 #guard UsGlobal.Consumption.vat.embedded { good := .clothing, amount := 10975 } == 975
 
 end UsGlobal.Y2026.Consumption
+
+-- B7 statute tests: begin (dollars, 2026; expected values by arithmetic from the anchored CDTFA rates (UsGlobal/Anchors.lean); not the model's output)
+section B7Aviation
+private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def b7avg (date : String) : TaxKernel.Global.CanonGlobal :=
+  b7g s!"\{\"id\":\"u\",\"year\":2026,\"date\":\"{date}\",\"household\":\{\"usState\":\"CA\",\"adults\":[\{\"age\":40}]},\"consumption\":[\{\"good\":\"petrol\",\"amount\":2000,\"quantity\":3785412,\"sub\":\"aviationGasoline\",\"fuelTaxState\":\"CA\",\"fuelTaxEvent\":\"terminalRackRemoval\"}]}"
+private def b7av (date : String) : List Int :=
+  ((UsGlobal.Y2026.Consumption.exciseF.run [] (b7g s!"\{\"id\":\"u\",\"year\":2026,\"date\":\"{date}\",\"household\":\{\"usState\":\"CA\",\"adults\":[\{\"age\":40}]},\"consumption\":[\{\"good\":\"petrol\",\"amount\":2000,\"quantity\":3785412,\"sub\":\"aviationGasoline\",\"fuelTaxState\":\"CA\",\"fuelTaxEvent\":\"terminalRackRemoval\"}]}") []).filter (·.tax == "California aviation gasoline tax")).map (·.due)
+/- Cal. R&TC § 7360 with the CDTFA excise tax rate for aviation gasoline: $0.190 a gallon for 07/2025-06/2026 and $0.197
+   for 07/2026-06/2027. 3,785,412 ml (1,000.00006 gallons): removal on 1 March 2026 -> 190; on 1 August 2026 -> 197. -/
+-- provenance: statute (Cal. R&TC § 7360, CDTFA aviation gasoline rates, via anchors anchor_UsGlobal_Y2026_Consumption_caAviationH1 / _caAviationH2)
+#guard ((UsGlobal.Y2026.Consumption.exciseF.run [] (b7avg "2026-03-01") []).filter (·.tax == "California aviation gasoline tax")).map (·.due) == [190]
+#guard ((UsGlobal.Y2026.Consumption.exciseF.run [] (b7avg "2026-08-01") []).filter (·.tax == "California aviation gasoline tax")).map (·.due) == [197]
+-- provenance: regression (L057 reviewer D16: the helper b7av, otherwise unused, gives the same figures as the guards above)
+#guard b7av "2026-03-01" == [190] && b7av "2026-08-01" == [197]
+end B7Aviation
+-- B7 statute tests: end
+
+-- B9 statute tests: begin (federal excise 2026 at large quantities, wrong-number detection)
+/- B9: the existing guards use 100 gallons and 1,000 cigarettes, so the cents of each rate round away (18.4 cents a gallon on
+100 gallons -> 18). Federal excise as in force in 2026 (law/usc26_4081.txt, usc26_5701.txt, usc26_5001.txt, usc26_5041.txt,
+usc26_5051.txt), on 1,000,000 gallons (3,785,411,784 ml), 1,000,000 litres and 1,000,000 cigarettes (dollars, rounded down):
+§ 4081 (a)(2)(A)(i), (iii), (B) gasoline 18.3 + 0.1 cents -> 184,000, diesel 24.3 + 0.1 cents -> 244,000 (on 1,000,000 litres = 264,172.05 gallons: 48,607.66 -> 48,607 and
+64,457.98 -> 64,457); § 5701 (b)(1)
+$50.33 per thousand -> 50,330; § 5001 (a)(1) $13.50 per proof gallon: 1,000,000 l at 40 % = 264,172.05 gallons x 0.8 =
+211,337.64 proof gallons -> 2,853,058.17 -> 2,853,058; § 5041 (b)(1) $1.07 per wine gallon (not over 16 %) -> 282,664.10 ->
+282,664; § 5051 (a)(1)(A) $18 per barrel of 31 gallons -> 8,521.68 barrels -> 153,390.03 -> 153,390. -/
+-- provenance: statute (26 U.S.C. §§ 4081 (a)(2), 5001 (a)(1), 5041 (b)(1), 5051 (a)(1)(A), 5701 (b)(1), law/usc26_4081.txt, law/usc26_5701.txt)
+#guard (UsGlobal.Y2026.Consumption.federal26.map fun l => l.duty { good := l.good, amount := 1, quantity := 3785411784 }).take 2 == [184000, 244000]
+#guard UsGlobal.Y2026.Consumption.federal26.map (fun l => l.duty { good := l.good, amount := 1, quantity := 1000000000, abvBp := if l.good == .spirits then 4000 else 1200 })
+  == [48607, 64457, 50330, 2853058, 282664, 153390]
+-- B9 statute tests: end

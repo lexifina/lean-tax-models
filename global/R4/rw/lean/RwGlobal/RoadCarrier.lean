@@ -47,12 +47,25 @@ private def onlyDomestic (year : String) (entity : CanonGlobal) (company : Json)
 
 private def freightKinds := ["truck", "pickup"]
 
+-- Law n° 027/2022 annex II: goods vehicles « 1 tons 60,000 » ... « 6.5 tons 390,000 » (60 FRW per kg of rated load),
+-- « 7 tons 546,000 » ... « 30 tons 2,340,000 » (78 FRW per kg); annex I: « Rwf 12,000 x » places for persons.
+def freightPerKgBelow7t : Nat := 60
+def freightPerKgFrom7t : Nat := 78
+def freightBandKg : Nat := 7000
+def perPlace : Nat := 12000
+
+-- provenance: statute (Law n° 027/2022 annex, law/rw_law027_2022.txt: 1 t 60,000; 6.5 t 390,000; 7 t 546,000; 30 t 2,340,000; Bus 40 places 480,000)
+theorem anchor_RwGlobal_RoadCarrier_amount :
+    1000 * freightPerKgBelow7t = 60000 ∧ 6500 * freightPerKgBelow7t = 390000 ∧ freightBandKg * freightPerKgFrom7t = 546000 ∧
+    30000 * freightPerKgFrom7t = 2340000 ∧ perPlace * 40 = 480000 := by
+  decide
+
 private def amount (vehicle : Json) : Option Nat := do
   let kind := TaxKernel.K.«vehicleKind».str vehicle
   if freightKinds.contains kind then
     let load ← (field vehicle TaxKernel.K.«payloadKg».name).bind fun value => value.getNat?.toOption
     guard (load ≥ 1000 && load ≤ 30000 && (if load ≤ 10000 then load % 500 == 0 else load % 1000 == 0))
-    return load * (if load < 7000 then 60 else 78)
+    return load * (if load < freightBandKg then freightPerKgBelow7t else freightPerKgFrom7t)
   if ["minibus", "coaster", "bus", "bus/coaster"].contains kind then
     let seats ← (field vehicle TaxKernel.K.«registeredTransportPlaces».name).bind fun value => value.getNat?.toOption
     let listed : Bool := match kind with
@@ -61,9 +74,9 @@ private def amount (vehicle : Json) : Option Nat := do
       | "bus" => seats == 30 || seats == 40
       | _ => seats == 30
     guard listed
-    return 12000 * seats
+    return perPlace * seats
   match kind with
-  | "taxi" => return 88200
+  | "taxi" => return 88200   -- annex III « Car (Taxi) 88,200 »; « Motorcycle 72,000 »; « Moped 36,000 »; « Hearse/Private ambulance 100,000 »; « Jeep/Loader/Break-down vehicle 307,200 »; « Bulldozer 780,000 »
   | "motorcycleOtherThanMoped" => return 72000
   | "moped" => return 36000
   | "privateAmbulance" | "hearse" => return 100000
@@ -122,4 +135,25 @@ def assess (year : String) (entity : CanonGlobal) (company : Json) : Decision :=
   let some tariffs := fleet.mapM amount | return .incomplete "the class, seats or rated payload is not an identified annual annex row"
   return .flat fleet.length tariffs.sum
 
+-- provenance: statute (Law n° 027/2022 annex: 4.5 t « 270,000 » = 4500 x 60; 13 t « 1,014,000 » = 13000 x 78; Coaster 27 places 324,000 = 12,000 x 27; Bulldozer 780,000)
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (4500 : Nat))])) == some 270000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (13000 : Nat))])) == some 1014000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (7000 : Nat))])) == some 546000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (6500 : Nat))])) == some 390000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (27 : Nat))])) == some 324000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "taxi")])) == some 88200 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "moped")])) == some 36000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "breakdown")])) == some 307200 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bulldozer")])) == some 780000
+-- provenance: statute (Law n° 027/2022 annex I, law/rw_law027_2022.txt lines 3488-3500: « Minibus 8 places: Rwf 12,000 x 8 96,000 » ... « Minibus 18 places 216,000 », « Coaster 24 places 288,000 » ... « Coaster 29 places 348,000 », « Bus/Coaster 30 places 360,000 », « Bus 40 places 480,000 »; only these rows are listed)
+-- arithmetic: 12,000 x 8 = 96,000; x14 = 168,000; x15 = 180,000; x16 = 192,000; x17 = 204,000; x18 = 216,000; x24 = 288,000; x26 = 312,000; x28 = 336,000; x29 = 348,000; x30 = 360,000; x40 = 480,000. Unlisted rows (minibus 13, 19; coaster 25, 31; bus 39) give none.
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (8 : Nat))])) == some 96000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (14 : Nat))])) == some 168000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (15 : Nat))])) == some 180000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (16 : Nat))])) == some 192000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (17 : Nat))])) == some 204000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (18 : Nat))])) == some 216000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (24 : Nat))])) == some 288000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (26 : Nat))])) == some 312000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (28 : Nat))])) == some 336000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (29 : Nat))])) == some 348000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (30 : Nat))])) == some 360000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus"), ("registeredTransportPlaces", (30 : Nat))])) == some 360000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus"), ("registeredTransportPlaces", (40 : Nat))])) == some 480000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus/coaster"), ("registeredTransportPlaces", (30 : Nat))])) == some 360000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (13 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "minibus"), ("registeredTransportPlaces", (19 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (25 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "coaster"), ("registeredTransportPlaces", (31 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus"), ("registeredTransportPlaces", (39 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus"), ("registeredTransportPlaces", (41 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "bus/coaster"), ("registeredTransportPlaces", (40 : Nat))])) == none
+-- provenance: statute (Law n° 027/2022 annex II, law/rw_law027_2022.txt lines 3505-3550: rows from « 1 tons 60,000 » by half tons to « 10 tons 780,000 », then by whole tons « 11 tons 858,000 » to « 30 tons 2,340,000 »)
+-- arithmetic: 1,000 kg x 60 = 60,000; 1,500 x 60 = 90,000; 9,500 x 78 = 741,000; 10,000 x 78 = 780,000; 11,000 x 78 = 858,000; 30,000 x 78 = 2,340,000. Not a row: 999 kg, 1,250 kg, 10,500 kg, 30,500 kg, 31,000 kg -> none.
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (1000 : Nat))])) == some 60000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (1500 : Nat))])) == some 90000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (9500 : Nat))])) == some 741000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (10000 : Nat))])) == some 780000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (11000 : Nat))])) == some 858000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (30000 : Nat))])) == some 2340000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "pickup"), ("payloadKg", (1500 : Nat))])) == some 90000
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (500 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (999 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (1250 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (10500 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (30500 : Nat))])) == none ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "truck"), ("payloadKg", (31000 : Nat))])) == none
+-- provenance: statute (Law n° 027/2022 annex III, law/rw_law027_2022.txt: « Motorcycle 72,000 »; « Corbillard/Ambulance privée 100.000 »; « Jeep/Chargeuse/Breakdown 307.200 »)
+#guard (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "motorcycleOtherThanMoped")])) == some 72000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "privateAmbulance")])) == some 100000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "hearse")])) == some 100000 ∧ (RwGlobal.RoadCarrier.amount (Json.mkObj [("vehicleKind", "loader")])) == some 307200
+
 end RwGlobal.RoadCarrier
+

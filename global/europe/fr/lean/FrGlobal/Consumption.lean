@@ -1,8 +1,10 @@
+import FrGlobal.Sub
 import FrGlobal.Pit
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
 import TaxKernel.WellFormed
+import FrGlobal.FamilyIds
 
 /-!
 # France 2025: taxe sur la valeur ajoutée (5111) and selected excises (5121)
@@ -70,15 +72,15 @@ vatSubscriptionPeriodStart is the billed period start, distinct from invoice dat
 Electricity<=36kVA means total subscribed maximum power at the same site.
 January-February prior subscription wording and non-domestic supplies unpriced. -/
 def energyProductRoute (g : CanonGlobal) : Bool :=
-  (consumptionX g).any (fun (s,x) => (s.good == .electricity || s.good == .gas) && x.sub != "")
+  (consumptionX g).any (fun (s,x) => (s.good == .electricity || s.good == .gas) && FrGlobal.FrSub.ofText x.sub != FrGlobal.FrSub.unstated)
 
 def energyProductRate (s : Spend) (x : SpendX) (j : Lean.Json) : Option Int :=
-  if x.imported || s.amount < 0 || (x.date != "" && !productDate2025 x.date) then none else
-  if x.sub == "" then some (vat.rateOf s.good) else
-  if (s.good == .electricity || s.good == .gas) && x.sub == "energyUsage" then some 2000 else
-  let qualifies := (s.good == .electricity && x.sub == "electricitySubscriptionAtMost36kVA")
-    || (s.good == .gas && x.sub == "networkNaturalGasSubscription")
-  let otherSubscription := s.good == .electricity && x.sub == "electricitySubscriptionOver36kVA"
+  if x.imported || s.amount < 0 || (x.date != TaxKernel.Global.DateIn.absent && !productDate2025 x.date.text) then none else
+  if FrGlobal.FrSub.ofText x.sub == FrGlobal.FrSub.unstated then some (vat.rateOf s.good) else
+  if (s.good == .electricity || s.good == .gas) && FrGlobal.FrSub.ofText x.sub == FrGlobal.FrSub.«energyUsage» then some 2000 else
+  let qualifies := (s.good == .electricity && FrGlobal.FrSub.ofText x.sub == FrGlobal.FrSub.«electricitySubscriptionAtMost36kVA»)
+    || (s.good == .gas && FrGlobal.FrSub.ofText x.sub == FrGlobal.FrSub.«networkNaturalGasSubscription»)
+  let otherSubscription := s.good == .electricity && FrGlobal.FrSub.ofText x.sub == FrGlobal.FrSub.«electricitySubscriptionOver36kVA»
   if !qualifies && !otherSubscription then none else
   let start := TaxKernel.K.«vatSubscriptionPeriodStart».str j ""
   if !productDate2025 start || start < "2025-03-01" then none else
@@ -89,7 +91,7 @@ def energyProductRates (g : CanonGlobal) : List (Option Int) :=
   (consumptionX g).zipIdx.map fun ((s,x),i) => energyProductRate s x ((raw[i]?).getD Lean.Json.null)
 
 def energyProductsReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (consumptionC g).all (fun (_,_,c) => c.origin == "")
+  g.year == 2025 && (consumptionC g).all (fun (_,_,c) => c.origin == TaxKernel.Global.OriginIn.absent)
     && (energyProductRates g).all (·.isSome)
 
 def qualifiedEnergyBasket (g : CanonGlobal) : List Charge :=
@@ -100,7 +102,7 @@ def qualifiedEnergyBasket (g : CanonGlobal) : List Charge :=
     let bp := r.getD 0
     divR .down (s.amount * bp) (BP+bp))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
-    (event := "basket") (bearer := .consumer)
+    (eventTag := some .basket) (bearer := .consumer)
     (statute := "CGI278,278-0bisB; Loi2025-127art20XI(A/B): qualifying network subscription5.5% for periods starting before1August2025,20% thereafter; usage20%; https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000051168007")]
 
 def excise : Excise :=
@@ -164,7 +166,7 @@ def fuelF : Family :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "5111 TVA", covers := [.vat, .excise],
+  [{ name := "5111 TVA", id := some FrGlobal.FamilyIds.fam5111Tva, covers := [.vat, .excise],
      run := fun args g prev =>
        qualifiedEnergyBasket g
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company (vatStatute ++ (if g.company.sales.any (fun s => s.good == .newspapers) then "; CGI art. 298 septies (qualifying press, mainland 2,1 %)" else ""))] else [])
@@ -206,7 +208,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard fuelRules.map (·.perUnitNum) == [594, 6829, 1562]
 #guard 5940 * 10 / 100 == 594 * 1
 #guard (76826 * 88889 + 500000) / 1000000 == 6829
-#guard fuelRules.all (fun r : ExciseRule => r.validFrom == "" && r.validTo == "")
+#guard fuelRules.all (fun r : ExciseRule => r.validFrom == none && r.validTo == none)
 def fuelG (good : String) (q : Int) (date : String := "2025-07-01") : CanonGlobal :=
   match parseGlobal ((Lean.Json.parse s!"\{\"id\":\"f\",\"schema\":\"global/2.0\",\"year\":{date.take 4},\"household\":\{\"id\":\"f\",\"year\":{date.take 4},\"adults\":[\{\"age\":40}]},\"consumption\":[\{\"good\":\"{good}\",\"amount\":{q * 2},\"quantity\":{q},\"date\":\"{date}\"}]}").toOption.getD Lean.Json.null) with
   | .ok g => g | .error _ => default

@@ -9,8 +9,8 @@ Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)
 namespace TgGlobal
 open TaxKernel TaxKernel.Global
 
-def patente : Family :=
-  R4.licenceFamily .useOfGoods "Patente (rate of the turnover bracket on the whole turnover; commerce column)" { tiers := [{ ceil := 500000000, ppm := 5500, floor := 0, cap := (-1), add := (0) }, { ceil := 10000000000, ppm := 6000, floor := 0, cap := (-1), add := (0) }, { ceil := 50000000000, ppm := 6500, floor := 0, cap := (-1), add := (0) }], top := { ceil := 0, ppm := 7000, floor := 0, cap := (-1), add := (0) } } "CGI 2025 (OTR, CGI et LPF 2025) Livre II art. 250, 252, 254"
+def patente : Family := Family.withFamilyId (
+  R4.licenceFamily .useOfGoods "Patente (rate of the turnover bracket on the whole turnover; commerce column)" { tiers := [{ ceil := 500000000, ppm := 5500, floor := 0, cap := (-1), add := (0) }, { ceil := 10000000000, ppm := 6000, floor := 0, cap := (-1), add := (0) }, { ceil := 50000000000, ppm := 6500, floor := 0, cap := (-1), add := (0) }], top := { ceil := 0, ppm := 7000, floor := 0, cap := (-1), add := (0) } } "CGI 2025 (OTR, CGI et LPF 2025) Livre II art. 250, 252, 254") ⟨"TgGlobal.patente"⟩
 
 def patenteT0 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 3000000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
@@ -25,8 +25,8 @@ def patenteT3 : CanonGlobal := { id := "c", entity := .company, household := { i
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((patente.run [] patenteT3 []).map (·.due)) == [420000000]
 
-def tvm : Family :=
-  R4.vehicleFamily "Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)" { bands := [(4, 5000), (7, 10000), (11, 15000), (15, 20000), (20, 30000)], top := 40000 } none "CGI 2025 art. 154, 159, 162 2)"
+def tvm : Family := Family.withFamilyId (
+  R4.vehicleFamily "Taxe sur les véhicules à moteur (TVM; passenger vehicles by fiscal horsepower)" { bands := [(4, 5000), (7, 10000), (11, 15000), (15, 20000), (20, 30000)], top := 40000 } none "CGI 2025 art. 154, 159, 162 2)") ⟨"TgGlobal.tvm"⟩
 
 def tvmT0 : CanonGlobal := { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\": [{\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 9}, {\"kind\": \"vehicle\", \"value\": 1, \"fiscalHp\": 16}]}").toOption.getD Lean.Json.null }
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
