@@ -83,4 +83,19 @@ def coT (t p : Int) : CanonGlobal := { id := "c", entity := .company, household 
 #guard CgGlobal.whtR.amount { kind := .interest, amount := 1000000, toCompany := true } == 200000
 #guard whtR26.amount { kind := .services, amount := 1000000 } == CgGlobal.whtR.amount { kind := .services, amount := 1000000 }
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Taxes on corporate income (last reviewed 07 Aug 2026):
+-- "A CIT rate of 25% applies for microfinance companies and private schools organised as a company."; "A CIT rate of 28% applies for mining companies and real estate companies."
+-- (Same rates as CGI tome 1 art. 86 A 3 a)-b) in Loi n° 42-2025 above.) Expected values: hand arithmetic.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard citS0_26.sched == TaxKernel.Schedule.flat 2500
+#guard citS1_26.sched == TaxKernel.Schedule.flat 2800
+
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Withholding taxes (last reviewed 07 Aug 2026): non-treaty services and royalties 20 %, dividends 15 %
+-- ("subject to a 20% WHT ... works or services of any nature"; "Dividends distributed by a Congolese company are subject to a 15% WHT"). Interest: PwC 20 %
+-- vs Loi n° 42-2025 15 % (official text above wins; not settled by PwC). Expected values: hand arithmetic.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard whtR26.amount { kind := .services, amount := 5000000 } == 1000000
+#guard whtR26.amount { kind := .royalty, amount := 5000000 } == 1000000
+#guard whtR26.amount { kind := .dividend, amount := 5000000 } == 750000
+
 end CgGlobal.Y2026

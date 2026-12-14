@@ -250,6 +250,22 @@ this model: in 2022-2025 the SI rate, the GESY rate, the insurable-earnings ceil
 1 January, and the child benefit (Table A) and single-parent benefit (Table B) do not vary with age within 6-11. The
 flag is accepted and changes nothing (400 households per year, round 10). -/
 
+-- PwC Worldwide Tax Summaries, Cyprus, individual other taxes: "the employees' own contribution to the state-administered
+-- social insurance fund is 8.8% of their gross remuneration, with a maximum annual cap on insurable emoluments as of
+-- 1 January 2026 of EUR 68,904 (EUR 66,612 up to 31 December 2025)"; "the contributions of self-employed persons are 16.6%";
+-- GHS table: employees 2.65, self-employed 4.00, pensioners 2.65, rental, interest, dividend income 2.65;
+-- "GHS contributions are capped at EUR 180,000 annual income". Expected values typed from the source.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Cyprus, 2026)
+#guard siEmployeeRate == 880
+#guard siSelfRate == 1660
+#guard siCeiling == 6661200
+#guard siEmployeeCeiling26 == 6890400
+#guard gesyEmployee == 265
+#guard gesySelf == 400
+#guard gesyPension == 265
+#guard gesyIncome == 265
+#guard gesyCap == 18000000
+
 end CYTax26
 
 -- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)

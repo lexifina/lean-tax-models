@@ -59,6 +59,14 @@ def socialNotes (g : CanonGlobal) : List String :=
 #guard (socialNotes cnssPensionT).length == 1
 #guard socialNotes { cnssPensionT with company := { payroll := 0 } } == []
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Other taxes (last reviewed 07 Aug 2026), "Social contributions":
+-- "Family allowance fixed at the rate of 10.035% of gross salary ... capped at XAF 7.2 million annually."; "Work accident contribution fixed at the rate of 2.25% ...
+-- capped at XAF 7.2 million annually."; "Old age, invalidity, and death insurance fixed at the rate of 8% of gross salary ... capped at XAF 14.4 million annually."
+-- Family/work-accident branch NOT settled here: PwC prints 10.035 %, the model has 10.03 % (disagreement recorded, item left no_text).
+-- Expected values: hand arithmetic (14,400,000 x 8 % = 1,152,000; payroll above the cap).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard ((cnssPension.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 20000000, employees := 1 } } : CanonGlobal) []).map (·.due)) == [1152000]
+
 end CgGlobal
 
 -- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)

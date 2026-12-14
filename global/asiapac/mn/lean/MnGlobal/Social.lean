@@ -333,4 +333,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (workSvcCharges 2026 { id := "t", household := { id := "t", year := 2026, adults := [{ wages := 0 }] }, incomes := [{ kind := .services, amount := 50000000 }] }).map (·.due) == [4649996, 999996, 4750000, 1000000, 4435000, -190080]
 
+/- PwC Mongolia, corporate other taxes (last reviewed 08 Jun 2026): "the increase in the minimum wage from MNT 660,000
+to MNT 792,000" (after 1 April 2025); employer "2% for health ... Employer contributions are not capped". -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Mongolia, 2026)
+#guard minWageForMonth 2026 0 = 792000 ∧ minWageForMonth 2026 11 = 792000 ∧ workSvcErHi 1000000 = 20000 ∧ workSvcErHi 100000000 = 2000000
+
 end MnGlobal.Social

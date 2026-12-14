@@ -117,6 +117,12 @@ def employerAhvAllowanceIssues (g : CanonGlobal) : List Lean.Json :=
         ("reason", Lean.Json.str "AHVV6quater(1)-(3): employer-specific activity and effective-election facts, including continued elections, are missing or incomplete. The employer AHV/IV/EO amount is a conditional estimate; its allowance assessment remains uncomputed.")])
     else none
 
+/-- Employment days of adult `i` when under 360 (AVIG Art. 3 Abs. 4 pro-rata ceiling); 0 = whole year. -/
+def alvPartDays (g : CanonGlobal) (i : Nat) : Nat :=
+  let xs := (g.household.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  let d := TaxKernel.K.«employmentDays».nat ((xs[i]?).getD Lean.Json.null) 0
+  if d < 360 then d else 0
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -134,7 +140,11 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         (fun x => if ahvProfile then employerAhvBasis g i a else x)
         -- Equal5.3% employer share on the reduced base; wholeCHF output uses
         -- the employee head's nearest-franc convention, not payment rounding.
-        (fun x => if alvExempt then 0 else if ahvProfile && x < a.wages then
+        (fun x => if alvExempt then 0
+          -- AVIG Art. 3 Abs. 4: part-year employment, pro-rata ceiling (148 200 / 360 per day).
+          else if c.isContrib c1 && alvPartDays g i != 0 then
+            divR .halfUp (110 * min x (148200 * (alvPartDays g i : Int) / 360)) BP
+          else if ahvProfile && x < a.wages then
           divR .halfUp (530 * x) BP else c.amount x)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
         (statute := if alvExempt then

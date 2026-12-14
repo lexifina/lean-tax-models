@@ -9484,3 +9484,153 @@ private def b7g (s : String) : TaxKernel.Global.CanonGlobal :=
 #guard (UsGlobal.States.waMotorSaleF.run [] (b7g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"vehicle\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":120000,\"date\":\"2026-08-01\",\"localRateBp\":0,\"exemption\":\"\"}]}") []).map (·.due) == [600, 1440]
 end B7States
 -- B7 statute tests: end
+
+-- S1 secondary-source tests: start
+section S1Secondary
+private def s1g (s : String) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+private def s1hh (st : String) (w : Nat) : String :=
+  "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"" ++ st ++ "\",\"adults\":[{\"age\":40,\"wages\":" ++ toString w ++ "}]}}"
+/- Tax Foundation, "State Individual Income Tax Rates and Brackets, 2026" (as of 1 January 2026), table rows:
+   Alabama 2.00% > $0, 4.00% > $500 (MFJ $1,000), 5.00% > $3,000 (MFJ $6,000): 500 x 2 % + 2,500 x 4 % = 110;
+   MFJ 1,000 x 2 % + 5,000 x 4 % = 220.
+   Kansas 5.20% > $0, 5.58% > $23,000; SD $3,605; exemption $9,160: 23,000 x 5.2 % = 1,196;
+   wages 50,000 -> taxable 37,235 -> 1,196 + 14,235 x 5.58 % = 1,990.31 -> 1,990.
+   Iowa 3.80% > $0, SD $16,100, $40 credit: 50,000 -> 33,900 x 3.8 % = 1,288.2 -> 1,288 - 40 = 1,248.
+   Louisiana 3.00% > $0, SD $12,875: 50,000 -> 37,125 x 3 % = 1,113.75 -> 1,114.
+   Delaware 2.2 % > 2,000, 3.9 % > 5,000, 4.8 % > 10,000, 5.2 % > 20,000, 5.55 % > 25,000, 6.6 % > 60,000; SD $3,250;
+   $110 credit: 80,000 -> 76,750 -> 66 + 195 + 480 + 260 + 1,942.5 + 1,105.5 = 4,049, less 110 = 3,939.
+   Mississippi 4.00% > $10,000, SD $2,300, exemption $6,000: 50,000 -> 41,700 -> 31,700 x 4 % = 1,268.
+   Virginia 2/3/5/5.75 % at 0/3,000/5,000/17,000, SD $8,750, exemption $930: taxable 17,000 numerator
+   200 x 3,000 + 300 x 2,000 + 500 x 12,000 = 7,200,000; wages 50,000 -> 40,320 -> 60 + 60 + 600 + 1,340.9 = 2,060.9 -> 2,061.
+   Minnesota SD $15,300 single, $30,600 MFJ; head of household $23,000 (TF footnote / FTA MN). -/
+-- provenance: independent (secondary: Tax Foundation, State Individual Income Tax Rates and Brackets, 2026)
+#guard (UsGlobal.States.alBracketTax26 false 3000, UsGlobal.States.alBracketTax26 true 6000) == (110, 220)
+#guard UsGlobal.States.ksSingleTax 23000 == 1196
+#guard (UsGlobal.States.ksCharges (s1g (s1hh "KS" 50000))).map (·.due) == [1990]
+#guard (UsGlobal.States.iaCharges (s1g (s1hh "IA" 50000))).map (·.due) == [1248]
+#guard UsGlobal.States.laSingleDeduction 2026 == 12875
+#guard (UsGlobal.States.laCharges (s1g (s1hh "LA" 50000))).map (·.due) == [1114]
+#guard (UsGlobal.States.deCharges (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"DE\",\"blind\":false,\"adults\":[{\"age\":40,\"wages\":80000}]}}")).map (fun c => (c.due, c.credit)) == [(3939, 110)]
+#guard (UsGlobal.States.msPitCharges (s1g (s1hh "MS" 50000))).map (·.due) == [1268]
+#guard UsGlobal.States.vaSingleNumerator 17000 == 7200000
+#guard UsGlobal.States.vaTaxNumerator (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"year\":2026,\"usState\":\"VA\",\"married\":false,\"vaFullYearResident\":true,\"adults\":[{\"age\":40,\"wages\":50000}]}}") == 20609000
+#guard (UsGlobal.States.vaPitCharges (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"year\":2026,\"usState\":\"VA\",\"married\":false,\"vaFullYearResident\":true,\"adults\":[{\"age\":40,\"wages\":50000}]}}")).map (·.due) == [2061]
+#guard [UsGlobal.MinnesotaStdDeduction.baseStd .single, UsGlobal.MinnesotaStdDeduction.baseStd .mfj, UsGlobal.MinnesotaStdDeduction.baseStd .hoh] == [15300, 30600, 23000]
+/- Tax Foundation, "2026 Sales Tax Rates, Midyear Update" (as of 1 July 2026), state rate column: VA 5.30 %, TX 6.25 %,
+   GA 4.00 %, CA 7.25 %, IA 6.00 %, OK 4.50 %, LA 5.00 %, KS 6.50 %, AL 4.00 %, AR 6.50 %, MS 7.00 %, SD 4.20 %, WY 4.00 %,
+   WA 6.50 %: WA ordinary retail 1,000 -> 65; 1,001 -> 6,506.5 -> 6,507 cents. -/
+-- provenance: independent (secondary: Tax Foundation, 2026 Sales Tax Rates, Midyear Update, 2026)
+#guard ["VA","TX","GA","CA","IA","OK","LA","KS","AL","AR","MS","SD","WY"].map UsGlobal.States.stateRate == [530, 625, 400, 725, 600, 450, 500, 650, 400, 650, 700, 420, 400]
+#guard (UsGlobal.States.waSalesCharges (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"other\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":1000,\"date\":\"2026-03-01\",\"exemption\":\"\",\"localRateBp\":0,\"usOrdinaryTaxableRetail\":true}]}")).map (·.due) == [65]
+#guard (UsGlobal.States.waSalesNotes (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"WA\",\"adults\":[{\"age\":40}]},\"purchases\":[{\"kind\":\"other\",\"region\":\"WA\",\"salesTaxState\":\"WA\",\"price\":1001,\"date\":\"2026-03-01\",\"exemption\":\"\",\"localRateBp\":0,\"usOrdinaryTaxableRetail\":true}]}")).any (fun s => (s.splitOn "6507 cents").length > 1)
+/- Federation of Tax Administrators, "State Excise Tax Rates on Cigarettes" (as of 1 October 2026), dollars per 20-pack:
+   Colorado 2.24, Iowa 1.36, Hawaii 3.60 (= 18 cents a stick): 100 packs -> 224 and 136; 2,000 sticks -> 360. -/
+-- provenance: independent (secondary: Federation of Tax Administrators, State Excise Tax Rates on Cigarettes, 2026)
+#guard (UsGlobal.Usb1gTaxes.r_092ac73d (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"CO\",\"adults\":[{\"age\":40}]},\"coCigaretteExcise\":{\"cigarettePacks\":100}}")).map (·.due) == [224]
+#guard (UsGlobal.Usb7gTaxes.r_65f769d5 (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"IA\",\"adults\":[{\"age\":40}]},\"iaCigaretteExcise\":{\"packs20\":100}}")).map (·.due) == [136]
+#guard (UsGlobal.Usb6gTaxes.r_96578aed (s1g "{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"HI\",\"adults\":[{\"age\":40}]},\"hiCigaretteTax\":{\"sticks\":2000}}")).map (·.due) == [360]
+end S1Secondary
+-- S1 secondary-source tests: end
+
+-- S1 secondary-source tests, batch 2: begin
+section S1Secondary2
+/- Tax Foundation, "State and Local Sales Tax Rates, Midyear 2026" (law/secondary/secondary/tf_sales_tax_rates_midyear_2026.txt),
+   state rate column: Texas 6.25%, New York 4.00%, West Virginia 6.00%, California 7.25% (incl. the 1.25% mandatory local add-on, note (a)),
+   Colorado 2.90%, Virginia 5.30% (incl. the 1% mandatory local add-on, note (a)), South Carolina 6.00%, Illinois 6.25%, Georgia 4.00%.
+   Only the state rate is checked; the nexus thresholds in these rules are not stated by the source. -/
+-- provenance: independent (secondary: Tax Foundation, State and Local Sales Tax Rates, Midyear 2026, 2026)
+#guard ((UsGlobal.Usb4gTaxes.r_023eb6ff { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("txMarketplaceProviderSales", Lean.Json.mkObj [("isMarketplaceProvider", Lean.Json.bool true), ("txMarketplaceSales", Lean.toJson (600000 : Int)), ("txDirectSales", Lean.toJson (0 : Int))])] }).map (·.due)) == [600000 * 625 / 10000]
+#guard ((UsGlobal.Usb4gTaxes.r_47fcfa1c { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("txRemoteSellerSafeHarbor", Lean.Json.mkObj [("txRemoteRevenue12Mo", Lean.toJson (600000 : Int)), ("sales", Lean.toJson (100000 : Int))])] }).map (·.due)) == [100000 * 625 / 10000]
+#guard ((UsGlobal.Usb4gTaxes.r_4206e84f { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("nyMarketplaceProviderSales", Lean.Json.mkObj [("facilitatedSales", Lean.toJson (600000 : Int)), ("directSales", Lean.toJson (0 : Int)), ("transactions", Lean.toJson (200 : Int))])] }).map (·.due)) == [600000 * 400 / 10000]
+#guard ((UsGlobal.Usb4gTaxes.r_8331c4f2 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("nyOwnVehicleDeliverySales", Lean.Json.mkObj [("deliveries", Lean.toJson (12 : Int)), ("nyRemoteSales", Lean.toJson (100000 : Int))])] }).map (·.due)) == [100000 * 400 / 10000]
+#guard ((UsGlobal.Usb4gTaxes.r_9c0dbedb { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("nyReciprocalUseTax", Lean.Json.mkObj [("reciprocalState", Lean.Json.bool false), ("purchasePrice", Lean.toJson (100000 : Int))])] }).map (·.due)) == [100000 * 400 / 10000]
+#guard ((UsGlobal.Usb4gTaxes.r_526bf25c { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("wvRemoteSellerSales", Lean.Json.mkObj [("wvSales", Lean.toJson (100000 : Int)), ("priorYearWvSales", Lean.toJson (0 : Int)), ("wvTransactions", Lean.toJson (0 : Int)), ("priorYearWvTransactions", Lean.toJson (0 : Int))])] }).map (·.due)) == [100000 * 600 / 10000]
+#guard ((UsGlobal.Usb3gTaxes.r_9414ac45 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("caRemoteSellerNexus", Lean.Json.mkObj [("caRemoteSales", Lean.toJson (600000 : Int))])] }).map (·.due)) == [600000 * 725 / 10000]
+#guard ((UsGlobal.Usb3gTaxes.r_9fe66c72 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("caMarketplaceFacilitator", Lean.Json.mkObj [("isMarketplaceFacilitator", Lean.Json.bool true), ("caFacilitatedSales", Lean.toJson (600000 : Int)), ("caDirectSales", Lean.toJson (0 : Int))])] }).map (·.due)) == [600000 * 725 / 10000]
+#guard ((UsGlobal.Usb3gTaxes.r_a040888c { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("caRelatedPartyNexus", Lean.Json.mkObj [("caRemoteSales", Lean.toJson (600000 : Int)), ("relatedPartyCaSales", Lean.toJson (0 : Int))])] }).map (·.due)) == [600000 * 725 / 10000]
+#guard ((UsGlobal.Usb3gTaxes.r_6c7092b1 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("coFoodEnergyExemptSalesTax", Lean.Json.mkObj [("sales", Lean.toJson (100000 : Int)), ("exemptFoodAndEnergy", Lean.toJson (0 : Int)), ("isFoodForHome", Lean.Json.bool false), ("isResidentialEnergy", Lean.Json.bool false)])] }).map (·.due)) == [100000 * 290 / 10000]
+#guard ((UsGlobal.Usb2gTaxes.r_f0692e51 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("vaRemoteSellerSalesTax", Lean.Json.mkObj [("vaGrossSales", Lean.toJson (200000 : Int)), ("transactions", Lean.toJson (0 : Int)), ("priorYearNexus", Lean.Json.bool false), ("taxableSales", Lean.toJson (0 : Int))])] }).map (·.due)) == [200000 * 530 / 10000]
+#guard ((UsGlobal.Usb1gTaxes.r_69136ba2 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("caUseTaxAcquisition", Lean.Json.mkObj [("purchasePrice", Lean.toJson (100000 : Int))])] }).map (·.due)) == [100000 * 725 / 10000]
+#guard ((UsGlobal.Usb1gTaxes.r_e889d009 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("caRemoteSellerSales", Lean.Json.mkObj [("caSales", Lean.toJson (600000 : Int))])] }).map (·.due)) == [600000 * 725 / 10000]
+#guard ((UsGlobal.Usb1gTaxes.r_14b4ddb4 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("scRemoteSellerSales", Lean.Json.mkObj [("grossRevenue", Lean.toJson (200000 : Int)), ("taxableSales", Lean.toJson (100000 : Int))])] }).map (·.due)) == [100000 * 600 / 10000]
+#guard ((UsGlobal.Usb5gTaxes.r_e66bfcf9 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("ilRemoteRetailerTax", Lean.Json.mkObj [("remoteSales", Lean.toJson (100000 : Int)), ("grossReceipts", Lean.toJson (100000 : Int)), ("transactions", Lean.toJson (0 : Int))])] }).map (·.due)) == [100000 * 625 / 10000]
+#guard ((UsGlobal.Usb2gTaxes.r_873ce667 { id := "", year := 2026, household := default, raw := Lean.Json.mkObj [("gaRemoteSellerSales", Lean.Json.mkObj [("sales", Lean.toJson (100000 : Int)), ("exemptPrescriptionDrugs", Lean.toJson (0 : Int)), ("exemptManufacturingEnergy", Lean.toJson (0 : Int)), ("remoteSellerSales", Lean.toJson (200000 : Int)), ("remoteTransactions", Lean.toJson (0 : Int))])] }).map (·.due)) == [100000 * 400 / 10000]
+end S1Secondary2
+-- S1 secondary-source tests, batch 2: end
+
+-- S1 secondary-source tests, batch 3: begin
+section S1Secondary3
+/- Tax Foundation, "State Individual Income Tax Rates and Brackets, 2026" (law/secondary/secondary/tf_state_income_tax_rates_2026.txt,
+   rates as of 1 January 2026; only rows whose footnote says the amounts are 2026 amounts are used):
+   Colorado 4.40% > $0; Missouri 2.0/2.5/3.0/3.5/4.0/4.5/4.7% > $1,348/2,696/4,044/5,392/6,740/8,088/9,436;
+   Oregon 4.75/6.75/8.75/9.9% > $0/4,550/11,400/125,000 (MFJ 9,100/22,800/250,000);
+   Rhode Island 3.75/4.75/5.99% > $0/82,050/186,450, std $11,200/$22,400, exemption $5,250;
+   Maryland 2/3/4/4.75/5/5.25/5.5/5.75/6.25/6.5% (single > 1,000 ... 1,000,000; joint 150,000 ... 1,200,000), exemption $3,200;
+   Michigan exemption $5,900; Illinois exemption $2,925 (AGI limit $250,000 / $500,000); Ohio exemption $2,400/$2,150/$1,900, none at MAGI $500,000;
+   New York 3.9/4.4/5.15/5.4/5.9/6.85/9.65/10.3/10.9%; Iowa 3.8%, std $16,100, $40 credit. -/
+-- provenance: independent (secondary: Tax Foundation, State Individual Income Tax Rates and Brackets, 2026)
+#guard UsGlobal.StateParams26.pCO.brSingle == [(1000000000000, 440)]
+#guard UsGlobal.StateParams26.pMO.brSingle == [(1348, 0), (2696, 200), (4044, 250), (5392, 300), (6740, 350), (8088, 400), (9436, 450), (1000000000000, 470)]
+#guard UsGlobal.StateParams26.pOR.brSingle == [(4550, 475), (11400, 675), (125000, 875), (1000000000000, 990)]
+#guard UsGlobal.StateParams26.pOR.brMfj == [(9100, 475), (22800, 675), (250000, 875), (1000000000000, 990)]
+#guard UsGlobal.StateParams26.pRI.brSingle == [(82050, 375), (186450, 475), (1000000000000, 599)]
+#guard UsGlobal.StateParams26.pRI.stdSingle == 11200 && UsGlobal.StateParams26.pRI.stdMfj == 22400 && UsGlobal.StateParams26.pRI.exTaxpayer == 5250
+#guard UsGlobal.StatePitA2.rateSingle == TaxKernel.Schedule.ofList [(0, 200), (1000, 300), (2000, 400), (3000, 475), (100000, 500), (125000, 525), (150000, 550), (250000, 575), (500000, 625), (1000000, 650)]
+#guard UsGlobal.StatePitA2.rateJoint == TaxKernel.Schedule.ofList [(0, 200), (1000, 300), (2000, 400), (3000, 475), (150000, 500), (175000, 525), (225000, 550), (300000, 575), (600000, 625), (1200000, 650)]
+#guard UsGlobal.StatePitA2.exemptionEach false 100000 == 3200 && UsGlobal.StatePitA2.exemptionEach true 150000 == 3200
+#guard UsGlobal.StatePitB3.miExemption 2026 == 5900
+#guard UsGlobal.StatePitB.ilBasicAmount 2026 == 2925
+#guard UsGlobal.StatePitB.ilAgiCap false == 250000 && UsGlobal.StatePitB.ilAgiCap true == 500000
+#guard UsGlobal.StatePitB2.ohExemption 2026 40000 == 2400 && UsGlobal.StatePitB2.ohExemption 2026 80000 == 2150 && UsGlobal.StatePitB2.ohExemption 2026 499999 == 1900 && UsGlobal.StatePitB2.ohExemption 2026 500000 == 0
+-- New York MFJ, 100,000: 17,150 x 3.9% + 6,450 x 4.4% + 4,300 x 5.15% + 72,100 x 5.4% = 668.85 + 283.80 + 221.45 + 3,893.40 = 5,067.50
+#guard UsGlobal.NyPit.nyTax 2026 "MFJ" 100000 == 5067
+-- New York single, 8,500 x 3.9% = 331.5
+#guard UsGlobal.NyPit.nyTax 2026 "S" 8500 == 332
+-- Iowa single, AGI 50,000: (50,000 - 16,100) x 3.8% = 1,288.2 -> 1,288, less the $40 credit = 1,248
+#guard UsGlobal.IaSurtaxes.iaSingleTax 2026 50000 == 1248
+/- Federation of Tax Administrators, "State Excise Tax Rates on Cigarettes" (law/secondary/secondary/fta_cigarette_rates_oct_2026.txt):
+   Georgia $0.37, New Jersey $3.00 per pack of 20 (cigPack is in millionths of a dollar). -/
+-- provenance: independent (secondary: Federation of Tax Administrators, State Excise Tax Rates on Cigarettes, 2026)
+#guard UsGlobal.ExciseParams26.pGA.cigPack == 370000 && UsGlobal.ExciseParams26.pNJ.cigPack == 3000000
+end S1Secondary3
+-- S1 secondary-source tests, batch 3: end
+section S1Secondary4
+private def s4g (st : String) (w : Nat) : TaxKernel.Global.CanonGlobal :=
+  match Lean.Json.parse ("{\"id\":\"u\",\"year\":2026,\"household\":{\"usState\":\"" ++ st ++ "\",\"adults\":[{\"age\":40,\"wages\":" ++ toString w ++ "}]}}") with
+  | .ok j => match TaxKernel.Global.parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+/- Tax Foundation, "State Individual Income Tax Rates and Brackets, 2026" (law/secondary/secondary/tf_state_income_tax_rates_2026.txt,
+   rates as of 1 January 2026; rows whose footnotes (d)/(bb) state 2026 amounts, or rows with fixed statutory amounts):
+   Oklahoma 2.5/3.5/4.5% > $3,750/4,900/7,200, std $6,350, exemption $1,000;
+   Montana 4.7% > $0, 5.65% > $47,500, std $16,100; Wisconsin 3.5% > $0, std $13,960 (phase-out from $20,119), exemption $700;
+   Nebraska 2.46/3.51/4.55% > $0/4,130/24,760, std $8,850, $176 credit; Louisiana 3.00% > $0, std $12,875;
+   Virginia 2/3/5/5.75% > $0/3,000/5,000/17,000, std $8,750, exemption $930; Michigan 4.25%, exemption $5,900;
+   Indiana 2.95%, exemption $1,000. Single filer, age 40, wages only, tax year 2026. -/
+-- provenance: independent (secondary: Tax Foundation, State Individual Income Tax Rates and Brackets, 2026)
+-- OK 50,000: taxable 42,650; 1,150 x 2.5% + 2,300 x 3.5% + 35,450 x 4.5% = 28.75 + 80.50 + 1,595.25 = 1,704.50 -> 1,705
+#guard (UsGlobal.States.okPitFull (s4g "OK" 50000)).map (·.due) == [1705]
+-- OK 100,000: taxable 92,650; 28.75 + 80.50 + 85,450 x 4.5% = 3,954.50 -> 3,955
+#guard (UsGlobal.States.okPitFull (s4g "OK" 100000)).map (·.due) == [3955]
+-- MT 50,000: 33,900 x 4.7% = 1,593.3 -> 1,593; MT 100,000: 47,500 x 4.7% + 36,400 x 5.65% = 2,232.5 + 2,056.6 = 4,289.1 -> 4,289
+#guard (UsGlobal.States.mtCharges26 (s4g "MT" 50000)).map (·.due) == [1593]
+#guard (UsGlobal.States.mtCharges26 (s4g "MT" 100000)).map (·.due) == [4289]
+-- WI 20,000 (below the phase-out start): (20,000 - 13,960 - 700) x 3.5% = 186.9 -> 187
+#guard (UsGlobal.States.wiCharges26 (s4g "WI" 20000)).map (·.due) == [187]
+-- NE 50,000: taxable 41,150; 101.598 + 724.113 + 16,390 x 4.55% = 1,571.456 - 176 = 1,395.456 -> 1,395
+#guard (UsGlobal.States.neCharges26 (s4g "NE" 50000)).map (·.due) == [1395]
+-- NE 100,000: taxable 91,150; 101.598 + 724.113 + 66,390 x 4.55% = 3,846.456 - 176 = 3,670.456 -> 3,670
+#guard (UsGlobal.States.neCharges26 (s4g "NE" 100000)).map (·.due) == [3670]
+-- LA 50,000: 37,125 x 3% = 1,113.75 -> 1,114; LA 100,000: 87,125 x 3% = 2,613.75 -> 2,614
+#guard (UsGlobal.States.laCharges26 (s4g "LA" 50000)).map (·.due) == [1114]
+#guard (UsGlobal.States.laCharges26 (s4g "LA" 100000)).map (·.due) == [2614]
+-- VA 50,000: taxable 50,000 - 8,750 - 930 = 40,320; 60 + 60 + 600 + 23,320 x 5.75% = 2,060.9 -> 2,061
+#guard (UsGlobal.StatePitB3.vaComputeRes (s4g "VA" 50000)).map (fun r => (r.taxable, r.tax)) == some (40320, 2061)
+-- MI 50,000: (50,000 - 5,900) x 4.25% = 1,874.25 -> 1,874
+#guard (UsGlobal.StatePitB3.miCompute (s4g "MI" 50000)).map (fun r => (r.taxable, r.tax)) == some (44100, 1874)
+-- IN 41,000: (41,000 - 1,000) x 2.95% = 1,180
+#guard (UsGlobal.StatePitB3.inCompute (s4g "IN" 41000)).map (fun r => (r.inAgi, r.tax)) == some (40000, 1180)
+end S1Secondary4
+-- S1 secondary-source tests, batch 4: end

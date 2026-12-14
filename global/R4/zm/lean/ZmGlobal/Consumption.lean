@@ -450,3 +450,8 @@ def consumptionNotes (g : CanonGlobal) : List String :=
 #guard (excise.run [] (excT "{\"id\":\"milk25\",\"household\":{\"id\":\"milk25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"food\",\"sub\":\"reconstitutedMilk\",\"amount\":5000,\"quantity\":100000}]}") []).map (·.due) == [150]
 
 end ZmGlobal
+
+/- S1 13 Dec 2026: PwC Worldwide Tax Summaries, Zambia Corporate - Other taxes (last reviewed 25 Nov 2026; saved
+law/secondary/pwc-corporate-other-taxes-2026-11-25.txt): "Zambia's VAT system operates at a standard rate of 16% on most goods and services". -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Zambia Corporate - Other taxes, 2026)
+#guard ZmGlobal.vatX.standard == 1600

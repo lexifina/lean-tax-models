@@ -114,4 +114,20 @@ def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["art. 122 A by company.sector: 'microfinance', 'privateEducation' 25 %; 'mining' (also 'quarrying'), 'realEstate' 28 %; another sector or none given: 30 % (declared); the 33 % rate for foreign legal persons under art. 126 ter is not modelled (not a sector)", "the IS has no minimum here: the taxe spéciale sur les sociétés (tome 1 arts. 168-171, a turnover-based minimum in force in 2025 and abolished by LF 2026, Loi 42-2025, from 2026) is not modelled, its 2025 rate not read (2025 fix CG 2025-FIX-1, reviewer R8 errata)", "CGI tome 1 edition date not established (flagged); LF 2025 point 7 amends the retenue article only for wholesalers' 10 % retenue on rebates", "IRVM dividends: ordinary 15 % under tome 2 livre III art.3(1), replaced by Law48/2014 art.7 and repeated by Law10/2015 art.7. The posted2021 consolidation20% is obsolete. Ordinary foreign loan interest: 20 % under art. 185 ter A(2)(c), B, C(1)-(2), E-F, replaced by Law 23/2020 art. 36 item 3, for both company and individual lenders. Negotiable bonds have separate provisions. The 2026 IRCM rules use 15 %."] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Taxes on corporate income (last reviewed 07 Aug 2026),
+-- law/secondary/pwc_cg_corporate_taxes-on-corporate-income_20261213.txt: "A CIT rate of 25% applies for microfinance companies and private schools organised as a company."
+-- "A CIT rate of 28% applies for mining companies and real estate companies." Expected values: hand arithmetic (10,000,000 x 25 % / 28 %).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard R4.corpTax citS0 minS0 { profit := 10000000, turnover := 100000000, lossesForward := 0 } 1000 == 2500000
+#guard R4.corpTax citS1 minS1 { profit := 10000000, turnover := 100000000, lossesForward := 0 } 1000 == 2800000
+
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Withholding taxes (last reviewed 07 Aug 2026), law/secondary/pwc_cg_corporate_withholding-taxes_20261213.txt:
+-- "companies that have no tax residence in the Republic of Congo are subject to a 20% WHT ... works or services of any nature"; "Dividends distributed by a Congolese
+-- company are subject to a 15% WHT"; rates table, "Non-resident corporations and individuals (Non-treaty)": dividends 15, royalties 20.
+-- Interest is not settled here: PwC's table prints 20, while Loi n° 42-2025 arts. 105 B, 110 A (official, held in law/) set 15 % for 2026 (whtR26). Expected values: hand arithmetic.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard whtR.amount { kind := .services, amount := 5000000 } == 1000000
+#guard whtR.amount { kind := .royalty, amount := 5000000 } == 1000000
+#guard whtR.amount { kind := .dividend, amount := 5000000 } == 750000
+
 end CgGlobal

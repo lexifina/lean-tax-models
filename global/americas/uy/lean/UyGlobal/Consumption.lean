@@ -97,4 +97,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- provenance: statute (Decreto 96/990 art. 31 «10%», IVA 22 % on top: 1234567/1.22 = 1011940; /1.10 = 919945; 10 % = 91994)
 #guard imesiRules.map (fun e => e.dutyOn { good := .electricity, amount := 1234567, quantity := 1000000 } {}) == [91994]
 
+/- "Uruguayan VAT is levied at a general rate of 22%"; "subject to a reduced 10% VAT rate" (PwC Uruguay, Corporate - Other taxes, last reviewed 02 Sep 2026). Rates only; the class lists are not checked here. 6,100 * 22/122 = 1,100; 5,500 * 10/110 = 500. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Uruguay, 2026)
+#guard vat.embedded { good := .clothing, amount := 6100 } == 1100
+#guard vat.embedded { good := .food, amount := 5500 } == 500
+
 end UyGlobal.Consumption

@@ -326,8 +326,8 @@ def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   let before := soc.flatMap (fun f => f.run args g [])
   let employer := (soc.flatMap (fun f => f.run args g' [])).map fun c =>
     -- L057 (reviewer D18): the same premium in the run without the benefit is picked by its typed charge id
-    -- (NlGlobal.Social.contribChargeId / whkChargeId), not by its printed label
-    let old := isum ((before.filter (fun b => b.chargeId.isSome && b.chargeId == c.chargeId && b.event == c.event)).map (·.due))
+    -- (NlGlobal.Social.contribChargeId / whkChargeId) and the typed adult index (D21; payroll: none), not by its printed label
+    let old := isum ((before.filter (fun b => b.chargeId.isSome && b.chargeId == c.chargeId && b.adult == c.adult)).map (·.due))
     flatCharge c.oecd (c.tax ++ " op bijtelling") (c.due - old) (base := tot)
       (event := c.event) (level := c.level) (bearer := c.bearer)
       (statute := c.statute ++ "; Wfsv16(1),WetLB13bis(1): taxable private-use car benefit in the same employer premium base")

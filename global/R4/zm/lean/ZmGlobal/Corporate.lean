@@ -1493,3 +1493,13 @@ private def b7rail (opYr : Nat) (profit losses : Nat) : TaxKernel.Global.CanonGl
 #guard (ZmGlobal.pickCorpRegime true (b7rail 10 1000000 2000000)).1.citTax (b7rail 10 1000000 2000000).company == 30000
 end B7Railway
 -- B7 statute tests: end
+
+/- S1 13 Dec 2026: PwC Worldwide Tax Summaries, Zambia (last reviewed 25 Nov 2026; saved law/secondary/pwc-corporate-income-2026-11-25.txt,
+pwc-corporate-deductions-2026-11-25.txt): "The standard CIT rate is 30% on taxable corporate income"; "Electronic communications networks or
+service licences 35"; "Profits from public private partnership projects (PPPs) by SPVs for the first five years 15"; "Value addition to
+gemstones through lapidary and jewellery facilities. 25"; "Deductibility of interest is capped at 30% of tax EBITDA"; "Losses ... can be
+deducted against only 50% of the income". -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Zambia Corporate, 2026)
+#guard [ZmGlobal.citR.sched.rate 1000000, ZmGlobal.citR.interestCapBp, ZmGlobal.citR.lossExcessBp] == [3000, 3000, 5000]
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Zambia Corporate, 2026)
+#guard [ZmGlobal.citPppSpv.sched.rate 1000000, ZmGlobal.citGemstone.sched.rate 1000000, ZmGlobal.citTelecom.sched.rate 1000000] == [1500, 2500, 3500]

@@ -263,6 +263,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((thCarTax false).parts.map (fun (_, t) => t.amount 1500)) == [1650]
 #guard ((thCarTax false).parts.map (fun (_, t) => t.amount 2400)) == [4500]
 
+/- "The standard rate of VAT is 10%, but the rate is currently reduced to 7% until 30 September 2027" (PwC Thailand, Corporate - Other taxes, last reviewed 24 Aug 2026). Rate only; the threshold and the classes are not checked here. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Thailand, 2026)
+#guard vat.standard == 700
+
 end ThGlobal.Consumption
 
 

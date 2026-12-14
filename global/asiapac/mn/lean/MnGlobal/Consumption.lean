@@ -179,6 +179,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (mnFuelTaxDuty { good := .petrol, amount := 5000000, quantity := 1000 } { sub := "ronAbove90", massG := 1000000 }).map (·.2) == some 25700
 #guard (mnFuelTaxDuty { good := .petrol, amount := 5000000, quantity := 1000 } { massG := 1000000 }).isNone
 
+/- PwC Mongolia, corporate other taxes (last reviewed 08 Jun 2026): "whose sales income reaches MNT 50 million or
+more within 12 consecutive months must register"; "A VAT rate of 10% is imposed". Registration at 50m: the model's
+threshold 49,999,999 is the largest amount below it. (Exempt classes are not checked by this source.) -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Mongolia, 2026)
+#guard vat.standard = 1000 ∧ vat.threshold = 50000000 - 1
+
 end MnGlobal.Consumption
 
 -- B3 statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3, applied by B4; not the model's output)

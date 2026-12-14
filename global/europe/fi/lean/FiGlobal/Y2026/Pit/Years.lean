@@ -234,6 +234,12 @@ def stageY (q : YP) (r : Rates) (p : Person) : Stage :=
     pensionSurtax := pensionSurtaxY q p, workCredit := w, afterWork := applyWorkCredit t0 w,
     capitalTax := capitalTax p, yle := yleY q p }
 
+/- PwC Finland, individual other taxes (last reviewed 24 Jun 2026): "The below-mentioned social security contribution
+rates are confirmed for 2026." "Employees' pension insurance contribution is 7.30%"; "The employee's unemployment
+insurance contribution is 0.89%". (PwC states one pension rate; the model's 53-62 rate is also 7,30 %.) -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Finland, 2026)
+#guard yp2026.tyelR = 730 ∧ yp2026.tyel53R = 730 ∧ yp2026.unempR = 89
+
 end FiTax26
 
 -- B5 statute tests: begin (cents; expected values by arithmetic from the anchored rate (Anchors.lean) and the quoted provisions; not the model's output)

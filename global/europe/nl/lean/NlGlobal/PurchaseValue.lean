@@ -71,18 +71,18 @@ def wrapFamily (f : Family) : Family :=
           (g.purchases.any increases || companyHome g || g.purchases.any (nonPrimaryFirstHome g)) then
         let valueG := adjusted g
         let events := (g.purchases.zipIdx.filter fun (p, _) => increases p).map
-          fun (_, i) => s!"purchase {i + 1}"
+          fun (_, i) => i
         let companyCharges := if companyHome g then
           (companyDuty g.year).charges valueG.purchases (companyStatute g.year) else []
         let nonPrimaryEvents := (g.purchases.zipIdx.filter fun (p, _) => nonPrimaryFirstHome g p).map
-          fun (_, i) => s!"purchase {i + 1}"
+          fun (_, i) => i
         let nonPrimaryCharges := ((companyDuty g.year).charges valueG.purchases (nonPrimaryStatute g.year)).filter
-          fun c => nonPrimaryEvents.contains c.event
+          fun c => c.purchase.any nonPrimaryEvents.contains
         (f.run args valueG previous).map fun c =>
           if c.oecd == .transactions then
-            match (companyCharges ++ nonPrimaryCharges).find? (fun replacement => replacement.event == c.event) with
+            match (companyCharges ++ nonPrimaryCharges).find? (fun replacement => replacement.purchase.isSome && replacement.purchase == c.purchase) with
             | some replacement => replacement
-            | none => if events.contains c.event then
+            | none => if c.purchase.any events.contains then
                 { c with statute := c.statute ++ "; WBR art.9(1): declared statutory value, at least consideration" }
               else c
           else c

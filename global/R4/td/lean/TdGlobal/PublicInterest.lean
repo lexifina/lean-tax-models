@@ -40,6 +40,7 @@ private def classify (year : Nat) (g : CanonGlobal) (row : Json) : Except String
   throw "instrument or nature of the interest not established; sale proceeds and redemption premiums are not ordinary issue interest"
 
 private structure Receipt where
+  index : Nat
   event : String
   decision : Except String Unit
   reported : Bool
@@ -49,6 +50,7 @@ private def receipts (year : Nat) (g : CanonGlobal) : List Receipt :=
     (TaxKernel.K.«incomes».arr g.raw).toList.zipIdx.filterMap fun (row, index) =>
       if (parseIncome row).kind != .interest || (parseIncome row).foreign || !identified row then none else
         some {
+          index := index
           event := s!"income {index + 1} (interest)"
           decision := classify year g row
           reported := (row.getObjVal? TaxKernel.K.«withheld».name).toOption.any (fun value => value.getNat?.toOption != some 0) }
@@ -58,7 +60,7 @@ private def family (year : Nat) (original : Family) : Family :=
       let old := original.run args g previous
       let items := receipts year g
       if items.isEmpty then old else old.filterMap fun line =>
-        match items.find? (fun item => item.event == line.event) with
+        match items.find? (fun item => line.record == some item.index) with
         | none => some line
         | some item => match item.decision with
           | .error _ => none

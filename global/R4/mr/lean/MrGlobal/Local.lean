@@ -33,7 +33,7 @@ def mrFonciere : LocalTax :=
 
 def roundFonciere (g : CanonGlobal) (items : List LocalItem) (ch : Charge) : Charge :=
   if ch.tax != mrFonciere.name then ch else
-  match items.find? (fun item => item.event == ch.event) with
+  match items.find? (fun item => item.asset.isSome && item.asset == ch.asset) with
   | none => ch
   | some item =>
     match mrFonciere.resolve g item with

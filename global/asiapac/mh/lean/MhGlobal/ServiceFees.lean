@@ -87,7 +87,7 @@ def replaceCharges (family : Family) (laterKey : Bool) : Family :=
       let later := laterKey && eventDate g ≥ "2026-10-01"
       return original.zipIdx.filterMap fun (entry, index) => Id.run do
         let some payment := payments[index]? | return some entry
-        if (payment.kind != .services && !capitalKind payment.kind) || entry.bearer != .withheld || entry.event != WhtRead.event index payment then return some entry
+        if (payment.kind != .services && !capitalKind payment.kind) || entry.bearer != .withheld || entry.payment != some index then return some entry
         match paymentTreatment company (records[index]?.getD Json.null) payment.kind later with
         | .keep => return some entry
         | .missing _ => return none

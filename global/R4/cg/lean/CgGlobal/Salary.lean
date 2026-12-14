@@ -261,4 +261,8 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Other taxes (last reviewed 07 Aug 2026): pension branch "capped at XAF 14.4 million annually".
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard pensionCeiling26 == 14400000
+
 end CgGlobal.Salary

@@ -70,9 +70,23 @@ def ahvSelfRp (age : Nat) (selfInc : Int) : Int :=
   let total := r + divR .halfUp (r * ivEoSelfBp) ahvSelfBp
   divR .halfUp (y * total) 100
 
+/-- Employment days of adult `i` this year (household key `employmentDays` on the adult; 0 = whole year). -/
+def employmentDaysOf (c : HouseholdLine) (i : Nat) : Nat :=
+  let xs := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  TaxKernel.K.«employmentDays».nat ((xs[i]?).getD Lean.Json.null) 0
+
+/-- Insured-earnings ceiling for an employment of `days` days (AVIG Art. 3 Abs. 4: "Bei einer Beschäftigungsdauer
+von weniger als einem Jahr wird der jährliche Höchstbetrag des versicherten Verdienstes anteilsmässig angerechnet";
+Merkblatt 2.08 Stand 1.1.2025: "148 200 Franken ÷ 360 Tage", "pro Monat 30 Tage"). `days = 0` or ≥ 360: whole year. -/
+def alvCeilingDays (days : Nat) : Int :=
+  if 0 < days && days < 360 then (uvgMaxInsured * days) / 360 else uvgMaxInsured
+
 /-- ALV (Rp): 1.1 % up to 148 200; not after the reference age (AVIG Art. 2 Abs. 2 lit. c). -/
-def alvRp (age : Nat) (wage : Int) : Int :=
-  if age ≥ referenceAge then 0 else divR .halfUp (min (pos wage) uvgMaxInsured * alvEmployeeBp) 100
+def alvRp (age : Nat) (wage : Int) (days : Nat := 0) : Int :=
+  if age ≥ referenceAge then 0 else divR .halfUp (min (pos wage) (alvCeilingDays days) * alvEmployeeBp) 100
+
+#guard alvRp 40 116200 255 == 115473
+#guard alvRp 40 116200 == alvRp 40 116200 360
 
 /-- NBU (Rp) at an insurer-specific rate `bp` (UVG Art. 91 Abs. 2), up to the insured maximum. -/
 def nbuRp (bp : Int) (wage : Int) : Int := divR .halfUp (min (pos wage) uvgMaxInsured * bp) 100
@@ -117,7 +131,7 @@ def personOf (o : Opts) (c : HouseholdLine) (i : Nat) (a : Adult) : Person :=
   { age := a.age, wage := a.wages, self := a.selfEmployment, pension := a.pension, ahvRp := ahv,
     -- NBU (non-occupational accident) employee premium: the insurer's rate in basis points, from --nbu / --estv or,
     -- for a global line, the household key chNbuBp (the ESTV calculator assumes 40); deducted with the other contributions.
-    alvRp := alvRp a.age a.wages, nbuRp := nbuRp (if o.nbuBp != 0 then o.nbuBp else (c.int? "chNbuBp").getD 0) a.wages, bvgRp := bvg,
+    alvRp := alvRp a.age a.wages (employmentDaysOf c i), nbuRp := nbuRp (if o.nbuBp != 0 then o.nbuBp else (c.int? "chNbuBp").getD 0) a.wages, bvgRp := bvg,
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
 
 /-- Säule 3a cap of a person (BVV 3 Art. 7 Abs. 1). -/

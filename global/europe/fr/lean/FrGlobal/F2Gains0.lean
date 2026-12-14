@@ -146,4 +146,7 @@ def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 #guard (notes26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: France, 2026)
+#guard (classes26.head?.bind (·.rate)).map (fun r => (r.bands.map (·.rateNum), r.rateDen)) == some ([157], 500)
+
 end FrGlobal.F2Gains0

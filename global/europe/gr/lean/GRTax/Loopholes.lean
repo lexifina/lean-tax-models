@@ -47,18 +47,22 @@ Married, the benefit is tested on both incomes at weight 1 + 1/2 + 2 × 1/4 (cat
 the children declared by the parent without income, it is tested on that parent's income alone at the lone-parent
 weights (category 1: 1,680 €); the earner loses the children in art. 16 (−343 €). Net gain of not marrying:
 665 €. (Lead: whether OPEKA treats cohabiting unmarried parents as a lone-parent family is not settled here.)
-Rests on model parameters `benefitAgeLimit`, `childBenefitAnnual`, `dependantAgeLimit`, `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
-(EFKA 2025: the 13,37 % employee share has no primary text for the employee split; the 7 572,62 € ceiling is e-ΕΦΚΑ
-Εγκύκλιος 3/2025, not saved; A17.) -/
+Inputs anchored in the in-force text: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`,
+`anchor_GRTax_benefitAgeLimit_f1` and `anchor_GRTax_childBenefitAnnual_f1` (ν. 4512/2018 art. 214 par. 5-8),
+`anchor_GRTax_dependantAgeLimit_f1` (ΚΦΕ art. 11 par. 1(β)), `anchor_GRTax_monthlyCeiling_f1` (ΦΕΚ Β΄ 241/2025 art. 1:
+7.572,62 €). Checked against a secondary source (not anchored): `employeeRate` 13,37 % (PwC Worldwide Tax Summaries
+Greece 2025, law/pwc_indother_wb2025.txt; no official text with the employee split found; F1). -/
 theorem unmarried_children_gain :
     netPair false (eur 23907) 0 2 true - netPair true (eur 23907) 0 2 true = 66500 := by decide +kernel
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F4 in household terms: a married couple with two children, one earner. 34,629 € gross keeps the 672 €
 benefit; 34,631 € loses it (taxable income after EFKA crosses 30,000 €): 2 € more pay, 671 € less net.
-Rests on model parameters `benefitAgeLimit`, `childBenefitAnnual`, `dependantAgeLimit`, `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
-(EFKA 2025: the 13,37 % employee share has no primary text for the employee split; the 7 572,62 € ceiling is e-ΕΦΚΑ
-Εγκύκλιος 3/2025, not saved; A17.) -/
+Inputs anchored in the in-force text: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`,
+`anchor_GRTax_benefitAgeLimit_f1` and `anchor_GRTax_childBenefitAnnual_f1` (ν. 4512/2018 art. 214 par. 5-8),
+`anchor_GRTax_dependantAgeLimit_f1` (ΚΦΕ art. 11 par. 1(β)), `anchor_GRTax_monthlyCeiling_f1` (ΦΕΚ Β΄ 241/2025 art. 1:
+7.572,62 €). Checked against a secondary source (not anchored): `employeeRate` 13,37 % (PwC Worldwide Tax Summaries
+Greece 2025, law/pwc_indother_wb2025.txt; no official text with the employee split found; F1). -/
 theorem benefit_notch_household :
     netPair true (eur 34629) 0 2 false - netPair true (eur 34631) 0 2 false > eur 600 := by decide +kernel
 
@@ -75,7 +79,9 @@ theorem rent_split_gain :
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- F7 (art. 5Γ, known): a worker who moves the tax residence to Greece (not resident in 5 of the last 6 years)
 pays tax on half the employment income for 7 years: on 80,000 € gross, 22,393.76 € becomes 7,250.76 €.
-Rests on model parameters `employeeRate`, `monthlyCeiling`, not yet anchored in the in-force text; anchored: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`.
+Inputs anchored in the in-force text: `anchor_GRTax_scale2020`, `anchor_GRTax_creditTaper_2025`, `anchor_GRTax_presumedCap`,
+`anchor_GRTax_monthlyCeiling_f1` (ΦΕΚ Β΄ 241/2025 art. 1: 7.572,62 €). Checked against a secondary source (not anchored):
+`employeeRate` 13,37 % (PwC Worldwide Tax Summaries Greece 2025, law/pwc_indother_wb2025.txt; F1).
 (EFKA 2025 as in `unmarried_children_gain`; the 50 % of art. 5Γ is written into `personCalc`; A17.) -/
 theorem art5G_gain :
     (personCalc 2025 { wages := eur 80000 }).incomeTax = 2239376 ∧
@@ -103,5 +109,8 @@ the statement's own input (880 € × 14 × 1.21), not a model parameter, and is
 theorem art28A_minimum :
     (personCalc 2025 { selfEmp := eur 8000, presumedMin := 1490720 }).incomeTax = 197958 ∧
     (personCalc 2025 { selfEmp := eur 8000 }).incomeTax = 72000 := by decide +kernel
+
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Greece - Individual other taxes, 2025: "13.37% at the level of the employee"; F1)
+#guard employeeRate 2025 = 1337
 
 end GRTax

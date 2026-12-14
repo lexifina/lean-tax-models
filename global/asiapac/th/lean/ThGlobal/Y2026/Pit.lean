@@ -95,4 +95,8 @@ def hSe : HouseholdLine := { id := "a", adults := [{ age := 40, selfEmployment :
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (k26.computeWith [] hSe).incomeTax = (ThTax.country.computeWith [] hSe).incomeTax
 
+/- "Contributions are levied at the rate of 5% of the monthly salary of each employee, subject to a maximum levy per employee of THB 875 per month." (PwC Thailand, Corporate - Other taxes, last reviewed 24 Aug 2026). 5% x 17,500 = 875; 5% x 10,000 = 500. The 1,650 floor is not stated by PwC and is not settled here. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Thailand, 2026)
+#guard ssMonthly26 100000 == 875 && ssMonthly26 17500 == 875 && ssMonthly26 10000 == 500
+
 end ThGlobal.Y2026.Pit

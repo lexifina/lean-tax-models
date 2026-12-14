@@ -171,8 +171,8 @@ def amount (d : TransferDuty) (p : Purchase) : Int :=
 
 def charges (d : TransferDuty) (ps : List Purchase) (statute : String) (level : Level := .central) : List Charge :=
   (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
-    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => d.amount p) (event := s!"purchase {i + 1}")
-      (level := level) (statute := statute)
+    { charge .transactions d.name p.price (fun _ => d.base p) (fun _ => d.amount p) (event := s!"purchase {i + 1}")
+      (level := level) (statute := statute) with purchase := some i }
 end TransferDuty
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 

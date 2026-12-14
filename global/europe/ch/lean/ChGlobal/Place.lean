@@ -9,7 +9,7 @@ of these places, as before. `text` gives the text back (round trip checked on ev
 namespace ChGlobal
 
 inductive ChPlace where
-  | unstated | ti | vd | bs
+  | unstated | ti | vd | bs | vs
   | other (text : String)
   deriving Repr, DecidableEq, Inhabited, BEq
 
@@ -19,10 +19,11 @@ def ChPlace.ofText (r : String) : ChPlace :=
   | "TI" => .ti
   | "VD" => .vd
   | "BS" => .bs
+  | "VS" => .vs
   | _ => .other r
 
 -- provenance: regression (the reader on every form the rules accepted, and on other text)
-#guard ["TI", "VD", "BS"].all (fun t => !(ChPlace.ofText t matches .other _ | .unstated))
+#guard ["TI", "VD", "BS", "VS"].all (fun t => !(ChPlace.ofText t matches .other _ | .unstated))
   && ChPlace.ofText "" == .unstated && ChPlace.ofText "elsewhere" == .other "elsewhere"
 
 /-- L057 (reviewer D10 2026-12-12): a place the reader declares (not `other` text). -/
@@ -33,7 +34,7 @@ def ChPlace.declared : ChPlace → Bool
 reader does not declare, named in `"assumedInputs"`: no rule of the model by place meets it (before, it was silently
 none of the places). -/
 def placeNotes (g : TaxKernel.Global.CanonGlobal) : List String :=
-  TaxKernel.Global.regionNotes "ChPlace (the places this model's rules name: TI, VD, BS)" (fun r => (ChPlace.ofText r).declared) g
+  TaxKernel.Global.regionNotes "ChPlace (the places this model's rules name: TI, VD, BS, VS)" (fun r => (ChPlace.ofText r).declared) g
 
 -- provenance: regression (an undeclared region is reported, a declared one is not)
 #guard (placeNotes { (default : TaxKernel.Global.CanonGlobal) with company := { region := "elsewhere-D10" } }).length == 1

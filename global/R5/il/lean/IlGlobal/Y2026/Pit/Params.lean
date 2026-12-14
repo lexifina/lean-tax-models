@@ -109,4 +109,17 @@ def healthLowcBp : Int := 32300
 def healthHighJancBp : Int := 51700
 def healthHighcBp : Int := 51700
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Israel, 2026)
+-- PwC Israel, Individual - Taxes on personal income (last reviewed 29 June 2026), 2026 annual brackets:
+-- "0 84,120 ... 10; 84,120 120,720 ... 14; 120,720 228,000 ... 20; 228,000 301,200 ... 31; 301,200 560,280 ... 35;
+-- 560,280 721,560 ... 47"; "a 3% surtax applies on annual taxable income exceeding ILS 721,560".
+-- Expected tax by arithmetic on those bands (PwC's cumulative column still carries the 2025 amounts and is not used).
+#guard exertionScale.tax Rule.unitHalfUp 84120 == 8412
+#guard exertionScale.tax Rule.unitHalfUp 120720 == 13536
+#guard exertionScale.tax Rule.unitHalfUp 560280 == 148362
+#guard exertionScale.tax Rule.unitHalfUp 700280 == 214162
+#guard surtaxThreshold == 721560 && surtaxRate == 300
+-- PwC Israel, Corporate - Withholding taxes (29 June 2026): resident individuals, dividends "25/30", interest
+-- "15% if the loan/interest is not linked to any index".
+#guard dividendRate == 2500 && interestRate == 1500
 end IlTax26

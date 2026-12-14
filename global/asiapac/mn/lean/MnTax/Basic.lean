@@ -249,4 +249,10 @@ def netTaxAt (t : Int) : Int := pos (sched.tax Rule.unitDown t - credit t)
   let t : Int := 6000000 * (k + 1)
   (pos (sched.tax Rule.unitDown (t + 1) - credit (t + 1))) - (pos (sched.tax Rule.unitDown t - credit t)) = 24000
 
+/- PwC Mongolia, individual taxes on personal income (last reviewed 08 Jun 2026): 10% band, "MNT 12 million plus 15%
+on income exceeding MNT 120 million", "MNT 21 million plus 20% on income exceeding MNT 180 million"; corporate other
+taxes: "the increase in the minimum wage from MNT 660,000 to MNT 792,000". 200m: 21m + 20% x 20m = 25m. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Mongolia, 2026)
+#guard sched.ticks 100000000 = 10000000 * BP ∧ sched.ticks 120000000 = 12000000 * BP ∧ sched.ticks 180000000 = 21000000 * BP ∧ sched.ticks 200000000 = 25000000 * BP ∧ minWage = 792000
+
 end MnTax

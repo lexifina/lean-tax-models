@@ -89,7 +89,7 @@ private def family (original : Family) : Family :=
       if !addressed g then prior else
         let changes := replacements g
         prior.map fun booked => if booked.bearer == .withheld then
-          (changes.find? fun revised => revised.event == booked.event).getD booked else booked }
+          (changes.find? fun revised => revised.payment.isSome && revised.payment == booked.payment).getD booked else booked }
 
 def attach (model : GlobalModel) : GlobalModel :=
   { model with

@@ -176,6 +176,19 @@ structure Charge where
   (`charge ... (onDisposal := true)`, or `disposal := some i`). Kernel rules that treat disposal charges apart (byEvent,
   annual gain families) read this flag, not the event text; not printed -/
   onDisposal : Bool := false
+  /-- L057 (reviewer D21 2026-12-13): the `paymentsAbroad` record (its index) a withholding charge is for, set by
+  `Wht.chargeOf` / `StateWht.chargeOf`; `none`: not tagged. Later rules match the same payment's charge by it, not by the
+  event text; not printed -/
+  payment : Option Nat := none
+  /-- L057 (reviewer D21): the `purchases` record (its index) a transfer-duty charge is for, set by `TransferDuty.charges`;
+  not printed -/
+  purchase : Option Nat := none
+  /-- L057 (reviewer D21): the `assets` record (its index) a local asset-tax charge is for, set by `LocalTax.charges`;
+  not printed -/
+  asset : Option Nat := none
+  /-- L057 (reviewer D21): the household adult (its index) a per-adult charge is for, set by the making rule; `none`: not
+  tagged (for example a company payroll charge); not printed -/
+  adult : Option Nat := none
   deriving Repr, Inhabited
 
 /-- L057 (reviewer D9): the charge tagged with `i`. -/
@@ -874,6 +887,11 @@ theorem Charge.toJson_eventTag (c : Charge) (k : Option ChargeEvent) : ({ c with
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- L057 (reviewer D11): a charge's disposal index is never printed. -/
 theorem Charge.toJson_disposal (c : Charge) (d : Option Nat) : ({ c with disposal := d }).toJson = c.toJson := rfl
+
+-- provenance: property (a property of the model for all inputs; not a check of the law's figures)
+/-- L057 (reviewer D21): the payment, purchase, asset and adult indices are never printed. -/
+theorem Charge.toJson_indices (c : Charge) (p q a h : Option Nat) :
+    ({ c with payment := p, purchase := q, asset := a, adult := h }).toJson = c.toJson := rfl
 
 -- provenance: property (a property of the model for all inputs; not a check of the law's figures)
 /-- L057 (reviewer D11): a tagged charge prints its tag's label as its event, and the typed test agrees with the tag:

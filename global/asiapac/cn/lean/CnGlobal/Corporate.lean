@@ -240,4 +240,17 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard royaltyIndTax 0 == 0
 #guard royaltyIndTax 200000 == 56840
 
+/- PwC WWTS China, Individual - Taxes on personal income (22 July 2026), Table II monthly:
+   "0 to 3,000 3 0; Over 3,000 to 12,000 10 210": 10,000 -> 3,000 x 3 % + 7,000 x 10 % = 790.
+   Corporate - Taxes on corporate income (22 July 2026): "the standard tax rate is 25%"; "new/high tech
+   enterprises ... reduced CIT rate of 15%"; small and thin-profit "up to 3 million ... effective CIT rate of 5%". -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard nrMonthly.tax {} 10000 == 790
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard rateOf { profit := 1000000, employees := 10, assets := 1000000 } == 500
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard factualRate { (default : CanonGlobal) with company := { profit := 5000000, employees := 10, assets := 1000000 } } == 2500
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard factualRate { (default : CanonGlobal) with company := { profit := 5000000, flags := ["hnte"] } } == 1500
+
 end CnGlobal.Corporate

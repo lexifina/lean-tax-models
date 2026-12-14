@@ -147,8 +147,8 @@ matching rule it is a placeholder (due 0, statute `noWhtRule`), which `computeGl
 lists as grade C (kernel 2.3.0, `WhtRead`). -/
 def Wht.chargeOf (w : Wht) (p : Payment) (i : Nat) : Charge :=
   let st := match w.ruleFor p with | some r => r.statute | none => noWhtRule
-  (charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => w.amount p)
-    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)).withIdOpt
+  ({ charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => w.amount p)
+    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st) with payment := some i }).withIdOpt
     (match w.ruleFor p with | some r => r.chargeId | none => some noWhtRuleId)
 
 /-- Charges for a company's payments abroad (booked under 1100 or 1200 by the recipient's type). -/

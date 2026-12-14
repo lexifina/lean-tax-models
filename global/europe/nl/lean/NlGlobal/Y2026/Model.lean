@@ -290,7 +290,9 @@ theorem dropVacuous6 : ∀ f ∈ (NlGlobal.Y2026.Social.families),
         obtain ⟨_, _, hc⟩ := hc
         split at hc
         · simp at hc
-        · exact hw _ _ _ _ _ _ c hc
+        · simp only [List.mem_map] at hc
+          obtain ⟨c', hc', rfl⟩ := hc
+          exact hw _ _ _ _ _ _ c' hc'
 
 end L057D15
 

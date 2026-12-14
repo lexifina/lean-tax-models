@@ -109,6 +109,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c2_26.amount 50000 == 155
 #guard c2.amount 50000 == 100
 
+/- PwC Finland, individual other taxes (last reviewed 24 Jun 2026): "The below-mentioned social security contribution
+rates are confirmed for 2026." "The contribution rate is 0.31% up to EUR 2,509,500 of total compensation paid and
+1.23% on the exceeding compensation amount." (state-enterprise, university and part-owner rates not stated by PwC.) -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Finland, 2026)
+#guard unempLowRate26 = 31 ∧ unempHighRate26 = 123 ∧ unempBand26 = 2509500
+
 end FiGlobal.Y2026.Social
 
 -- B3 social statute tests: begin (expected values: arithmetic on the rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)

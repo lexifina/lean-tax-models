@@ -102,6 +102,13 @@ def rstiDeclared : Family :=
 def socialNotes (g : CanonGlobal) : List String :=
   []
 
+-- PwC Worldwide Tax Summaries, Côte d'Ivoire, individual and corporate other taxes (last reviewed 09 Sep 2026):
+-- "the employer pays 7.7% of the taxable salary to the CNPS Retirement Fund"; "The monthly ceiling for the CNPS Retirement Fund is XOF 3,375,000";
+-- employer contribution "levied at the rates of 2.8% for local employees". Expected values: hand arithmetic (2 x 12 x 3,375,000 x 7.7 %; 2.8 %).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Côte d'Ivoire, 2026)
+#guard ((cnpsRetraite.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 100000000, employees := 2 } } : CanonGlobal) []).map (·.due)) == [6237000]
+#guard ((contribEmployeur.run [] ({ id := "c", entity := .company, household := { id := "c" }, company := { payroll := 50000000 } } : CanonGlobal) []).map (·.due)) == [1400000]
+
 end CiGlobal
 
 -- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)

@@ -119,4 +119,13 @@ def out (c : HouseholdLine) : Out := outR .eachSpouse c
 def country : Country :=
   { code := "CI", name := "Côte d'Ivoire (ITS, IRVM, CNPS)", currency := "XOF", year := "2025", compute := out }
 
+-- PwC Worldwide Tax Summaries, Côte d'Ivoire, individual other taxes (last reviewed 09 Sep 2026):
+-- "The employees only pay 6.3% for the CNPS Retirement Fund"; "The monthly ceiling for the CNPS Retirement Fund is XOF 3,375,000".
+-- Expected values: hand arithmetic (3,375,000 x 6.3 % = 212,625; 1,000,000 x 6.3 % = 63,000).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Côte d'Ivoire, 2026)
+#guard pensionEmployeeRate == 630
+#guard pensionCeilingMonthly == 3375000
+#guard cnpsMonth 5000000 == 212625
+#guard cnpsMonth 1000000 == 63000
+
 end CiTax

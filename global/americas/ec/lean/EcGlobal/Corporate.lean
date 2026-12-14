@@ -54,4 +54,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 250000
 
+/- "The WHT rate upon dividend distribution is 10% of the distributed amount"; "Payments made abroad to non-resident individuals and companies are subject to a 25% WHT" (PwC Ecuador, Corporate - Withholding taxes, last reviewed 23 Jul 2026). Order: royalty, services, dividend, interest. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Ecuador, 2026)
+#guard wht.rules.map (·.rateBp) == [2500, 2500, 1000, 2500]
+
 end EcGlobal.Corporate

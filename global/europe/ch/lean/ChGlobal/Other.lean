@@ -75,7 +75,25 @@ def p13chTiVeh : List VehicleTax :=
   , p13chTiRule .hydrogen 7
   , p13chTiRule .other 27 ]
 
-def p13chAllVeh : List VehicleTax := p13chTiVeh ++ p13chZhVeh
+/-- Canton du Valais (canton VS, cantonal tax), Loi sur l'imposition des véhicules automobiles du 16.12.2014, Art. 5 al. 1
+ch. 1.1, official "Barème d'impôt dès le 01.01.2015" (vs.ch PDF, `ch/law/ch_vs_bareme_vehicules_20150101.pdf`, sha256
+38d5aca7d8014d84e14daef703adf67fd4468dcdccf4a375c7e252685d169531, fetched 2026-12-13; in force since 1.1.2015, so the
+same for 2025 and 2026): «véhicules automobiles destinés au transport de personnes jusqu'à 9 places au plus ... et au
+transport de marchandises jusqu'à 3'500 kg de poids total - jusqu'à 1'000 cm3 de cylindrée SFr. 145.00 puis, supplément
+de CHF 11.50 pour chaque tranche entière ou entamée de 100 cm3»; «de 1'301 cm3 à 1'400 cm3 SFr. 200.00»; «de 2'901 cm3
+à 3'000 cm3 SFr. 400.00»; table printed to 5'600 cm3 SFr. 699.00 («etc.»). Amounts stored in Rappen, multiplierBp 100
+gives CHF, rounded half-up to CHF 1. Conditions: car (modelled, kind), region VS (modelled), up to 5'600 cm3 (modelled;
+above: not read), at most 9 seats and goods vehicles up to 3'500 kg total weight (not modelled: seats and total weight
+are not tested; ch. 1.2 above 3'500 kg not modelled), electric cars (ch. other than 1.1, not read: not selected). -/
+def p13chVsCcm : QtyTable := QtyTable.ofCeilings [(1000, 14500), (1100, 15650), (1200, 16800), (1300, 17950), (1400, 20000), (1500, 21150), (1600, 22300), (1700, 23450), (1800, 24600), (1900, 25750), (2000, 26900), (2100, 28050), (2200, 29200), (2300, 30350), (2400, 31500), (2500, 32650), (2600, 33800), (2700, 34950), (2800, 36100), (2900, 37250), (3000, 40000), (3100, 41150), (3200, 42300), (3300, 43450), (3400, 44600), (3500, 45750), (3600, 46900), (3700, 48050), (3800, 49200), (3900, 50350), (4000, 51500), (4100, 52650), (4200, 53800), (4300, 54950), (4400, 56100), (4500, 57250), (4600, 58400), (4700, 59550), (4800, 60700), (4900, 61850), (5000, 63000), (5100, 64150), (5200, 65300), (5300, 66450), (5400, 67600), (5500, 68750), (5600, 69900)] 69900
+def p13chVsVeh : List VehicleTax :=
+  [ { name := "Impôt sur les véhicules automobiles (Canton du Valais)", kinds := [.car],
+      fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other], region := "VS",
+      when := [(.engineCcm, -1, 5600)], parts := [(.engineCcm, p13chVsCcm)], multiplierBp := 100,
+      round := { mode := .halfUp }, level := .local,
+      statute := "Canton du Valais, Loi sur l'imposition des véhicules automobiles du 16.12.2014, Art. 5 al. 1 ch. 1.1 (barème dès le 01.01.2015)" } ]
+
+def p13chAllVeh : List VehicleTax := p13chTiVeh ++ p13chVsVeh ++ p13chZhVeh
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -90,11 +108,12 @@ def notes : List String := ["CH 5200 Verkehrsabgabe (Kanton Zürich) pass 13: zh
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  let nonTi := g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti)
+  let nonTi := g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti && ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.vs)
   (if !(vehicleTaxUnknown "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe / Imposta di circolazione: a vehicle lacks an attribute the rate needs (grade C)"] else [])
   ++ (if !(vehicleTaxUnmatched "Verkehrsabgabe (Kanton Zürich)" p13chAllVeh g).isEmpty then ["5200 Verkehrsabgabe (Kanton Zürich): a vehicle no rule reaches: electric and fuel-cell cars (their tariff was not read), cars above 3,5 t or 11 000 cm3, vans, motorcycles, lorries and trailers (grade C)"] else [])
-  ++ (if nonTi then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every non-TI vehicle"] else [])
-  ++ (if g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (grade C)"] else [])
+  ++ (if g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region == ChGlobal.ChPlace.vs) then ["5200 impôt sur les véhicules (VS): seats (at most 9) and total weight (goods vehicles up to 3'500 kg) are not tested; ch. 1.2 and other categories not modelled"] else [])
+  ++ (if nonTi then ["5200 Verkehrsabgabe (Zürich): the input's mass is read as the total weight (Gesamtgewicht, field 33); the canton is taken as Zürich for every vehicle outside TI and VS"] else [])
+  ++ (if g.vehicles.any (fun v => ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.ti && ChGlobal.ChPlace.ofText v.region != ChGlobal.ChPlace.vs && decide (2022 ≤ v.firstRegYear)) then ["5200 Verkehrsabgabe (Zürich): the 80 % / 50 % rebate for efficiency categories A and B (at most 130 g/km) in the first four years is not applied: the category is not an input (grade C)"] else [])
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard p11amt p13chZhVeh { kind := "car", fuel := .petrol, engineCcm := 1984, massKg := 1950, firstRegYear := 2019 } == 308
@@ -110,5 +129,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p11amt p13chTiVeh { kind := "car", fuel := .diesel, engineKw := 100, massKg := 3000, region := "TI" } == 550
 #guard p11amt p13chTiVeh { kind := "car", fuel := .electric, engineKw := 150, massKg := 3000, region := "TI" } == 330
 #guard p11amt p13chTiVeh { kind := "car", fuel := .petrol, engineKw := 100, massKg := 3000, region := "TI" } == 540
+
+-- provenance: official worked example: "Barème d'impôt dès le 01.01.2015" (Canton du Valais), https://www.vs.ch/documents/18119/658097/Bar%C3%AAme+d%27imp%C3%B4t+d%C3%A8s+le+01.01.2015.pdf/7107a82f-d992-4a84-ba34-2352a312e5b7
+#guard p11amt p13chAllVeh { kind := "car", fuel := .petrol, engineCcm := 600, region := "VS" } == 145
+-- provenance: statute (VS barème Art. 5 al. 1 ch. 1.1: 1001-1100 cm3 SFr. 156.50 half-up, 1301-1400 SFr. 200, 2901-3000 SFr. 400, 5501-5600 SFr. 699; above 5600 not read)
+#guard p11amt p13chAllVeh { kind := "car", fuel := .petrol, engineCcm := 1001, region := "VS" } == 157
+#guard p11amt p13chAllVeh { kind := "car", fuel := .diesel, engineCcm := 1350, region := "VS" } == 200
+#guard p11amt p13chAllVeh { kind := "car", fuel := .petrol, engineCcm := 2950, region := "VS" } == 400
+#guard p11amt p13chAllVeh { kind := "car", fuel := .petrol, engineCcm := 5600, region := "VS" } == 699
+#guard p11amt p13chVsVeh { kind := "car", fuel := .petrol, engineCcm := 5601, region := "VS" } == -1
 
 end ChGlobal.Other

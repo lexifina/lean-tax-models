@@ -43,4 +43,7 @@ def socialUnsupported (g : CanonGlobal) : List String :=
 #guard maCnssCap == 72000
 #guard divR .down (898 * maCnssCap) BP == 6465
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Morocco, 2026)
+-- PwC Morocco, Individual - Other taxes (30 April 2026): CNSS "Social allocation 4.48 8.98 6,000" (monthly salary limit, MAD).
+#guard maCnssCap == 6000 * 12
 end MaGlobal

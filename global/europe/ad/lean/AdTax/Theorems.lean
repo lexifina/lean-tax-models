@@ -31,4 +31,7 @@ only (art. 46), so above 40 000 € each 750 € child reduction is worth 75 €
 worth 75 € minus nothing: the bonus does not shrink. -/
 theorem child_worth_75 : (person 50000 personalMin 0).tax - (person 50000 (personalMin + 750) 0).tax = 7500 := by decide
 
+-- provenance: statute (Llei 5/2014 arts. 35, 41, 46: 0 % to 24 000, 5 % from 24 000 to 40 000, 10 % above; in bp-euros: 31 234 -> (31 234 - 24 000) * 500 = 3 617 000 (361,70 EUR); 54 321 -> 16 000 * 500 + 14 321 * 1000 = 22 321 000 (2 232,10 EUR); 23 999 -> 0)
+#guard [23999, 31234, 54321].map effective.ticks == [0, 3617000, 22321000]
+
 end AdTax

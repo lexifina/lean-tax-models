@@ -217,4 +217,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (ice25[4]!).dutyOn { good := .beer, amount := 3000, quantity := 1000000, abvBp := 500 } {} == 674
 #guard (ice25[3]!).dutyOn { good := .beer, amount := 3000, quantity := 1000000, abvBp := 500 } {} == 77
 
+/- "VAT is levied at the rates of either 15% or 0% on the transfer of goods, import of goods, and the rendering of services" (PwC Ecuador, Corporate - Other taxes, last reviewed 23 Jul 2026). Standard rate only. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Ecuador, 2026)
+#guard vat.standard == 1500
+
 end EcGlobal.Consumption

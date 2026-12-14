@@ -108,14 +108,14 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     let useDiv := usesUnknownHours2026 args g && !adultAtpExplicit g i
     let sex := adultSex g i
     contribs.map fun (nm, f, o, st) =>
-      charge o nm a.wages id
+      { charge o nm a.wages id
         (fun x =>
           if useDiv then (atpUnknownHours2026 x sex).2
           else if usesMonthlyAtp g then divR .down (12 * atpMonthly g) 100
           else f x)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
         (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel)
-        (statute := if useDiv then "BEK nr 1621/2023 § 3, stk. 6-7 & bilag 1 (A-sats); ATP-loven § 15, stk. 6; borger.dk 2026 timelønssats (258,69/233,62 kr.)" else atpStatute g st)
+        (statute := if useDiv then "BEK nr 1621/2023 § 3, stk. 6-7 & bilag 1 (A-sats); ATP-loven § 15, stk. 6; borger.dk 2026 timelønssats (258,69/233,62 kr.)" else atpStatute g st) with adult := some i }
 
 /-- On a company's payroll, spread evenly over its employees. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
