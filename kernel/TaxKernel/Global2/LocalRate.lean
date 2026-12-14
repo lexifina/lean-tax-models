@@ -169,6 +169,8 @@ structure LocalItem where
   region : String := ""
   /-- a fact the base needs and the item does not give (`""`: none) -/
   missing : Option String := none
+  /-- L057 (reviewer D21): the asset's index in `assets` (`none`: an amount item) -/
+  asset : Option Nat := none
   deriving Inhabited
 
 structure LocalTax where
@@ -297,8 +299,8 @@ def items (t : LocalTax) (g : CanonGlobal) : List LocalItem :=
       let ev := s!"{t.event} {i + 1}"
       match val a i with
       | some v => { event := ev, base := v, relieved := t.relievedOf v (a.kind == .home), record := assetJson g i,
-                    region := a.region }
-      | none => { event := ev, base := 0, relieved := 0, record := assetJson g i, region := a.region,
+                    region := a.region, asset := some i }
+      | none => { event := ev, base := 0, relieved := 0, record := assetJson g i, region := a.region, asset := some i,
                   missing := some s!"{a.kind.name}: {what} not given" }
   match t.base with
   | .assets ks => assetItems ks (fun a _ => some a.statutoryValue) "value"
@@ -317,8 +319,8 @@ def charges (t : LocalTax) (g : CanonGlobal) : List Charge :=
     if it.missing.isSome then none else
     match t.resolve g it with
     | .rate r how =>
-      some (charge t.oecd t.name it.base (fun _ => it.relieved) (fun _ => t.amountAt it r) (event := it.event)
-        (level := t.level) (statute := "; ".intercalate ([t.statute, r.note t.unit how].filter (· != ""))))
+      some { charge t.oecd t.name it.base (fun _ => it.relieved) (fun _ => t.amountAt it r) (event := it.event)
+        (level := t.level) (statute := "; ".intercalate ([t.statute, r.note t.unit how].filter (· != ""))) with asset := it.asset }
     | _ => none
 
 /-- The items the tax cannot compute, for `unsupported` (grade C). -/

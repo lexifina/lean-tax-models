@@ -132,9 +132,10 @@ def statute (y : Nat) : String :=
 def charges (y : Nat) (g : CanonGlobal) : List Charge :=
   if outside g then [] else
   (g.household.adults.filter (fun a => a.wages > 0)).map fun a =>
-    charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" a.wages id
+    -- D21: the typed adult index matches the label "adult 1" this rule prints
+    { charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" a.wages id
       (fun _ => amount y g) (event := "adult 1") (level := .social)
-      (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel)
+      (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel) with adult := some 0 }
 
 def missing : String :=
   "2200 employer ATP: confirmed private A-rate/full-calendar coverage/final monthly-hours facts missing or outside profile (grade C); modern existing subtotal retained"
@@ -176,9 +177,9 @@ def modern (m : GlobalModel) : GlobalModel :=
       { f with run := fun args g prev =>
           let old := f.run args g prev
           let entries := (modernWorkers g).map fun (index, hours) =>
-            charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" hours id (fun _ => annualAmount y hours)
-              (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel)
-          old.filter (fun item => !entries.any (fun entry => item.isId DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel && entry.event == item.event)) ++ entries }),
+            { charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" hours id (fun _ => annualAmount y hours)
+              (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute y) (chargeId := some DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel) with adult := some index }
+          old.filter (fun item => !entries.any (fun entry => item.isId DkGlobal.ChargeIds.AtpBidragArbejdsgiverandel && entry.adult.isSome && entry.adult == item.adult)) ++ entries }),
     unsupported := fun args g => m.unsupported args g ++ placementNotes g ++
       (let declared := (TaxKernel.K.«adults».arr g.household.raw).toList.zipIdx.filter fun (adult, _) =>
          g.household.adults.length == 2 && TaxKernel.K.«dkAtpCoveredAnnualMonthly».bool adult

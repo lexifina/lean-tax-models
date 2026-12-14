@@ -64,11 +64,17 @@ def excise : Excise :=
 -- provenance: property (well-formedness of the parameter record)
 theorem excise_valid : TaxKernel.Global.Excise.wf excise = true := by decide
 
-/-- Law11/2010 arts4-5 amended Law27/2008 arts18,20:
+/- Law11/2010 arts4-5 amended Law27/2008 arts18,20:
 https://portaljuridicandorra.ad/L2010011 . Beer and grape wine use litres of
 product; spirits use pure alcohol. Law19/2021 transitional provision2025:
 https://portaljuridicandorra.ad/L2021019 . Marked fossil heating diesel at15C
-has0.046301EUR/L general duty plus0.038250 carbon component. -/
+has, in the row «Per l’any 2025» of the transitional provision, «2710 19 43.2 | Gasoil calefacció ... | L | 0,039926 € |
+0,051000 €»: 0,039926 + 0,051000 = 0,090926 EUR/L (LAW_FIX O6C 13.12.2026: was 0,084551, the «Per l’any 2024» row). -/
+/-- Llei 19/2021 disp. trans., row «Per l’any 2025», 2710 19 43.2: «0,039926 € | 0,051000 €», per 1 000 000 EUR/L. -/
+def heatingMarked25 : Int := 39926 + 51000
+-- provenance: statute (Llei 19/2021 disposicio transitoria, Per l'any 2025: 0,039926 + 0,051000 = 0,090926 EUR/L)
+theorem heatingMarked25_eq : heatingMarked25 = 90926 := by decide
+
 def excise25 : Excise :=
   { excise with rates := excise.rates.map fun r =>
       if r.good == .beer then
@@ -76,7 +82,7 @@ def excise25 : Excise :=
       else if r.good == .wine then
         { r with perUnitNum := 312, perUnitDen := 10000, onPureAlcohol := false, statute := "Law27/2008 art20 as amendedLaw11/2010 art5: grapewine0.0312EUR/L" }
       else if r.good == .heatingOil then
-        { r with perUnitNum := 84551, perUnitDen := 1000000, statute := "Law19/2021 transitional provision2025: markedfossilheatingdiesel0.046301+0.038250EUR/L" }
+        { r with perUnitNum := heatingMarked25, perUnitDen := 1000000, statute := "Llei 19/2021 disposicio transitoria, Per l'any 2025, 2710 19 43.2 gasoil calefaccio: 0,039926 + element CO2 0,051000 euros per litre" }
       else r }
 
 -- provenance: property (well-formedness of the parameter record)
@@ -119,5 +125,31 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 472
 #guard excise.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 323
 #guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 103
+
+/-! Exact-value checks from the statute figures (O6C, 13 Dec 2026). Kernel: VAT inside a price `p` at rate `r` bp is
+`floor(p*r/(10000+r))`; specific excise `floor(q*num/(den*1000))`, `q` in thousandths of a litre; pure-alcohol units
+`floor(q*abvBp/10000)`. Amounts are whole euros (1 234 567). -/
+-- provenance: statute (Llei 11/2012 art. 57 «El tipus de gravamen general és d’un 4,5%»: 1234567*450 = 555555150, /10450 = 53163.17 -> 53163)
+#guard vat.embedded { good := .clothing, amount := 1234567 } == 53163
+-- provenance: statute (Llei 11/2012 art. 58 «reduït és d’un 1%»: 1234567*100 = 123456700, /10100 = 12223.43 -> 12223)
+#guard vat.embedded { good := .food, amount := 1234567 } == 12223
+-- provenance: statute (Llei 11/2012 art. 60 «incrementat és d’un 9,5%»: 1234567*950 = 1172838650, /10950 = 107108.55 -> 107108)
+#guard vat.embedded { good := .financial, amount := 1234567 } == 107108
+-- provenance: statute (Llei 11/2012 art. 60 bis, added by Llei 3/2017 disp. final tercera, «especial és del 2,5%»: 1234567*250 = 308641750, /10250 = 30111.39 -> 30111)
+#guard vat.embedded { good := .transport, amount := 1234567 } == 30111
+-- provenance: statute (Llei 27/2008 art. 20 as amended by Llei 11/2010 art. 5: «25 € per hectolitre d’alcohol pur» = 25/100 EUR per litre; 12 345,678 l at 40 %: units 12345678*4000/10000 = 4938271; 4938271*25/(100*1000) = 1234.57 -> 1234)
+#guard excise.duty { good := .spirits, amount := 99999, quantity := 12345678, abvBp := 4000 } == 1234
+-- provenance: statute (Llei 27/2008 art. 28 annex as written by Llei 19/2021 art. 6, 2710 12 45: «0,407584 € | 0,064800 €» = 0,472384 EUR/l; 12 345 678 901,234 l: 12345678901234*472384/10^9 = 5831901182.6 -> 5831901182)
+#guard excise.duty { good := .petrol, amount := 99999, quantity := 12345678901234 } == 5831901182
+-- provenance: statute (same annex, 2710 19 43.1 gasoil: «0,247035 € | 0,076500 €» = 0,323535 EUR/l; 12345678901234*323535/10^9 = 3994259223.9 -> 3994259223)
+#guard excise.duty { good := .diesel, amount := 99999, quantity := 12345678901234 } == 3994259223
+-- provenance: statute (same annex, 2710 19 43.2 gasoil calefacció: «0,027176 € | 0,076500 €» = 0,103676 EUR/l; 12345678901234*103676/10^9 = 1279950605.9 -> 1279950605)
+#guard excise.duty { good := .heatingOil, amount := 99999, quantity := 12345678901234 } == 1279950605
+-- provenance: statute (Llei 27/2008 art. 20 as amended by Llei 11/2010 art. 5: 2203 «0,0136 € per litre»; 1 234 567,891 l: 1234567891*136/(10000*1000) = 16790.12 -> 16790)
+#guard excise25.duty { good := .beer, amount := 99999, quantity := 1234567891, abvBp := 500 } == 16790
+-- provenance: statute (same article, 2204 «0,0312 € per litre»: 1234567891*312/10^7 = 38518.51 -> 38518)
+#guard excise25.duty { good := .wine, amount := 99999, quantity := 1234567891, abvBp := 1200 } == 38518
+-- provenance: statute (Llei 19/2021 disp. trans., «Per l’any 2025», 2710 19 43.2: «0,039926 € | 0,051000 €» = 0,090926 EUR/l; 12345678901234*90926/10^9 = 1122543199.3 -> 1122543199)
+#guard excise25.duty { good := .heatingOil, amount := 99999, quantity := 12345678901234 } == 1122543199
 
 end AdGlobal.Consumption

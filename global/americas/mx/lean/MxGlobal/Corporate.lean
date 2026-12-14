@@ -57,4 +57,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 250000
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Mexico, 2026)
+-- PwC Mexico, Corporate - Withholding taxes (last reviewed 06 August 2026), non-treaty rates %:
+-- "Dividends (12) 10"; "Other interest payments 35"; "for technical assistance 25".
+#guard wht.amount { kind := .dividend, amount := 1000000 } == 100000
+#guard wht.amount { kind := .interest, amount := 1000000 } == 350000
+#guard wht.amount { kind := .royalty, amount := 1000000 } == 250000
+
 end MxGlobal.Corporate

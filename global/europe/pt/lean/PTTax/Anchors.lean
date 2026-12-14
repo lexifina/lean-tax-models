@@ -50,3 +50,51 @@ theorem anchor_PTTax_abonoEscalao_2025 : PTTax.abonoEscalao 365750 1 = 1 ∧ PTT
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/dl176_2003_art009_v20100801_portugal-law_49b9e808f1b9.md (sha256 7d587eec1c3c1887, offset 311), in force: DL 176/2003 art. 9 n.º 1 a) (wording of DL 70/2010, unchanged in 2025): household income divided by the titulares + 1; two titulares: 3 x 1,7 x 14 x 522,50 EUR = 37 306,50 EUR is the last income in the 3.º escalão; one titular: 2 x 12 435,50 = 24 871 EUR: "No caso do abono de família para crianças e jovens, pelo número de titulares de direito ao abono, inseridos no agregado familiar, acrescido de um;". Reviewed. -/
 theorem anchor_PTTax_abono_divisor_2025 : (PTTax.abono 3730650 [8, 10] false).2 = 3 ∧ (PTTax.abono 3730651 [8, 10] false).2 = 4 ∧ (PTTax.abono 2487100 [8] false).2 = 3 ∧ (PTTax.abono 2487101 [8] false).2 = 4 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs68ra_202512_exch_20261127.txt (sha256 4f11ead10eccd830, offset 785), in force: CIRS art. 68.º n.º 1, redação Lei n.º 55-A/2025 (em vigor até dezembro de 2025; tax year 2025), AT Portal ra/irs68ra_202512: "Até 8 059 | 12,50 | 12,500 |" (column A 12,50 % in pcm (x1000)). Reviewed. -/
+theorem anchor_PTTax_art68FirstRate_2025 : PTTax.art68FirstRate = 12500 ∧ PTTax.lim1 = 8059 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs78b_portal_20261213.txt (sha256 e4e31611d9546b08, offset 439), in force: CIRS art. 78.º-B n.º 1, redação DL 28/2019 (in force 2025 and 2026), AT Portal fetched 2026-12-13: "35 % do valor suportado por qualquer membro do agregado familiar, com o limite global de € 250". Reviewed. -/
+theorem anchor_PTTax_despGeraisRate_2025 : PTTax.despGeraisRate = 35 ∧ PTTax.limDespesasGerais = 250 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs78b_portal_20261213.txt (sha256 e4e31611d9546b08, offset 2990), in force: CIRS art. 78.º-B n.º 9 (aditado Lei 82-E/2014; unchanged by DL 49/2025), AT Portal fetched 2026-12-13: "é de 45 % do valor suportado por qualquer membro do agregado familiar, com o limite global de (euro) 335". Reviewed. -/
+theorem anchor_PTTax_despGeraisRateMono_2025 : PTTax.despGeraisRateMono = 45 ∧ PTTax.despGeraisCapMono = 335 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs31_exch_20261127.txt (sha256 a76957a53f3d619a, offset 1206), in force: CIRS art. 31.º n.º 1 b) (wording in force since Lei 24-D/2022 for n.º 1 a); b) unchanged; AT Portal fetched 2026-11-27): "b) 0,75 aos rendimentos das atividades profissionais especificamente previstas na tabela a que se refere o artigo 151.º" (coefficient 0,75 in per cent). Reviewed. -/
+theorem anchor_PTTax_coefProfessional_2025 : PTTax.coefProfessional = 75 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs40a_exch_20261127.txt (sha256 bfa411a5a54f2152, offset 738), in force: CIRS art. 40.º-A n.º 1, AT Portal fetched 2026-11-27 (no amendment listed for 2025/2026): "considerados em apenas 50 % do seu valor". Reviewed. -/
+theorem anchor_PTTax_dividendEnglobPct_2025 : PTTax.dividendEnglobPct = 50 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs71_portal_20261211.txt (sha256 d407be43413ef3b8, offset 677), in force: CIRS art. 71.º n.º 1 a), AT Portal fetched 2026-12-11: "à taxa liberatória de 28 %: a) Os rendimentos de capitais obtidos em território português". Reviewed. -/
+theorem anchor_PTTax_rateLiberatoria_2025 : PTTax.rateLiberatoria = 28 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs72_portal_20261211.txt (sha256 ef2a00c1f62492b6, offset 632), in force: CIRS art. 72.º n.º 1 c) (redação Lei 24-D/2022, in force 2025), AT Portal fetched 2026-12-11: "1 - São tributados à taxa autónoma de 28 %". Reviewed. -/
+theorem anchor_PTTax_rateGains_2025 : PTTax.rateGains = 28 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/cirs72_portal_20261211.txt (sha256 ef2a00c1f62492b6, offset 1704), in force: CIRS art. 72.º n.º 2 (redação Lei 56/2023, in force 2025), AT Portal fetched 2026-12-11: "arrendamento habitacional, incluindo os referidos na alínea b) do n.º 5 do artigo 8.º, são tributados à taxa autónoma de 25 %". Reviewed. -/
+theorem anchor_PTTax_rateRentHousing_2025 : PTTax.rateRentHousing = 25 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/crc_art053_gl_20261212.md (sha256 4fe52baf77a0f841, offset 164), in force: Código dos Regimes Contributivos art. 53.º (consolidated, portugal-law mirror of the official DRE text): "cabendo 23,75 % à entidade empregadora e 11 % ao trabalhador". Reviewed. -/
+theorem anchor_PTTax_tsuEmployee_2025 : PTTax.tsuEmployee = 11 * 100 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/crc_art168_gl_20261212.md (sha256 8f01277e3db76b99, offset 112), in force: Código dos Regimes Contributivos art. 168.º n.º 1 (consolidated, portugal-law mirror): "trabalhadores independentes é fixada em 21,4 %" (21,4 % in bp). Reviewed. -/
+theorem anchor_PTTax_tsuIndependent_2025 : PTTax.tsuIndependent = 2140 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/crc_art162_gl_20261212.md (sha256 2911aea543d04ae4, offset 302), in force: Código dos Regimes Contributivos art. 162.º n.º 1 a) (consolidated, portugal-law mirror): "a) 70 % do valor total de prestação de serviços". Reviewed. -/
+theorem anchor_PTTax_independentBasePct_2025 : PTTax.independentBasePct = 70 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/portaria_112_2025_1_dr.txt (sha256 dd961aa0701909ef, offset 6167), in force: Portaria n.º 112/2025/1 art. 4 (2025 monoparental majoração, per cent): "monoparentalidade corresponde à aplicação de 50 %". Reviewed. -/
+theorem anchor_PTTax_abonoMonoPct_2025 : PTTax.abonoMonoPct = 50 := by decide

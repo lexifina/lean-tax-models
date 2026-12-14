@@ -41,3 +41,9 @@ def napsaL : CanonGlobal := { id := "l", household := { id := "l", adults := [{ 
 #guard napsa26.name == ZmGlobal.napsa.name
 
 end ZmGlobal.Y2026
+
+/- S1 13 Dec 2026: PwC Worldwide Tax Summaries, Zambia Corporate - Other taxes (last reviewed 25 Nov 2026): "The combined contribution rate
+is 10% of an employee's earnings, capped at ZMW 3,723.60 monthly (ZMW 1,861.80 each) for the 2026 charge year." Employer share for
+payroll 819 936: 12 x 1 861.80 = 22 341.60 -> 22 342 (nearest Kwacha); ceiling 1 861.80 / 5 % = 37 236 a month = 446 832 a year. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Zambia Corporate - Other taxes, 2026)
+#guard ((ZmGlobal.Y2026.napsa26.run [] ZmGlobal.napsaT []).map (·.due)) == [22342]

@@ -54,4 +54,10 @@ def mutGratuit : Family :=
 def otherNotes (g : CanonGlobal) : List String :=
   []
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Other taxes (last reviewed 07 Aug 2026), "Tax on company-owned cars":
+-- "The tax rates vary from XAF 200,000 for engine ratings not over nine horsepower, to XAF 500,000 for the rest." (LF 2026 ch. 5 section 6: "Sans changement".)
+-- Expected values: the two figures as stated.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard ((tvts.run [] tvtsT0 []).map (·.due)) == [200000, 500000]
+
 end CgGlobal

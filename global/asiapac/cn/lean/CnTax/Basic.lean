@@ -749,6 +749,18 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard (person {} { wages := 300000 } 0 0 0 0).1 = 31080
 #guard sched.ticks 36000 = 1080 * BP ∧ sched.ticks 144000 = 11880 * BP ∧ sched.ticks 960000 = 250080 * BP
 
+/- PwC WWTS China, Individual - Deductions (22 July 2026): "A deduction equal to 20% of the gross receipt ...
+   A further reduction of 30% is allowable for author's remuneration": 10,000 x 80 % + 10,000 x 80 % x 70 % = 13,600.
+   Rental income: "exceeds CNY 4,000, a deduction equal to 20%"; "not more than CNY 4,000, a deduction of CNY 800";
+   Taxes on personal income: "A flat rate of 20% is applied on ... rental income":
+   120,000 / 12 = 10,000 x 80 % x 20 % = 1,600 x 12 = 19,200; 36,000 / 12 = 3,000 - 800 = 2,200 x 20 % = 440 x 12 = 5,280. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard otherComprehensive (Lean.Json.mkObj [("cnAuthorRemunerationGross", Lean.toJson (10000:Int)), ("cnLabourRemunerationGross", Lean.toJson (10000:Int))]) == 13600
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard rentalTaxWithPropDed 120000 0 == 19200
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard rentalTaxWithPropDed 36000 0 == 5280
+
 end CnTax
 
 -- B5 statute tests: begin (yuan; expected values by arithmetic from the anchored rule (Anchors.lean) and the quoted provisions; not the model's output)

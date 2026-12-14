@@ -68,13 +68,24 @@ def ahvSelfRp (age : Nat) (selfInc : Int) : Int :=
   let total := r + divR .halfUp (r * ivEoSelfBp) ahvSelfBp
   divR .halfUp (y * total) 100
 
+/-- Employment days of adult `i` this year (household key `employmentDays` on the adult; 0 = whole year). -/
+def employmentDaysOf (c : HouseholdLine) (i : Nat) : Nat :=
+  let xs := (c.raw.getObjValD TaxKernel.K.«adults».name).getArr?.toOption.getD #[]
+  TaxKernel.K.«employmentDays».nat ((xs[i]?).getD Lean.Json.null) 0
+
+/-- Insured-earnings ceiling for an employment of `days` days (AVIG Art. 3 Abs. 4: "Bei einer Beschäftigungsdauer
+von weniger als einem Jahr wird der jährliche Höchstbetrag des versicherten Verdienstes anteilsmässig angerechnet";
+Merkblatt 2.08 Stand 1.1.2025: "148 200 Franken ÷ 360 Tage", "pro Monat 30 Tage"). `days = 0` or ≥ 360: whole year. -/
+def alvCeilingDays (days : Nat) : Int :=
+  if 0 < days && days < 360 then (uvgMaxInsured * days) / 360 else uvgMaxInsured
+
 /-- ALV (Rp): 1.1 % up to 148 200; not after the reference age (AVIG Art. 2 Abs. 2 lit. c).
 For the supported year 2022, add the employee half of the 1 % contribution above the ceiling
 (AVIG transition of 21 June 2013; official Fedlex consolidation 1 January 2022, p.78).
 The official BSV historical contribution table removes that additional contribution from 2023. -/
-def alvRp (age : Nat) (wage : Int) (yr : Nat := 2025) : Int :=
+def alvRp (age : Nat) (wage : Int) (yr : Nat := 2025) (days : Nat := 0) : Int :=
   if age ≥ referenceAge then 0 else
-  divR .halfUp (min (pos wage) uvgMaxInsured * alvEmployeeBp) 100 +
+  divR .halfUp (min (pos wage) (alvCeilingDays days) * alvEmployeeBp) 100 +
     (if yr == 2022 then divR .halfUp (pos (wage - uvgMaxInsured) * 50) 100 else 0)
 
 /-- NBU (Rp) at an insurer-specific rate `bp` (UVG Art. 91 Abs. 2), up to the insured maximum. -/
@@ -141,7 +152,7 @@ def personOf (o : Opts) (c : HouseholdLine) (i : Nat) (a : Adult) : Person :=
     | some v => 100 * v
     | none => if o.oecd then bvgOecdRp a.wages c.year else bvgStatutoryRp a.age a.wages c.year
   { age := a.age, wage := a.wages, self := a.selfEmployment, pension := a.pension, ahvRp := ahv,
-    alvRp := alvRp a.age a.wages c.year, nbuRp := nbuRp o.nbuBp a.wages, bvgRp := bvg,
+    alvRp := alvRp a.age a.wages c.year (employmentDaysOf c i), nbuRp := nbuRp o.nbuBp a.wages, bvgRp := bvg,
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
 
 /-- Säule 3a cap of a person (BVV 3 Art. 7 Abs. 1). -/

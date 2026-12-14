@@ -179,4 +179,11 @@ def hOrd : HouseholdLine := { id := "ord", married := true, adults := [{ age := 
 #guard (out26 hOrd).incomeTax = 2103
 #guard (MaTax.out hL172a).incomeTax = 3403 ∧ (MaTax.out hL172b).incomeTax = 3903 ∧ (MaTax.out hOrd).incomeTax = 2403
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Morocco, 2026)
+-- PwC Morocco, Corporate - Taxes on corporate income (last reviewed 30 April 2026): "The CIT rates applicable for FY 2026":
+-- "0 Lower than 100 million 20.00; 100 million or more 35.00"; "credit institutions ... the 40% rate applies in 2026".
+#guard isRate26 99999999 = 2000 ∧ isRate26 100000000 = 3500 ∧ isRate26For { profit := 1000000, flags := ["financial"] } 1000000 = 4000
+-- PwC Morocco, Corporate - Withholding taxes (30 April 2026): "The WHT rate applicable to income from shares, units, and
+-- similar income is set at 11.25% for FY 2026."
+#guard ras26.rules.any (fun r => r.kind == .dividend && r.rateBp == 1125)
 end MaGlobal.Y2026

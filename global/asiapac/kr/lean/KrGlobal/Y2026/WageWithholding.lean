@@ -119,6 +119,8 @@ def unsupported (g : CanonGlobal) : List String :=
 -- 12,000,000원, 1: 1,507,400 + 2,000,000 x 0.98 x 0.35 + 25,000 = 2,218,400
 #guard cell 12000000 1 == 2218400
 #guard monthly 500000 1 0 == 0
+-- official worked example: NTS 근로소득 간이세액표 2026, https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?mi=6583&cntntsId=7862
+#guard monthly 3500000 4 2 == 3510 && cell 3500000 1 == 127220
 -- note 3: 3,000,000원, 3 persons, one child 8-20: table less 20,830 (12,500 in January-February)
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard monthly 3000000 3 1 == pos (cell 3000000 3 - 20830) && monthly 3000000 3 1 false == pos (cell 3000000 3 - 12500)

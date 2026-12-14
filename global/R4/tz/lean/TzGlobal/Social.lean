@@ -73,6 +73,13 @@ def wcfT : CanonGlobal := { id := "c", entity := .company, household := { id := 
 def socialNotes (g : CanonGlobal) : List String :=
   []
 
+/- "Skills and development levy (SDL) at 3.5% of payroll cash costs. This applies to every employer who has ten or more employees." (PwC Tanzania, Corporate - Other taxes, last reviewed 09 Sep 2026). -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard sdlLevy.rules.map (·.rateBp) == [350]
+/- "Workers compensation fund tariff charged at 0.5% of cash sums paid to employees." (same page). 0.5% x 1,000,000 = 5,000. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard ((wcf.run [] wcfT []).map (·.due)) == [5000]
+
 end TzGlobal
 
 -- B2 payroll tests: begin (expected values: arithmetic on the rate and ceiling quoted in this module, checked by the build tools; not the model's output)

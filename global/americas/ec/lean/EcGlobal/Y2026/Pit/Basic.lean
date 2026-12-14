@@ -236,4 +236,10 @@ below the tax 5 000. -/
 #guard rebateAmount 5000 3000 (canastasForCargas 0) 82180 == 540
 #guard rebateAmount 5000 9137 (canastasForCargas 0) 82180 == 1035
 
+/- "The personal income tax (PIT) table applicable for year 2026 is as follows": 0-12,208 0; 12,208-15,549 5; 15,549-20,188 10; 20,188-26,700 12; 26,700-35,136 15; 35,136-46,575 20; 46,575-62,005 25; 62,005-82,679 30; 82,679-109,956 35; 109,956 onwards 37 (PwC Ecuador, Individual - Taxes on personal income, last reviewed 23 Jul 2026). Thresholds and marginal rates only; PwC prints 4,965 for the tax at 46,575 where tabla2025 holds 4966 (exact cumulation 2,678 + 20% x 11,439 = 4,965.80), so tabla2025 is not settled here. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Ecuador, 2026)
+#guard fraccionBasica == 12208
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Ecuador, 2026)
+#guard bands2025 == Schedule.ofList [(0, 0), (12208, 500), (15549, 1000), (20188, 1200), (26700, 1500), (35136, 2000), (46575, 2500), (62005, 3000), (82679, 3500), (109956, 3700)]
+
 end EcTax26

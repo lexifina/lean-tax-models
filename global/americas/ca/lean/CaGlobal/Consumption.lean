@@ -346,6 +346,10 @@ def dutyDue (fs : List Family) (g : CanonGlobal) : Int := ((fs.flatMap fun f => 
 #guard dutyDue [dutyF] (dutyG "beer" 100000 500 "2025-05-01") == 36
 #guard dutyDue [dutyF] (dutyG "beer" 100000 500 "2025-03-01") == 36
 
+-- PwC: "British Columbia, Manitoba, and Saskatchewan each levy a PST ... at 7%, 7%, and 6%"; "QST ... 9.975%".
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Canada, 2026)
+#guard [provinceSeparateRate "BC", provinceSeparateRate "MB", provinceSeparateRate "SK", provinceSeparateRate "QC", provinceSeparateRate "AB", provinceSeparateRate "ON"] == [7000, 7000, 6000, 9975, 0, 0]
+
 end CaGlobal.Consumption
 
 -- B6 statute tests: begin (cents of the household's tax-inclusive basket, 2026 lines read by parseGlobal; expected values by arithmetic from the anchored GST rate (CaGlobal/Anchors.lean); not the model's output)

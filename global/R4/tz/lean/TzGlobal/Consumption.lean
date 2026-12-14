@@ -223,6 +223,10 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   (consumptionNotesLegacy g).filter (fun n => !(tzBasketActive g && tzBasketReady g &&
     (n.startsWith "VAT Act Cap. 148 Schedule" || n.startsWith "VAT Act Cap. 148 s. 5 (6)")))
 
+/- "The standard rate of VAT is 18% in Mainland Tanzania" (PwC Tanzania, Corporate - Other taxes, last reviewed 09 Sep 2026). -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard vatT.standard == 1800
+
 end TzGlobal
 
 

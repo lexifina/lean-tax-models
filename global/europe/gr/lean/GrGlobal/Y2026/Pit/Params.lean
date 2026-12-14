@@ -339,6 +339,14 @@ def childBenefitAnnual (equivCents : Int) (kids : Nat) : Int :=
 education). -/
 def benefitAgeLimit : Nat := 18
 
+/- PwC Greece (last reviewed 08 Sep 2026). Personal income: "From tax year 2026 onwards ... Income tax scale (rental)":
+first 12,000 at 15 (1,800), next 12,000 at 25 (total 4,800 at 24,000), next 12,000 at 35 (total 9,000 at 36,000), above
+36,000 at 45; 40,000: 9,000 + 45% x 4,000 = 10,800. Income determination: "Dividends are subject to a withholding tax
+(WHT) of 5%". Other taxes: "As of 1 January 2025, the social security contributions amount to 13.37% at the level of
+the employee"; "cap ... is set at EUR 7,761.94 from 1 January 2026". Amounts in cents, schedule ticks = cents x BP. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Greece, 2026)
+#guard rentScale2026.ticks (eur 12000) = eur 1800 * BP ∧ rentScale2026.ticks (eur 24000) = eur 4800 * BP ∧ rentScale2026.ticks (eur 36000) = eur 9000 * BP ∧ rentScale2026.ticks (eur 40000) = eur 10800 * BP ∧ dividendRate = 500 ∧ employeeRate 2026 = 1337 ∧ monthlyCeilingFor 2026 = 776194
+
 end GRTax26
 
 -- B3 band statute tests: begin (expected values: marginal-band arithmetic on the band starts and rates printed in the saved official text, found by the build tools and reviewed by B3; not the model's output)

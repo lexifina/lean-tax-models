@@ -106,4 +106,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
 #guard wht.amount { kind := .services, amount := 1000 } == 150
 
+/- "paid-in capital not exceeding 5 million Thai baht (THB) ... and income ... not exceeding THB 30 million": "0 to 300,000 0; 300,001 to 3 million 15; Over 3 million 20" (PwC Thailand, Corporate - Taxes on corporate income, last reviewed 24 Aug 2026). Bands only; the eligibility tests are not part of citSme. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Thailand, 2026)
+#guard citSme.sched == Schedule.ofList [(0, 0), (300000, 1500), (3000000, 2000)]
+
 end ThGlobal.Corporate

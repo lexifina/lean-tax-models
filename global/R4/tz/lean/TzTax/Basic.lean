@@ -176,4 +176,8 @@ theorem sched_progressive : sched.progressive = true := by decide
 -- provenance: statute (NSSF Act Cap.50 R.E.2023 First Schedule: "Ten cents for every complete shilling of wages"): annual 1,234,567 = 12 months (7 x 102,881 + 5 x 102,880); 10 cents x 1,234,567 = 12,345,670 cents = 123,456.70 -> 123,456
 #guard nssfYear 1234567 = 123456
 
+/- PwC Tanzania, Individual - Taxes on personal income (last reviewed 09 Sep 2026), resident rates, monthly: "0 270,000 - 0; 270,000 520,000 - 8; 520,000 760,000 20,000 20; 760,000 1,000,000 68,000 25; 1,000,000 And above 128,000 30". Annual thresholds = 12 x monthly: 3,240,000; 6,240,000; 9,120,000; 12,000,000. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard sched == Schedule.ofList [(0, 0), (12 * 270000, 800), (12 * 520000, 2000), (12 * 760000, 2500), (12 * 1000000, 3000)]
+
 end TzTax

@@ -83,4 +83,11 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
 
+/- "Income tax is charged at a rate of 30% on income of a resident corporation" (PwC Tanzania, Corporate - Taxes on corporate income, last reviewed 09 Sep 2026). -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard cit.sched == Schedule.flat 3000
+/- PwC Tanzania, Corporate - Withholding taxes (last reviewed 09 Sep 2026), non-resident column: dividend "Otherwise 10"; "Interest 10"; "Royalty 15"; "Service fees 5 15" (resident 5, non-resident 15). Order: dividend, interest, royalty, services. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Tanzania, 2026)
+#guard wht.rules.map (·.rateBp) == [1000, 1000, 1500, 1500]
+
 end TzGlobal

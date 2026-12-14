@@ -216,4 +216,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .spirits, amount := 1000, quantity := 1000, abvBp := 4000 } == 100
 #guard excise.duty { good := .petrol, amount := 3000, quantity := 100000 } == 683
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Taiwan, 2026)
+#guard vat.standard == 500
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Taiwan, 2026)
+#guard twRate .food "twProcessedNonexemptFood" == some 500
+
 end TwGlobal.Consumption

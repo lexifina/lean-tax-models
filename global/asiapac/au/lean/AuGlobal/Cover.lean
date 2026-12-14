@@ -702,6 +702,13 @@ def dated : DatedModel :=
 #guard wet (Json.mkObj [("wineWholesaleValue", (1000000 : Nat))]) == 0
 #guard wet (Json.mkObj [("wineWholesaleValue", (2000000 : Nat))]) == 230000
 
+-- PwC: "general transfer balance cap (AUD 2 million for 2025/26 ...)"; household year key 2026 = 2025-26.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Australia, 2026)
+#guard tbc 2026 == 2000000
+-- PwC: "AUD 91,387 for fuel-efficient vehicles ... in the 2025/26 financial year"; year key 2026 = 2025-26.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Australia, 2026)
+#guard lctFuelEfficient 2026 == 91387
+
 end AuGlobal.Cover
 
 

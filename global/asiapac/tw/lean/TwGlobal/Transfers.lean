@@ -93,4 +93,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (inhF.run [] { id := "spouse", household := { id := "spouse" }, transfers := [{ kind := .gift, value := 100000000, relation := .spouse }] } []).map (·.due) == [0]
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Taiwan, 2026)
+#guard (Schedule.ofList [(0, 1000), (56210000, 1500), (112420000, 2000)]).tax {} 112420000 == 14052500
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Taiwan, 2026)
+#guard (Schedule.ofList [(0, 1000), (28110000, 1500), (56210000, 2000)]).tax {} 56210000 == 7026000
+
 end TwGlobal.Transfers

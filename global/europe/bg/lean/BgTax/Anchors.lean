@@ -72,3 +72,15 @@ theorem anchor_BgTax_eeUpf_2025 : BgTax.eeUpf = 220 := by decide
 -- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
 /-- law/kso_cons_dv68_2026_bglaw_b74fc06bac24.md (sha256 ff7a9b2855d89281, offset 538097), in force: КСО (NSSI consolidated text to ДВ бр. 68/2026 via Global law bulgaria-law) чл. 157 ал. 1 т. 1 в) (in force 2025): universal pension fund 5 % from 2007; ал. 5: the self-insured pay it in full: "Размерът на осигурителните вноски за допълнително задължително пенсионно осигуряване е: 1. за универсален пенсионен фонд: а) за 2005 г. - 3 на сто; б) за 2006 г. - 4 на сто; в) от 2007 г. - 5 на сто;". Reviewed. -/
 theorem anchor_BgTax_seUpf_2025 : BgTax.seUpf = 500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bg_zddfl_nra_consolidated_202609_20261128.txt (sha256 fd1d048c44e05c6b, offset 113797), in force: ЗДДФЛ, consolidated text published by the НАП ("ЗДДФЛ септември 2026") чл. 48 ал. 1 (ДВ 113/2007, in force since 1.1.2008, unamended since; in force 2025 and 2026): 10 на сто: "Чл. 48. (Изм. - ДВ, бр. 113 от 2007 г., в сила от 01.01.2008 г.) (1) Размерът на данъка върху общата годишна данъчна основа се определя, като общата годишна данъчна основа по чл. 17 се умножи по данъчна ставка 10 на сто." -- text 10 x 100 = 1000. Reviewed. -/
+theorem anchor_BgTax_pitRate : BgTax.pitRate = 1000 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/bg_zddfl_nra_consolidated_202609_20261128.txt (sha256 fd1d048c44e05c6b, offset 71397), in force: ЗДДФЛ, НАП consolidated text Sept 2026, чл. 29 ал. 1 т. 3 (wording from ДВ 52/2022, in force 1.1.2023; the ДВ 30/2026 change touches only т. 2 б. "г"; in force 2025): 25 на сто: "с 25 на сто за доходи от упражняване на свободна професия извън тази по т. 2, буква "г" или възнаграждения по извънтрудови правоотношения." -- text 25 x 100 = 2500. Reviewed. -/
+theorem anchor_BgTax_freelanceExpenseRate : BgTax.freelanceExpenseRate = 2500 := by decide
+
+-- provenance: statute (expected value = number printed in the in-force text x model unit; text, file and SHA-256 in the docstring)
+/-- law/zzo_cons_dv68_2026_bglaw_b74fc06bac24.md (sha256 b6cc319d997d9063, offset 62056), in force: Two texts (ANCHOR_GUIDE, Decided 13 Dec): ЗЗО чл. 40 ал. 1 т. 1 (consolidated to ДВ 68/2026; split employer:insured "2010 г. и следващите години - 60:40") x ЗБНЗОК 2025 чл. 2 (law/zbnzok2025_art002_bglaw_75dd2a7977a6.md, sha256 65d94f08cc035717, "Размерът на задължителната здравноосигурителна вноска за 2025 г. е 8 на сто."): insured share 8 % x 40/100 = 3,2 % (320 in rate units x100): "- 2005 г. - 70:30; - 2006 г. - 65:35; - 2007 г. - 65:35; - 2008 г. - 60:40; - 2009 г. - 60:40; - 2010 г. и следващите години - 60:40;". Reviewed. -/
+theorem anchor_BgTax_eeHealth_2025_f1 : BgTax.eeHealth = 8 * 100 * 40 / 100 := by decide

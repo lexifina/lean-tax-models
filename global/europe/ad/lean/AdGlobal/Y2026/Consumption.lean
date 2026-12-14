@@ -52,11 +52,30 @@ def rules26 : List ExciseRule :=
        "Llei 27/2008 art. 28 (redacció Llei 19/2021): 0,247035 + element CO2 0,0765 euros per litre" 323535
        [(some (TaxKernel.Global.CalDay.ymd 2026 7 15), (some (TaxKernel.Global.CalDay.ymd 2026 8 1)), 80000, "0,08"), (some (TaxKernel.Global.CalDay.ymd 2026 8 1), (some (TaxKernel.Global.CalDay.ymd 2026 9 1)), 30000, "0,03"), (some (TaxKernel.Global.CalDay.ymd 2026 9 1), (some (TaxKernel.Global.CalDay.ymd 2026 10 1)), 100000, "0,10 (Llei 20/2026 art. 1)")]
 
+/-- Llei 19/2021 disp. trans., row «Per l’any 2026», 2710 19 43.2 «Gasoil calefacció»: «0,033551 € | 0,063750 €»,
+per 1 000 000 EUR/L; applied, as in 2025, to lines with sub `markedFossilHeatingDiesel` (LAW_FIX O6C 13.12.2026: was the
+annex rate 0,103676). -/
+def heatingMarked26 : Int := 33551 + 63750
+-- provenance: statute (Llei 19/2021 disposicio transitoria, Per l'any 2026: 0,033551 + 0,063750 = 0,097301 EUR/L)
+theorem heatingMarked26_eq : heatingMarked26 = 97301 := by decide
+
+def rulesMarked26 : List ExciseRule :=
+  rules26.map fun r => if r.good == .heatingOil then
+    { r with perUnitNum := heatingMarked26, perUnitDen := 1000000,
+             statute := "Llei 19/2021 disposicio transitoria, Per l'any 2026, 2710 19 43.2 gasoil calefaccio: 0,033551 + element CO2 0,063750 euros per litre" ++ ev27 }
+  else r
+
+def charges26 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    let rs := if s.good == .heatingOil && AdGlobal.AdSub.ofText x.sub == AdGlobal.AdSub.«markedFossilHeatingDiesel»
+      then rulesMarked26 else rules26
+    (rs.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+
 def families : List Family :=
   (AdGlobal.model.families.filter ((·.id == some AdGlobal.FamilyIds.fam5111ImpostGeneralIndirectePass9))).map fun f =>
     { f with run := fun a g p =>
         (((f.run a g p).filter fun ch => ch.oecd != .excise).map fun ch => { ch with statute := ch.statute ++ igiEv26 })
-        ++ exciseRuleCharges rules26 g }
+        ++ charges26 g }
 
 /-- L057 (reviewer D14 2026-12-12): consumption inputs for the typed-drop guard below: every good, a household and a company
 selling it, 2025 and 2026 (60 lines, all parsed). -/
@@ -94,5 +113,20 @@ def d1000 : Spend := { good := .diesel, amount := 1600, quantity := 1000000 }
 -- an undated year of petrol: 5 windows, 195 + 17 + 31 + 30 + 92 = 365 days' shares
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((exciseRuleCharges rules26 (hd [p1000] "")).map (·.due)).length == 5
+
+
+/-- Input for the statute guards below: a large non-round quantity (12 345 678 901 234 thousandths of a litre). -/
+def qBig : Int := 12345678901234
+def hq (gd : Good) (d : String) : CanonGlobal := hd [{ good := gd, amount := 1000, quantity := qBig }] d
+/-- A 2026 heating gas oil line marked `markedFossilHeatingDiesel` in the raw consumption record. -/
+def hMarked : CanonGlobal :=
+  { id := "h", year := 2026, household := { id := "h" }, consumption := [{ good := .heatingOil, amount := 1000, quantity := qBig }],
+    raw := Lean.Json.mkObj [("consumption", Lean.Json.arr #[Lean.Json.mkObj [("sub", Lean.Json.str "markedFossilHeatingDiesel")]])] }
+-- provenance: statute (Llei 27/2008 art. 28 annex as written by Llei 19/2021: petrol 0,407584 + 0,0648 = 0,472384 EUR/l, gas oil 0,247035 + 0,0765 = 0,323535 EUR/l; Llei 15/2026 arts. 1-4 refunds petrol 0,10 / 0,08 / 0,03 from 15.7 / 1.8 / 1.9 to 30.9.2026, gas oil 0,08 / 0,03 and, Llei 20/2026 art. 1, 0,10 in September. Duty = floor(12345678901234 * rate / 1e9): 0,472384 -> 5831901182.08; 0,372384 -> 4597333291.96; 0,392384 -> 4844246869.98; 0,442384 -> 5461530815.04; 0,323535 -> 3994259223.31; 0,243535 -> 3006604911.21; 0,293535 -> 3623888856.27; 0,223535 -> 2759691333.19)
+#guard ["2026-07-14", "2026-07-15", "2026-08-01", "2026-09-01", "2026-10-01"].map (fun d => (charges26 (hq .petrol d)).map (·.due)) == [[5831901182], [4597333291], [4844246869], [5461530815], [5831901182]]
+#guard ["2026-07-14", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-01"].map (fun d => (charges26 (hq .diesel d)).map (·.due)) == [[3994259223], [3006604911], [3623888856], [2759691333], [3994259223]]
+-- provenance: statute (Llei 19/2021 disp. trans., «Per l’any 2026», 2710 19 43.2: 0,033551 + 0,063750 = 0,097301 EUR/l -> floor(12345678901234 * 97301 / 1e9) = floor(1201246902.77) = 1201246902; unmarked heating gas oil, annex 0,027176 + 0,0765 = 0,103676 -> floor(1279950605.76) = 1279950605)
+#guard (charges26 hMarked).map (·.due) == [1201246902]
+#guard (charges26 (hq .heatingOil "2026-05-05")).map (·.due) == [1279950605]
 
 end AdGlobal.Y2026.Consumption

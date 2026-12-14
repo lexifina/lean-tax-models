@@ -317,6 +317,11 @@ def wrap (m : GlobalModel) : GlobalModel :=
 #guard cigarrillos25.dutyOn { good := .cigarettes, amount := 12000, quantity := 20000 } {} == 5268
 #guard licores25.dutyOn { good := .spirits, amount := 100000 } {} == 20000
 
+/- "The general VAT rate is 19%. However, certain services and goods are taxed at 5% and 0%." (PwC Colombia, Corporate - Other taxes, last reviewed 21 Jul 2026). Rates only; the class lists are not checked here. 5,950 * 19/119 = 950; 2,100 * 5/105 = 100. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Colombia, 2026)
+#guard vat.embedded { good := .clothing, amount := 5950 } == 950
+#guard vat.embedded { good := .spirits, amount := 2100 } == 100
+
 end CoGlobal.Consumption
 
 

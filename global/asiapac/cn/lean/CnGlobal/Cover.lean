@@ -298,4 +298,14 @@ def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.mode
 -- provenance: property (L057 reviewer D14: the typed family test agrees with the name test it replaced on every family of the base and 2026 models)
 #guard (CnGlobal.Cover.dated.base.families ++ CnGlobal.Cover.dated.years.flatMap (·.families)).all fun f => (f.name.startsWith "5111" || f.name.startsWith "5123") == (f.covers.contains .vat || f.covers.contains .goodsOther)
 
+/- PwC WWTS China, Individual - Taxes on personal income (last reviewed 22 July 2026), Table II:
+   "Over 3,000 to 12,000 10 210": annual-bonus method on 100,000 / 12 = 8,333 -> 10 %, quick deduction 210:
+   100,000 x 10 % - 210 = 9,790. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard bonusTax 100000 == 9790
+/- Same source, business income: "0 to 30,000 5; Over 30,000 to 90,000 10; Over 90,000 to 300,000 20":
+   30,000 x 5 % + 60,000 x 10 % + 10,000 x 20 % = 9,500. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: China, People's Republic of, 2026)
+#guard bizTax 100000 == 9500
+
 end CnGlobal.Cover

@@ -60,4 +60,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vatMar.embedded { good := .restaurants, amount := 11200 } == 1200
 #guard vatMar.embedded { good := .clothing, amount := 12100 } == 2100
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Belgium, 2026)
+-- PwC Belgium, Corporate - Other taxes (last reviewed 10 September 2026): "The standard VAT rate is 21%"; 12 %:
+-- "Restaurant and catering services (excluding the provision of beverages ...)", "Hotels and camping (the reduced rate of
+-- 6% has been increased to 12% as of 1 March 2026)"; 6 %: "Basic necessities, such as food and pharmaceuticals",
+-- "Distribution of water through pipelines", "Some printed materials and electronic publications", "Transport services of persons".
+#guard vat.standard == 2100 && vat.reduced == 1200 && vat.superReduced == 600
+#guard vat.classOf .restaurants == .reduced && vatMar.classOf .hotels == .reduced && vat.classOf .food == .superReduced
+#guard vat.classOf .medicines == .superReduced && vat.classOf .water == .superReduced && vat.classOf .transport == .superReduced && vat.classOf .books == .superReduced
 end BeGlobal.Y2026.Consumption

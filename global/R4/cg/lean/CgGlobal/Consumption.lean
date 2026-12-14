@@ -57,4 +57,11 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["the centimes additionnels (5 % of the VAT, non-deductible, for local authorities) are folded into one 18,9 % rate", "the 5 % reduced rate (Annexe V staples, milk, bread, rice, flour) is not applied to the processed-food basket line; the art. 7 exemptions for water/butane produced in Congo (LF 2025) are not separated", "the base article of the excise text was not read: the region convention (value before excise and VAT, i.e. ex-factory price or customs value plus duties under the CEMAC directive) is used", "the non-alcoholic basket line is charged at the sugary-drinks rate (water is outside it); petroleum products are under the TSPP/TIPP regime (not modelled)"]
 
+-- PwC Worldwide Tax Summaries, Republic of Congo, Corporate - Other taxes (last reviewed 07 Aug 2026), law/secondary/pwc_cg_corporate_other-taxes_20261213.txt:
+-- "The Congolese VAT rate is 18%. In addition to VAT, a surtax calculated at the rate of 5% applies to the amount of VAT ... Therefore, the VAT rate is globally 18.9%."
+-- Expected values: hand arithmetic (1,000,000 x 18.9 % = 189,000 on a 1,189,000 tax-inclusive price).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Republic of Congo, 2026)
+#guard vatX.standard == 1890
+#guard vatX.embedded { good := .other, amount := 1189000 } == 189000
+
 end CgGlobal

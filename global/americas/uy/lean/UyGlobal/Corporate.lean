@@ -49,4 +49,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 120000
 #guard wht.amount { kind := .services, amount := 1000000 } == 120000
 
+/- "is taxed at a CIT rate of 25%" (PwC Uruguay, Corporate - Taxes on corporate income, last reviewed 02 Sep 2026). 25 % of 400,000 = 100,000. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Uruguay, 2026)
+#guard regime.citTax { profit := 400000 } == 100000
+
+/- "Dividends paid or credited by CIT payers are taxed at 7%"; "All Uruguayan-sourced income obtained by non-residents ... is taxed at flat rates of up to 12% on gross income"; internal-law table: interest "0/7/12", royalties "0/12"; technical services "effective WHT rate is 0.6% (5% x 12%)" (PwC Uruguay, Corporate - Withholding taxes, last reviewed 02 Sep 2026). 7 % and 12 % of 50,000 = 3,500 and 6,000. -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Uruguay, 2026)
+#guard wht.amount { kind := .dividend, amount := 50000 } == 3500
+#guard wht.amount { kind := .interest, amount := 50000 } == 6000
+#guard wht.amount { kind := .royalty, amount := 50000 } == 6000
+#guard wht.amount { kind := .services, amount := 50000 } == 6000
+
+
 end UyGlobal.Corporate

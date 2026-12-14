@@ -318,4 +318,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (let (incChs, tp1) := corpIncomeCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 5500000000 }, incomes := [{ kind := .rent, amount := 1000000000 }] } 5500000000
         (incChs.map (·.due), (corpDisposalCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 5500000000 }, disposals := [{ kind := .unlistedShares, proceeds := 2000000000, cost := 1000000000 }] } tp1).map (·.due))) == ([175000000], [250000000])
 
+/- PwC Mongolia, corporate taxes on income (last reviewed 08 Jun 2026): "10% on the first MNT 6 billion of annual
+taxable income. For annual taxable income exceeding MNT 6 billion, the tax is MNT 600 million plus 25% of the income
+over MNT 6 billion"; "taxed at a rate of 1%"; deductions: "carried forward losses deductible from taxable income may
+not exceed 50% of the taxable income". 7bn: 600m + 25% x 1bn = 850m. (PwC's small-entity revenue limit, MNT 300
+million, differs from the model's 1.5bn in smallEntity; that item is not settled here.) -/
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Mongolia, 2026)
+#guard (cit false).sched.ticks 6000000000 = 600000000 * BP ∧ (cit false).sched.ticks 7000000000 = 850000000 * BP ∧ (cit true).sched.ticks 100000000 = 1000000 * BP ∧ (cit false).lossExcessBp = 5000
+
 end MnGlobal.Corporate

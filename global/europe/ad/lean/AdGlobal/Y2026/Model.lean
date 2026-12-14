@@ -103,6 +103,21 @@ def propietatNotes26 (g : CanonGlobal) : List String :=
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":100}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 300000 }] } []).map (·.due)) == [38]
 
+-- provenance: statute (Ordinació tributària comunal 2026 d'Andorra la Vella art. 49, bands quoted above: 0,381 to 100 m² and 0,505 from 101 to 250 m² for the habitual sole residence; else 0,629 to 250 m², 1,011 from 251 to 500, 1,269 from 501 to 1.500, 1,514 above; band boundaries both sides)
+#guard [(100, true), (101, true), (250, true), (251, true), (250, false), (500, false), (501, false), (1500, false), (1501, false)].map (fun (a, m) => adPropertyRate a m) == [381, 505, 505, 1011, 629, 1011, 1269, 1269, 1514]
+-- provenance: statute (art. 49: quota = rate * m² * index: 1234 m², not habitual, index 2: 1,269 * 1234 * 2 = 3131,892 -> 3132 EUR; 2345 m², index 1: 1,514 * 2345 = 3550,33 -> 3550 EUR; one home of 97 m²: 0,381 * 97 = 36,957 -> 37 EUR)
+#guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":1234,\"adLocationIndex\":2},{\"areaM2\":2345}]}").toOption.getD Lean.Json.null, assets := [{ kind := .realEstate, value := 300000 }, { kind := .realEstate, value := 300000 }] } []).map (·.due)) == [3132, 3550]
+#guard ((propietatImmobiliaria26.run [] { id := "h", household := { id := "h" }, raw := (Lean.Json.parse "{\"assets\":[{\"areaM2\":97}]}").toOption.getD Lean.Json.null, assets := [{ kind := .home, value := 300000 }] } []).map (·.due)) == [37]
+
+/-- Decret 28/2026: «2.672,52 €» monthly, times 12, in cents. -/
+def cassBase26Cents : Int := 3207024
+-- provenance: statute (Decret 28/2026: 2.672,52 EUR * 12 = 32.070,24 EUR = 3 207 024 cents)
+theorem cassBase26Cents_eq : cassBase26Cents = 267252 * 12 := by decide
+/-- A contribution in whole euros: base in cents times a rate in percent, rounded half up (cents * pct / 100 / 100). -/
+def cassDue (cents pct : Int) : Int := divR .halfUp (cents * pct) 10000
+-- provenance: independent (arithmetic: 1 234 567 cents at 10 % = 1 234,567 EUR -> 1235; at 12 % = 1 481,4804 EUR -> 1481; 3 207 024 cents at 10 % = 3 207,024 -> 3207)
+#guard [cassDue 1234567 10, cassDue 1234567 12, cassDue 3207024 10] == [1235, 1481, 3207]
+
 /-- CASS self-employed contributions (2026): Llei 17/2008 arts. 101(2)(g), 101(6), 101(7), 101(8), 104(1)-(2),
 and 205(3); Decret 28/2026 (BOPA núm. 8, 28 Jan 2026): "El salari global mensual mitjà cotitzat pel conjunt de
 persones assalariades a la Caixa Andorrana de Seguretat Social per a l’any 2025 es fixa en 2.672,52 €."
@@ -119,10 +134,10 @@ def cassSelfEmployed26 : Family :=
   { name := "2300 CASS self-employed contributions (2026 default 100% base)", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      let annualBaseCents : Int := 3207024
+      let annualBaseCents : Int := cassBase26Cents
       let annualBaseEur : Int := 32070
-      let generalDue : Int := divR .halfUp (annualBaseCents * 10) 10000
-      let retirementDue : Int := divR .halfUp (annualBaseCents * 12) 10000
+      let generalDue : Int := cassDue annualBaseCents 10
+      let retirementDue : Int := cassDue annualBaseCents 12
       g.household.adults.zipIdx.flatMap fun (a, i) =>
         if a.selfEmployment ≤ 0 then [] else
         let generalCharge :=
@@ -140,6 +155,9 @@ def cassSelfEmployed26 : Family :=
 #guard ((cassSelfEmployed26.run [] { id := "se", household := { id := "se", year := 2026, adults := [{ age := 40, selfEmployment := 30000 }] } } []).map (·.due)) == [3207, 3848]
 #guard ((cassSelfEmployed26.run [] { id := "se_ret", household := { id := "se_ret", year := 2026, adults := [{ age := 67, selfEmployment := 30000 }], raw := (Lean.Json.parse "{\"adults\":[{\"age\":67,\"selfEmployment\":30000,\"adCassRetirementBeneficiary\":true}]}").toOption.getD Lean.Json.null } } []).map (·.due)) == [3207]
 #guard ((cassSelfEmployed26.run [] { id := "w", household := { id := "w", year := 2026, adults := [{ age := 45, wages := 40000 }] } } []).map (·.due)) == []
+
+-- provenance: statute (Decret 28/2026: 2.672,52 EUR/month * 12 = 32.070,24 EUR = 3 207 024 cents; art. 101(8) 10 % -> 3.207,024 -> 3207 EUR; art. 104(2) 12 % -> 3.848,4288 -> 3848 EUR; base reported as 32 070 EUR)
+#guard ((cassSelfEmployed26.run [] { id := "se", household := { id := "se", year := 2026, adults := [{ age := 40, selfEmployment := 54321 }] } } []).map (fun c => (c.due, c.base))) == [(3207, 32070), (3848, 32070)]
 
 def model : GlobalModel :=
   { AdGlobal.model.forYear plan with

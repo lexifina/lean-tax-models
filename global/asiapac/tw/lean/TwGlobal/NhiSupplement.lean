@@ -140,4 +140,7 @@ def wrap (m : GlobalModel) : GlobalModel :=
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Taiwan, 2026)
+#guard rate ({ (default : CanonGlobal) with year := 2026 }) == 211
+
 end TwGlobal.NhiSupplement

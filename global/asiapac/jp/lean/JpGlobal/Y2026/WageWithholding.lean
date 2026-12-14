@@ -359,6 +359,8 @@ def unsupported (g : CanonGlobal) : List String :=
 -- 8 扶養親族等 at 357,000: 7 人 0 less 1,610: 0
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard kou 357000 8 == 0 && kou 104999 0 == 0 && otsu 100000 == 3063
+-- official worked example: NTA 源泉徴収税額表 令和8年分 月額表 乙欄, 80,750 yen below 105,000: 3.063 % = 2,473 yen
+#guard otsu 80750 == 2473
 
 -- source: official-example (published table: NTA, 給与所得の源泉徴収税額表 (令和8年分) (一) 月額表 = 平成24年財務省告示第115号
 -- 別表第一 as amended by 令和7年財務省告示第122号; law/nta_gensen_getsugaku_r8_20261121.pdf, sha256

@@ -89,4 +89,12 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["art. 355 exemptions (financial operations under the taxe sur les opérations bancaires, medicines, education, unprocessed staples, ...) are not applied; the 9 % food items are not separable from the processed-food basket line", "water is excluded from the non-alcoholic rate (art. 418 II): the whole non-alcoholic basket line is charged", "the default consumer route does not establish the minimum tobacco base (20 000 F per 1 000 cigarettes); qualified statutoryExciseValue checks it. The taxe spécifique unique on petroleum products (per-litre tariff set by ordinance, reproduced in the online edition) are not modelled; the annex taxes on alcoholic drinks (taxe additionnelle) not located"]
 
+-- PwC Worldwide Tax Summaries, Côte d'Ivoire, corporate other taxes (last reviewed 09 Sep 2026):
+-- "VAT ... at the rate of 18%"; "The rate is reduced to 9% for milk ..., luxury rice, meat imported outside ... ECOWAS, and pasta products".
+-- Rates only; the source does not list petroleum products (the reduced class mapping rests on CGI art. 359 above). Expected values: hand arithmetic.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Côte d'Ivoire, 2026)
+#guard vatX.standard == 1800
+#guard vatX.reduced == 900
+#guard vatX.embedded { good := .other, amount := 118000 } == 18000
+
 end CiGlobal

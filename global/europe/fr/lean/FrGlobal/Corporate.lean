@@ -214,4 +214,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (p10frSw2.chargeOf { kind := .interest, amount := 100000, toCompany := true, stakeBp := 6000 } { nonCooperative := some true } 0).due == 75000
 #guard (p10frSw2.chargeOf { kind := .interest, amount := 100000, toCompany := true, stakeBp := 6000 } {  } 0).due == 0
 
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: France, 2026)
+#guard ((exceptionalContribution { (default : CanonGlobal) with company := { (default : Company) with flags := ["exceptionalContributionPeriodTwo","exceptionalContributionStandalone"] }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("frenchTurnover", Lean.toJson (4000000000:Int)), ("priorFrenchTurnover", Lean.toJson (4000000000:Int)), ("priorPeriodIncomeTax", Lean.toJson (100000000:Int))])] }).map (·.due)) == [20600000]
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: France, 2026)
+#guard ((exceptionalContribution { (default : CanonGlobal) with company := { (default : Company) with flags := ["exceptionalContributionPeriodTwo","exceptionalContributionStandalone"] }, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("frenchTurnover", Lean.toJson (2000000000:Int)), ("priorFrenchTurnover", Lean.toJson (2000000000:Int)), ("priorPeriodIncomeTax", Lean.toJson (100000000:Int))])] }).map (·.due)) == [10300000]
+
 end FrGlobal.Corporate

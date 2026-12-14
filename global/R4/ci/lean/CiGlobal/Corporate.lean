@@ -125,4 +125,20 @@ def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["the IMF base is turnover including taxes; the model's turnover (before VAT) is used", "by company.sector: art. 51 30 % for 'telecom', 'ict', 'gambling'; art. 39 IMF 0,15 % for 'bank', 'financialInstitution', 'insurer', 0,10 % for 'petroleum' and 'utilities' (water, electricity), 0,10 % with a 500 000 F minimum for 'serviceStation' and 'butaneDistribution'; another sector or none given: 25 % and IMF 0,5 % (declared); the simplified regime (art. 45, 53) is not modelled", "art. 183 bis: IRVM is increased by 25 % for payments to persons in privileged tax regimes (not modelled); listed-share dividends 10 % (art. 183)"] ++ citSec.notes "Impôt sur les bénéfices industriels et commerciaux (sociétés)" g ++ citSec.unknown "Impôt sur les bénéfices industriels et commerciaux (sociétés)" g
 
+-- PwC Worldwide Tax Summaries, Côte d'Ivoire, corporate taxes on corporate income (last reviewed 09 Sep 2026):
+-- "levied at 25%, subject to a minimum tax. The rate is 30% for companies in the telecommunication, information technology, and communication sectors";
+-- minimum tax "0.5%, with a minimum tax of XOF 3 million and a maximum tax of XOF 35 million"; "A rate of 0.1% applies" (petroleum, electricity, water, gas);
+-- "For banks, financial institutions, insurance, and reinsurance companies, the rate is 0.15%". Expected values: hand arithmetic.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Côte d'Ivoire, 2026)
+#guard R4.corpTax citR minT { profit := 100000000, turnover := 200000000, lossesForward := 0 } 100 == 25000000
+#guard R4.corpTax citR minT { profit := 0, turnover := 10000000000, lossesForward := 0 } 100 == 35000000
+#guard R4.corpTax citR minT { profit := 0, turnover := 100000000, lossesForward := 0 } 100 == 3000000
+#guard R4.corpTax citS0 minS0 { profit := 100000000, turnover := 200000000, lossesForward := 0 } 100 == 30000000
+#guard R4.corpTax citS0 minS0 { profit := 0, turnover := 2000000000, lossesForward := 0 } 100 == 10000000
+#guard R4.corpTax citS1 minS1 { profit := 100000000, turnover := 200000000, lossesForward := 0 } 100 == 25000000
+#guard R4.corpTax citS1 minS1 { profit := 0, turnover := 10000000000, lossesForward := 0 } 100 == 15000000
+#guard R4.corpTax citS2 minS2 { profit := 100000000, turnover := 200000000, lossesForward := 0 } 100 == 25000000
+#guard R4.corpTax citS3 minS3 { profit := 100000000, turnover := 200000000, lossesForward := 0 } 100 == 25000000
+#guard R4.corpTax citS3 minS3 { profit := 0, turnover := 10000000000, lossesForward := 0 } 100 == 10000000
+
 end CiGlobal

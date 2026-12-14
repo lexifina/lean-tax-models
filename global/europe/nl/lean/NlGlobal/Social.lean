@@ -181,7 +181,8 @@ def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
     g.household.adults.zipIdx.flatMap fun (a, i) =>
       let aj := (TaxKernel.K.«adults».arr g.household.raw).toList.getD i Lean.Json.null
       if NLTax.DirectorProfile.eligible g.year g.household.raw aj then [] else
-      whkAt ceiling (aj.getObjValD TaxKernel.K.«nlWhkRateBp».name) a.wages 1 s!"adult {i + 1}" .employer
+      (whkAt ceiling (aj.getObjValD TaxKernel.K.«nlWhkRateBp».name) a.wages 1 s!"adult {i + 1}" .employer).map
+        fun c => { c with adult := some i }
 
 /-- Handboek2025 18.1.1 /2026 18.1.6, Zvw43(2)(a): the declared
 controlling director is outside employee insurance and bears personal Zvw.
@@ -196,8 +197,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if controllingDirector g i then [] else
     (fullYearEmployeeInsuranceContribs g a.age (publicEmploymentContribs g i (classifiedContribs2025 g))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st) (chargeId := contribChargeId c)
+      { charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st) (chargeId := contribChargeId c) with adult := some i }
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=

@@ -173,8 +173,8 @@ def chargeOf (w : StateWht) (p : Payment) (x : PaymentX) (i : Nat) : Charge :=
     | .rule r pres => (if pres then r.statute ++ presumedNote else r.statute, w.round.ofTicks (r.rateBp * pos p.amount),
         r.chargeId)
     | _ => (noWhtRule, 0, some noWhtRuleId)
-  (charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => amt)
-    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st)).withIdOpt cid
+  ({ charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => amt)
+    (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := st) with payment := some i }).withIdOpt cid
 
 def charges (w : StateWht) (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) => w.chargeOf p (paymentXOf g i) i

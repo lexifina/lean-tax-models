@@ -119,3 +119,7 @@ def hDisRent : HouseholdLine := { id := "d4", adults := [{ age := 40, wages := 8
 #guard (ZmTax.country.computeWith [] hDisRent).incomeTax == 3520 ∧ (k26.computeWith [] hDisRent).incomeTax == 2800
 
 end ZmGlobal.Y2026.Pit
+
+-- S1 13 Dec 2026: PwC WWTS Zambia (last reviewed 25 Nov 2026): "capped at ZMW 3,723.60 monthly (ZMW 1,861.80 each) for the 2026 charge year"; 1 861.80 / 5 % = 37 236 a month.
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries Zambia Corporate - Other taxes, 2026)
+#guard (ZmGlobal.Y2026.Pit.napsa26.ceiling, ZmGlobal.Y2026.Pit.napsa26.sched.rate 1) == (446832, 500)

@@ -72,4 +72,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .dividend, amount := 1000 } == 250
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 
+-- PwC provincial CIT table: "Ontario (3) 11.5 or 10.0" (lower rate for manufacturing and processing, not modelled here).
+-- provenance: independent (secondary: PwC, Worldwide Tax Summaries: Canada, 2026)
+#guard (ontario {}).citTax { profit := 2000000 } == 230000
+
 end CaGlobal.Corporate

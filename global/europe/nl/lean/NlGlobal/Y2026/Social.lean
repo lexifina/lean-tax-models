@@ -77,8 +77,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if NlGlobal.Social.controllingDirector g i then [] else
     (NlGlobal.Social.fullYearEmployeeInsuranceContribs g a.age (NlGlobal.Social.publicEmploymentContribs g i (classifiedContribs g))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st) (chargeId := NlGlobal.Social.contribChargeId c)
+      { charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st) (chargeId := NlGlobal.Social.contribChargeId c) with adult := some i }
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
