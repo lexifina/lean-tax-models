@@ -216,6 +216,18 @@ def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlo
       else withHh g (addI h n (-cut))
     (g', left - c)) (g, x)).1
 
+/-- EStG §§ 40 (3) S. 3, 40a (2): only flat-taxed Minijob wages stay out of the assessment. A deduction is modelled by
+lowering `wages`; that does not turn the job into a Minijob. Where the wages were above the Minijob limit before the
+deduction and are not above it after, what is left is marked as individually taxed. -/
+def keepJobStatus (g g' : CanonGlobal) (i : Nat) : CanonGlobal :=
+  let limit := 12 * (if g.year == 2026 then (DeTax26.ypFor 2026).minijobMonat else (DeTax.ypFor g.year).minijobMonat)
+  let wagesOf (x : CanonGlobal) := TaxKernel.K.«wages».int (((TaxKernel.K.«adults».arr (hhJ x)).toList).getD i Json.null)
+  if limit < wagesOf g && 0 < wagesOf g' && wagesOf g' ≤ limit then
+    withHh g' (mapIdx (hhJ g') "adults" i (fun a =>
+      (a.setObjVal! TaxKernel.K.«minijobIndividuallyTaxed».name (Json.bool true)).setObjVal!
+        TaxKernel.K.«minijobFlatTax».name (Json.bool false)))
+  else g'
+
 structure St where
   g : CanonGlobal
   out : List Charge := []
@@ -437,6 +449,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     | none =>
       let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
         else deductOn g ai r.against x
+      let g' := keepJobStatus g g' ai
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
     let t := bp x rate
@@ -835,6 +848,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
       if x == 0 then st else
       let g' := if r.against == deductDefault then withHh st.g (mapIdx (hhJ st.g) "adults" i (fun a => deductFrom a x))
         else deductOn st.g i r.against x
+      let g' := keepJobStatus st.g g' i
       let nm := String.intercalate ", " ((ps.map (·.2.2.name)).eraseDups)
       let sta := String.intercalate "; " ((ps.map (·.2.2.statute)).eraseDups)
       { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
@@ -1174,6 +1188,22 @@ example : DeGlobal.HouseholdConcepts.bandTax [(0, 0), (10000, 2000)] 15000 = 100
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"household\":{\"id\":\"t\",\"adults\":[{\"age\":40,\"wages\":20000,\"selfEmployment\":10000}]}}" with
   | .ok j => (match TaxKernel.Global.parseGlobal j with
     | .ok g => (DeGlobal.HouseholdConcepts.arr (DeGlobal.HouseholdConcepts.hhJ (DeGlobal.HouseholdConcepts.deductOn g 0 ["selfEmployment*1000"] 500)) "adults").map (fun a => (DeGlobal.HouseholdConcepts.num a "selfEmployment", DeGlobal.HouseholdConcepts.num a "wages")) == [(5000, 20000)]
+    | .error _ => false)
+  | .error _ => false)
+-- provenance: statute (EStG § 3 Nr. 21, § 40 (3) S. 3): wages left after a deduction do not become a Minijob
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":68,\"wages\":31236}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (DeGlobal.HouseholdConcepts.arr (DeGlobal.HouseholdConcepts.hhJ (DeGlobal.HouseholdConcepts.keepJobStatus g (DeGlobal.HouseholdConcepts.deductOn g 0 ["wages"] 24000) 0)) "adults").map (fun a => TaxKernel.K.«minijobIndividuallyTaxed».bool a) == [true]
+    | .error _ => false)
+  | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":68,\"wages\":31237}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (DeGlobal.HouseholdConcepts.arr (DeGlobal.HouseholdConcepts.hhJ (DeGlobal.HouseholdConcepts.keepJobStatus g (DeGlobal.HouseholdConcepts.deductOn g 0 ["wages"] 24000) 0)) "adults").map (fun a => TaxKernel.K.«minijobIndividuallyTaxed».bool a) == [false]
+    | .error _ => false)
+  | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2026,\"household\":{\"id\":\"t\",\"year\":2026,\"adults\":[{\"age\":68,\"wages\":7236}]}}" with
+  | .ok j => (match TaxKernel.Global.parseGlobal j with
+    | .ok g => (DeGlobal.HouseholdConcepts.arr (DeGlobal.HouseholdConcepts.hhJ (DeGlobal.HouseholdConcepts.keepJobStatus g (DeGlobal.HouseholdConcepts.deductOn g 0 ["wages"] 1000) 0)) "adults").map (fun a => TaxKernel.K.«minijobIndividuallyTaxed».bool a) == [false]
     | .error _ => false)
   | .error _ => false)
 -- B1 helper tests: end
