@@ -115,12 +115,16 @@ def niitThreshold : Filing → Int
   | .mfs => 125000
   | _ => 200000
 
-/-- §1411(c)(1): interest, dividends and net gain (a net capital loss is not a "net gain": floored at zero). Excluded:
-tax-exempt interest (not gross income), IRA and pension distributions (§1411(c)(5)), social security, wages and
-self-employment income (§1411(c)(6)). Rents, royalties, passive income and the (c)(1)(B) allocable deductions are not
-in `Household`. -/
+/-- §1411(c)(1): interest, dividends, and net gain (floored at zero under Reg. §1.1411-4(d)(2)), less the
+§1411(c)(1)(B) properly allocable deduction for net capital losses allowable under chapter 1 (§165(f) / §1211(b),
+up to $3,000, or $1,500 married filing separately; Reg. §1.1411-4(f)(4)(i), (d)(3)(ii) Example 1, (f)(4)(ii)
+Example 2; IRS Form 8960 lines 5a–5d, 8). Excluded: tax-exempt interest (not gross income), IRA and pension
+distributions (§1411(c)(5)), social security, wages and self-employment income (§1411(c)(6)). Rents, royalties,
+passive income and other (c)(1)(B) allocable deductions are not in `Household`. -/
 def netInvestmentIncome (h : Household) : Int :=
-  max 0 (h.taxableInterest + h.ordinaryDividends + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain))
+  max 0 (h.taxableInterest + h.ordinaryDividends
+    + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain)
+    - capitalLossDeduction h)
 
 /-- §1411(a)(1): 3.8% of the lesser of net investment income and MAGI over the threshold. MAGI is AGI (the §1411(d)
 §911 add-back is not modelled). Rounded to the nearest dollar. -/
@@ -139,3 +143,10 @@ end TaxCode26.Individual.A
 #guard TaxCode26.Individual.A.capitalLossDeduction { filing := .mfs, head := ⟨40, false⟩, longTermGains := -10000 } == 1500
 #guard TaxCode26.Individual.A.capitalLossDeduction { filing := .single, head := ⟨40, false⟩, longTermGains := 5000 } == 0
 -- B6 statute tests: end
+
+-- §1411(c)(1)(B) and 26 CFR § 1.1411-4(f)(4)(i), (d)(3)(ii) Example 1: allowable §1211(b) capital loss offsets NII.
+-- provenance: statute (26 U.S.C. § 1411(c)(1)(B); 26 CFR § 1.1411-4(f)(4)(i))
+#guard TaxCode26.Individual.A.netInvestmentIncome { filing := .single, head := ⟨40, false⟩, taxableInterest := 20000, shortTermGains := -10000 } == 17000
+#guard TaxCode26.Individual.A.netInvestmentIncome { filing := .single, head := ⟨40, false⟩, taxableInterest := 5000, longTermGains := 10000, shortTermGains := -40000 } == 2000
+#guard TaxCode26.Individual.A.netInvestmentIncome { filing := .mfs, head := ⟨40, false⟩, taxableInterest := 20000, shortTermGains := -10000 } == 18500
+#guard TaxCode26.Individual.A.netInvestmentIncome { filing := .single, head := ⟨40, false⟩, taxableInterest := 2000, shortTermGains := -10000 } == 0
