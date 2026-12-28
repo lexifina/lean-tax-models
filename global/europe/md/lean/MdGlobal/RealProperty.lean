@@ -23,7 +23,7 @@ annex names. For 2027 the council set 0,08 % (Decizia nr. 9/2 din 19.11.2026, an
 Inputs (`"property"`, API.md §4e.17): `assessedValue` (the estimated value, valoarea estimată), `use`, `zone`. Built:
 commercial and industrial property, 0,3 %, and dwellings in Chișinău (the zone taken when the line gives none),
 0,185 %. Listed, not computed: agricultural land and vacant land (its class not read). A dwelling in another zone is
-not charged: its council's rate is not read. -/
+not charged but listed: its council's rate is not read. -/
 
 namespace MdGlobal.RealProperty
 open TaxKernel TaxKernel.Global
@@ -46,7 +46,18 @@ def transfers : List TransferLevy := []
 
 def family : Family := propertyLevyFamily name levies transfers
 
-def notes (g : CanonGlobal) : List String := propertyLevyNotes levies transfers g
+def chisinau : List String := ["Chișinău", "Chisinau"]
+
+/-- A dwelling in a zone other than Chișinău: the kernel's zone condition drops it, so it is listed here, never
+charged 0 (global-law#51). -/
+def otherZoneNotes (g : CanonGlobal) : List String :=
+  match readPropUse g.raw, readPropZone g.raw with
+  | .text "residential", .text z =>
+      if chisinau.contains z then []
+      else [s!"4100 {ibTax}: not computed: a dwelling in {z}: the local council's rate (at least 0,05 % of the estimated value, Codul fiscal art. 280 alin. (1) lit. a)) is read for Chișinău only (grade C)"]
+  | _, _ => []
+
+def notes (g : CanonGlobal) : List String := propertyLevyNotes levies transfers g ++ otherZoneNotes g
 
 def t (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -64,6 +75,12 @@ def dues (g : CanonGlobal) : List Int := (family.run [] g []).map (·.due)
 #guard dues (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\"}") == [3700]
 #guard dues (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\",\"zone\":\"Chișinău\"}") == [3700]
 #guard dues (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\",\"zone\":\"Bălți\"}") == []
+-- a dwelling outside Chișinău is listed, never charged 0; a dwelling in Chișinău or another use elsewhere is not
+-- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
+#guard (otherZoneNotes (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\",\"zone\":\"Bălți\"}")).length == 1
+#guard (otherZoneNotes (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\",\"zone\":\"Chișinău\"}")).length == 0
+#guard (otherZoneNotes (hh 2026 "{\"assessedValue\":2000000,\"use\":\"residential\"}")).length == 0
+#guard (otherZoneNotes (hh 2026 "{\"assessedValue\":2000000,\"use\":\"commercial\",\"zone\":\"Bălți\"}")).length == 0
 #guard dues (hh 2025 "{\"assessedValue\":2000000}") == []
 #guard dues (hh 2025 "") == []
 #guard (notes (hh 2025 "")).length == 1
