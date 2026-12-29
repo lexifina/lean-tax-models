@@ -508,7 +508,7 @@ def outJson (o : Opts) (c : HouseholdLine) : Json :=
       ("employeePensionContributions", jc ((people o c).foldl (fun a p => a + p.pensionContrib) 0)),
       ("loonheffingAnnual", Json.arr ((people o c).map fun p =>
           if decide (p.age ≥ aowAge) || p.pension != (0 : Int) || p.winst != (0 : Int) then Json.null
-          else match lbAnnualMonthly (p.loon / 100) with | some v => jc v | none => Json.null).toArray),
+          else match lbAnnualMonthly (p.loon / 100) (lbFor c.year) with | some v => jc v | none => Json.null).toArray),
       ("mode", Json.str (if o.oecd then "oecd" else if o.bandSum then "band-sum" else "statute"))]),
     ("unsupported", Json.arr (unsup.map Json.str).toArray)]
 

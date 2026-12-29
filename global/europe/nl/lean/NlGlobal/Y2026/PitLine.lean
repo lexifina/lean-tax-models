@@ -4,7 +4,7 @@ import TaxKernel.Keys
 
 /-! # Netherlands 2026: the PIT line (the 1.x model copied by y2026/tools/pit_copy.py; 2026 parameters patched by
 `y2026/build/b2/nl_patch26.py` in `Y2026/Pit/Years.lean` (`y2026`, `ypFor 2026`) and `Y2026/Pit/Household.lean`
-(zelfstandigenaftrek 1 200)).
+(zelfstandigenaftrek 1 200); the withholding table of each year is `Y2026/Pit/Withholding.lean` (`lbFor`).
 
 `copyLine` is the copy with the year the line gives (for every year but 2026 byte-identical to `NlGlobal.pitLine`);
 `pitLine26` the 2026 model's PIT. -/

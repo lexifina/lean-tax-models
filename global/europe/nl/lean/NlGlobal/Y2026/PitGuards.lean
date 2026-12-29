@@ -48,5 +48,11 @@ def g := "{\"id\":\"g\",\"year\":2025,\"adults\":[{\"age\":40,\"selfEmployment\"
 #guard has26 c "\"kinderbijslag\":2882.58" && has25 c "\"kinderbijslag\":2807.12"
 #guard has26 c "\"benefits\":12162.47" && has25 c "\"benefits\":11807.92"
 #guard has26 a "\"employeeSocial\":5169.68"
+-- provenance: official (Witte Maandloon-tabel 2026, tabelloon 4.162,50: 902,67 a month with loonheffingskorting, x 12;
+-- the 2025 line keeps the 2025 table)
+#guard has26 a "\"loonheffingAnnual\":[10832.04]" && has25 a "\"loonheffingAnnual\":[11226.96]"
+/-- 132 000: above the last row of the 2025 table, tabelloon 10.998,00 of the 2026 table (4.599,75 a month) -/
+def w132 := "{\"id\":\"w132\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":132000}],\"children\":[]}"
+#guard has26 w132 "\"loonheffingAnnual\":[55197]" && has25 w132 "\"loonheffingAnnual\":[null]"
 
 end NlGlobal.Y2026.PitGuards
