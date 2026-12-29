@@ -41,6 +41,10 @@ structure Sv where
   rvEmployer : Int := 0
   /-- Of `kv`, the part deductible under § 10 (1) Nr. 3 (after the 4 % cut where Krankengeld can be due). -/
   kvBasis : Int := 0
+  /-- Of `kv`, `kvBasis` and `pv`, the parts on wages. -/
+  kvWage : Int := 0
+  kvBasisWage : Int := 0
+  pvWage : Int := 0
   /-- § 10 (4) Höchstbetrag that applies to this person (euros). -/
   hb4 : Int := P.hb10_4Employee
   minijob : Bool := false
@@ -239,9 +243,12 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
     if explicitVoluntary then 12 * rndHalf (P.pvKl100 * careBase) 12000000
     else bpOf100 P.pvKl100 seBase
     else 0
+  -- the voluntary contribution of a main self-employment is on the wages too (`seBase`): the wages' share of it
+  let onWage (x : Int) : Int := if selfMain && !explicitVoluntary && wages > 12 * P.minijobMonat then
+    rndHalf (x * wages) (max 1 (selfEmp + other + wages)) else 0
   { rv, av, kv := kv + kvP + kvS, pv := pv + pvP + pvS, rvEmployer := rvEmp,
     pvKinderlos := pvKl + pvKlP + pvKlS, -- SGB XI §55(3)
-    kvBasis := kvBasis + kvP + kvS,
+    kvBasis := kvBasis + kvP + kvS, kvWage := kv + onWage kvS, kvBasisWage := kvBasis + onWage kvS, pvWage := pv + onWage pvS,
     hb4 := if selfMain || explicitVoluntary then P.hb10_4 else P.hb10_4Employee,
     onPension := kvP + pvP, onSelfEmployment := selfPart,
     onVoluntaryOther := if explicitVoluntary then max 0 (kvS + pvS - selfPart) else 0,

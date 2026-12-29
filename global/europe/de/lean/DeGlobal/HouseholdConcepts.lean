@@ -216,6 +216,18 @@ def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlo
       else withHh g (addI h n (-cut))
     (g', left - c)) (g, x)).1
 
+/-- Two bases of the assessment that are not incomes of the person: the tax-free part of the wages (EStG § 3 Nr. 21) and
+further Sonderausgaben (§ 10 (1) Nr. 9). A rule `against` one of them states the amount to the assessment and leaves the
+wages alone, which still decide whether the job is a Minijob and what contributions it bears. Taking the amount off the
+wages instead made an ordinary job a Minijob, untaxed under § 40a (2), whenever what was left fell to the limit. -/
+def assessmentBases : List String := [TaxKernel.K.«deTaxExemptWages».name, TaxKernel.K.«deOtherSonderausgaben».name]
+
+/-- The line with `x` deducted for adult `i` as the rule's `against` says. -/
+def deducted (g : CanonGlobal) (i : Nat) (against : List String) (x : Int) : CanonGlobal :=
+  match against with
+  | [k] => if assessmentBases.contains k then withHh g (mapIdx (hhJ g) "adults" i (fun a => addI a k x)) else deductOn g i against x
+  | _ => if against == deductDefault then withHh g (mapIdx (hhJ g) "adults" i (fun a => deductFrom a x)) else deductOn g i against x
+
 structure St where
   g : CanonGlobal
   out : List Charge := []
@@ -435,8 +447,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
     | none =>
-      let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
-        else deductOn g ai r.against x
+      let g' := deducted g ai r.against x
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
     let t := bp x rate
@@ -833,8 +844,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
       let s := match r.std with | some f => f person h0 | none => 0
       let x := pos (tot - s)
       if x == 0 then st else
-      let g' := if r.against == deductDefault then withHh st.g (mapIdx (hhJ st.g) "adults" i (fun a => deductFrom a x))
-        else deductOn st.g i r.against x
+      let g' := deducted st.g i r.against x
       let nm := String.intercalate ", " ((ps.map (·.2.2.name)).eraseDups)
       let sta := String.intercalate "; " ((ps.map (·.2.2.statute)).eraseDups)
       { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
@@ -1023,7 +1033,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
   { key := TaxKernel.K.«wages», who := .adult, name := "Aktivrente: steuerfreier Arbeitslohn nach Erreichen der Regelaltersgrenze",
     statute := "EStG § 3 Nr. 21 (ab 1.1.2026: Arbeitslohn bis 24 000 Euro im Jahr für Leistungen nach Erreichen der Regelaltersgrenze, wenn der Arbeitgeber Beiträge nach § 172 Abs. 1 SGB VI entrichtet)",
     taxable := fun a _ => if bbg == 101400 && TaxKernel.K.«age».int a ≥ 67 && TaxKernel.K.«wages».int a > minijobLimit then min (TaxKernel.K.«wages».int a) 24000 else 0,
-    acts := [.deduct], against := ["wages"] },
+    acts := [.deduct], against := [TaxKernel.K.«deTaxExemptWages».name] },
   { key := TaxKernel.K.«assessmentUnit», who := .household, name := "Einzelveranlagung von Ehegatten",
     statute := if bbg == 101400 then
       "EStG §§ 26 (1)-(2), 26a (1), 24b (3), 31 S. 4, 32 (6) S. 1 (Einzelveranlagung von Ehegatten: Grundtarif § 32a (1), halbe Kinderfreibeträge, kein Entlastungsbetrag für Alleinerziehende); SGB XI § 55 (3) (Elterneigenschaft für beide Ehegatten); RBStV § 2 (1) (ein Rundfunkbeitrag je Wohnung)"
@@ -1089,7 +1099,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := kidRules ++ [
     statute := "EStG § 10 (1) Nr. 9 (30 % des Schulgelds für ein Kind mit Kindergeld, höchstens 5.000 EUR je Kind); vom Gesamtbetrag der Einkünfte abgezogen (§ 2 (4); Kapitalerträge nach § 32d ausgenommen, § 2 (5b)); anstelle des Sonderausgaben-Pauschbetrags (§ 10c: 36 EUR, bei Zusammenveranlagung 72 EUR), soweit ihn Zuwendungen (§ 10b) nicht schon übersteigen",
     taxable := fun h _ => let n := (((TaxKernel.K.«children».arr h).toList).filter (fun c => TaxKernel.K.«age».int c < 25)).length; min (bp (TaxKernel.K.«tuitionPaid».int h) 3000) (5000 * n),
     acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent"],
+    against := [TaxKernel.K.«deOtherSonderausgaben».name],
     std := some (fun h _ => pos (36 * (if TaxKernel.K.«married».bool h then 2 else 1) - TaxKernel.K.«charitable».int h)) },
   { key := TaxKernel.K.«childInvestmentIncome», who := .child, name := "Kapitalertragsteuer des Kindes (eigene Veranlagung)",
     statute := "EStG §§ 1, 20, 32d (das Kind ist selbst steuerpflichtig; Sparer-Pauschbetrag 1.000 EUR, § 20 (9))",

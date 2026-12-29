@@ -113,6 +113,15 @@ structure Adult where
   actually paid ("Beiträge ... geleistet"): a privately insured person or a civil servant pays other amounts than the
   statutory employee contributions the model otherwise assumes. `none` = not stated (the model's own computation). -/
   vorsorgeStatedC : Option Int := none
+  /-- EStG § 3 Nr. 21 (Aktivrente): the tax-free part of `wages`, euros. The wages themselves stay the wages of the job:
+  they decide whether it is a Minijob and what contributions are paid. -/
+  taxExemptWages : Int := 0
+  /-- the contributions on the taxable part of the wages, when part of them is tax-free (set by `units`): § 10 (2) Satz 1
+  Nr. 1 allows Vorsorgeaufwendungen only where they "nicht in unmittelbarem wirtschaftlichen Zusammenhang mit
+  steuerfreien Einnahmen stehen" -/
+  taxableSv : Option Sv := none
+  /-- further Sonderausgaben of § 10 (1) in excess of the Pauschbetrag of § 10c (Schulgeld, Nr. 9), euros -/
+  otherSonderausgaben : Int := 0
   deriving Repr
 
 structure Household where
@@ -295,7 +304,7 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
   let P := ypFor yr
   -- EStG §§19(1),40(3) Satz 3,40a(2),(5): only flat-taxed wages are excluded.
   let individual := (yr == 2025 || yr == 2026) && a.minijobIndividuallyTaxed && !a.minijobFlatTax
-  let w := (if s.minijob && !individual then 0 else a.wages) + pos a.ordinaryTermination -- EStG §§19,24,9a
+  let w := (if s.minijob && !individual then 0 else a.wages - min (pos a.taxExemptWages) (pos a.wages)) + pos a.ordinaryTermination -- EStG §§19,24,9a
   -- 2022: the Energiepreispauschale (EStG § 119 (1)) is part of an employee's Einnahmen
   let we := if w > 0 then w + P.epp else w
   let e19 := we - min P.arbeitnehmerPausch we + versorgungE19 a yr
@@ -395,8 +404,24 @@ structure UnitResult where
 def UnitResult.burden (r : UnitResult) : Int :=
   ct r.tarif + r.kindergeldAddBack + r.abgeltung + r.soli + r.kist
 
+/-- The contributions on the taxable part `r` of wages `w` (euros), of which the rest is tax-free. Above the upper limit
+of the Übergangsbereich the ordinary rates apply to `r` itself, within the ceilings (`full`: the contributions on `r`).
+Up to it the rates that apply are those of the job, so the wage part of its contributions is taken in the proportion
+`r / w`: `r` is not a job of its own, and so no Minijob. -/
+def taxablePart (upper w r : Int) (actual full : Sv) : Sv :=
+  if r > upper || w ≤ 0 then full else
+  let part (x : Int) : Int := rndHalf (x * pos r) w
+  { actual with
+    rv := actual.onAgriculturalPension + part (actual.rv - actual.onAgriculturalPension)
+    rvEmployer := part actual.rvEmployer
+    av := part actual.av
+    kv := actual.kv - actual.kvWage + part actual.kvWage
+    kvBasis := actual.kvBasis - actual.kvBasisWage + part actual.kvBasisWage
+    pv := actual.pv - actual.pvWage + part actual.pvWage }
+
 /-- **§ 10 (1) Nr. 2, 3, 3a; (3); (4)**: the deductible Vorsorgeaufwendungen of a unit, in cents. -/
 def vorsorgeC (u : VUnit) : Int :=
+  let u := { u with members := u.members.map fun (a, s) => (a, a.taxableSv.getD s) }
   let P := ypFor u.yr
   let n : Int := u.members.length
   let rvAll := (u.members.map fun (_, s) => s.rv + s.rvEmployer).foldl (· + ·) 0
@@ -470,7 +495,9 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
     else if o.g || o.gVors then vorsorgeGettsimC u else vorsorgeC u
   -- § 10b (1): within 20 % of the Gesamtbetrag; § 10c: at least 36 € a person (72 € jointly)
   let spenden := min u.charitable (pos (gdE * P.spendenQuoteBp / 10000))
-  let saOther := max (ct (P.sonderausgabenPausch * n)) spenden
+  -- § 2 (4), § 10 (1) Nr. 9: deducted from the Gesamtbetrag der Einkünfte, so wages and contributions are untouched
+  let saFurther := ct ((u.members.map (fun (a, _) => pos a.otherSonderausgaben)).foldl (· + ·) 0)
+  let saOther := max (ct (P.sonderausgabenPausch * n)) spenden + saFurther
   let eink := gdE - vors - saOther - behTotalC
   -- § 31 Satz 4: child by child, the Freibeträge are deducted when they save more tax than the Kindergeld
   let fbC := ct u.fbPerChild
@@ -545,6 +572,12 @@ def units (o : Opts) (h : Household) : List VUnit :=
     -- ALG §68: 2026 SVLFG rate is 325 EUR/month for an insured farmer.
     let farmC := if agriculturalPensionCase h a && !(o.g || o.gSv) then ct (12 * 325) else 0
     let s := { s with rv := s.rv + farmC, onAgriculturalPension := farmC }
+    -- EStG §§ 3 Nr. 21, 10 (2) Satz 1 Nr. 1: only the contributions on the taxable part of the wages are deductible.
+    let r := a.wages - min (pos a.taxExemptWages) (pos a.wages)
+    let member := if r == a.wages then member else
+      let full := svPerson a.age r businessPay (a.pension - min (pos a.basisrentePayout) (pos a.pension)) childless under25 (o.g || o.gSv)
+        h.year a.minijobPensionInsured other a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
+      { member with taxableSv := some (taxablePart (12 * P.uebergangOG) a.wages r s { full with rv := full.rv + farmC, onAgriculturalPension := farmC }) }
     (member, s)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length

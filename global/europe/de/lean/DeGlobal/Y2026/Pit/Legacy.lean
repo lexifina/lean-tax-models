@@ -55,6 +55,8 @@ def parseAdult (j : Json) : Adult :=
     minijobPensionInsured := j.getObjValD TaxKernel.K.«minijobPensionInsured».name == Json.bool true,
     minijobIndividuallyTaxed := j.getObjValD TaxKernel.K.«minijobIndividuallyTaxed».name == Json.bool true,
     minijobFlatTax := j.getObjValD TaxKernel.K.«minijobFlatTax».name == Json.bool true,
+    taxExemptWages := max 0 (field j TaxKernel.K.«deTaxExemptWages»), -- EStG § 3 Nr. 21; set by the Aktivrente rule
+    otherSonderausgaben := max 0 (field j TaxKernel.K.«deOtherSonderausgaben»), -- EStG § 10 (1) Nr. 9; set by the Schulgeld rule
     agriculturalPensionInsured := j.getObjValD TaxKernel.K.«agriculturalPensionInsured».name == Json.bool true,
     agriculturalPensionFullYear := j.getObjValD TaxKernel.K.«agriculturalPensionFullYear».name == Json.bool true,
     agriculturalPensionNoSubsidy := j.getObjValD TaxKernel.K.«agriculturalPensionNoSubsidy».name == Json.bool true,

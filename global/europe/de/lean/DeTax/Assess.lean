@@ -75,6 +75,8 @@ structure Adult where
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
   minijobIndividuallyTaxed : Bool := false
   minijobFlatTax : Bool := false
+  /-- further Sonderausgaben of § 10 (1) in excess of the Pauschbetrag of § 10c (Schulgeld, Nr. 9), euros -/
+  otherSonderausgaben : Int := 0
   agriculturalPensionInsured : Bool := false -- confirmed farmer coverage and no exemption
   agriculturalPensionFullYear : Bool := false -- twelve insured months
   agriculturalPensionNoSubsidy : Bool := false -- confirmed no contribution subsidy
@@ -430,7 +432,9 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
   let vors := if o.g || o.gVors then vorsorgeGettsimC u else vorsorgeC u
   -- § 10b (1): within 20 % of the Gesamtbetrag; § 10c: at least 36 € a person (72 € jointly)
   let spenden := min u.charitable (pos (gdE * P.spendenQuoteBp / 10000))
-  let saOther := max (ct (P.sonderausgabenPausch * n)) spenden
+  -- § 2 (4), § 10 (1) Nr. 9: deducted from the Gesamtbetrag der Einkünfte, so wages and contributions are untouched
+  let saFurther := ct ((u.members.map (fun (a, _) => pos a.otherSonderausgaben)).foldl (· + ·) 0)
+  let saOther := max (ct (P.sonderausgabenPausch * n)) spenden + saFurther
   let eink := gdE - vors - saOther - behTotalC
   -- § 31 Satz 4: child by child, the Freibeträge are deducted when they save more tax than the Kindergeld
   let fbC := ct u.fbPerChild
