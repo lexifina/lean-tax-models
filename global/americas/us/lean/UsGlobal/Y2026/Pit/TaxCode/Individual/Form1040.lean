@@ -91,9 +91,14 @@ def form1040With (f : B.Facts) (h0 : Household) : Line :=
   let se := A.seTax h
   let half := A.halfSeTax h
   let earned := h.wages + h.seIncome - half
+  -- §25B(c): each contributor must be an eligible individual. `Household` has no full-time student fact, and its one
+  -- dependency fact is `canBeClaimedAsDependent` (the statute says a §151 deduction "is allowed to another taxpayer").
+  let eligible (age : Nat) (contributions : Int) : Int × Int :=
+    if D.saverEligible age h.canBeClaimedAsDependent false then (contributions, 0) else (0, 0)
   let saverPeople : List (Int × Int) :=
-    if h.filing == .mfj then [(h.retirementContributions / 2, 0), (h.retirementContributions - h.retirementContributions / 2, 0)]
-    else [(h.retirementContributions, 0)]
+    if h.filing == .mfj then [eligible h.head.age (h.retirementContributions / 2),
+      eligible ((h.spouse.map (·.age)).getD 0) (h.retirementContributions - h.retirementContributions / 2)]
+    else [eligible h.head.age h.retirementContributions]
   let ctx : D.CreditContext :=
     { agi := agi, magiCtc := agi, magiEducation := agi, agiSaver := agi,
       householdIncome := agi + h.taxExemptInterest + (h.socialSecurity - ss),
@@ -123,5 +128,24 @@ def form1040 (h : Household) : Line :=
   let byDefault := form1040With {} h
   let other := form1040With { electItemize := some (byDefault.itemized ≤ byDefault.standardDeduction) } h
   if other.net < byDefault.net then other else byDefault
+
+/-! ## §25B(c) at the return -/
+
+/-- A return with $30,000 of wages and $2,000 of contributions (single: the 10 percent tier). -/
+def saverReturn (age : Nat) (dependent : Bool := false) : Household :=
+  { filing := .single, head := { age := age }, canBeClaimedAsDependent := dependent, wages := 30000,
+    retirementContributions := 2000 }
+/-- Joint, $45,000 of wages, $2,000 of contributions each (the 50 percent tier). -/
+def saverJointReturn (age spouse : Nat) : Household :=
+  { filing := .mfj, head := { age := age }, spouse := some { age := spouse }, wages := 45000,
+    retirementContributions := 4000 }
+-- provenance: statute (IRC § 25B (a)-(c): "any individual if such individual has attained the age of 18 as of the close of
+-- the taxable year", not one "with respect to whom a deduction under section 151 is allowed to another taxpayer")
+#guard [17, 18, 65].map (fun age => (form1040 (saverReturn age)).saver) == [0, 200, 200]
+#guard (form1040 (saverReturn 20 true)).saver == 0 && (form1040 (saverReturn 20)).saver == 200
+#guard [(17, 17), (18, 17), (17, 18), (18, 18)].map (fun (a, b) =>
+  (form1040 { saverJointReturn a b with dependents := [] }).saver) == [0, 1000, 1000, 2000].map (min (form1040 (saverJointReturn 18 18)).taxBeforeCredits)
+-- the ages change the credit only
+#guard (form1040 (saverReturn 17)).taxBeforeCredits == (form1040 (saverReturn 18)).taxBeforeCredits
 
 end TaxCode26.Individual

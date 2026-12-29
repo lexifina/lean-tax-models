@@ -281,15 +281,16 @@ def YP.qbiDeduction (y : YP) (f : Filing) (qbi tbq ncg : Int) : Int :=
   let comp := if tbq ≤ thr then tent else if tbq ≥ thr + range then 0 else tent - tent * (tbq - thr) / range
   D.pos (min (roundDollar comp 100) (roundDollar (20 * D.pos (tbq - ncg)) 100))
 
-/-- §25B(a)-(b): 50 / 20 / 10 % of up to $2,000 of each individual's qualified retirement contributions by AGI. -/
+/-- §25B(a)-(c): 50 / 20 / 10 % of up to $2,000 of each individual's qualified retirement contributions by AGI. -/
 def YP.saverCredit (y : YP) (h : Household) (agi : Int) : Int :=
-  let (a, b, c) := if h.filing == .mfj || h.filing == .qss then y.saverMfj
+  -- (b)(2): only a joint return has the full amounts; a surviving spouse is an "any other" filer
+  let (a, b, c) := if h.filing == .mfj then y.saverMfj
     else if h.filing == .hoh then y.saverHoh else y.saverOther
   let pct := if agi ≤ a then 50 else if agi ≤ b then 20 else if agi ≤ c then 10 else 0
   let rc := D.pos h.retirementContributions
   let people : List (Int × Nat) :=
     if h.filing == .mfj then [(rc / 2, h.head.age), (rc - rc / 2, (h.spouse.map (·.age)).getD 0)] else [(rc, h.head.age)]
-  (people.map fun (c, age) => if age ≥ 18 then roundDollar (min c 2000 * pct) 100 else 0).foldl (· + ·) 0
+  (people.map fun (c, age) => if D.saverEligible age h.canBeClaimedAsDependent false then roundDollar (min c 2000 * pct) 100 else 0).foldl (· + ·) 0
 
 /-! ## Alternative minimum tax (round 9): IRC §55 with Rev. Proc. 2021-45 / 2022-38 / 2023-34 §3.11 amounts
 
@@ -392,6 +393,11 @@ def exDividends : Household :=
   { filing := .mfj, head := { age := 40 }, spouse := some { age := 40 }, wages := 60000,
     ordinaryDividends := 20000, qualifiedDividends := 20000 }
 -- 2024, single, $49,258 wages: taxable $34,658; Tax Table $3,920 (§1(j) schedule $3,920.46 + table midpoint)
+-- provenance: statute (IRC §§ 25B (b)(2), (c)): a 2024 return with 20,000 of wages and 2,000 contributed,
+-- aged 17, 18, 18 and claimed as a dependent; a surviving spouse at 40,000, above the "any other" limit of 38,250
+#guard [(17, false), (18, false), (18, true)].map (fun (a, d) => y2024.saverCredit { filing := .single, head := { age := a }, canBeClaimedAsDependent := d, wages := 20000, retirementContributions := 2000 } 20000) == [0, 1000, 0]
+#guard y2024.saverCredit { filing := .qss, head := { age := 40 }, retirementContributions := 2000 } 40000 == 0
+
 -- AMT checks (round 9): wages-only returns at these points owe no AMT
 def amtHousehold (f : Filing) (w qd : Int) : Household :=
   { filing := f
