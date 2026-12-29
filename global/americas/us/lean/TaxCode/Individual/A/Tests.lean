@@ -220,13 +220,25 @@ def niit_20 : Household :=
   { filing := .single, head := { age := 40 }, wages := 180000, ordinaryDividends := 90000 }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem niit_20_tax : agi niit_20 = 270000 ∧ niit niit_20 (agi niit_20) = 2660 := by decide
-/-- Reg. §1.1411-4(d)(2): "The calculation of net gain may not be less than zero" — a $3,000 net capital loss does not
-reduce interest in net investment income, though it reduces AGI. -/
+/-- Reg. §1.1411-4(d)(2): "The calculation of net gain may not be less than zero"; (f)(4)(i): the $3,000 of the loss that
+§1211(b) allows is a deduction from the interest. $17,000 × 3.8 % = $646. -/
 def niit_loss : Household :=
   { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 20000, shortTermGains := -10000 }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-theorem niit_loss_tax : netInvestmentIncome niit_loss = 20000 ∧ agi niit_loss = 317000 ∧
-    niit niit_loss (agi niit_loss) = 760 := by decide
+theorem niit_loss_tax : netInvestmentIncome niit_loss = 17000 ∧ agi niit_loss = 317000 ∧
+    niit niit_loss (agi niit_loss) = 646 := by decide
+/-- Reg. §1.1411-4(d)(3)(ii) Example 1, Year 1: wages $300,000, interest $5,000, gain $10,000 and loss $40,000 on stock.
+"A may reduce net investment income by the $3,000": $2,000, NIIT $76. -/
+def niit_reg_ex1 : Household :=
+  { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 5000, shortTermGains := -40000,
+    longTermGains := 10000 }
+-- provenance: official-example (26 CFR 1.1411-4(d)(3)(ii) Example 1)
+theorem niit_reg_ex1_tax : netInvestmentIncome niit_reg_ex1 = 2000 ∧ agi niit_reg_ex1 = 302000 ∧
+    niit niit_reg_ex1 (agi niit_reg_ex1) = 76 := by decide
+-- provenance: statute (§1211(b): $1,500 on a separate return; a loss below the limit in full; never below zero)
+#guard netInvestmentIncome { niit_loss with filing := .mfs } == 18500
+#guard [-1, -2999, -3000, -3001].map (fun g => netInvestmentIncome { niit_loss with shortTermGains := g }) == [19999, 17001, 17000, 17000]
+#guard netInvestmentIncome { niit_loss with taxableInterest := 2000 } == 0
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §221(b)(2) boundaries for 2025 (joint $170,000–$200,000): full $2,500 at the start, nothing at the end, half

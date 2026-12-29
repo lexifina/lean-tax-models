@@ -382,7 +382,9 @@ def compute (y : YP) (h : Household) : Result :=
   let actc := min (min (afterPhase - nonref) (y.actcCap * c.children)) earnedAmt
   let addl := A.additionalMedicare h
   -- §1411: 3.8 % of the lesser of net investment income and MAGI over $250,000 joint / $200,000 (unindexed)
+  -- less the capital loss § 1211 (b) allows (§ 1411 (c)(1)(B), 26 CFR 1.1411-4(f)(4)(i))
   let nii := h.taxableInterest + h.ordinaryDividends + D.pos (h.shortTermGains + h.longTermGains) + D.pos h.otherIncome
+    - A.capitalLossDeduction h
   let thr := if h.filing == .mfj || h.filing == .qss then 250000 else if h.filing == .mfs then 125000 else 200000
   let niit := roundDollar (38 * min (D.pos nii) (D.pos (agi - thr))) 1000
   { agi, std, deduction := ded, ti, regular, ctc := nonref, actc, eic, fica, addl, niit, ira, amt := amtv, se, qbi,
@@ -393,10 +395,12 @@ def exDividends : Household :=
   { filing := .mfj, head := { age := 40 }, spouse := some { age := 40 }, wages := 60000,
     ordinaryDividends := 20000, qualifiedDividends := 20000 }
 -- 2024, single, $49,258 wages: taxable $34,658; Tax Table $3,920 (§1(j) schedule $3,920.46 + table midpoint)
--- provenance: statute (IRC §§ 25B (b)(2), (c)): a 2024 return with 20,000 of wages and 2,000 contributed,
--- aged 17, 18, 18 and claimed as a dependent; a surviving spouse at 40,000, above the "any other" limit of 38,250
+-- provenance: statute (IRC §§ 25B (b)(2), (c), 1411 (c)(1)(B)): a 2024 return with 20,000 of wages and 2,000 contributed,
+-- aged 17, 18, 18 and claimed as a dependent; a surviving spouse at 40,000, above the "any other" limit of 38,250; and
+-- 300,000 of wages with 20,000 of interest and a capital loss of 10,000: 3.8 % of 17,000
 #guard [(17, false), (18, false), (18, true)].map (fun (a, d) => y2024.saverCredit { filing := .single, head := { age := a }, canBeClaimedAsDependent := d, wages := 20000, retirementContributions := 2000 } 20000) == [0, 1000, 0]
 #guard y2024.saverCredit { filing := .qss, head := { age := 40 }, retirementContributions := 2000 } 40000 == 0
+#guard (compute y2024 { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 20000, shortTermGains := -10000 }).niit == 646
 
 -- AMT checks (round 9): wages-only returns at these points owe no AMT
 def amtHousehold (f : Filing) (w qd : Int) : Household :=

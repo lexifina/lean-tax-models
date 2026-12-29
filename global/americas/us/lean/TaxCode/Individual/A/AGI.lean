@@ -176,12 +176,20 @@ def niitThreshold : Filing → Int
   | .mfs => 125000
   | _ => 200000
 
-/-- §1411(c)(1): interest, dividends and net gain (a net capital loss is not a "net gain": floored at zero). Excluded:
-tax-exempt interest (not gross income), IRA and pension distributions (§1411(c)(5)), social security, wages and
-self-employment income (§1411(c)(6)). Rents, royalties, passive income and the (c)(1)(B) allocable deductions are not
-in `Household`. -/
-def netInvestmentIncome (h : Household) : Int :=
-  max 0 (h.taxableInterest + h.ordinaryDividends + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain))
+/-- §1411(c)(1): interest, dividends and net gain, less the capital loss allowed for income tax. Two separate rules on a
+loss: "The calculation of net gain may not be less than zero" (26 CFR 1.1411-4(d)(2)), and the part of it that §1211(b)
+allows against other income is a deduction of (c)(1)(B): "Losses described in section 165 ... are allowed as properly
+allocable deductions to the extent such losses exceed the amount of gain" (1.1411-4(f)(4)(i); (d)(3)(ii) Example 1: "A may
+reduce net investment income by the $3,000 of the excess of capital losses over capital gains allowed for income tax
+purposes under section 1211(b)"). Excluded: tax-exempt interest (not gross income), IRA and pension distributions
+(§1411(c)(5)), social security, wages and self-employment income (§1411(c)(6)). Rents, royalties, passive income and the
+other (c)(1)(B) deductions are not in `Household`. May be negative: what the caller adds is set off against it. -/
+def netInvestmentIncomeSigned (h : Household) : Int :=
+  h.taxableInterest + h.ordinaryDividends + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain)
+    - capitalLossDeduction h
+
+/-- §1411(c)(1): "the excess (if any)". -/
+def netInvestmentIncome (h : Household) : Int := max 0 (netInvestmentIncomeSigned h)
 
 /-- §1411(a)(1): 3.8% of the lesser of net investment income and MAGI over the threshold. MAGI is AGI (the §1411(d)
 §911 add-back is not modelled). Rounded to the nearest dollar. -/

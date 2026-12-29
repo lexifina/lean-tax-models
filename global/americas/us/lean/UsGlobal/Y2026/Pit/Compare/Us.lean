@@ -47,11 +47,15 @@ def fica (w : Int) : Int := oasdi w + hospital w
 
 /-- **IRC §1411(a)(1), (c)(1)(A)(i).** 3.8% of the lesser of net investment income ("gross income from interest,
 dividends, annuities, royalties, and rents", and net gain) and modified AGI over the threshold. The model's
-`A.netInvestmentIncome` has no rents; this adds the rents the adapter carries in `otherIncome`. Same rounding as
-`A.niit`. -/
+`A.netInvestmentIncomeSigned` has no rents; this adds the rents the adapter carries in `otherIncome`, before the floor at
+zero, so that an allowed capital loss is set off against rents too. Same rounding as `A.niit`. -/
 -- 26 U.S.C. §§ 1411(c)(1)(B), 163(d)(1): reduce net investment income by properly allocable allowed investment interest deduction
 def niitWithRents (h : Household) (agi rents : Int) (invDed : Int := 0) : Int :=
-  roundDollar (38 * min (max 0 (A.netInvestmentIncome h + max 0 rents - max 0 invDed)) (max 0 (agi - A.niitThreshold h.filing))) 1000
+  roundDollar (38 * min (max 0 (A.netInvestmentIncomeSigned h + max 0 rents - max 0 invDed)) (max 0 (agi - A.niitThreshold h.filing))) 1000
+
+-- provenance: statute (IRC §§ 1211 (b), 1411 (c)(1)(A)(i), (B); 26 CFR 1.1411-4(f)(4)(i)): rents of 20,000 and a capital loss
+-- of 10,000, of which 3,000 is allowed: 3.8 % of 17,000
+#guard niitWithRents { filing := .single, head := { age := 40 }, wages := 300000, otherIncome := 20000, shortTermGains := -10000 } 317000 20000 == 646
 
 /-- The year whose limits the optional inputs use. -/
 def xYear : Nat := 2026
