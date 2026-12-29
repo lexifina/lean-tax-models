@@ -36,7 +36,8 @@ Official sources for subsequent changes are identified beside the rule and in th
 * **s. 100 (1), Sch. 43**: 2025/26, 100 % of the tax, at most $3,000 per assessment (a jointly assessed couple
   has one, IRD 2026-27 Budget page).
 Whole dollars, cents dropped. Not modelled (no household input): the other deductions and allowances listed in
-`notModelled`; profits tax of an unincorporated business and personal assessment (listed per line).
+`notModelled`. Property tax, the profits tax of an unincorporated business and personal assessment (Part 7) are charged
+by `MF.lean` and `PersonalAssessment.lean`.
 -/
 
 namespace CnhkGlobal.Salaries
@@ -675,7 +676,7 @@ def line (p : Params) (_ : List String) (c : HouseholdLine) : Json :=
     else p
   let separatePersonalAssessment := c.married && c.adults.zipIdx.any (fun (_, i) => jflag (adultRaw c i) "personalAssessmentElectedSeparately" == some true)
   let p := if separatePersonalAssessment then
-      { p with statute := p.statute ++ "; s. 29 (1) (b) (i) (B): separate personal assessment election excludes zero-salary-spouse married allowance route; Part 7 assessment not computed" }
+      { p with statute := p.statute ++ "; s. 29 (1) (b) (i) (B): separate personal assessment election excludes zero-salary-spouse married allowance route" }
     else p
   let hasDisabledSpouse := c.adults.zipIdx.any (fun (_, i) => disabledSpouseAllowance p c i > 0)
   let p := if hasDisabledSpouse then
@@ -695,7 +696,7 @@ def line (p : Params) (_ : List String) (c : HouseholdLine) : Json :=
       c.children.zipIdx.any (fun (ch, i) => childEligible c i ch.age && jflag (childRaw c i) "governmentDisabilityAllowanceEligible" == some true) then
       scope ++ ["IRO ss. 31 (2), (3), (5), 31A: child-allowance selection or non-spousal/separated apportionment not established; additional disability allowance not computed"]
     else scope
-  let scope := if separatePersonalAssessment then scope ++ ["IRO s. 41 (1): separate personal assessment election declared; full Part 7 assessment not computed; salaries-tax married allowance condition applied only to zero-income-spouse route"] else scope
+  let scope := if separatePersonalAssessment then scope ++ ["IRO s. 41 (1): separate personal assessment election declared: the Part 7 assessment is booked as its own charge; salaries-tax married allowance condition applied only to zero-income-spouse route"] else scope
   let scope := if hasDisabledSpouse then scope.map (fun s => s.replace "disabled dependant (s. 31A)" "other disabled dependants (s. 31A); joint nominated-spouse and separated-spouse disability scope not computed") else scope
   let scope := if hasSibling then scope.map (fun s => s.replace "dependent brother or sister (s. 30B)" "other dependent sibling/claimant situations (ss. 30B, 33)") else scope
   let scope := if !(siblingsRaw c).isEmpty then scope ++ ["IRO ss. 30B, 33: only unique blood-sibling records with qualifying care and actual Commissioner-satisfied sibling/child allocation to the single taxpayer are computed; other claimant situations/relationships/households remain unpriced"] else scope
@@ -795,9 +796,7 @@ def notes (p : Params) (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
   let c := g.household
   let pre := s!"CN-HK salaries tax {p.ya}: "
-  (c.adults.zipIdx.filterMap fun (a, i) => if a.selfEmployment > 0 then
-      some (pre ++ s!"adult {i + 1} selfEmployment: profits tax on an unincorporated business (IRO s. 14, Sch. 8A) and personal assessment (Part 7) not computed") else none)
-  ++ (if c.rentalIncome > 0 then [pre ++ "household rentalIncome: property tax (IRO s. 5) and personal assessment not computed (property tax is charged on income items of kind rent)"] else [])
+  (if c.rentalIncome > 0 then [pre ++ "household rentalIncome: interest on money borrowed to produce the rent (IRO s. 42 (1) proviso) has no household input: not deducted under personal assessment"] else [])
   ++ (c.children.zipIdx.filterMap fun (ch, i) => if childUnknown c i ch.age then
       some (pre ++ s!"child {i + 1} (age {ch.age}): full-time education or disability not given (IRO s. 31 (1) (b), (c)): child allowance not granted") else none)
   ++ (c.children.zipIdx.filterMap fun (ch, i) => if !c.married && childEligible c i ch.age && careUnpriced c i then

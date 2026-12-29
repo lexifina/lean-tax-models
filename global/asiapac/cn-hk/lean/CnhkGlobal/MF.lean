@@ -4,6 +4,7 @@ import CnhkGlobal.Y2026.Model
 import CnhkGlobal.Periods
 import CnhkGlobal.Cover
 import CnhkGlobal.CxeConcepts
+import CnhkGlobal.PersonalAssessment
 import TaxKernel.Global2
 import TaxKernel.Keys
 import TaxKernel.KeyRead
@@ -14,7 +15,8 @@ import TaxKernel.KeyRead
 Hong Kong, Inland Revenue Ordinance (Cap. 112).
 
 * Household `rentalIncome`: property tax at the standard rate of 15 % on the net assessable value, the rent less the 20 % statutory allowance for repairs and outgoings (s. 5 (1), 5B (2)).
-* Adults' `selfEmployment`: profits tax of an unincorporated business (s. 14), two-tiered: 7.5 % on the first HKD 2,000,000 of assessable profits and 15 % on the rest (s. 14 (2), Schedule 8 Part 2), per person.
+* Adults' `selfEmployment`: profits tax of an unincorporated business (s. 14), two-tiered: 7.5 % on the first HKD 2,000,000 of assessable profits and 15 % on the rest (s. 14 (2) (b), Schedule 8A s. 2), per person, after the mandatory MPF contributions of a self-employed person (s. 16AA, Schedule 3B) and less the year's reduction (s. 100 (2), Schedule 43).
+* Personal assessment (Part 7): `PersonalAssessment.lean`, one more charge when the election lowers the household's tax.
 * Company `dividendsReceived`: s. 26 (a): dividends from a corporation chargeable to profits tax are not included in assessable profits.
 * Interest and dividends of individuals stay untaxed (no tax on them in Hong Kong).
 
@@ -79,8 +81,14 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.rentalIncome; if 0 < x then [charge .pit "Property tax" x (fun y => pct 8000 (pos y)) (fun y => pct 1500 y) (eventTag := some .householdRent) (statute := "IRO s. 5 (1), 5B (2) (15 % of the rent less 20 %)")] else []) else [])
-  ++ (if true then (((seOf g).filterMap fun (i, x) => if 0 < x then some (charge .pit "Profits tax (unincorporated business)" x id (fun y => (Schedule.ofList [(0, 750), (2000000, 1500)]).tax Rule.unitDown y) (event := s!"adult {i + 1}") (statute := "IRO s. 14 (2), Schedule 8 Part 2: 7.5 % on the first HKD 2,000,000, 15 % above")) else none)) else [])
+  let p := PersonalAssessment.yearParams m.year
+  (if 0 < h.rentalIncome then
+    [charge .pit "Property tax" h.rentalIncome PersonalAssessment.netAssessableValue PersonalAssessment.propertyTax
+      (eventTag := some .householdRent)
+      (statute := "IRO s. 5 (1), (1A) (b) (ii), 5B (2) (15 % of the rent less 20 %)")] else [])
+  ++ ((seOf g).filterMap fun (i, x) => if 0 < x then
+    some (PersonalAssessment.profitsCharge p x (PersonalAssessment.selfEmployedMpf p h i) s!"adult {i + 1}") else none)
+  ++ PersonalAssessment.charges p h
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -119,12 +127,13 @@ def before : DatedModel := CnhkGlobal.Cover.dated
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
 
 -- O3C literal pins: begin
--- provenance: statute (IRO s. 5 (1), 5B (2): property tax 15 % of rent less 20 % repairs allowance; s. 14 (2), Sch. 8 Part 2: 7.5 % on first 2,000,000, 15 % above)
+-- provenance: statute (IRO s. 5 (1), 5B (2): property tax 15 % of rent less 20 % repairs allowance; s. 14 (2) (b), Sch. 8A s. 2: 7.5 % on first 2,000,000, 15 % above; ss. 16AA, 100 (2), Sch. 3B, 43)
 -- rent 100,003: net 80 % = 80,002.4 -> 80,002; 15 % = 12,000.3 -> 12,000
--- self-employment 2,000,100: 2,000,000 * 7.5 % = 150,000 + 100 * 15 % = 15 -> 150,015
--- self-employment 2,010,000: 150,000 + 10,000 * 15 % = 1,500 -> 151,500
-#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 40, selfEmployment := 2000100 }], rentalIncome := 100003 })).map (·.due) == [12000, 150015]
-#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 40, selfEmployment := 2010000 }] })).map (·.due) == [151500]
+-- self-employment 2,018,100, aged 40: less MPF 18,000 = 2,000,100: 2,000,000 * 7.5 % = 150,000 + 100 * 15 % = 15 -> 150,015,
+-- less 3,000 (s. 100 (2), Sch. 43 for 2025/26) -> 147,015
+-- self-employment 2,010,000, aged 65 (no MPF): 150,000 + 10,000 * 15 % = 1,500 -> 151,500, less 3,000 -> 148,500
+#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 40, selfEmployment := 2018100 }], rentalIncome := 100003 })).map (·.due) == [12000, 147015]
+#guard (charges CnhkGlobal.model [] (CanonGlobal.ofCanon { id := "a", adults := [{ age := 65, selfEmployment := 2010000 }] })).map (·.due) == [148500]
 -- provenance: statute (IRO s. 26 (a): a dividend from a corporation chargeable to profits tax is not included: 100 % exempt)
 #guard exemptDivs CnhkGlobal.model { id := "c", entity := .company, household := { id := "c" }, company := { dividendsReceived := 500003 } } == 500003
 -- O3C literal pins: end
