@@ -542,6 +542,20 @@ def disabledAscendantAllowance (p : Params) (c : HouseholdLine) : Int :=
         jflag a "commissionerSatisfiedAgreement" == some true))
   Int.ofNat ((ascendantsRaw c).filter eligible).length * p.disabledDependant
 
+/-- s. 26E, s. 26B (1): the home loan interest deduction of the household (`hkHomeLoanInterestDeduction`, set by the rule of
+`HouseholdConcepts` within the Sch. 3D ceilings) as the two adults claim it: adult 1, or the spouse when adult 1 "has no
+income, property or profits chargeable to tax" (s. 26F (1)). A Part 4A deduction reduces net assessable income (Part 3) or
+total income (Part 7), never the assessable income itself nor the profits of Part 4. -/
+def homeLoan (c : HouseholdLine) : Int × Int :=
+  let x := pos (TaxKernel.K.«hkHomeLoanInterestDeduction».int c.raw)
+  let a1 : Adult := c.adults.headD {}
+  if c.married && c.adults.length ≥ 2 && income a1 == 0 && a1.selfEmployment ≤ 0 && c.rentalIncome ≤ 0 then (0, x) else (x, 0)
+
+/-- The allowances of an only adult. -/
+def soleAllowances (p : Params) (c : HouseholdLine) : Int :=
+  p.basic + personalDisabilityAllowance p c 0 + (childAllowance p c + disabledChildAllowance p c) + singleParentAllowance p c 0
+    + siblingAllowance p c + disabledSiblingAllowance p c + ascendantAllowance p c + disabledAscendantAllowance p c
+
 /-- The household's salaries tax for the year of `p`. -/
 def compute (p : Params) (c : HouseholdLine) : Result :=
   let a1 : Adult := c.adults.headD {}
@@ -551,27 +565,27 @@ def compute (p : Params) (c : HouseholdLine) : Result :=
   let i1 := assessableIncome p c 0 a1
   let pd1 := personalDisabilityAllowance p c 0
   let m1 := employeeRetirementDeductionBase p c 0 a1
+  let (h1, h2) := homeLoan c
   match (c.adults.drop 1).head? with
   | none =>
-    let spa := singleParentAllowance p c 0
-    let d1 := ownDed p i1 m1 pc gifts + elderlyCareDeduction p c
+    let d1 := ownDed p i1 m1 pc gifts + elderlyCareDeduction p c + h1
     { mode := .single, childTo := "adult 1",
-      items := [assess p "adult 1" i1 d1 (p.basic + pd1 + kids + spa + siblingAllowance p c + disabledSiblingAllowance p c + ascendantAllowance p c + disabledAscendantAllowance p c)].filter (·.income > 0) }
+      items := [assess p "adult 1" i1 d1 (soleAllowances p c)].filter (·.income > 0) }
   | some a2 =>
     let i2 := assessableIncome p c 1 a2
     let pd2 := personalDisabilityAllowance p c 1
     let m2 := employeeRetirementDeductionBase p c 1 a2
     let (t1, t2) := share pc (i1 > 0) (i2 > 0)
     let (g1, g2) := share gifts (i1 > 0) (i2 > 0)
-    let d1 := ownDed p i1 m1 t1 g1
-    let d2 := ownDed p i2 m2 t2 g2
+    let d1 := ownDed p i1 m1 t1 g1 + h1
+    let d2 := ownDed p i2 m2 t2 g2 + h2
     if c.married then
       if i1 > 0 && i2 > 0 then
         let s1 := [assess p "adult 1" i1 d1 (p.basic + pd1 + kids), assess p "adult 2" i2 d2 (p.basic + pd2)]
         let s2 := [assess p "adult 1" i1 d1 (p.basic + pd1), assess p "adult 2" i2 d2 (p.basic + pd2 + kids)]
         let sep := if total s2 < total s1 then (s2, "adult 2") else (s1, "adult 1")
         let jd := min (pos m1) p.mpfMax + min (pos m2) p.mpfMax + min t1 p.tvcMax + min t2 p.tvcMax
-          + min (g1 + g2) ((i1 + i2) * p.donationBp / BP)
+          + min (g1 + g2) ((i1 + i2) * p.donationBp / BP) + h1 + h2
         let j := assess p "adults 1 and 2 (joint assessment)" (i1 + i2) jd (p.married + kids + pd1 + pd2)
         let condA := sep.1.any fun a => a.deductions + a.allowances > a.income
         let condB := sep.1.all fun a => a.nci > 0
@@ -590,7 +604,7 @@ def Result.total (r : Result) : Int := Salaries.total r.items
 
 /-- What the line does not compute for want of a household input (the same on every line). -/
 def notModelled : List String :=
-  ["deductions with no household input: outgoings and expenses (s. 12 (1) (a)), self-education (s. 12 (1) (e)), home loan interest (s. 26E), domestic rents (s. 26Y), elderly residential care (s. 26D), VHIS premiums (s. 26K), annuity premiums (s. 26O), assisted reproductive services (s. 26ZG)",
+  ["deductions with no household input: outgoings and expenses (s. 12 (1) (a)), self-education (s. 12 (1) (e)), domestic rents (s. 26Y), elderly residential care (s. 26D), VHIS premiums (s. 26K), annuity premiums (s. 26O), assisted reproductive services (s. 26ZG)",
    "allowances with no household input: dependent parent and grandparent (ss. 30, 30A), dependent brother or sister (s. 30B), disabled dependant (s. 31A), personal disability (s. 28A)",
    "income from employment taken as wholly arising in Hong Kong (s. 8 (1A)); MPF mandatory contributions from wages / 12 a month"]
 
@@ -848,6 +862,15 @@ def hNext : HouseholdLine := { id := "a", married := true, adults := [{ age := 6
 def h19 : HouseholdLine := { id := "a", adults := [{ age := 66, wages := 500000 }], children := [{ age := 19 }] }
 def h19s : HouseholdLine := { h19 with raw := Json.mkObj [("children", Json.arr #[Json.mkObj [("age", toJson (19 : Nat)), ("student", Json.bool true), ("care", Json.str "soleThroughoutYear"), ("caregiverAdult", toJson (0 : Nat))]])] }
 def hNone : HouseholdLine := { id := "a", adults := [{ age := 40, wages := 100000 }] }
+-- provenance: statute (IRO ss. 26B (1), 26E, 26G, 26C (2) (a) (ii)): home loan interest of 50,000 beside contributions of 5,000 and
+-- gifts of 40,000, of which 35 % of the assessable income is allowed; neither falls because of the interest. Profits are not
+-- reduced by it, and a spouse with no income of any kind leaves it to the other (s. 26F (1))
+def withLoan (c : HouseholdLine) (x : Int) : HouseholdLine := { c with raw := Json.mkObj [("hkHomeLoanInterestDeduction", toJson x)] }
+#guard (compute p25 (withLoan { hNone with charitable := 40000 } 50000)).items.map (·.deductions) == [90000]
+#guard (compute p25 (withLoan hNone 50000)).items.map (·.deductions) == [55000]
+#guard (compute p25 (withLoan { id := "a", adults := [{ age := 40, selfEmployment := 6000000 }] } 50000)).items.length == 0
+#guard homeLoan (withLoan { id := "a", married := true, adults := [{ age := 40 }, { age := 40, wages := 500000 }] } 50000) == (0, 50000)
+#guard homeLoan (withLoan { id := "a", married := true, adults := [{ age := 40, selfEmployment := 1 }, { age := 40, wages := 500000 }] } 50000) == (50000, 0)
 
 -- provenance: regression (expected values are the model's own output; not evidence of legal correctness)
 #guard (compute p25 hEx1).total == 21160

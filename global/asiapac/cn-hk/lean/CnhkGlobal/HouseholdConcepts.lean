@@ -330,9 +330,11 @@ def hkRules (newbornAge : Int) : List Rule := [
     statute := "IRO s. 9 (1) (b), (2) (rental value: 10 % of the income from the employment for a house or flat)",
     taxable := fun a _ => bp (TaxKernel.K.«wages».int a) 1000, acts := [.add TaxKernel.K.«wages» .pit] },
   { key := TaxKernel.K.«homeLoanInterest», who := .household, name := "Home loan interest deduction",
-    statute := "IRO s. 26E (interest on a loan to acquire the dwelling used as the place of residence, up to HK$100,000 a year; HK$120,000 from 2024/25 for a taxpayer residing with a child born on or after 25 October 2023)",
+    -- s. 26B (1): Part 4A is for persons "chargeable to tax under Part 3 or 7". The amount is stated to those assessments; it is
+    -- not taken off the wages (which decide the MPF contributions and the donation limit) nor off profits charged under Part 4
+    statute := "IRO ss. 26B (1), 26E (interest on a loan to acquire the dwelling used as the place of residence, up to HK$100,000 a year; HK$120,000 from 2024/25 for a taxpayer residing with a child born on or after 25 October 2023)",
     taxable := fun h _ => min (TaxKernel.K.«homeLoanInterest».int h)
-      (if ((TaxKernel.K.«children».arr h).toList).any (fun c => TaxKernel.K.«age».int c ≤ newbornAge) then 120000 else 100000), acts := [.deduct] },
+      (if ((TaxKernel.K.«children».arr h).toList).any (fun c => TaxKernel.K.«age».int c ≤ newbornAge) then 120000 else 100000), acts := [.alias TaxKernel.K.«hkHomeLoanInterestDeduction»] },
   { key := TaxKernel.K.«employerPensionContribution», who := .adult, name := "Employer MPF contributions",
     statute := "IRO s. 9 (1) (a) (iv) (employer discharges its primary contribution liability to a recognised retirement scheme; s. 8 (2) (cc) concerns withdrawal benefits)",
     taxable := fun a _ => TaxKernel.K.«employerPensionContribution».int a, acts := [] },
