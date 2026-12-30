@@ -91,9 +91,15 @@ def form1040With (f : B.Facts) (h0 : Household) : Line :=
   let se := A.seTax h
   let half := A.halfSeTax h
   let earned := h.wages + h.seIncome - half
+  -- §25B(c): only eligible individuals (age 18+, not claimed as a dependent; `Person` does not track student status).
   let saverPeople : List (Int × Int) :=
-    if h.filing == .mfj then [(h.retirementContributions / 2, 0), (h.retirementContributions - h.retirementContributions / 2, 0)]
-    else [(h.retirementContributions, 0)]
+    let raw : List (Int × Nat) :=
+      if h.filing == .mfj then
+        [(h.retirementContributions / 2, h.head.age),
+         (h.retirementContributions - h.retirementContributions / 2, (h.spouse.map (·.age)).getD 0)]
+      else [(h.retirementContributions, h.head.age)]
+    raw.filterMap fun (c, age) =>
+      if D.saverEligible age h.canBeClaimedAsDependent false then some (c, 0) else none
   let ctx : D.CreditContext :=
     { agi := agi, magiCtc := agi, magiEducation := agi, agiSaver := agi,
       householdIncome := agi + h.taxExemptInterest + (h.socialSecurity - ss),
@@ -123,5 +129,12 @@ def form1040 (h : Household) : Line :=
   let byDefault := form1040With {} h
   let other := form1040With { electItemize := some (byDefault.itemized ≤ byDefault.standardDeduction) } h
   if other.net < byDefault.net then other else byDefault
+
+-- §25B(c): Saver's credit requires age 18+ and not claimed as a dependent.
+-- provenance: statute (26 U.S.C. § 25B(c))
+#guard (form1040 { filing := .single, head := { age := 17 }, wages := 30000, retirementContributions := 2000 }).saver == 0
+#guard (form1040 { filing := .single, head := { age := 20 }, canBeClaimedAsDependent := true, wages := 30000, retirementContributions := 2000 }).saver == 0
+#guard (form1040 { filing := .single, head := { age := 18 }, wages := 30000, retirementContributions := 2000 }).saver == 200
+#guard (form1040 { filing := .mfj, head := { age := 22 }, spouse := some { age := 17 }, wages := 45000, retirementContributions := 4000 }).saver == 1000
 
 end TaxCode26.Individual
