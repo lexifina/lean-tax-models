@@ -176,12 +176,16 @@ def niitThreshold : Filing → Int
   | .mfs => 125000
   | _ => 200000
 
-/-- §1411(c)(1): interest, dividends and net gain (a net capital loss is not a "net gain": floored at zero). Excluded:
-tax-exempt interest (not gross income), IRA and pension distributions (§1411(c)(5)), social security, wages and
-self-employment income (§1411(c)(6)). Rents, royalties, passive income and the (c)(1)(B) allocable deductions are not
-in `Household`. -/
+/-- §1411(c)(1): interest, dividends, and net gain (floored at zero under Reg. §1.1411-4(d)(2)), less the
+§1411(c)(1)(B) properly allocable deduction for net capital losses allowable under chapter 1 (§165(f) / §1211(b),
+up to $3,000, or $1,500 married filing separately; Reg. §1.1411-4(f)(4)(i), (d)(3)(ii) Example 1, (f)(4)(ii)
+Example 2; IRS Form 8960 lines 5a–5d, 8). Excluded: tax-exempt interest (not gross income), IRA and pension
+distributions (§1411(c)(5)), social security, wages and self-employment income (§1411(c)(6)). Rents, royalties,
+passive income and other (c)(1)(B) allocable deductions are not in `Household`. -/
 def netInvestmentIncome (h : Household) : Int :=
-  max 0 (h.taxableInterest + h.ordinaryDividends + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain))
+  max 0 (h.taxableInterest + h.ordinaryDividends
+    + max 0 (h.shortTermGains + h.longTermGains - max 0 h.niitExcludedPlanGain)
+    - capitalLossDeduction h)
 
 /-- §1411(a)(1): 3.8% of the lesser of net investment income and MAGI over the threshold. MAGI is AGI (the §1411(d)
 §911 add-back is not modelled). Rounded to the nearest dollar. -/

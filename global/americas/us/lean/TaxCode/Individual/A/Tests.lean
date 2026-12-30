@@ -220,13 +220,27 @@ def niit_20 : Household :=
   { filing := .single, head := { age := 40 }, wages := 180000, ordinaryDividends := 90000 }
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 theorem niit_20_tax : agi niit_20 = 270000 ∧ niit niit_20 (agi niit_20) = 2660 := by decide
-/-- Reg. §1.1411-4(d)(2): "The calculation of net gain may not be less than zero" — a $3,000 net capital loss does not
-reduce interest in net investment income, though it reduces AGI. -/
+/-- §1411(c)(1)(B) and Reg. §1.1411-4(f)(4)(i), (d)(3)(ii) Example 1, (f)(4)(ii) Example 2: although net gain under
+Reg. §1.1411-4(d)(2) cannot be less than zero, the $3,000 ($1,500 MFS) capital loss allowable under chapter 1
+(§165(f) / §1211(b)) is allowed as a properly allocable deduction reducing net investment income (Form 8960 lines 5a–5d, 8). -/
 def niit_loss : Household :=
   { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 20000, shortTermGains := -10000 }
--- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
-theorem niit_loss_tax : netInvestmentIncome niit_loss = 20000 ∧ agi niit_loss = 317000 ∧
-    niit niit_loss (agi niit_loss) = 760 := by decide
+-- provenance: statute (26 U.S.C. § 1411(c)(1)(B); 26 CFR § 1.1411-4(f)(4)(i))
+theorem niit_loss_tax : netInvestmentIncome niit_loss = 17000 ∧ agi niit_loss = 317000 ∧
+    niit niit_loss (agi niit_loss) = 646 := by decide
+/-- Reg. §1.1411-4(d)(3)(ii) Example 1: single, wages $300,000, interest $5,000, $10,000 capital gain and $40,000
+capital loss ($3,000 allowed under §1211(b)) → net investment income $2,000, NIIT $76. -/
+def niit_loss_reg_ex1 : Household :=
+  { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 5000,
+    longTermGains := 10000, shortTermGains := -40000 }
+-- provenance: official-example (26 CFR § 1.1411-4(d)(3)(ii) Example 1)
+theorem niit_loss_reg_ex1_tax : netInvestmentIncome niit_loss_reg_ex1 = 2000 ∧ agi niit_loss_reg_ex1 = 302000 ∧
+    niit niit_loss_reg_ex1 (agi niit_loss_reg_ex1) = 76 := by decide
+/-- §1211(b) married filing separately ($1,500 cap) and $0 floor when deductible capital loss exceeds other NII. -/
+-- provenance: statute (26 U.S.C. §§ 1211(b), 1411(c)(1)(B); 26 CFR § 1.1411-4(f)(4)(i))
+theorem niit_loss_mfs_and_floor :
+    netInvestmentIncome { filing := .mfs, head := { age := 40 }, wages := 200000, taxableInterest := 20000, shortTermGains := -10000 } = 18500 ∧
+    netInvestmentIncome { filing := .single, head := { age := 40 }, wages := 300000, taxableInterest := 2000, shortTermGains := -10000 } = 0 := by decide
 
 -- provenance: regression (fixed-number check of the model's own output; not evidence of legal correctness)
 /-- §221(b)(2) boundaries for 2025 (joint $170,000–$200,000): full $2,500 at the start, nothing at the end, half
